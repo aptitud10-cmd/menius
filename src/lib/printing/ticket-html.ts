@@ -90,7 +90,6 @@ export function buildTicketHTML(d: TicketData): string {
   const delivery = d.delivery ? `<div class="delivery">
     <div class="lbl big">${esc(t.deliverTo)}</div>
     <div class="address">${esc(d.delivery.address)}</div>
-    ${d.delivery.phone ? `<div class="phone">${esc(prettyPhone(d.delivery.phone))}</div>` : ''}
     ${d.delivery.instructions ? `<div class="box"><div class="lbl">${esc(t.instructions)}</div><div class="box-text">${esc(d.delivery.instructions)}</div></div>` : ''}
     ${d.delivery.driverUrl ? `<div class="driver">${qrSvg(d.delivery.driverUrl)}<div class="driver-text"><div class="driver-title">${esc(t.driverTitle)}</div><div class="driver-hint">${esc(t.driverHint)}</div></div></div>` : ''}
   </div>` : '';
@@ -122,12 +121,17 @@ export function buildTicketHTML(d: TicketData): string {
   .side { display: flex; align-items: baseline; white-space: nowrap; margin-left: auto; padding-left: ${mm(12)}; }
   .side-k { font-size: ${mm(20)}; margin-right: ${mm(10)}; }
   .side-v { font-size: ${mm(38)}; }
-  .num { font-size: ${mm(130)}; line-height: 1; padding: ${mm(6)} ${mm(14)} 0; letter-spacing: ${mm(-2)}; }
-  .num .hash { font-size: ${mm(60)}; font-weight: 700; vertical-align: top; position: relative; top: ${mm(16)}; margin-right: ${mm(6)}; }
-  .customer { font-size: ${mm(56)}; line-height: 1.05; padding: ${mm(12)} ${mm(14)} 0; }
-  .cust-new { padding: ${mm(10)} ${mm(14)} 0; }
-  .cust-new span { display: inline-block; border: ${mm(3)} solid #000; padding: ${mm(2)} ${mm(10)}; font-size: ${mm(24)}; font-weight: 900; letter-spacing: ${mm(1)}; }
-  .cust-nth { font-size: ${mm(26)}; padding: ${mm(6)} ${mm(14)} 0; }
+  .head { display: flex; align-items: stretch; padding: ${mm(18)} ${mm(14)} 0; }
+  .head .lbl2 { display: block; font-size: ${mm(20)}; font-weight: 900; letter-spacing: ${mm(2)}; line-height: 1; }
+  .head .num-col { width: ${mm(250)}; flex-shrink: 0; }
+  .head .num { font-size: ${mm(120)}; font-weight: 900; line-height: 1; letter-spacing: ${mm(-3)}; margin: ${mm(2)} 0 0 ${mm(-5)}; }
+  .head .num.n4 { font-size: ${mm(90)}; } .head .num.n5 { font-size: ${mm(70)}; }
+  .head .vrule { width: ${mm(3)}; background: #000; }
+  .head .cust-col { flex: 1; padding-left: ${mm(18)}; }
+  .head .new { display: inline-block; background: #000; color: #fff; padding: ${mm(2)} ${mm(6)} 0; }
+  .head .customer { font-size: ${mm(52)}; font-weight: 900; line-height: 1.05; margin-top: ${mm(10)}; overflow-wrap: anywhere; }
+  .head .cphone { font-size: ${mm(26)}; margin-top: ${mm(6)}; }
+  .head .ccount { margin-top: ${mm(12)}; }
   .allergy { display: flex; align-items: center; background: #000; color: #fff; padding: ${mm(8)} ${mm(18)}; margin: ${mm(12)} ${mm(8)} 0; }
   .allergy .k { font-size: ${mm(22)}; letter-spacing: ${mm(1)}; }
   .allergy .v { font-size: ${mm(30)}; }
@@ -195,9 +199,16 @@ export function buildTicketHTML(d: TicketData): string {
     <div class="hero-l"><span class="type">${esc(t.orderType[d.orderType])}</span>${d.scheduledDay ? `<span class="sched">${esc(t.scheduled)}</span>` : ''}</div>
     ${side ? `<div class="side"><span class="side-k">${esc(side[0])}</span><span class="side-v">${esc(side[1])}</span></div>` : ''}
   </div>
-  <div class="num"><span class="hash">#</span>${esc(d.shortNumber)}</div>
-  ${d.customerName ? `<div class="customer">${esc(d.customerName)}</div>` : ''}
-  ${d.customerOrders === 1 ? `<div class="cust-new"><span>${esc(t.newCustomer)}</span></div>` : d.customerOrders ? `<div class="cust-nth">${esc(t.nthOrder(d.customerOrders))}</div>` : ''}
+  <div class="head">
+    <div class="num-col"><span class="lbl2">${esc(t.orderLabel)}</span><div class="num${d.shortNumber.length === 4 ? ' n4' : d.shortNumber.length > 4 ? ' n5' : ''}">${esc(d.shortNumber)}</div></div>
+    <div class="vrule"></div>
+    <div class="cust-col">
+      ${d.customerOrders === 1 ? `<span class="lbl2 new">${esc(t.newCustomer)}</span>` : `<span class="lbl2">${esc(t.customerLabel)}</span>`}
+      ${d.customerName ? `<div class="customer">${esc(d.customerName)}</div>` : ''}
+      ${d.customerPhone ? `<div class="cphone">${esc(prettyPhone(d.customerPhone))}</div>` : ''}
+      ${d.customerOrders && d.customerOrders > 1 ? `<span class="lbl2 ccount">${esc(t.ordersCount(d.customerOrders))}</span>` : ''}
+    </div>
+  </div>
   ${d.allergy ? `<div class="allergy">${ALERT_ICON}<div><div class="k">${esc(t.allergy)}</div><div class="v">${esc(d.allergy)}</div></div></div>` : ''}
   ${delivery}
   <div class="count">${esc(t.itemCount(d.itemCount))}</div>

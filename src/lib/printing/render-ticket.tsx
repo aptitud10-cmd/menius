@@ -67,6 +67,24 @@ function AlertIcon({ size }: { size: number }) {
   );
 }
 
+/** Etiqueta chica de un dato del encabezado: el mismo estilo que "READY BY" en la franja. */
+function Label({ children, style }: { children: ReactNode; style?: CSSProperties }) {
+  return <Txt size={20} weight={900} style={{ letterSpacing: 2, lineHeight: 1, ...style }}>{children}</Txt>;
+}
+
+/** Columna del número de pedido: entra "000" a 120 px; con más cifras, el número achica. */
+const NUM_COL = 250;
+const numberSize = (n: string) => (n.length <= 3 ? 120 : n.length === 4 ? 90 : 70);
+
+/**
+ * El nombre va en la columna de la derecha (~277 px): baja de 52 px solo si la palabra más
+ * larga no entra ("Christopher"); los nombres de 2 palabras se parten en 2 renglones.
+ */
+function nameSize(name: string): number {
+  const longest = Math.max(...name.split(/\s+/).map((w) => w.length));
+  return Math.max(32, Math.min(52, Math.floor(277 / (longest * 0.62))));
+}
+
 /** "No onions" / "Sin cebolla": la palabra que quita va en 900, para que no se pase. */
 const REMOVAL = /^(no|sin)\s+/i;
 
@@ -175,24 +193,28 @@ function OrderTicket({ d }: { d: TicketData }) {
           </div>
         ) : null}
       </div>
-      {/* El "#" chico y arriba (Pedro 2026-11-28: a 130 px pesaba tanto como el número). */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', padding: `6px ${PAD}px 0` }}>
-        <Txt size={60} weight={700} style={{ lineHeight: 1, marginTop: 16, marginRight: 6 }}>#</Txt>
-        <Txt size={130} weight={900} style={{ lineHeight: 1, letterSpacing: -2 }}>{d.shortNumber}</Txt>
-      </div>
-
-      {/* 3. El nombre se dice en voz alta: grande y fuera del negro. */}
-      {d.customerName ? (
-        <Txt size={56} weight={900} style={{ lineHeight: 1.05, padding: `12px ${PAD}px 0` }}>{d.customerName}</Txt>
-      ) : null}
-      {/* Como Uber: cliente nuevo en recuadro (que se note); si no, cuántos pedidos lleva. */}
-      {d.customerOrders === 1 ? (
-        <div style={{ display: 'flex', padding: `10px ${PAD}px 0` }}>
-          <div style={{ display: 'flex', border: `3px solid ${BLACK}`, padding: '2px 10px', fontSize: 24, fontWeight: 900, letterSpacing: 1 }}>{t.newCustomer}</div>
+      {/* 3. Pedido | cliente, en dos columnas con etiqueta arriba (como READY BY). Pedro
+          2026-11-28 eligió esta maqueta (scratchpad header-design/v2-columnas): sin "#", la
+          etiqueta dice qué es. La columna del número es de ancho fijo para que la raya caiga
+          siempre en el mismo lugar ("006" y "128" miden distinto en Inter). */}
+      <div style={{ display: 'flex', alignItems: 'stretch', padding: `18px ${PAD}px 0` }}>
+        <div style={{ display: 'flex', flexDirection: 'column', width: NUM_COL, flexShrink: 0 }}>
+          <Label>{t.orderLabel}</Label>
+          <Txt size={numberSize(d.shortNumber)} weight={900} style={{ lineHeight: 1, letterSpacing: -3, marginLeft: -5, marginTop: 2 }}>{d.shortNumber}</Txt>
         </div>
-      ) : d.customerOrders ? (
-        <Txt size={26} style={{ padding: `6px ${PAD}px 0` }}>{t.nthOrder(d.customerOrders)}</Txt>
-      ) : null}
+        <div style={{ display: 'flex', width: 3, background: BLACK }} />
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, paddingLeft: 18 }}>
+          {/* Cliente nuevo: la etiqueta misma va en negro (como Uber, que se note). */}
+          {d.customerOrders === 1
+            ? <div style={{ display: 'flex' }}><Label style={{ background: BLACK, color: WHITE, padding: '2px 6px 0' }}>{t.newCustomer}</Label></div>
+            : <Label>{t.customerLabel}</Label>}
+          {d.customerName ? (
+            <Txt size={nameSize(d.customerName)} weight={900} style={{ lineHeight: 1.05, marginTop: 10 }}>{d.customerName}</Txt>
+          ) : null}
+          {d.customerPhone ? <Txt size={26} style={{ marginTop: 6 }}>{prettyPhone(d.customerPhone)}</Txt> : null}
+          {d.customerOrders && d.customerOrders > 1 ? <Label style={{ marginTop: 12 }}>{t.ordersCount(d.customerOrders)}</Label> : null}
+        </div>
+      </div>
 
       {/* 4. Alergia: el otro invertido. Seguridad, no decoración. */}
       {d.allergy ? (
@@ -210,7 +232,6 @@ function OrderTicket({ d }: { d: TicketData }) {
         <div style={{ display: 'flex', flexDirection: 'column', margin: `14px ${PAD}px 0` }}>
           <Txt size={22} weight={900} style={{ letterSpacing: 1 }}>{t.deliverTo}</Txt>
           <Txt size={34} weight={900} style={{ marginTop: 2 }}>{d.delivery.address}</Txt>
-          {d.delivery.phone ? <Txt size={30} style={{ marginTop: 4 }}>{prettyPhone(d.delivery.phone)}</Txt> : null}
           {d.delivery.instructions ? (
             <div style={{ display: 'flex', flexDirection: 'column', border: `3px solid ${BLACK}`, padding: '8px 12px', marginTop: 10 }}>
               <Txt size={20} weight={900} style={{ letterSpacing: 1 }}>{t.instructions}</Txt>

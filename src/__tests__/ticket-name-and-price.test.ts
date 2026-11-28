@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildModLines, orderItemModLines, renderTicketLabel, withTitle } from '@/lib/modifier-lines';
-import { itemPriceHead, type TicketItem } from '@/lib/printing/ticket-data';
+import { itemPriceHead, toTicketData, type TicketItem } from '@/lib/printing/ticket-data';
 import { ticketStrings } from '@/lib/printing/ticket-i18n';
 
 /**
@@ -47,11 +47,19 @@ describe("ticket_layout 'name': la elección es el nombre", () => {
 });
 
 describe('cliente nuevo / pedido nº (como Uber)', () => {
-  it('ordinales en inglés y español', () => {
-    const en = ticketStrings('en').nthOrder;
-    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 103, 111].map(en)).toEqual(
-      ['1st order', '2nd order', '3rd order', '4th order', '11th order', '12th order', '13th order', '21st order', '22nd order', '103rd order', '111th order']);
-    expect(ticketStrings('es').nthOrder(19)).toBe('Pedido nº 19');
+  it('etiquetas en inglés y español', () => {
+    expect([ticketStrings('en').newCustomer, ticketStrings('en').ordersCount(19)]).toEqual(['NEW CUSTOMER', '19 ORDERS']);
+    expect([ticketStrings('es').newCustomer, ticketStrings('es').ordersCount(19)]).toEqual(['CLIENTE NUEVO', '19 PEDIDOS']);
+  });
+
+  it('el teléfono del cliente pasa al ticket en todos los tipos de pedido', () => {
+    const d = toTicketData({
+      kind: 'order', appUrl: 'https://menius.app', customerOrders: 19,
+      order: { order_number: 'ORD-261128-006', order_type: 'pickup', customer_name: 'Leo', customer_phone: '+17185550123', total: 1, created_at: '2026-11-28T14:27:30Z' },
+      restaurant: { name: 'Buccaneer Diner', slug: 'buccaneer', locale: 'en' },
+      items: [],
+    });
+    expect([d.customerPhone, d.customerOrders]).toEqual(['+17185550123', 19]);
   });
 });
 

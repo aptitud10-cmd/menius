@@ -64,6 +64,8 @@ export interface TicketData {
   customerName?: string;
   /** Cuántos pedidos lleva este cliente en el restaurante, contando este (1 = cliente nuevo). Como Uber. */
   customerOrders?: number;
+  /** Debajo del nombre, en todos los tipos de pedido (para llamarlo si no llega o falta algo). */
+  customerPhone?: string;
   /** Hora estimada de listo, en la zona del restaurante ("2:55 AM"). */
   readyAt?: string;
   /** "Sat 11/15 7:30 PM". */
@@ -293,6 +295,7 @@ export function toTicketData(input: ToTicketDataInput): TicketData {
     orderNumber: o.order_number,
     customerName: displayCustomerName(clean(o.customer_name)),
     ...(input.customerOrders && input.customerOrders > 0 ? { customerOrders: input.customerOrders } : {}),
+    customerPhone: clean(o.customer_phone),
     readyAt,
     scheduledFor: scheduled ? formatDayTime(scheduled, locale, timeZone) : undefined,
     scheduledDay: scheduled ? formatDayShort(scheduled, locale, timeZone) : undefined,
