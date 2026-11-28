@@ -23,7 +23,7 @@ import { formatPrice } from '@/lib/utils';
 import { prettyPhone } from '@/lib/notifications/customer-email';
 import { renderToPng, TICKET_WIDTH } from './render-png';
 import { ticketStrings, type TicketStrings } from './ticket-i18n';
-import type { TicketData, TicketItem, TicketLine } from './ticket-data';
+import { itemPriceHead, type TicketData, type TicketItem, type TicketLine } from './ticket-data';
 
 const BLACK = '#000';
 const WHITE = '#fff';
@@ -93,17 +93,24 @@ function Qty({ n }: { n: number }) {
 }
 
 function Item({ item, t, money, first }: { item: TicketItem; t: TicketStrings; money: (n: number) => string; first: boolean }) {
+  const price = itemPriceHead(item);
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       {first ? null : <div style={{ display: 'flex', height: 2, background: BLACK, margin: `10px ${PAD}px 10px ${PAD + QTY_COL}px` }} />}
       <div style={{ display: 'flex', padding: `0 ${PAD}px`, alignItems: 'flex-start' }}>
         <div style={{ display: 'flex', width: QTY_COL }}><Qty n={item.qty} /></div>
         <Txt size={30} weight={900} style={{ flex: 1, paddingRight: 12, paddingTop: 4 }}>{item.name}</Txt>
-        <Txt size={26} style={{ paddingTop: 6 }}>{money(item.lineTotal)}</Txt>
+        <Txt size={26} style={{ paddingTop: 6 }}>{money(price.head)}</Txt>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', marginTop: 4 }}>
         {item.lines.map((l, i) => <ModLine key={i} l={l} money={money} />)}
       </div>
+      {price.total !== null ? (
+        <div style={{ display: 'flex', fontSize: 24, fontWeight: 900, lineHeight: 1.2, padding: `4px ${PAD}px 2px ${PAD + QTY_COL}px` }}>
+          <div style={{ display: 'flex', flex: 1 }}>{`${t.itemTotal} (×${item.qty})`}</div>
+          <div style={{ display: 'flex' }}>{money(price.total)}</div>
+        </div>
+      ) : null}
       {/* La nota cuelga de su plato: entre dos platos iguales no se sabe de cuál es. */}
       {item.notes ? (
         <div style={{ display: 'flex', border: `3px solid ${BLACK}`, margin: `8px ${PAD}px 0 ${PAD + QTY_COL}px`, padding: '6px 10px', alignItems: 'baseline' }}>

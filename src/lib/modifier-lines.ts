@@ -17,6 +17,8 @@
  *                   "1 Side of Bacon", igual que si se pidiera suelto — ver splitPlates)
  *                   | 'cook' (la cocción de una carne: "Side of Bacon : Crispy"; la estándar,
  *                   Regular, no se escribe). Pedro 2026-11-28.
+ *                   | 'name' (la elección ES el nombre en el ticket: "Sodas — Pepsi, Sprite & more"
+ *                   + Orange Soda → "Orange Soda"; con plantilla, "{option} Milk Shake"). 2026-11-28.
  * Un grupo condicional (depends_on_option_id) siempre va debajo de la opción que lo abre.
  *
  * Lo usan el carrito y el checkout (con los grupos del producto) y /api/orders, que guarda
@@ -50,6 +52,8 @@ export interface ModLine {
    * del plato donde lo eligió.
    */
   plate?: boolean;
+  /** Con title: reemplaza el nombre del plato en vez de sumarse (ticket_layout 'name'). */
+  rename?: boolean;
 }
 
 export interface LineGroup {
@@ -94,6 +98,7 @@ interface Node {
   indent: boolean;
   addon?: boolean;
   plate?: boolean;
+  rename?: boolean;
   children: Node[];
   choice?: ModLine['choice'];
 }
@@ -131,6 +136,13 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
           titles.push(node);
           nodeByOption.set(o.id, node);
         }
+        continue;
+      }
+      // La elección es el nombre: "Orange Soda" en vez de "Sodas — Pepsi, Sprite & more".
+      if (top && layout === 'name') {
+        const node: Node = { text, price, indent: false, rename: true, children: [] };
+        titles.push(node);
+        nodeByOption.set(o.id, node);
         continue;
       }
       // Inline sin padre = se pega al nombre del plato. Lo que dependa de esta opción
@@ -203,7 +215,7 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
     for (const c of n.children) walk(c, depth + 1);
   };
   // Un título vacío es la cocción estándar con recargo: suma al plato sin escribir nada.
-  for (const t of titles) out.push({ text: t.text, price: t.price, indent: false, title: true });
+  for (const t of titles) out.push({ text: t.text, price: t.price, indent: false, title: true, ...(t.rename ? { rename: true } : {}) });
   for (const t of titles) for (const c of t.children) walk(c, 0);
   for (const r of roots) walk(r, 0);
   return out;
@@ -233,6 +245,7 @@ export function orderItemModLines(item: {
         text: l.text as string, price: Number(l.price) || 0, indent: !!l.indent,
         ...(l.title ? { title: true } : {}),
         ...(l.plate ? { plate: true } : {}),
+        ...(l.rename ? { rename: true } : {}),
         ...(isChoice(l.choice) ? { choice: l.choice } : {}),
       }));
   }
@@ -248,22 +261,23 @@ export function orderItemModLines(item: {
 export function withTitle(name: string, lines: ModLine[]): { name: string; lines: ModLine[]; price: number } {
   // "Pastrami or Corned Beef Omelette" + Pastrami → "Pastrami Omelette" (Pedro 2026-11-20:
   // la elección quedaba como línea chica debajo y no se notaba qué carne era).
-  let base = name;
+  const renamed = lines.find((l) => l.title && l.rename && l.text);
+  let base = renamed?.text ?? name;
   let chosen: ModLine | undefined;
-  for (const l of lines) {
+  if (!renamed) for (const l of lines) {
     if (!l.choice) continue;
     const renamed = nameWithChoice(name, l.choice.option, l.choice.of);
     if (renamed) { base = renamed; chosen = l; break; }
   }
-  const parts = lines.filter((l) => l.title);
-  if (parts.length === 0 && !chosen) return { name, lines, price: 0 };
+  const parts = lines.filter((l) => l.title && l !== renamed);
+  if (parts.length === 0 && !chosen && !renamed) return { name, lines, price: 0 };
   // Lo que va pegado a la elección ("Bacon / Crispy") pasa al nombre: antes se perdía y
   // el KDS decía solo "Bacon" aunque el cliente lo pidió crispy.
   if (chosen) base += attachedTo(chosen);
   return {
     name: [base, ...parts.map((p) => p.text).filter(Boolean)].join(' '),
     lines: lines.filter((l) => !l.title && l !== chosen),
-    price: linesTotal(chosen ? [...parts, chosen] : parts),
+    price: linesTotal([...parts, ...(chosen ? [chosen] : []), ...(renamed ? [renamed] : [])]),
   };
 }
 

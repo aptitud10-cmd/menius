@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest';
+import { buildModLines, orderItemModLines, withTitle } from '@/lib/modifier-lines';
+import { itemPriceHead, type TicketItem } from '@/lib/printing/ticket-data';
+
+/**
+ * Pedro 2026-11-28 (pedido #005):
+ *  - "Sodas — Pepsi, Sprite & more" + Orange Soda: la cocina tiene que leer "Orange Soda".
+ *  - "Pancakes $15.95 / Add Bacon +$3.00" se leía como $18.95: arriba va el precio del plato.
+ */
+const g = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, sort_order: 0, is_required: true, ...extra });
+const o = (id: string, price = 0) => ({ id, name: id, price_delta: price });
+
+describe("ticket_layout 'name': la elección es el nombre", () => {
+  it('Sodas → Orange Soda', () => {
+    const lines = buildModLines([{ group: g('Which soda?', { ticket_layout: 'name' }), options: [o('Orange Soda')], allOptions: ['Pepsi', 'Orange Soda'] }]);
+    expect(withTitle('Sodas — Pepsi, Sprite & more', lines)).toEqual({ name: 'Orange Soda', lines: [], price: 0 });
+  });
+
+  it('con plantilla y con más preguntas debajo', () => {
+    const lines = buildModLines([
+      { group: g('Flavor', { ticket_layout: 'name', ticket_label: '{option} Milk Shake' }), options: [o('Chocolate')] },
+      { group: g('Whipped cream?', { sort_order: 1, is_required: false, ticket_label: 'Add {option}' }), options: [o('Whipped Cream', 0.5)] },
+    ]);
+    const t = withTitle('Milk Shake', lines);
+    expect(t.name).toBe('Chocolate Milk Shake');
+    expect(t.lines.map((l) => l.text)).toEqual(['Add Whipped Cream']);
+  });
+
+  it('sobrevive a guardarse en el pedido', () => {
+    const stored = JSON.parse(JSON.stringify(buildModLines([{ group: g('Which soda?', { ticket_layout: 'name' }), options: [o('Sprite')] }])));
+    expect(withTitle('Sodas — Pepsi, Sprite & more', orderItemModLines({ modifier_lines: stored })).name).toBe('Sprite');
+  });
+
+  it('pedidos viejos (sin la marca) siguen como antes', () => {
+    const old = [{ text: 'Orange Soda', price: 0, indent: false }];
+    expect(withTitle('Sodas — Pepsi, Sprite & more', orderItemModLines({ modifier_lines: old })).name).toBe('Sodas — Pepsi, Sprite & more');
+  });
+});
+
+describe('precio al lado del nombre', () => {
+  const item = (qty: number, lineTotal: number, prices: number[]): TicketItem => ({
+    qty, name: 'Golden Brown Buttermilk Pancakes', lineTotal,
+    lines: prices.map((p, i) => ({ text: `line ${i}`, price: p, indent: false })),
+  });
+
+  it('con recargos: el precio del plato, y la columna suma el total', () => {
+    expect(itemPriceHead(item(1, 15.95, [3]))).toEqual({ head: 12.95, total: null });
+  });
+
+  it('sin recargos: el total, como siempre', () => {
+    expect(itemPriceHead(item(1, 12.95, [0]))).toEqual({ head: 12.95, total: null });
+    expect(itemPriceHead(item(2, 25.9, []))).toEqual({ head: 25.9, total: null });
+  });
+
+  it('2 unidades con recargos: precio del plato + total del artículo', () => {
+    expect(itemPriceHead(item(2, 31.9, [3]))).toEqual({ head: 12.95, total: 31.9 });
+  });
+
+  it('datos raros (recargos mayores que el total): no inventa negativos', () => {
+    expect(itemPriceHead(item(1, 2, [3]))).toEqual({ head: 2, total: null });
+  });
+});

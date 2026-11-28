@@ -13,7 +13,7 @@
 import qrcode from 'qrcode-generator';
 import { formatPrice } from '@/lib/utils';
 import { ticketStrings, type TicketStrings } from './ticket-i18n';
-import type { TicketData, TicketItem, TicketLine } from './ticket-data';
+import { itemPriceHead, type TicketData, type TicketItem, type TicketLine } from './ticket-data';
 
 const mm = (px: number) => `${(px * 0.125).toFixed(2)}mm`;
 
@@ -52,10 +52,12 @@ function modLine(l: TicketLine, money: (n: number) => string): string {
 }
 
 function itemHtml(item: TicketItem, t: TicketStrings, money: (n: number) => string, first: boolean): string {
+  const price = itemPriceHead(item);
   return `<div class="item">
     ${first ? '' : '<div class="item-sep"></div>'}
-    <div class="item-head"><span class="qty${item.qty > 1 ? ' many' : ''}">${item.qty}</span><span class="item-name">${esc(item.name)}</span><span class="item-price">${esc(money(item.lineTotal))}</span></div>
+    <div class="item-head"><span class="qty${item.qty > 1 ? ' many' : ''}">${item.qty}</span><span class="item-name">${esc(item.name)}</span><span class="item-price">${esc(money(price.head))}</span></div>
     ${item.lines.length ? `<div class="mods">${item.lines.map((l) => modLine(l, money)).join('')}</div>` : ''}
+    ${price.total !== null ? `<div class="mod item-total"><span class="l">${esc(t.itemTotal)} (×${item.qty})</span><span class="r">${esc(money(price.total))}</span></div>` : ''}
     ${item.notes ? `<div class="box item-note"><span class="lbl">${esc(t.noteLabel)}</span> ${esc(item.notes)}</div>` : ''}
   </div>`;
 }
@@ -154,6 +156,7 @@ export function buildTicketHTML(d: TicketData): string {
   .mod.sub { padding-left: ${mm(102)}; }
   .mod .l { flex: 1; padding-right: ${mm(12)}; }
   .mod .r { white-space: nowrap; }
+  .mod.item-total { font-weight: 900; padding-top: ${mm(4)}; }
   .item-note { margin: ${mm(8)} ${mm(14)} 0 ${mm(76)}; font-size: ${mm(26)}; }
   .order-note { margin: ${mm(14)} ${mm(14)} 0; }
   .utensils { display: flex; align-items: center; justify-content: space-between; padding: 0 ${mm(14)}; font-size: ${mm(26)}; }

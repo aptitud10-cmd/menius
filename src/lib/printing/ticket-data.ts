@@ -36,6 +36,19 @@ export interface TicketItem {
   notes?: string;
 }
 
+/**
+ * Precio al lado del nombre: con recargos debajo ("Add Bacon +$3.00") va el del plato solo,
+ * igual que la tablet, para que la columna sume (Pedro 2026-11-28: "$15.95 + $3.00" se
+ * leía como $18.95). Con 2 o más unidades, además el total del artículo.
+ */
+export function itemPriceHead(item: TicketItem): { head: number; total: number | null } {
+  const extra = item.lines.reduce((s, l) => s + (l.price > 0 ? l.price : 0), 0);
+  if (extra <= 0) return { head: item.lineTotal, total: null };
+  const head = Math.round((item.lineTotal / item.qty - extra) * 100) / 100;
+  if (head < 0) return { head: item.lineTotal, total: null };
+  return { head, total: item.qty > 1 ? item.lineTotal : null };
+}
+
 export interface TicketData {
   kind: TicketKind;
   /** Hora de la reimpresión ya formateada ("3:10 AM"). */

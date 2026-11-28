@@ -50,6 +50,8 @@ export interface TicketStrings {
   utensilsLabel: string;
   yes: string;
   no: string;
+  /** Total de un artículo con 2+ unidades y recargos ("Item total (×2)"). */
+  itemTotal: string;
   collectCashTitle: string;
   /** Quién cobra, debajo de COLLECT CASH (según el tipo de pedido). */
   cashWho: Record<'delivery' | 'pickup' | 'dine_in', string>;
@@ -96,6 +98,7 @@ const en: TicketStrings = {
   utensilsLabel: 'Utensils & napkins',
   yes: 'YES',
   no: 'NO',
+  itemTotal: 'Item total',
   collectCashTitle: 'COLLECT CASH',
   cashWho: { delivery: 'Driver collects at the door', pickup: 'Customer pays at pickup', dine_in: 'Customer pays at the table' },
   paidTitle: 'PAID ONLINE',
@@ -141,6 +144,7 @@ const es: TicketStrings = {
   utensilsLabel: 'Cubiertos y servilletas',
   yes: 'SÍ',
   no: 'NO',
+  itemTotal: 'Total del plato',
   collectCashTitle: 'COBRAR EFECTIVO',
   cashWho: { delivery: 'Cobra el repartidor', pickup: 'Paga al recoger', dine_in: 'Paga en la mesa' },
   paidTitle: 'PAGADO EN LÍNEA',

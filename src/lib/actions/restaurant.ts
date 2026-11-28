@@ -1009,7 +1009,7 @@ export async function createModifierGroup(
 }
 
 /** modifier_groups.ticket_layout (check en la base). */
-const TICKET_LAYOUTS = ["line", "indent", "inline", "plate", "cook"];
+const TICKET_LAYOUTS = ["line", "indent", "inline", "plate", "cook", "name"];
 
 export async function updateModifierGroup(
   id: string,

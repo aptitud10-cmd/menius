@@ -84,7 +84,7 @@ type GroupFormState = {
   ticket_layout: TicketLayout;
 };
 
-type TicketLayout = 'line' | 'indent' | 'inline' | 'plate' | 'cook';
+type TicketLayout = 'line' | 'indent' | 'inline' | 'plate' | 'cook' | 'name';
 
 const EMPTY_GROUP_FORM: GroupFormState = {
   name: '',
@@ -156,6 +156,12 @@ function TicketFormatFields({ label, layout, sample, hasParent, lang, onChange }
         ? 'Doneness of a meat: "Side of Bacon : Crispy". "Regular" is not written.'
         : 'Cocción de una carne: "Side of Bacon : Crispy". "Regular" no se escribe.',
     },
+    {
+      v: 'name', l: en ? 'Dish name' : 'Nombre del plato',
+      d: en
+        ? 'The choice becomes the dish name on the ticket: "Sodas — Pepsi, Sprite & more" + Orange Soda → "Orange Soda". With "{option} Milk Shake" → "Chocolate Milk Shake".'
+        : 'La opción elegida pasa a ser el nombre del plato en el ticket: "Sodas — Pepsi, Sprite & more" + Orange Soda → "Orange Soda". Con "{option} Milk Shake" → "Chocolate Milk Shake".',
+    },
   ];
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-3 space-y-2.5">
@@ -191,7 +197,7 @@ function TicketFormatFields({ label, layout, sample, hasParent, lang, onChange }
           : layout === 'inline' ? <><span className="text-gray-400">… / </span>{preview}</>
           : layout === 'indent' ? <>{'  ↳ '}{preview}</>
           : layout === 'cook' ? <><span className="text-gray-400">… : </span>{preview}</>
-          : layout === 'plate' ? <><span className="text-gray-400">1 </span>{preview}</>
+          : layout === 'plate' || layout === 'name' ? <><span className="text-gray-400">1 </span>{preview}</>
           : preview}
       </div>
     </div>
@@ -1775,7 +1781,7 @@ export function ModifierGroupsEditor({ groups, productId, onUpdate, locale: loca
                     depends_on_option_ids: dependencyIds(group),
                     translations: fromContentTranslations(group.translations),
                     ticket_label: group.ticket_label ?? '',
-                    ticket_layout: (['line', 'indent', 'inline', 'plate', 'cook'].includes(group.ticket_layout ?? '') ? group.ticket_layout : 'line') as TicketLayout,
+                    ticket_layout: (['line', 'indent', 'inline', 'plate', 'cook', 'name'].includes(group.ticket_layout ?? '') ? group.ticket_layout : 'line') as TicketLayout,
                   });
                 }}
                 onUpdateGroup={handleUpdateGroup}
