@@ -15,8 +15,8 @@
  *                   si no depende de nada, al nombre del plato: "Cheeseburger Deluxe")
  *                   | 'plate' (va en su propio plato: para el personal es un artículo aparte,
  *                   "1 Side of Bacon", igual que si se pidiera suelto — ver splitPlates)
- *                   | 'cook' (la cocción de una carne: "Side of Bacon : Crispy"; la estándar,
- *                   Regular, no se escribe). Pedro 2026-11-28.
+ *                   | 'cook' (la cocción de una carne, en su línea debajo de la carne:
+ *                   "Side of Bacon" / "Crispy"; la estándar, Regular, no se escribe). Pedro 2026-11-28.
  *                   | 'name' (la elección ES el nombre en el ticket: "Sodas — Pepsi, Sprite & more"
  *                   + Orange Soda → "Orange Soda"; con plantilla, "{option} Milk Shake"). 2026-11-28.
  * Un grupo condicional (depends_on_option_id) siempre va debajo de la opción que lo abre.
@@ -89,7 +89,16 @@ export function renderTicketLabel(template: string | null | undefined, rawOption
   const option = rawOption.split(' — ')[0].trim() || rawOption;
   const t = template?.trim();
   if (!t) return option;
-  return t.includes('{option}') ? t.split('{option}').join(option) : `${t} ${option}`;
+  const parts = t.split('{option}');
+  if (parts.length === 1) return `${t} ${option}`;
+  if (parts.length > 2) return parts.join(option);
+  // Sin repetir la palabra: "Green Tea" + "{option} Tea" → "Green Tea" (no "Green Tea Tea");
+  // "Cream Cheese" + "with {option} cheese" → "with Cream Cheese".
+  let after = parts[1];
+  const next = /^\s+(\S+)/.exec(after);
+  const last = option.split(/\s+/).pop() ?? '';
+  if (next && next[1].toLowerCase() === last.toLowerCase()) after = after.slice(next[0].length);
+  return parts[0] + option + after;
 }
 
 interface Node {
@@ -121,21 +130,25 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
     for (const o of sel.options) {
       const text = renderTicketLabel(sel.group.ticket_label, o.name);
       const price = Number(o.price_delta) || 0;
-      // Cocción de una carne: "Side of Bacon : Crispy". Regular no se escribe (si tuviera
-      // recargo, el recargo igual se suma). Pegada a la carne de la que depende, o al nombre
-      // del plato cuando la carne ES el plato ("Side of Bacon" suelto).
+      // Cocción de una carne: en su propia línea, debajo de la carne ("1 Side of Bacon" /
+      // "Crispy"). El nombre queda corto y siempre igual (la cocina lo cuenta junto en All
+      // Day) y la cocción se lee como cualquier otra opción. Regular no se escribe; si
+      // tuviera recargo, el recargo igual se suma. Pedro 2026-11-28.
       if (layout === 'cook' && (parent || top)) {
-        const std = isStandardCook(o.name);
-        if (parent) {
-          if (!std) parent.text += ` : ${text}`;
-          parent.price = round2(parent.price + price);
-          if (addon && price > 0) parent.addon = true;
-          nodeByOption.set(o.id, parent);
-        } else if (!std || price > 0) {
-          const node: Node = { text: std ? '' : `: ${text}`, price, indent: false, children: [] };
-          titles.push(node);
-          nodeByOption.set(o.id, node);
+        if (isStandardCook(o.name)) {
+          if (parent) {
+            parent.price = round2(parent.price + price);
+            nodeByOption.set(o.id, parent);
+          } else if (price > 0) {
+            const node: Node = { text: '', price, indent: false, children: [] };
+            titles.push(node);
+            nodeByOption.set(o.id, node);
+          }
+          continue;
         }
+        const node: Node = { text, price, indent: false, ...(addon && price > 0 ? { addon: true } : {}), children: [] };
+        (parent ? parent.children : roots).push(node);
+        nodeByOption.set(o.id, node);
         continue;
       }
       // La elección es el nombre: "Orange Soda" en vez de "Sodas — Pepsi, Sprite & more".

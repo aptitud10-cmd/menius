@@ -9,9 +9,10 @@ import type { OrderItem } from '@/types';
 
 /**
  * Pedro 2026-11-28: la carne elegida "en su propio plato" dentro del Avocado Toast tiene
- * que salir en el ticket igual que la carne pedida suelta, como un artículo más:
- *   1 Side of Bacon              1 Side of Bacon : Crispy
- *   1 Side of Sausage : Split    (Regular no se escribe)
+ * que salir en el ticket igual que la carne pedida suelta, como un artículo más, con la
+ * cocción en su línea debajo (Regular no se escribe):
+ *   1 Side of Bacon              1 Side of Bacon
+ *                                  Crispy
  */
 const g = (id: string, sort: number, extra: Partial<LineSelection['group']> = {}) => ({ id, name: id, sort_order: sort, ...extra });
 const o = (id: string, price = 0) => ({ id, name: id, price_delta: price });
@@ -29,31 +30,33 @@ function toastWithBacon(cook: string) {
 }
 
 describe('carne en su propio plato (ticket_layout plate + cook)', () => {
-  it('Regular no se escribe; lo distinto va con " : "', () => {
-    expect(toastWithBacon('Regular').find((l) => l.plate)?.text).toBe('Side of Bacon');
-    expect(toastWithBacon('Crispy').find((l) => l.plate)?.text).toBe('Side of Bacon : Crispy');
-    expect(toastWithBacon('Extra Crispy').find((l) => l.plate)?.text).toBe('Side of Bacon : Extra Crispy');
+  it('Regular no se escribe; lo distinto va en su línea debajo de la carne', () => {
+    expect(splitPlates(toastWithBacon('Regular')).plates).toEqual([{ name: 'Side of Bacon', unitPrice: 6.95, lines: [] }]);
+    expect(splitPlates(toastWithBacon('Extra Crispy')).plates).toEqual([
+      { name: 'Side of Bacon', unitPrice: 6.95, lines: [{ text: 'Extra Crispy', price: 0, indent: false }] },
+    ]);
   });
 
   it('el personal la ve como artículo aparte con su precio; el total no cambia', () => {
     const { lines, plates } = splitPlates(toastWithBacon('Crispy'));
     expect(lines.map((l) => l.text)).toEqual(['Eggs: Poached', 'Italian dressing']);
-    expect(plates).toEqual([{ name: 'Side of Bacon : Crispy', unitPrice: 6.95, lines: [] }]);
+    expect(plates).toEqual([{ name: 'Side of Bacon', unitPrice: 6.95, lines: [{ text: 'Crispy', price: 0, indent: false }] }]);
     expect(platesTotal(plates)).toBe(6.95);
   });
 
-  it('la carne suelta del menú sale igual ("Side of Bacon : Crispy" / "Side of Bacon")', () => {
+  it('la carne suelta del menú sale igual ("Side of Bacon" + "Crispy" debajo)', () => {
     const crispy = buildModLines([{ group: g('How would you like your bacon?', 0, COOK), options: [o('Crispy')] }]);
-    expect(withTitle('Side of Bacon', crispy).name).toBe('Side of Bacon : Crispy');
+    expect(withTitle('Side of Bacon', crispy)).toEqual({ name: 'Side of Bacon', lines: [{ text: 'Crispy', price: 0, indent: false }], price: 0 });
     const regular = buildModLines([{ group: g('How would you like your bacon?', 0, COOK), options: [o('Regular')] }]);
     expect(withTitle('Side of Bacon', regular)).toEqual({ name: 'Side of Bacon', lines: [], price: 0 });
     const split = buildModLines([{ group: g('How would you like your sausage?', 0, COOK), options: [o('Split')] }]);
-    expect(withTitle('Side of Sausage', split).name).toBe('Side of Sausage : Split');
+    expect(withTitle('Side of Sausage', split).lines.map((l) => l.text)).toEqual(['Split']);
   });
 
   it('la marca sobrevive a guardarse en el pedido (modifier_lines)', () => {
     const stored = JSON.parse(JSON.stringify(toastWithBacon('Crispy')));
-    expect(splitPlates(orderItemModLines({ modifier_lines: stored })).plates[0].name).toBe('Side of Bacon : Crispy');
+    const [plate] = splitPlates(orderItemModLines({ modifier_lines: stored })).plates;
+    expect([plate.name, plate.lines.map((l) => l.text)]).toEqual(['Side of Bacon', ['Crispy']]);
   });
 
   it('side suelto con Regular: la foto vacía no cae a la opción cruda (pedido #005)', () => {
@@ -91,12 +94,13 @@ describe('carne en su propio plato (ticket_layout plate + cook)', () => {
   it('cocina y Counter: la carne aparte con la misma cantidad que el plato', () => {
     const raw = { qty: 2, product: { id: 'toast', name: 'Avocado Toast', station_id: null, category: { send_to_kitchen: true } }, modifier_lines: toastWithBacon('Crispy') };
     const k = kitchenItems([raw as unknown as KitchenRawItem]);
-    expect(k.map((i) => [i.qty, i.name])).toEqual([[2, 'Avocado Toast'], [2, 'Side of Bacon : Crispy']]);
+    expect(k.map((i) => [i.qty, i.name])).toEqual([[2, 'Avocado Toast'], [2, 'Side of Bacon']]);
     expect(new Set(k.map((i) => i.index)).size).toBe(2); // tachar la carne no tacha el toast
     expect(k[1].productId).toBeNull(); // "agotar" con toque largo no apaga el toast
 
     const c = parseItems({ ...raw, unit_price: 22.9, line_total: 45.8 } as unknown as OrderItem);
-    expect(c.map((i) => [i.qty, i.name, i.lineTotal])).toEqual([[2, 'Avocado Toast', 31.9], [2, 'Side of Bacon : Crispy', 13.9]]);
+    expect(c.map((i) => [i.qty, i.name, i.lineTotal])).toEqual([[2, 'Avocado Toast', 31.9], [2, 'Side of Bacon', 13.9]]);
+    expect(c[1].lines.map((l) => l.text)).toEqual(['Crispy']);
     expect(c[0].basePrice).toBe(15.95);
   });
 });

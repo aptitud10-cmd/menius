@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildModLines, orderItemModLines, withTitle } from '@/lib/modifier-lines';
+import { buildModLines, orderItemModLines, renderTicketLabel, withTitle } from '@/lib/modifier-lines';
 import { itemPriceHead, type TicketItem } from '@/lib/printing/ticket-data';
 
 /**
@@ -24,6 +24,14 @@ describe("ticket_layout 'name': la elección es el nombre", () => {
     const t = withTitle('Milk Shake', lines);
     expect(t.name).toBe('Chocolate Milk Shake');
     expect(t.lines.map((l) => l.text)).toEqual(['Add Whipped Cream']);
+  });
+
+  it('"{option} Tea" no repite la palabra; "Whole {option}" dice que es entera', () => {
+    expect(renderTicketLabel('{option} Tea', 'Chamomile')).toBe('Chamomile Tea');
+    expect(renderTicketLabel('{option} Tea', 'Green Tea')).toBe('Green Tea');
+    expect(renderTicketLabel('with {option} cheese', 'Cream Cheese')).toBe('with Cream Cheese');
+    expect(renderTicketLabel('Whole {option}', 'Carrot Cake')).toBe('Whole Carrot Cake');
+    expect(renderTicketLabel('with {option} cheese', 'Swiss')).toBe('with Swiss cheese');
   });
 
   it('sobrevive a guardarse en el pedido', () => {
