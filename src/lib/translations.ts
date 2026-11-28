@@ -467,6 +467,8 @@ export interface Translations {
   ckPickupAt: string;
   ckReviewItems: string;
   ckEditInMenu: string;
+  /** Al abrir el checkout: opciones del carrito que ya no valen (lib/cart-freshness). */
+  ckOptionsChanged: (dishes: string) => string;
   ckDateTime: string;
   // CheckoutPageClient — CTA / footer
   retryingLabel: string;
@@ -965,6 +967,7 @@ const es: Translations = {
   ckPickupAt: 'Recoges en',
   ckReviewItems: 'Revisar pedido',
   ckEditInMenu: 'Editar en el menú',
+  ckOptionsChanged: (dishes) => `Cambiaron las opciones de ${dishes}. Toca el plato en tu carrito y vuelve a elegir.`,
   ckDateTime: 'Fecha y hora',
   // CheckoutPageClient — CTA / footer
   retryingLabel: 'Reintentando…',
@@ -1460,6 +1463,7 @@ const en: Translations = {
   ckPickupAt: 'Pick up at',
   ckReviewItems: 'Review order',
   ckEditInMenu: 'Edit in menu',
+  ckOptionsChanged: (dishes) => `The options for ${dishes} changed. Tap the dish in your cart and choose again.`,
   ckDateTime: 'Date & time',
   // CheckoutPageClient — CTA / footer
   retryingLabel: 'Retrying…',

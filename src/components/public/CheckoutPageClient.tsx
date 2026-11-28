@@ -19,7 +19,9 @@ import { useCheckoutStore } from '@/lib/store/checkoutStore';
 import { setPendingPayment } from '@/lib/pending-payment';
 import { cn, formatPrice } from '@/lib/utils';
 import { getTranslations, type Locale } from '@/lib/translations';
-import type { Restaurant, OrderType, PaymentMethod } from '@/types';
+import type { Restaurant, OrderType, PaymentMethod, ModifierGroup, ModifierOption } from '@/types';
+import { checkCartLine } from '@/lib/cart-freshness';
+import { hasHours as optionHasHours, isOptionAvailableAt } from '@/lib/option-hours';
 import { usablePaymentMethods } from '@/lib/payments/online-ready';
 import { trackEvent } from '@/lib/analytics';
 import { trackStoreEvent } from '@/lib/store-traffic';
@@ -112,6 +114,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '' }
   const saveLastOrder = useCartStore((s) => s.saveLastOrder);
   const removeItem = useCartStore((s) => s.removeItem);
   const updateQty = useCartStore((s) => s.updateQty);
+  const replaceItem = useCartStore((s) => s.replaceItem);
   const tableName = useCartStore((s) => s.tableName);
   const welcomeOrderType = useCartStore((s) => s.selectedOrderType);
 
@@ -327,6 +330,55 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '' }
   const [cashChange, setCashChange] = useState<null | 'exact' | number>(null);
   // A9: un error del servidor trae una salida (cambiar dirección, programar…), no solo texto rojo.
   const [orderErrorAction, setOrderErrorAction] = useState<OrderErrorAction>(null);
+
+  // Carrito viejo (la sopa de ayer, una opción borrada, un precio que cambió): se
+  // revisa al abrir, no al tocar "Pagar". Precio nuevo → se actualiza solo, para
+  // que el total en pantalla sea el que se cobra; opción que ya no vale → aviso con
+  // "Editar en el menú". El servidor valida igual (MODIFIERS_CHANGED).
+  useEffect(() => {
+    if (restaurant.id.startsWith('demo')) return;
+    const start = useCartStore.getState().items;
+    const lines = start.filter((it) => it.product.has_modifiers || (it.modifierSelections?.length ?? 0) > 0);
+    if (lines.length === 0) return;
+    let cancelled = false;
+    const cache = new Map<string, Promise<ModifierGroup[] | null>>();
+    const groupsFor = (productId: string) => {
+      let p = cache.get(productId);
+      if (!p) {
+        p = fetch(`/api/product-modifiers?productId=${encodeURIComponent(productId)}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => (d?.modifier_groups as ModifierGroup[] | undefined) ?? null)
+          .catch(() => null);
+        cache.set(productId, p);
+      }
+      return p;
+    };
+    (async () => {
+      const checked = await Promise.all(lines.map(async (it) => ({ it, groups: await groupsFor(it.product.id) })));
+      if (cancelled) return;
+      // Misma gracia que el servidor (10 min) para opciones con horario.
+      const local = inTimeZone(new Date(), restaurant.timezone || 'UTC');
+      const isAvailable = (o: ModifierOption) => !o.sold_out && (!optionHasHours(o) || isOptionAvailableAt(o, local, 10));
+      const stale: string[] = [];
+      for (const { it, groups } of checked) {
+        if (!groups) continue; // sin red: decide el servidor al pagar
+        // Solo si la línea sigue igual (el cliente pudo cambiarla mientras tanto).
+        const idx = useCartStore.getState().items.indexOf(it);
+        if (idx < 0) continue;
+        const r = checkCartLine(it, groups, isAvailable);
+        if (r.kind === 'stale') stale.push(`"${withTitle(it.product.name, cartModLines(it.modifierSelections)).name}"`);
+        else if (r.kind === 'refresh') replaceItem(idx, it.product, it.variant, it.extras, it.qty, it.notes, r.selections);
+      }
+      if (stale.length > 0) {
+        setOrderError(t.ckOptionsChanged(stale.join(', ')));
+        setOrderErrorAction('menu');
+      }
+    })();
+    return () => { cancelled = true; };
+  // Una vez al abrir: lo que cambie después lo valida el servidor.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Escritorio: el botón va dentro de la tarjeta de acciones, no en la barra de abajo.
   const [isDesktop, setIsDesktop] = useState(false);
   useEffect(() => {
