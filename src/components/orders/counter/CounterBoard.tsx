@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AlertOctagon, AlertTriangle, CheckCircle2, Clock, Navigation } from 'lucide-react';
 import type { Order } from '@/types';
 import { cn } from '@/lib/utils';
-import { KindTag } from './KindTag';
+import { KindTag, NewCustomerTag } from './KindTag';
 import { customerFlagLabel, type CustomerFlag } from '@/lib/customer-incidents';
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import {
@@ -236,6 +236,7 @@ export function OrderCard({
           <KindTag order={order} T={T} />
           <span className="tabular-nums">#{shortNum}</span>
           <span className="inline-flex items-center gap-2 whitespace-nowrap"><span aria-hidden className="max-[479px]:hidden" style={{ color: C.faint }}>·</span>{T.items(itemCount(order))}</span>
+          <NewCustomerTag order={order} T={T} />
           {paidOnline && (
             <span className="inline-flex items-center gap-1 whitespace-nowrap">
               <CheckCircle2 className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />{T.paidOnline}
@@ -358,6 +359,7 @@ function CompactRow({ order, T, currency, busy, fresh, tight, onOpen, onPrimary,
         <div className="mt-1 flex items-center gap-x-2.5 gap-y-1 flex-wrap text-[16px] font-medium" style={{ color: C.sub }}>
           <KindTag order={order} T={T} />
           <span className="tabular-nums">#{shortOrderNumber(order.order_number)}</span>
+          <NewCustomerTag order={order} T={T} />
           {allergies.length > 0 && (
             // La alergia no se apaga al aceptar: sigue en rojo sólido.
             <span className="max-w-full truncate rounded-lg px-2 py-0.5 text-[15px] font-bold" style={{ background: C.critical, color: C.onCritical }}>

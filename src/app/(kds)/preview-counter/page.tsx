@@ -45,7 +45,7 @@ const ORDERS: Order[] = [
   order({
     // Cliente marcado: un delivery anterior no lo recibió (customer-incidents).
     customer_flag: { incident_count: 1, last_incident: 'not_received', last_incident_at: ago(60 * 24 * 3) },
-    id: 'o1', order_number: 'ORD-261110-014', status: 'pending', customer_name: 'Maria Gonzalez',
+    id: 'o1', customer_order_count: 1, order_number: 'ORD-261110-014', status: 'pending', customer_name: 'Maria Gonzalez',
     customer_phone: '+1 718 555 0142', order_type: 'delivery', delivery_address: '32-15 94th St, East Elmhurst, NY',
     payment_method: 'cash', total: 38.4, created_at: ago(1),
     items: [
@@ -64,7 +64,7 @@ const ORDERS: Order[] = [
     ],
   }),
   order({
-    id: 'o2', order_number: 'ORD-261110-015', status: 'pending', customer_name: 'James Lee',
+    id: 'o2', customer_order_count: 19, order_number: 'ORD-261110-015', status: 'pending', customer_name: 'James Lee',
     order_type: 'pickup', payment_method: 'cash', total: 22.1, created_at: ago(0.5),
     items: [
       item('p3', 1, 'Chicken Parm Hero', 13.95, { notes: 'ALLERGY: no nuts' }),
@@ -72,7 +72,7 @@ const ORDERS: Order[] = [
     ],
   }),
   order({
-    id: 'o3', order_number: 'ORD-261110-011', status: 'preparing', customer_name: 'Ana Ruiz',
+    id: 'o3', customer_order_count: 1, order_number: 'ORD-261110-011', status: 'preparing', customer_name: 'Ana Ruiz',
     order_type: 'dine_in', table_name: 'Mesa 4', total: 41.75, created_at: ago(12), estimated_ready_minutes: 15,
     items: [
       item('p5', 1, 'Porterhouse Steak', 32.95, { mods: [['Temperature', 'Medium rare'], ['Side', 'Mashed Potatoes']] }),

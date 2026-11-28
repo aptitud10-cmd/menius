@@ -8,7 +8,7 @@ import {
   C, RAISED, type CounterText, PREP_CHOICES, money, parseItems, isAllergyText, stripNoteLabel,
   minsSince, minsLeft, isClosed,
 } from './ui';
-import { KindTag } from './KindTag';
+import { KindTag, NewCustomerTag } from './KindTag';
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import { PhotoViewer } from './PhotoViewer';
 import { primaryAction, CustomerFlagLine, AllergyBlock, type PrimaryKind } from './CounterBoard';
@@ -75,9 +75,11 @@ export function OrderSheet({
               {/* En el celular el nombre baja a dos líneas en vez de cortarse ("Maria Gon…"). */}
               <h2 className="font-bold text-[22px] sm:text-[26px] leading-tight tracking-[-0.02em] line-clamp-2 sm:line-clamp-1 wrap-break-word">{order.customer_name || '—'}</h2>
               <KindTag order={order} T={T} />
+              <NewCustomerTag order={order} T={T} />
             </div>
             <p className="text-[16px] font-medium tabular-nums" style={{ color: C.sub }}>
               #{shortNum} · {T.minAgo(minsSince(order.created_at))}
+              {(order.customer_order_count ?? 0) > 1 && ` · ${T.ordersCount(order.customer_order_count as number)}`}
               {order.scheduled_for && ` · ${T.scheduledFor(new Date(order.scheduled_for).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}`}
             </p>
           </div>

@@ -499,6 +499,7 @@ CREATE TABLE public.orders (
   delivery_lat double precision,
   delivery_lng double precision,
   customer_id uuid,
+  customer_order_count integer,
   shift_id uuid,
   customer_arrived_at timestamp with time zone,
   driver_wait_started_at timestamp with time zone,

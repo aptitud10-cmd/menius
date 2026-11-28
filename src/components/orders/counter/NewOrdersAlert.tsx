@@ -5,7 +5,7 @@ import type { Order } from '@/types';
 import {
   C, type CounterText, PREP_CHOICES, money, scheduledWhen, parseItems, isAllergyText, stripNoteLabel,
 } from './ui';
-import { KindTag } from './KindTag';
+import { KindTag, NewCustomerTag } from './KindTag';
 import { AllergyBlock, CustomerFlagLine } from './CounterBoard';
 
 /**
@@ -138,6 +138,7 @@ function AlertBody({
         <h1 className="mt-1 font-bold leading-[1.05] tracking-[-0.03em] text-[40px] min-[880px]:text-[56px] wrap-break-word" style={onBg(C.ink)}>
           {order.customer_name || '—'}
         </h1>
+        {order.customer_order_count === 1 && <div className="-mt-1"><NewCustomerTag order={order} T={T} size="lg" /></div>}
 
         <div className="flex items-center gap-x-2.5 gap-y-1 flex-wrap text-[19px] min-[880px]:text-[22px] font-medium" style={onBg(C.ink)}>
           <KindTag order={order} T={T} size="lg" color={flashing ? C.onAccent : undefined} />

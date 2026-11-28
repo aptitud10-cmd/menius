@@ -323,6 +323,8 @@ export interface Order {
   cancellation_reason?: string | null;
   /** Cliente del CRM (lo pone el trigger al crear el pedido). */
   customer_id?: string | null;
+  /** Pedidos del cliente en el restaurante hasta este, incluido (1 = cliente nuevo). Lo pone el trigger link_order_to_customer. */
+  customer_order_count?: number | null;
   /** Cancelado por culpa del cliente (customer-incidents). */
   incident?: 'not_received' | 'not_paid' | null;
   // joined

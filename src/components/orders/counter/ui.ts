@@ -122,6 +122,9 @@ const ES = {
   late: (m: number) => `atrasado ${m} min`,
   waiting: (m: number) => `esperando ${m} min`,
   paidOnline: 'Pagado online',
+  // Como Uber (Pedro 2026-11-28): primer pedido del cliente en el restaurante.
+  newCustomer: 'Cliente nuevo',
+  ordersCount: (n: number) => `${n} pedidos`,
   cash: 'Efectivo',
   delivery: 'Delivery',
   pickup: 'Recoger',
@@ -320,6 +323,8 @@ const EN: Dict = {
   late: (m) => `${m} min late`,
   waiting: (m) => `waiting ${m} min`,
   paidOnline: 'Paid online',
+  newCustomer: 'New customer',
+  ordersCount: (n) => `${n} orders`,
   cash: 'Cash',
   delivery: 'Delivery',
   pickup: 'Pickup',
