@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildModLines, orderItemModLines, renderTicketLabel, withTitle } from '@/lib/modifier-lines';
 import { itemPriceHead, type TicketItem } from '@/lib/printing/ticket-data';
+import { ticketStrings } from '@/lib/printing/ticket-i18n';
 
 /**
  * Pedro 2026-11-28 (pedido #005):
@@ -42,6 +43,15 @@ describe("ticket_layout 'name': la elección es el nombre", () => {
   it('pedidos viejos (sin la marca) siguen como antes', () => {
     const old = [{ text: 'Orange Soda', price: 0, indent: false }];
     expect(withTitle('Sodas — Pepsi, Sprite & more', orderItemModLines({ modifier_lines: old })).name).toBe('Sodas — Pepsi, Sprite & more');
+  });
+});
+
+describe('cliente nuevo / pedido nº (como Uber)', () => {
+  it('ordinales en inglés y español', () => {
+    const en = ticketStrings('en').nthOrder;
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 103, 111].map(en)).toEqual(
+      ['1st order', '2nd order', '3rd order', '4th order', '11th order', '12th order', '13th order', '21st order', '22nd order', '103rd order', '111th order']);
+    expect(ticketStrings('es').nthOrder(19)).toBe('Pedido nº 19');
   });
 });
 

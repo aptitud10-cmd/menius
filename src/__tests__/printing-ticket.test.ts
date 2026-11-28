@@ -252,7 +252,7 @@ describe('buildTicketHTML (navegador)', () => {
     it(`html: ${name}`, () => {
       const d = toTicketData(c);
       const html = buildTicketHTML(d);
-      expect(html).toContain(`>#${d.shortNumber}<`);
+      expect(html).toContain(`<span class="hash">#</span>${d.shortNumber}<`);
       expect(html).toContain('print-color-adjust: exact');
       if (outDir) writeFileSync(path.join(outDir, `${name}.html`), html);
     });

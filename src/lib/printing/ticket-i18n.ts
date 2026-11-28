@@ -52,6 +52,10 @@ export interface TicketStrings {
   no: string;
   /** Total de un artículo con 2+ unidades y recargos ("Item total (×2)"). */
   itemTotal: string;
+  /** Debajo del nombre, como Uber: primer pedido del cliente en el restaurante. */
+  newCustomer: string;
+  /** "19th order" / "Pedido nº 19". */
+  nthOrder: (n: number) => string;
   collectCashTitle: string;
   /** Quién cobra, debajo de COLLECT CASH (según el tipo de pedido). */
   cashWho: Record<'delivery' | 'pickup' | 'dine_in', string>;
@@ -99,6 +103,11 @@ const en: TicketStrings = {
   yes: 'YES',
   no: 'NO',
   itemTotal: 'Item total',
+  newCustomer: 'NEW CUSTOMER',
+  nthOrder: (n) => {
+    const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+    return `${n}${s} order`;
+  },
   collectCashTitle: 'COLLECT CASH',
   cashWho: { delivery: 'Driver collects at the door', pickup: 'Customer pays at pickup', dine_in: 'Customer pays at the table' },
   paidTitle: 'PAID ONLINE',
@@ -145,6 +154,8 @@ const es: TicketStrings = {
   yes: 'SÍ',
   no: 'NO',
   itemTotal: 'Total del plato',
+  newCustomer: 'CLIENTE NUEVO',
+  nthOrder: (n) => `Pedido nº ${n}`,
   collectCashTitle: 'COBRAR EFECTIVO',
   cashWho: { delivery: 'Cobra el repartidor', pickup: 'Paga al recoger', dine_in: 'Paga en la mesa' },
   paidTitle: 'PAGADO EN LÍNEA',

@@ -175,11 +175,23 @@ function OrderTicket({ d }: { d: TicketData }) {
           </div>
         ) : null}
       </div>
-      <Txt size={130} weight={900} style={{ lineHeight: 1, letterSpacing: -2, padding: `6px ${PAD}px 0` }}>{`#${d.shortNumber}`}</Txt>
+      {/* El "#" chico y arriba (Pedro 2026-11-28: a 130 px pesaba tanto como el número). */}
+      <div style={{ display: 'flex', alignItems: 'flex-start', padding: `6px ${PAD}px 0` }}>
+        <Txt size={60} weight={700} style={{ lineHeight: 1, marginTop: 16, marginRight: 6 }}>#</Txt>
+        <Txt size={130} weight={900} style={{ lineHeight: 1, letterSpacing: -2 }}>{d.shortNumber}</Txt>
+      </div>
 
       {/* 3. El nombre se dice en voz alta: grande y fuera del negro. */}
       {d.customerName ? (
         <Txt size={56} weight={900} style={{ lineHeight: 1.05, padding: `12px ${PAD}px 0` }}>{d.customerName}</Txt>
+      ) : null}
+      {/* Como Uber: cliente nuevo en recuadro (que se note); si no, cuántos pedidos lleva. */}
+      {d.customerOrders === 1 ? (
+        <div style={{ display: 'flex', padding: `10px ${PAD}px 0` }}>
+          <div style={{ display: 'flex', border: `3px solid ${BLACK}`, padding: '2px 10px', fontSize: 24, fontWeight: 900, letterSpacing: 1 }}>{t.newCustomer}</div>
+        </div>
+      ) : d.customerOrders ? (
+        <Txt size={26} style={{ padding: `6px ${PAD}px 0` }}>{t.nthOrder(d.customerOrders)}</Txt>
       ) : null}
 
       {/* 4. Alergia: el otro invertido. Seguridad, no decoración. */}

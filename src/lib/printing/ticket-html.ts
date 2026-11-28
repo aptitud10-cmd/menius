@@ -123,7 +123,11 @@ export function buildTicketHTML(d: TicketData): string {
   .side-k { font-size: ${mm(20)}; margin-right: ${mm(10)}; }
   .side-v { font-size: ${mm(38)}; }
   .num { font-size: ${mm(130)}; line-height: 1; padding: ${mm(6)} ${mm(14)} 0; letter-spacing: ${mm(-2)}; }
+  .num .hash { font-size: ${mm(60)}; font-weight: 700; vertical-align: top; position: relative; top: ${mm(16)}; margin-right: ${mm(6)}; }
   .customer { font-size: ${mm(56)}; line-height: 1.05; padding: ${mm(12)} ${mm(14)} 0; }
+  .cust-new { padding: ${mm(10)} ${mm(14)} 0; }
+  .cust-new span { display: inline-block; border: ${mm(3)} solid #000; padding: ${mm(2)} ${mm(10)}; font-size: ${mm(24)}; font-weight: 900; letter-spacing: ${mm(1)}; }
+  .cust-nth { font-size: ${mm(26)}; padding: ${mm(6)} ${mm(14)} 0; }
   .allergy { display: flex; align-items: center; background: #000; color: #fff; padding: ${mm(8)} ${mm(18)}; margin: ${mm(12)} ${mm(8)} 0; }
   .allergy .k { font-size: ${mm(22)}; letter-spacing: ${mm(1)}; }
   .allergy .v { font-size: ${mm(30)}; }
@@ -191,8 +195,9 @@ export function buildTicketHTML(d: TicketData): string {
     <div class="hero-l"><span class="type">${esc(t.orderType[d.orderType])}</span>${d.scheduledDay ? `<span class="sched">${esc(t.scheduled)}</span>` : ''}</div>
     ${side ? `<div class="side"><span class="side-k">${esc(side[0])}</span><span class="side-v">${esc(side[1])}</span></div>` : ''}
   </div>
-  <div class="num">#${esc(d.shortNumber)}</div>
+  <div class="num"><span class="hash">#</span>${esc(d.shortNumber)}</div>
   ${d.customerName ? `<div class="customer">${esc(d.customerName)}</div>` : ''}
+  ${d.customerOrders === 1 ? `<div class="cust-new"><span>${esc(t.newCustomer)}</span></div>` : d.customerOrders ? `<div class="cust-nth">${esc(t.nthOrder(d.customerOrders))}</div>` : ''}
   ${d.allergy ? `<div class="allergy">${ALERT_ICON}<div><div class="k">${esc(t.allergy)}</div><div class="v">${esc(d.allergy)}</div></div></div>` : ''}
   ${delivery}
   <div class="count">${esc(t.itemCount(d.itemCount))}</div>

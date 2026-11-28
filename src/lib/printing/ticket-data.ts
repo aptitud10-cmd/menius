@@ -62,6 +62,8 @@ export interface TicketData {
   /** "ORD-261113-003". */
   orderNumber: string;
   customerName?: string;
+  /** Cuántos pedidos lleva este cliente en el restaurante, contando este (1 = cliente nuevo). Como Uber. */
+  customerOrders?: number;
   /** Hora estimada de listo, en la zona del restaurante ("2:55 AM"). */
   readyAt?: string;
   /** "Sat 11/15 7:30 PM". */
@@ -95,6 +97,7 @@ export interface TicketOrderRow {
   order_number: string;
   customer_name?: string | null;
   customer_phone?: string | null;
+  customer_id?: string | null;
   order_type?: string | null;
   payment_method?: string | null;
   payment_status?: string | null;
@@ -146,6 +149,8 @@ export interface ToTicketDataInput {
   appUrl: string;
   /** Para kind = 'reprint': cuándo se pidió. */
   reprintedAt?: Date;
+  /** Pedidos del cliente hasta este, incluido (lo cuenta loadTicketData). */
+  customerOrders?: number;
 }
 
 const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -287,6 +292,7 @@ export function toTicketData(input: ToTicketDataInput): TicketData {
     shortNumber: shortOrderNumber(o.order_number),
     orderNumber: o.order_number,
     customerName: displayCustomerName(clean(o.customer_name)),
+    ...(input.customerOrders && input.customerOrders > 0 ? { customerOrders: input.customerOrders } : {}),
     readyAt,
     scheduledFor: scheduled ? formatDayTime(scheduled, locale, timeZone) : undefined,
     scheduledDay: scheduled ? formatDayShort(scheduled, locale, timeZone) : undefined,
