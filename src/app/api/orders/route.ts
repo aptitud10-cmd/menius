@@ -639,8 +639,9 @@ export async function POST(request: NextRequest) {
         sel.options.push({ id: o.id, name: o.name, price_delta: o.price_delta });
         byGroup.set(g.id, sel);
       }
-      const lines = buildModLines(Array.from(byGroup.values()));
-      return lines.length > 0 ? lines : null;
+      // Con opciones elegidas se guarda la foto aunque quede vacía: "Side of Turkey Bacon"
+      // + Regular no escribe nada, y con null el ticket caía a la opción cruda ("Regular").
+      return byGroup.size > 0 ? buildModLines(Array.from(byGroup.values())) : null;
     };
     const productsRequiringVariant = new Set(
       (dbVariants ?? []).map((v) => v.product_id),

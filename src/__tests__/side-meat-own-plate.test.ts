@@ -56,6 +56,13 @@ describe('carne en su propio plato (ticket_layout plate + cook)', () => {
     expect(splitPlates(orderItemModLines({ modifier_lines: stored })).plates[0].name).toBe('Side of Bacon : Crispy');
   });
 
+  it('side suelto con Regular: la foto vacía no cae a la opción cruda (pedido #005)', () => {
+    const regular = buildModLines([{ group: g('How would you like your turkey bacon?', 0, COOK), options: [o('Regular')] }]);
+    expect(regular).toEqual([]);
+    const fallback = [{ group_name: 'How would you like your turkey bacon?', option_name: 'Regular', price_delta: 0 }];
+    expect(orderItemModLines({ modifier_lines: regular, order_item_modifiers: fallback })).toEqual([]);
+  });
+
   it('pedidos viejos (sin la marca) se ven como antes', () => {
     const old = [{ text: 'Side Bacon', price: 6.95, indent: false, addon: true }];
     expect(splitPlates(orderItemModLines({ modifier_lines: old }))).toEqual({ lines: [{ text: 'Side Bacon', price: 6.95, indent: false }], plates: [] });
