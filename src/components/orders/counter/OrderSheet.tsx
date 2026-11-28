@@ -5,7 +5,7 @@ import { Printer, MoreHorizontal, X, Phone, Send, Pencil, Bike, History, Ban, Li
 import { prettyPhone } from '@/lib/phone-format';
 import type { Order } from '@/types';
 import {
-  C, RAISED, type CounterText, PREP_CHOICES, money, parseItem, isAllergyText, stripNoteLabel,
+  C, RAISED, type CounterText, PREP_CHOICES, money, parseItems, isAllergyText, stripNoteLabel,
   minsSince, minsLeft, isClosed,
 } from './ui';
 import { KindTag } from './KindTag';
@@ -42,7 +42,7 @@ export function OrderSheet({
   const [showHistory, setShowHistory] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
   const [mins, setMins] = useState(acceptMins);
-  const items = (order.items ?? []).map(parseItem);
+  const items = (order.items ?? []).flatMap(parseItems);
   const action = primaryAction(order, T, mins);
   const shortNum = shortOrderNumber(order.order_number);
   const paidOnline = (order as { payment_status?: string }).payment_status === 'paid';

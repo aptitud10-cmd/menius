@@ -4,7 +4,7 @@
 // cuatro cosas: nuevo (accent: Aceptar y el contador de Nuevos), tipo de pedido
 // (ícono + palabra), tiempo (amber/red) y peligro (critical: la alergia, el único
 // relleno rojo). Pesos 500/600/700, nunca 800.
-import { orderItemModLines, linesTotal, withTitle, type ModLine } from '@/lib/modifier-lines';
+import { orderItemModLines, linesTotal, platesTotal, splitPlates, withTitle, type ModLine } from '@/lib/modifier-lines';
 import type { Order, OrderItem } from '@/types';
 import { PREP_CHOICES, nearestChoice, kitchenMinutes } from '@/lib/orders/eta';
 import { LIGHT_TOKENS, cssVarName, type ThemeToken } from '@/lib/counter-themes';
@@ -559,6 +559,30 @@ export interface ParsedItem {
   extras: { name: string; price: number }[];
   notes: string | null;
   lineTotal: number;
+}
+
+/**
+ * Un ítem del pedido como lo ve el Counter. La carne "en su propio plato" sale como
+ * artículo aparte, igual que en el ticket y la cocina (Pedro 2026-11-28).
+ */
+export function parseItems(item: OrderItem): ParsedItem[] {
+  const main = parseItem(item);
+  const { lines, plates } = splitPlates(main.lines);
+  if (plates.length === 0) return [main];
+  const perUnit = platesTotal(plates);
+  return [
+    { ...main, lines, lineTotal: Math.round((main.lineTotal - perUnit * main.qty) * 100) / 100 },
+    ...plates.map((p): ParsedItem => ({
+      qty: main.qty,
+      name: p.name,
+      variant: null,
+      lines: p.lines,
+      basePrice: Math.round((p.unitPrice - linesTotal(p.lines)) * 100) / 100,
+      extras: [],
+      notes: null,
+      lineTotal: Math.round(p.unitPrice * main.qty * 100) / 100,
+    })),
+  ];
 }
 
 export function parseItem(item: OrderItem): ParsedItem {

@@ -209,8 +209,8 @@ export interface ModifierGroup {
   /** How the chosen option is written on the ticket/Counter/cart, with {option}
    *  ("with {option} cheese"). NULL = the option name as is. See lib/modifier-lines. */
   ticket_label?: string | null;
-  /** 'line' | 'indent' | 'inline' — see lib/modifier-lines. */
-  ticket_layout?: 'line' | 'indent' | 'inline' | null;
+  /** 'line' | 'indent' | 'inline' | 'plate' (own plate: separate item for staff) | 'cook' (meat doneness) — see lib/modifier-lines. */
+  ticket_layout?: 'line' | 'indent' | 'inline' | 'plate' | 'cook' | null;
   /** When set, this group mirrors the content of that origin group: edits fan
    *  out to every sibling that shares the origin. Each product still owns its
    *  own row (product_id stays set), so ordering queries are unaffected.

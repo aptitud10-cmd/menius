@@ -20,7 +20,7 @@ import { buildReceiptHTML, buildKitchenHTML, formatCurrency } from './receipt-fo
 import { buildTicketHTML } from './ticket-html';
 import { PrinterConfig } from './PrinterConfig';
 import { isMeniusNativePrintAvailable, nativePrintReceipt } from './native-bridge';
-import { orderItemModLines, linesTotal, ticketModifierStrings, withTitle } from '@/lib/modifier-lines';
+import { orderItemModLines, linesTotal, platesTotal, splitPlates, ticketModifierStrings, withTitle } from '@/lib/modifier-lines';
 import { isKitchenItem } from '@/lib/kitchen';
 
 const MAX_ATTEMPTS = 3;
@@ -37,7 +37,7 @@ function mapOrderToReceipt(
   taxLabel?: string,
   taxIncluded?: boolean,
 ): ReceiptData {
-  const items: ReceiptLineItem[] = (order.items ?? []).map((item: OrderItem) => {
+  const items: ReceiptLineItem[] = (order.items ?? []).flatMap((item: OrderItem) => {
     const raw = item as any;
     const modifiers: string[] = [];
 
@@ -53,18 +53,35 @@ function mapOrderToReceipt(
     // Opciones: una línea por cosa, como se dice en la cocina, con su precio
     // ("with Swiss cheese	$1.50"). Sueltas ("- Swiss", "- Split") nadie sabía dónde iba cada cosa.
     // "Cheeseburger" + Deluxe → "Cheeseburger Deluxe" (su recargo entra en el precio base).
-    const { name, lines } = withTitle(item.product?.name ?? 'Producto', orderItemModLines(raw));
-    modifiers.push(...ticketModifierStrings(lines, (n) => formatCurrency(n, currency, locale)));
+    const titled = withTitle(item.product?.name ?? 'Producto', orderItemModLines(raw));
+    // La carne "en su propio plato" sale como artículo aparte (Pedro 2026-11-28).
+    const { lines, plates } = splitPlates(titled.lines);
+    const money = (n: number) => formatCurrency(n, currency, locale);
+    modifiers.push(...ticketModifierStrings(lines, money));
 
-    return {
-      qty: item.qty,
-      name,
-      lineTotal: item.line_total ?? item.unit_price * item.qty,
-      basePrice: lines.length > 0 ? Math.round((Number(item.unit_price) - linesTotal(lines)) * 100) / 100 : undefined,
-      modifiers,
-      notes: item.notes ?? undefined,
-      kitchen: isKitchenItem(raw),
-    };
+    const platesUnit = platesTotal(plates);
+    const unit = Number(item.unit_price) - platesUnit;
+    const kitchen = isKitchenItem(raw);
+    return [
+      {
+        qty: item.qty,
+        name: titled.name,
+        lineTotal: Math.round(((item.line_total ?? item.unit_price * item.qty) - platesUnit * item.qty) * 100) / 100,
+        basePrice: lines.length > 0 ? Math.round((unit - linesTotal(lines)) * 100) / 100 : undefined,
+        modifiers,
+        notes: item.notes ?? undefined,
+        kitchen,
+      },
+      ...plates.map((p): ReceiptLineItem => ({
+        qty: item.qty,
+        name: p.name,
+        lineTotal: Math.round(p.unitPrice * item.qty * 100) / 100,
+        basePrice: undefined,
+        modifiers: ticketModifierStrings(p.lines, money),
+        notes: undefined,
+        kitchen,
+      })),
+    ];
   });
 
   const taxAmt = order.tax_amount ? Number(order.tax_amount) : undefined;

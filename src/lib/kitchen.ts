@@ -7,7 +7,7 @@
  * nadie cierre el pedido sin ellas. Si el dato no vino (pedido viejo, select sin la
  * categoría), el ítem va a cocina: es preferible de más que perder un plato.
  */
-import { orderItemModLines, withTitle } from '@/lib/modifier-lines';
+import { orderItemModLines, splitPlates, withTitle } from '@/lib/modifier-lines';
 import { shortOrderNumber as baseShortOrderNumber } from '@/lib/orders/short-number';
 
 export interface KitchenRawItem {
@@ -68,22 +68,34 @@ export function kitchenItems(items: KitchenRawItem[] | undefined, stationId: str
   (items ?? []).forEach((item, index) => {
     if (!isKitchenItem(item)) return;
     if (stationId !== 'all' && item.product?.station_id !== stationId) return;
-    const { name, lines } = itemName(item);
+    const titled = itemName(item);
+    // La carne "en su propio plato" sale como plato aparte (Pedro 2026-11-28).
+    const { lines, plates } = splitPlates(titled.lines);
     const extras = (item.order_item_extras ?? [])
       .map((e) => e.product_extras?.name?.trim())
       .filter((n): n is string => !!n)
       .map((n) => ({ text: `+ ${n}`, indent: false, kind: 'normal' as const }));
+    const base = { index, productId: item.product?.id ?? null, stationId: item.product?.station_id ?? null, qty: item.qty };
     out.push({
-      index,
-      productId: item.product?.id ?? null,
-      stationId: item.product?.station_id ?? null,
-      qty: item.qty,
-      name,
+      ...base,
+      name: titled.name,
       lines: [
         ...lines.map((l) => ({ text: l.text, indent: l.indent, kind: lineKind(l.text) })),
         ...extras,
       ],
       note: item.notes?.trim() ? item.notes.trim() : null,
+    });
+    plates.forEach((p, k) => {
+      out.push({
+        ...base,
+        // Su propio número (tachar la carne no tacha el plato) y sin producto: el toque
+        // largo "agotar" apagaría el plato que la eligió, no la carne.
+        index: index + (k + 1) / 100,
+        productId: null,
+        name: p.name,
+        lines: p.lines.map((l) => ({ text: l.text, indent: l.indent, kind: lineKind(l.text) })),
+        note: null,
+      });
     });
   });
   return out;

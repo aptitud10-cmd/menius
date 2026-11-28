@@ -13,7 +13,7 @@
  *    línea la suma no cierra y el COLLECT cobraría una propina invisible).
  */
 import { shortOrderNumber } from '@/lib/orders/short-number';
-import { orderItemModLines, withTitle } from '@/lib/modifier-lines';
+import { orderItemModLines, platesTotal, splitPlates, withTitle } from '@/lib/modifier-lines';
 import { detectAllergy } from './allergy';
 import { channelOf } from './channel';
 import type { TicketLocale } from './ticket-i18n';
@@ -205,21 +205,24 @@ export function toTicketData(input: ToTicketDataInput): TicketData {
   const orderType: TicketOrderType =
     o.order_type === 'delivery' || o.order_type === 'pickup' ? o.order_type : 'dine_in';
 
-  const items: TicketItem[] = input.items.map((row) => {
-    const { name, lines } = withTitle(row.products?.name || 'Item', orderItemModLines({
+  const items: TicketItem[] = input.items.flatMap((row) => {
+    const titled = withTitle(row.products?.name || 'Item', orderItemModLines({
       modifier_lines: row.modifier_lines,
       order_item_modifiers: (row.order_item_modifiers ?? []).map((m) => ({
         option_name: m.option_name ?? null, price_delta: m.price_delta ?? null,
       })),
     }));
+    // La carne "en su propio plato" sale como artículo aparte (Pedro 2026-11-28).
+    const { lines, plates } = splitPlates(titled.lines);
+    const qty = Math.max(1, num(row.qty));
     const variant = clean(row.product_variants?.name);
     const extras = (row.order_item_extras ?? [])
       .filter((e) => clean(e.product_extras?.name))
       .map((e) => ({ text: String(e.product_extras?.name).trim(), price: num(e.price), indent: false }));
-    return {
-      qty: Math.max(1, num(row.qty)),
-      name,
-      lineTotal: num(row.line_total),
+    const main: TicketItem = {
+      qty,
+      name: titled.name,
+      lineTotal: Math.round((num(row.line_total) - platesTotal(plates) * qty) * 100) / 100,
       lines: [
         ...(variant ? [{ text: variant, price: 0, indent: false }] : []),
         ...lines.map((l) => ({ text: l.text, price: l.price, indent: l.indent })),
@@ -227,6 +230,15 @@ export function toTicketData(input: ToTicketDataInput): TicketData {
       ],
       notes: clean(row.notes),
     };
+    return [
+      main,
+      ...plates.map((p): TicketItem => ({
+        qty,
+        name: p.name,
+        lineTotal: Math.round(p.unitPrice * qty * 100) / 100,
+        lines: p.lines.map((l) => ({ text: l.text, price: l.price, indent: l.indent })),
+      })),
+    ];
   });
 
   const subtotal = Math.round(items.reduce((s, i) => s + i.lineTotal, 0) * 100) / 100;

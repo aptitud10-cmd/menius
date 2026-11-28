@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Order } from '@/types';
 import {
-  C, type CounterText, PREP_CHOICES, money, scheduledWhen, parseItem, isAllergyText, stripNoteLabel,
+  C, type CounterText, PREP_CHOICES, money, scheduledWhen, parseItems, isAllergyText, stripNoteLabel,
 } from './ui';
 import { KindTag } from './KindTag';
 import { AllergyBlock, CustomerFlagLine } from './CounterBoard';
@@ -100,7 +100,7 @@ function AlertBody({
   const [mins, setMins] = useState(initialMins);
   const [left, setLeft] = useState<number | null>(autoAcceptSecs);
   const [fired, setFired] = useState(false);
-  const items = (order.items ?? []).map(parseItem);
+  const items = (order.items ?? []).flatMap(parseItems);
   const paidOnline = (order as { payment_status?: string }).payment_status === 'paid';
 
   useEffect(() => {

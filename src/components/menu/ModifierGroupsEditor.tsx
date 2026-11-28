@@ -84,7 +84,7 @@ type GroupFormState = {
   ticket_layout: TicketLayout;
 };
 
-type TicketLayout = 'line' | 'indent' | 'inline';
+type TicketLayout = 'line' | 'indent' | 'inline' | 'plate' | 'cook';
 
 const EMPTY_GROUP_FORM: GroupFormState = {
   name: '',
@@ -144,6 +144,18 @@ function TicketFormatFields({ label, layout, sample, hasParent, lang, onChange }
         ? (en ? 'Joined to the option it depends on: "Side Bacon / Crispy"' : 'Se pega a la opción de la que depende: "Side Bacon / Crispy"')
         : (en ? 'Joined to the dish name: "Cheeseburger Deluxe"' : 'Se pega al nombre del plato: "Cheeseburger Deluxe"'),
     },
+    {
+      v: 'plate', l: en ? 'Own plate' : 'Plato aparte',
+      d: en
+        ? 'Ticket, Counter and kitchen show it as its own item ("1 Side of Bacon"), like ordering it alone. The customer still sees it inside the dish.'
+        : 'Ticket, Counter y cocina lo muestran como artículo aparte ("1 Side of Bacon"), igual que si se pidiera suelto. El cliente lo sigue viendo dentro del plato.',
+    },
+    {
+      v: 'cook', l: en ? 'Doneness' : 'Cocción',
+      d: en
+        ? 'Doneness of a meat: "Side of Bacon : Crispy". "Regular" is not written.'
+        : 'Cocción de una carne: "Side of Bacon : Crispy". "Regular" no se escribe.',
+    },
   ];
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-3 space-y-2.5">
@@ -178,6 +190,8 @@ function TicketFormatFields({ label, layout, sample, hasParent, lang, onChange }
         {layout === 'inline' && !hasParent ? <><span className="text-gray-400">{en ? 'Dish' : 'Plato'} </span>{preview}</>
           : layout === 'inline' ? <><span className="text-gray-400">… / </span>{preview}</>
           : layout === 'indent' ? <>{'  ↳ '}{preview}</>
+          : layout === 'cook' ? <><span className="text-gray-400">… : </span>{preview}</>
+          : layout === 'plate' ? <><span className="text-gray-400">1 </span>{preview}</>
           : preview}
       </div>
     </div>
@@ -1761,7 +1775,7 @@ export function ModifierGroupsEditor({ groups, productId, onUpdate, locale: loca
                     depends_on_option_ids: dependencyIds(group),
                     translations: fromContentTranslations(group.translations),
                     ticket_label: group.ticket_label ?? '',
-                    ticket_layout: (['line', 'indent', 'inline'].includes(group.ticket_layout ?? '') ? group.ticket_layout : 'line') as TicketLayout,
+                    ticket_layout: (['line', 'indent', 'inline', 'plate', 'cook'].includes(group.ticket_layout ?? '') ? group.ticket_layout : 'line') as TicketLayout,
                   });
                 }}
                 onUpdateGroup={handleUpdateGroup}

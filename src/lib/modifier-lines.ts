@@ -12,7 +12,11 @@
  * Split") y nadie sabía dónde iba cada cosa. Cada grupo dice cómo se escribe:
  *   ticket_label  — plantilla con {option} ("with {option} cheese"). Vacía = el nombre tal cual.
  *   ticket_layout — 'line' | 'indent' | 'inline' (se pega a la opción de la que depende;
- *                   si no depende de nada, al nombre del plato: "Cheeseburger Deluxe").
+ *                   si no depende de nada, al nombre del plato: "Cheeseburger Deluxe")
+ *                   | 'plate' (va en su propio plato: para el personal es un artículo aparte,
+ *                   "1 Side of Bacon", igual que si se pidiera suelto — ver splitPlates)
+ *                   | 'cook' (la cocción de una carne: "Side of Bacon : Crispy"; la estándar,
+ *                   Regular, no se escribe). Pedro 2026-11-28.
  * Un grupo condicional (depends_on_option_id) siempre va debajo de la opción que lo abre.
  *
  * Lo usan el carrito y el checkout (con los grupos del producto) y /api/orders, que guarda
@@ -40,6 +44,12 @@ export interface ModLine {
    * plato por lo que se pidió ("Pastrami Omelette") en vez de dejarla como línea chica.
    */
   choice?: { option: string; of: string[] };
+  /**
+   * Va en su propio plato (ticket_layout 'plate'): el ticket, el Counter y la cocina lo
+   * muestran como artículo aparte ("1 Side of Bacon"). El cliente lo sigue viendo dentro
+   * del plato donde lo eligió.
+   */
+  plate?: boolean;
 }
 
 export interface LineGroup {
@@ -83,9 +93,13 @@ interface Node {
   price: number;
   indent: boolean;
   addon?: boolean;
+  plate?: boolean;
   children: Node[];
   choice?: ModLine['choice'];
 }
+
+/** La cocción estándar de una carne ("Regular") no se escribe en la cocina. */
+const isStandardCook = (option: string) => /^regular$/i.test(option.trim());
 
 export function buildModLines(selections: LineSelection[]): ModLine[] {
   const sorted = [...selections]
@@ -102,6 +116,23 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
     for (const o of sel.options) {
       const text = renderTicketLabel(sel.group.ticket_label, o.name);
       const price = Number(o.price_delta) || 0;
+      // Cocción de una carne: "Side of Bacon : Crispy". Regular no se escribe (si tuviera
+      // recargo, el recargo igual se suma). Pegada a la carne de la que depende, o al nombre
+      // del plato cuando la carne ES el plato ("Side of Bacon" suelto).
+      if (layout === 'cook' && (parent || top)) {
+        const std = isStandardCook(o.name);
+        if (parent) {
+          if (!std) parent.text += ` : ${text}`;
+          parent.price = round2(parent.price + price);
+          if (addon && price > 0) parent.addon = true;
+          nodeByOption.set(o.id, parent);
+        } else if (!std || price > 0) {
+          const node: Node = { text: std ? '' : `: ${text}`, price, indent: false, children: [] };
+          titles.push(node);
+          nodeByOption.set(o.id, node);
+        }
+        continue;
+      }
       // Inline sin padre = se pega al nombre del plato. Lo que dependa de esta opción
       // (el side del Deluxe) queda como línea normal, sin sangría.
       if (top && layout === 'inline') {
@@ -121,7 +152,7 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
         nodeByOption.set(o.id, parent);
         continue;
       }
-      const node: Node = { text, price, indent: layout === 'indent', addon, children: [] };
+      const node: Node = { text, price, indent: layout === 'indent', addon, ...(layout === 'plate' ? { plate: true } : {}), children: [] };
       // Una sola elección, en una pregunta que no depende de otra, con 2+ alternativas.
       if (top && sel.options.length === 1 && (sel.allOptions?.length ?? 0) >= 2) {
         node.choice = { option: o.name, of: sel.allOptions as string[] };
@@ -168,9 +199,10 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
 
   const out: ModLine[] = [];
   const walk = (n: Node, depth: number) => {
-    out.push({ text: n.text, price: n.price, indent: depth > 0 || n.indent, ...(n.addon ? { addon: true } : {}), ...(n.choice && depth === 0 ? { choice: n.choice } : {}) });
+    out.push({ text: n.text, price: n.price, indent: depth > 0 || n.indent, ...(n.addon ? { addon: true } : {}), ...(n.plate ? { plate: true } : {}), ...(n.choice && depth === 0 ? { choice: n.choice } : {}) });
     for (const c of n.children) walk(c, depth + 1);
   };
+  // Un título vacío es la cocción estándar con recargo: suma al plato sin escribir nada.
   for (const t of titles) out.push({ text: t.text, price: t.price, indent: false, title: true });
   for (const t of titles) for (const c of t.children) walk(c, 0);
   for (const r of roots) walk(r, 0);
@@ -200,6 +232,7 @@ export function orderItemModLines(item: {
       .map((l) => ({
         text: l.text as string, price: Number(l.price) || 0, indent: !!l.indent,
         ...(l.title ? { title: true } : {}),
+        ...(l.plate ? { plate: true } : {}),
         ...(isChoice(l.choice) ? { choice: l.choice } : {}),
       }));
   }
@@ -228,7 +261,7 @@ export function withTitle(name: string, lines: ModLine[]): { name: string; lines
   // el KDS decía solo "Bacon" aunque el cliente lo pidió crispy.
   if (chosen) base += attachedTo(chosen);
   return {
-    name: [base, ...parts.map((p) => p.text)].join(' '),
+    name: [base, ...parts.map((p) => p.text).filter(Boolean)].join(' '),
     lines: lines.filter((l) => !l.title && l !== chosen),
     price: linesTotal(chosen ? [...parts, chosen] : parts),
   };
@@ -298,6 +331,52 @@ export function nameWithChoice(name: string, chosen: string, alternatives: strin
 export function customerItemLines(item: Parameters<typeof orderItemModLines>[0] & { product?: { name?: string | null } | null }) {
   const { name, lines } = withTitle(item.product?.name ?? '', orderItemModLines(item));
   return { display_name: name || null, lines: lines.map(({ text, price, indent }) => ({ text, price, indent })) };
+}
+
+export interface PlateItem {
+  /** "Side of Bacon : Crispy" — igual que si se hubiera pedido suelto. */
+  name: string;
+  /** Precio por unidad del plato que la eligió. */
+  unitPrice: number;
+  /** Lo que cuelga de ella (raro: un condicional con línea propia). */
+  lines: ModLine[];
+}
+
+/**
+ * Para el personal (ticket, Counter, cocina): lo que va "en su propio plato" sale como
+ * artículo aparte, con su precio, y deja de estar dentro del plato que la eligió.
+ *
+ *   1 Avocado Toast        $22.90         1 Avocado Toast        $15.95
+ *       Eggs: Poached               →          Eggs: Poached
+ *       Side Bacon  +$6.95                 1 Side of Bacon         $6.95
+ *
+ * El total del pedido no cambia: el precio de la carne se resta del plato. Las líneas con
+ * sangría que siguen a la carne son suyas (un condicional que depende de ella).
+ */
+export function splitPlates(lines: ModLine[]): { lines: ModLine[]; plates: PlateItem[] } {
+  const keep: ModLine[] = [];
+  const plates: PlateItem[] = [];
+  let current: PlateItem | null = null;
+  for (const l of lines) {
+    if (l.plate) {
+      current = { name: l.text, unitPrice: l.price, lines: [] };
+      plates.push(current);
+      continue;
+    }
+    if (current && l.indent && !l.title) {
+      current.lines.push({ ...l, indent: false });
+      current.unitPrice = round2(current.unitPrice + l.price);
+      continue;
+    }
+    current = null;
+    keep.push(l);
+  }
+  return { lines: keep, plates };
+}
+
+/** Lo que suman las carnes aparte por unidad (se resta del precio del plato). */
+export function platesTotal(plates: PlateItem[]): number {
+  return round2(plates.reduce((s, p) => s + p.unitPrice, 0));
 }
 
 /** Suma de los recargos (para mostrar el precio base del plato = unitario − esto). */
