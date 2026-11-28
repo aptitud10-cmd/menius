@@ -66,6 +66,8 @@ export function useRealtimeOrders({
   const [lastSyncAt, setLastSyncAt] = useState<number>(() => Date.now());
   // Última vez que esta pantalla cambió cada pedido (updateOrderLocally).
   const touchedRef = useRef<Map<string, number>>(new Map());
+  /** Ids que trajo la última consulta de la ventana de 6 h (para notar los borrados). */
+  const polledIdsRef = useRef<Set<string>>(new Set());
   const knownIdsRef = useRef<Set<string>>(
     new Set(initialOrders.filter((o) => !isAwaitingOnlinePayment(o)).map((o) => o.id))
   );
@@ -147,6 +149,16 @@ export function useRealtimeOrders({
       })
       .filter((o) => !isAwaitingOnlinePayment(o));
 
+    // Pedidos que una consulta anterior trajo y esta no: ya no existen (borrados). Solo si
+    // la consulta no se cortó en el límite (si no, faltar no prueba nada). Un pedido recién
+    // llegado por realtime mientras esta consulta iba en camino no está en polledIds: no se toca.
+    const existsInDb = new Set<string>((data as { id: string }[]).map((o) => o.id));
+    const goneIds = new Set(
+      data.length < 150 ? Array.from(polledIdsRef.current).filter((id) => !existsInDb.has(id)) : [],
+    );
+    polledIdsRef.current = existsInDb;
+    const sinceMs = new Date(since).getTime();
+
     setOrders(prev => {
       const fetchedMap = new Map(fetched.map(o => [o.id, o]));
 
@@ -179,7 +191,12 @@ export function useRealtimeOrders({
 
       // Merge: update orders within the poll window, keep orders outside it unchanged
       // This prevents older orders (loaded at initial page load) from disappearing.
-      const merged = prev.map(o => (staleForLocal(o.id) ? o : fetchedMap.get(o.id) ?? o));
+      // Excepción: un pedido de la ventana de 6 h que ya no está en la base (borrado,
+      // p. ej. los pedidos de prueba que se limpian desde /admin) se saca. Antes quedaba
+      // en pantalla hasta recargar, y tocarlo fallaba y "volvía" (Pedro 2026-11-28).
+      const gone = (o: Order) =>
+        goneIds.has(o.id) && new Date(o.created_at).getTime() >= sinceMs && !staleForLocal(o.id);
+      const merged = prev.filter((o) => !gone(o)).map(o => (staleForLocal(o.id) ? o : fetchedMap.get(o.id) ?? o));
       const existingIds = new Set(prev.map(o => o.id));
       for (const o of fetched) {
         if (!existingIds.has(o.id)) merged.push(o);
