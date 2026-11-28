@@ -116,9 +116,13 @@ interface Node {
 const isStandardCook = (option: string) => /^regular$/i.test(option.trim());
 
 export function buildModLines(selections: LineSelection[]): ModLine[] {
+  // Primero cómo va el plato (lo obligatorio: huevos, pan, papas) y después lo agregado
+  // (opcional: "Add Bacon"), aunque en el menú la pregunta del agregado vaya primero
+  // (Pedro 2026-11-28, Two Egg Sandwich). Dentro de cada parte, el orden del menú.
+  const extraRank = (s: LineSelection) => (s.group.is_required === false ? 1 : 0);
   const sorted = [...selections]
     .filter((s) => s.options.length > 0)
-    .sort((a, b) => (a.group.sort_order ?? 0) - (b.group.sort_order ?? 0));
+    .sort((a, b) => extraRank(a) - extraRank(b) || (a.group.sort_order ?? 0) - (b.group.sort_order ?? 0));
 
   const roots: Node[] = [];
   const titles: Node[] = [];

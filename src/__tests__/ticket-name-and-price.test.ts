@@ -46,6 +46,18 @@ describe("ticket_layout 'name': la elección es el nombre", () => {
   });
 });
 
+describe('orden de las líneas', () => {
+  it('primero cómo va el plato y después los agregados, aunque el menú pregunte el agregado primero (Two Egg Sandwich)', () => {
+    const lines = buildModLines([
+      { group: g('meat', { sort_order: 0, is_required: false, ticket_label: 'Add {option}' }), options: [o('Bacon', 2.25)] },
+      { group: g('eggs', { sort_order: 2, ticket_label: 'Eggs: {option}' }), options: [o('Over Hard')] },
+      { group: g('cheese', { sort_order: 3, is_required: false, ticket_label: 'Add {option} cheese' }), options: [o('American', 1.25)] },
+      { group: g('bread', { sort_order: 4, ticket_label: 'on {option}' }), options: [o('White Toast')] },
+    ]);
+    expect(lines.map((l) => l.text)).toEqual(['Eggs: Over Hard', 'on White Toast', 'Add Bacon', 'Add American cheese']);
+  });
+});
+
 describe('cliente nuevo / pedido nº (como Uber)', () => {
   it('etiquetas en inglés y español', () => {
     expect([ticketStrings('en').newCustomer, ticketStrings('en').ordersCount(19)]).toEqual(['NEW CUSTOMER', '19 ORDERS']);
