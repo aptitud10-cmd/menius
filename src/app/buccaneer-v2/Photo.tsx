@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import Image, { getImageProps } from 'next/image';
-import { APP_MQ, PHOTO_SLOTS, TAB_STACK_MQ, type SlotId } from './data';
+import { APP_MQ, PHOTO_SLOTS, TAB_STACK_MQ, WIDE_HERO_MQ, type SlotId } from './data';
 
 /** Same query as the phone layout in buccaneer-v2.css (portrait <= 719, phones in landscape). */
 const PHONE_MQ = '(max-width: 719px), (max-width: 1279px) and (max-height: 500px)';
@@ -75,6 +75,8 @@ export default function Photo({
       const { props: wide } = getImageProps({ ...common, src: s.src });
       return (
         <picture>
+          {/* Served as the static file: the optimizer stops at 1920px, short for a full-width hero. */}
+          {s.wideSrc && !file ? <source media={WIDE_HERO_MQ} srcSet={s.wideSrc} /> : null}
           {tabP ? <source media={TAB_STACK_MQ} srcSet={tabP.srcSet} sizes={tabP.sizes} /> : null}
           {appP ? <source media={APP_MQ} srcSet={appP.srcSet} sizes={appP.sizes} /> : null}
           {phoneP ? <source media={PHONE_MQ} srcSet={phoneP.srcSet} sizes={phoneP.sizes} /> : null}

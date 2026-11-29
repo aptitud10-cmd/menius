@@ -72,9 +72,6 @@ function CloseIcon() {
   );
 }
 
-/** D05 (calamari in the jukebox booth) cut to the 4:5 scene box; stands in on phones when the hero already shows the scene's own dish. Tablet and desktop use S05b there (D05 shows a third-party ad card). */
-const BOOTH_SCENE = '/buccaneer/v2/app-scene-booth.webp';
-
 /**
  * `sizes` of the scene photos: horizontal scenes (1, 3), the tall one (2) and the last one (4).
  * Phones: 85vw as before. On a tablet the boxes are ~60% of the width (they bleed off the edge).
@@ -135,7 +132,7 @@ const MENU_GROUPS: {
 }[] = [
   {
     state: 'morning',
-    name: 'Mornings',
+    name: 'Breakfast & drinks',
     rows: [
       { label: 'Breakfast', key: 'breakfast', href: LINKS.breakfast },
       { label: 'Beverage', key: 'beverage', href: LINKS.beverage },
@@ -143,7 +140,7 @@ const MENU_GROUPS: {
   },
   {
     state: 'midday',
-    name: 'Lunchtime',
+    name: 'Burgers & lunch',
     rows: [
       { label: 'Burgers', key: 'burgers', href: LINKS.burgers },
       { label: 'Lunch', key: 'lunch', href: LINKS.lunch },
@@ -153,7 +150,7 @@ const MENU_GROUPS: {
   },
   {
     state: 'evening',
-    name: 'Dinner',
+    name: 'Dinner & bar',
     rows: [
       { label: 'Dinner', key: 'dinner', href: LINKS.dinner },
       { label: 'Appetizers', key: 'appetizers', href: LINKS.appetizers },
@@ -162,7 +159,7 @@ const MENU_GROUPS: {
   },
   {
     state: 'night',
-    name: 'After dark',
+    name: 'Sweets & shakes',
     rows: [
       { label: 'Desserts', key: 'desserts', href: LINKS.desserts },
       { label: 'The Bake Shop', key: 'bakeShop', href: LINKS.bakeShop },
@@ -199,13 +196,7 @@ export function AppSheets({ counts }: { counts: Counts }) {
           {MENU_GROUPS.map((g) => (
             <div key={g.state} className="b2-sh-grp">
               <div className={`b2-sh-hd b2-sh-hd--${g.state}`}>
-                <span>
-                  <span className="b2-sh-hd__t">{STATE_COPY[g.state].hourLabel}</span>
-                  <span className="b2-sh-hd__n"> · {g.name}</span>
-                </span>
-                <span className={`b2-sv b2-sv--${g.state} b2-sh-now`}>
-                  Now — <span data-b2-time />
-                </span>
+                <span className="b2-sh-hd__t">{g.name}</span>
               </div>
               {g.rows.map((r) => (
                 <a key={r.key} className="b2-sh-row" href={r.href}>
@@ -246,7 +237,6 @@ export function AppSheets({ counts }: { counts: Counts }) {
           <p className="b2-lg b2-v-addr">{ADDRESS_2}</p>
           <p className="b2-v-open">
             <strong>Open&nbsp;24/7</strong>
-            <span className="b2-v-open__tz"> · New York time</span>
           </p>
           <div className="b2-v-btns">
             <a
@@ -311,20 +301,6 @@ export function AppSheets({ counts }: { counts: Counts }) {
 }
 
 // ------------------------------------------------------------- hero extras
-/** Live time + the hour's line, on the hero photo. Also the header clock's "is the hero on screen" probe. */
-export function AppChip() {
-  return (
-    <span className="b2-chip" aria-hidden="true">
-      <b data-b2-time />
-      {STATES.map((s) => (
-        <span key={s} className={`b2-sv b2-sv--${s}`}>
-          {' '}— {STATE_COPY[s].phrase}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 /** The 50-year seal (1976–2026). Decorative: the same facts are in the eyebrow and the story. */
 export function AppSeal() {
   return (
@@ -573,16 +549,16 @@ export function AppDays() {
   return (
     <section className="b2-as b2-days" data-pal="day" aria-labelledby="b2-days-t">
       <div className="b2-days__hd">
-        <p className="b2-eyebrow b2-eyebrow--rule">Around the clock</p>
+        <p className="b2-eyebrow b2-eyebrow--rule">On the menu</p>
         <h2 className="b2-ah2" id="b2-days-t">
-          A day at Buccaneer.
+          Breakfast to dessert.
         </h2>
-        <p className="b2-alede">Same booths, same counter. A different diner every few hours.</p>
+        <p className="b2-alede">Same booths, same counter, day and night.</p>
       </div>
       <Scene
         n={1}
-        hour="5 a.m."
-        title="Sunrise, sunny side up."
+        hour="Breakfast"
+        title="Sunny side up."
         body="Three-egg omelettes, buttermilk pancakes, challah French toast, and hand-rolled bagels. Breakfast runs all day."
         link="Breakfast menu"
         href={LINKS.breakfast}
@@ -593,29 +569,19 @@ export function AppDays() {
       </Scene>
       <Scene
         n={2}
-        hour="11 a.m."
-        title="Lunch hour, Queens style."
+        hour="Lunch"
+        title="Queens style."
         body="Nine-ounce steak burgers, triple-decker clubs, a proper Reuben, and the soups of the day."
         link="Lunch menu"
         href={LINKS.lunch}
         pal="day"
         side="r"
       >
-        {/* One burger per page: at midday the hero already shows it, so a counter place setting
-            (S05b; on phones a booth, D05) takes its place. */}
-        <div className="b2-sv b2-sv--morning b2-sv--evening b2-sv--night b2-fill">
-          <Photo slot="D04" file="/buccaneer/v2/app-scene-lunch.webp" sizes={SCENE_TALL} />
-        </div>
-        <div className="b2-sv b2-sv--midday b2-fill b2-app-only">
-          <Photo slot="D05" file={BOOTH_SCENE} sizes="(max-width: 719px) 85vw, 480px" />
-        </div>
-        <div className="b2-sv b2-sv--midday b2-fill b2-wide-only">
-          <Photo slot="S05b" sizes="(max-width: 719px) 85vw, 480px" />
-        </div>
+        <Photo slot="D04s" sizes={SCENE_TALL} />
       </Scene>
       <Scene
         n={3}
-        hour="4 p.m."
+        hour="Dinner"
         title="Sit down for dinner."
         body="Broiled seafood, Romanian steak, Greek plates, and pasta. Dinner plates come with soup or salad, potato, and vegetable."
         link="Dinner menu"
@@ -623,27 +589,13 @@ export function AppDays() {
         pal="yolk"
         side="l"
       >
-        {/* In the evening the hero already shows the lobster: a different photo takes its place. */}
-        <div className="b2-sv b2-sv--morning b2-sv--midday b2-sv--night b2-fill">
-          <Photo
-            slot="D06"
-            file="/buccaneer/v2/app-scene-dinner.webp"
-            position="50% 85%"
-            sizes={SCENE_WIDE}
-          />
-        </div>
-        <div className="b2-sv b2-sv--evening b2-fill b2-app-only">
-          <Photo slot="D05" file={BOOTH_SCENE} sizes="(max-width: 719px) 85vw, 800px" />
-        </div>
-        <div className="b2-sv b2-sv--evening b2-fill b2-wide-only">
-          <Photo slot="S05b" position="50% 60%" sizes={SCENE_WIDE} />
-        </div>
+        <Photo slot="D06s" file="/buccaneer/v2/app-scene-dinner-c.webp" sizes={SCENE_WIDE} />
       </Scene>
       <Scene
         n={4}
-        hour="10 p.m."
-        title="Still cooking at 3 a.m."
-        body="The full menu runs all night. So does the cake case: cheesecake, carrot cake, and rice pudding, all baked here."
+        hour="Dessert"
+        title="Something sweet."
+        body="Have something sweet with your coffee. Cheesecake, carrot cake, and rice pudding are on the dessert menu."
         link="Desserts"
         href={LINKS.desserts}
         pal="sign"

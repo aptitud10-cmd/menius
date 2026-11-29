@@ -9,13 +9,11 @@ export type DayState = 'morning' | 'midday' | 'evening' | 'night';
 
 export const STATES: DayState[] = ['morning', 'midday', 'evening', 'night'];
 
-/** AD 3.1 — food shifts, not sunrise/sunset. Hours are New York time. */
-export function stateForHour(h: number): DayState {
-  if (h >= 22 || h < 5) return 'night';
-  if (h >= 16) return 'evening';
-  if (h >= 11) return 'midday';
-  return 'morning';
-}
+/**
+ * The page no longer follows the clock (Pedro, 2026-11-29): one fixed hero, the night facade,
+ * at every hour. The per-state markup and CSS stay, pinned to this state.
+ */
+export const PAGE_STATE: DayState = 'night';
 
 export const MENU_URL = 'https://menius.app/buccaneer';
 /** Where this page lives. Change to the restaurant's own domain when it moves there. */
@@ -36,6 +34,9 @@ export const ADDRESS_2 = 'East Elmhurst, NY 11369';
  * buccaneer-v2.css and in AppBehavior.tsx.
  */
 export const APP_MQ = '(max-width: 719px) and (min-height: 501px)';
+
+/** Tablet landscape and desktop: the hero is the horizontal facade, full width. Same query as the WIDE HERO block in buccaneer-v2.css. */
+export const WIDE_HERO_MQ = '(min-width: 1024px) and (min-height: 501px)';
 
 /**
  * Tablet held upright and tall enough for the stacked hero (the photo is a wide band above
@@ -77,7 +78,7 @@ export const FAVORITES = [
 // ---------------------------------------------------------------------------
 export type SlotId =
   | 'D01' | 'D04' | 'D06' | 'S01' | 'S02' | 'D02' | 'S05a' | 'D05' | 'D09'
-  | 'S06' | 'S03' | 'S04' | 'S05b' | 'S11' | 'S10';
+  | 'S06' | 'S03' | 'S04' | 'S05b' | 'S11' | 'S10' | 'D04s' | 'D06s';
 
 /** `position`: CSS object-position when the subject isn't centred (default `center`). */
 // PROVISIONAL (2026-11-21, for the owner demo; the page is noindex): the `ia-*`
@@ -98,12 +99,16 @@ export type SlotId =
  */
 export const PHOTO_SLOTS: Record<
   SlotId,
-  { src: string | null; label: string; alt: string; position?: string; mobileSrc?: string; mobilePosition?: string; appSrc?: string; tabSrc?: string }
+  { src: string | null; label: string; alt: string; position?: string; mobileSrc?: string; mobilePosition?: string; appSrc?: string; tabSrc?: string; wideSrc?: string }
 > = {
   D01: { src: '/buccaneer/v2/ia-pancakes-ovalada.webp', mobileSrc: '/buccaneer/v2/ia-pancakes-ovalada-m.webp', appSrc: '/buccaneer/v2/app-hero2-pancakes.webp', position: 'center 58%', label: 'D01 · Buttermilk pancakes, Morning hero', alt: 'Three buttermilk pancakes on an oval platter and a cup of black coffee on a marble booth table, placemats and cutlery behind' },
   D04: { src: '/buccaneer/v2/ia-burger-deluxe.webp', mobileSrc: '/buccaneer/v2/ia-burger-deluxe-m.webp', appSrc: '/buccaneer/v2/app-hero2-burger.webp', position: 'center 35%', label: 'D04 · Cheeseburger, Midday hero', alt: 'A cheeseburger with lettuce, tomato and fries on a booth table, the tan booth behind' },
   D06: { src: '/buccaneer/v2/ia-lobster-copa.webp', mobileSrc: '/buccaneer/v2/ia-lobster-copa-m.webp', appSrc: '/buccaneer/v2/app-hero2-lobster.webp', position: 'center 86%', label: 'D06 · Twin lobster tails, Evening hero', alt: 'Twin broiled lobster tails with mashed potatoes and corn and a glass of white wine in a booth under the ship’s-wheel clock' },
-  S01: { src: '/buccaneer/v2/fachada-noche-vertical.webp', label: 'S01 · Facade at night, sign on', alt: 'Buccaneer Diner at night, the red neon sign lit over a wet parking lot', position: 'center 28%', appSrc: '/buccaneer/v2/app-hero2-fachada.webp', tabSrc: '/buccaneer/v2/fachada-noche.webp' },
+  // Tighter crops of D04 and D06 for "Breakfast to dessert", so the plate reads at a glance
+  // (Pedro, 2026-11-29). Crops only, no other edits.
+  D04s: { src: '/buccaneer/v2/app-scene-lunch-c.webp', label: 'D04s · Cheeseburger, close', alt: 'A cheeseburger with lettuce, tomato and fries on a booth table' },
+  D06s: { src: '/buccaneer/v2/scene-dinner-wide-c.webp', label: 'D06s · Twin lobster tails, close', alt: 'Twin broiled lobster tails with mashed potatoes and corn and a glass of white wine on a booth table' },
+  S01: { src: '/buccaneer/v2/fachada-noche-vertical.webp', label: 'S01 · Facade at night, sign on', alt: 'Buccaneer Diner at night, the red neon sign lit over a wet parking lot', position: 'center 28%', appSrc: '/buccaneer/v2/app-hero2-fachada.webp', tabSrc: '/buccaneer/v2/fachada-noche.webp', wideSrc: '/buccaneer/v2/fachada-noche.webp' },
   S02: { src: '/buccaneer/v2/fachada-noche.webp', label: 'S02 · Facade video poster (video pending)', alt: 'Buccaneer Diner facade at night, red and blue neon along the roof', position: 'center 70%' },
   D02: { src: '/buccaneer/v2/huevos-barra.webp', position: '34% 90%', mobilePosition: '20% 90%', label: 'D02 · Eggs and home fries, at the counter', alt: 'Two sunny-side-up eggs with home fries, toast and a cup of coffee on the counter, red stools alongside' },
   S05a: { src: '/buccaneer/v2/barra-vertical.webp', position: 'center 60%', label: 'S05a · Counter and stools', alt: 'The long counter with its red stools, the coffee station and the bar behind it' },
@@ -167,37 +172,33 @@ export const COUNT_GROUPS: Record<Exclude<keyof Counts, 'total'>, string> = {
 // ---------------------------------------------------------------------------
 export const STATE_COPY: Record<
   DayState,
-  { phrase: string; orderTitle: string; orderMeta: string; href: string; hourLabel: string }
+  { phrase: string; orderTitle: string; orderMeta: string; href: string }
 > = {
   morning: {
     phrase: 'Breakfast time.',
     orderTitle: 'Order breakfast',
     orderMeta: 'Breakfast all day — pancakes, omelettes',
     href: cat('Buttermilk Pancakes'),
-    hourLabel: '5 a.m.',
   },
   midday: {
     phrase: 'Lunch hour.',
     orderTitle: 'Order lunch',
     orderMeta: 'Cheeseburger, Turkey & Bacon Club',
     href: cat('7 oz. Certified Angus Beef Burgers'),
-    hourLabel: '11 a.m.',
   },
   evening: {
     phrase: 'Dinner, here or at home.',
     orderTitle: 'Order dinner',
     orderMeta: 'Rock Lobster Tails, Shrimp Scampi',
     href: cat('Seafood'),
-    hourLabel: '4 p.m.',
   },
   night: {
-    phrase: 'Up late? So are we.',
+    phrase: 'Fifty years on Astoria Boulevard.',
     orderTitle: 'Order now',
     // Not "Burgers, disco fries" (or a category link) until the owner confirms
     // what the kitchen serves overnight (AD 17, Q1 + Q4).
     orderMeta: 'Pickup or delivery',
     href: MENU_URL,
-    hourLabel: '10 p.m.',
   },
 };
 

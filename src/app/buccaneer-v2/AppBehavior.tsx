@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { APP_MQ } from './data';
 
 /**
- * Client behavior of the portrait-phone "app" layout (AppMobile.tsx): header clock
+ * Client behavior of the portrait-phone "app" layout (AppMobile.tsx): header
  * and the Menu / Visit sheets. Gated by APP_MQ; on any other
  * viewport it does nothing (and tears down if the viewport leaves the query).
  *
@@ -19,38 +19,6 @@ function init(root: HTMLElement): () => void {
   const cleanups: (() => void)[] = [];
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const hdr = root.querySelector<HTMLElement>('.b2-hdr');
-  const dock = root.querySelector<HTMLElement>('.b2-dock');
-
-  // ------------------------------------------------------------ header clock
-  // Shown only while neither the hero's time chip nor the Close clock is on screen (R1.9).
-  const clocks = Array.from(root.querySelectorAll<HTMLElement>('.b2-hero .b2-chip, .b2-close .b2-clock'));
-  if (hdr && clocks.length) {
-    const seen = new Map<Element, boolean>();
-    let clockIo: IntersectionObserver | undefined;
-    const buildClock = () => {
-      clockIo?.disconnect();
-      const top = Math.round(hdr.getBoundingClientRect().bottom);
-      const bottom = Math.round(dock?.getBoundingClientRect().height ?? 0);
-      clockIo = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((e) => seen.set(e.target, e.isIntersecting));
-          root.toggleAttribute('data-hclock', !Array.from(seen.values()).some(Boolean));
-        },
-        { rootMargin: `-${top}px 0px -${bottom}px 0px` },
-      );
-      clocks.forEach((c) => {
-        seen.set(c, true);
-        clockIo?.observe(c);
-      });
-    };
-    buildClock();
-    cleanups.push(() => {
-      clockIo?.disconnect();
-      root.removeAttribute('data-hclock');
-    });
-    window.addEventListener('resize', buildClock);
-    cleanups.push(() => window.removeEventListener('resize', buildClock));
-  }
 
   // ------------------------------------------------------------------ sheets
   const scrim = root.querySelector<HTMLElement>('.b2-scrim');
@@ -114,12 +82,7 @@ function init(root: HTMLElement): () => void {
 
       if (name === 'menu') {
         const list = dlg.querySelector<HTMLElement>('[data-b2-list]');
-        if (list) {
-          list.scrollTop = 0;
-          const s = root.getAttribute('data-bd-state');
-          const h = list.querySelector<HTMLElement>(`.b2-sh-hd--${s}`);
-          if (h && (s === 'evening' || s === 'night')) list.scrollTop = h.offsetTop;
-        }
+        if (list) list.scrollTop = 0;
       }
       dlg.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
 
