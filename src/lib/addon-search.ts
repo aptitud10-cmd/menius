@@ -10,11 +10,14 @@
  *   - y, si lo que busca ya es una pregunta del plato ("Would you like to add
  *     meat?" → Bacon), lo manda ahí en vez de ofrecerlo dos veces.
  */
+import { dependencyIds } from '@/lib/conditional-modifiers';
 
 export interface SearchableOption {
   id: string;
   name: string;
   translations?: Record<string, { name?: string } | undefined> | null;
+  price_delta?: number | string | null;
+  is_default?: boolean | null;
 }
 
 export interface AddonMatch<T extends SearchableOption> {
@@ -31,6 +34,8 @@ export interface AddonMatch<T extends SearchableOption> {
    * desde el buscador mismo, sin mandar al cliente a buscar la pregunta arriba.
    */
   direct?: boolean;
+  /** La pregunta depende de otra elección ("cheese on your fries"): no es el plato en sí. */
+  conditional?: boolean;
 }
 
 /** Minúsculas, sin tildes ni signos: "Jalapeños" → "jalapenos". */
@@ -160,12 +165,37 @@ function typoBudget(len: number): number {
   return 0;
 }
 
+/** Cómo empieza la gente el pedido ("add bacon", "side of bacon", "con tocino"). */
+const FILLERS = new Set([
+  'add', 'extra', 'more', 'with', 'some', 'side', 'of', 'a', 'an',
+  'agregar', 'agrega', 'anadir', 'anade', 'mas', 'con', 'de', 'un', 'una',
+]);
+/** Solas no nombran comida: piden ver qué se puede agregar. */
+const COMMANDS = new Set(['add', 'extra', 'extras', 'more', 'agregar', 'agrega', 'anadir', 'anade']);
+
+/** Lo escrito sin las muletillas del principio; nunca queda vacío. */
+export function stripFillers(query: string): string {
+  const words = normalize(query).split(' ');
+  while (words.length > 1 && FILLERS.has(words[0])) words.shift();
+  return words.join(' ');
+}
+
+export function isCommandOnly(query: string): boolean {
+  return COMMANDS.has(normalize(query));
+}
+
 /**
  * Qué tan bien una búsqueda encaja con una opción. 0 = no encaja.
  * Empieza igual > palabra que empieza igual > contiene > con un error.
+ * Se prueba lo escrito tal cual ("Extra Bacon") y sin muletillas ("Bacon").
  */
 export function matchScore(query: string, opt: SearchableOption): number {
   const q = normalize(query);
+  const bare = stripFillers(q);
+  return bare === q ? scoreFor(q, opt) : Math.max(scoreFor(q, opt), scoreFor(bare, opt));
+}
+
+function scoreFor(q: string, opt: SearchableOption): number {
   if (q.length < 2) return 0;
   const qWords = q.split(' ').map(stem);
   let best = 0;
@@ -208,15 +238,26 @@ export interface SearchGroupInput<T extends SearchableOption> {
  * Resultados para lo escrito: primero lo que ya pregunta el plato (para no
  * duplicarlo), después los agregados del buscador, cada lista por puntaje.
  * Una opción del buscador con el mismo nombre que una pregunta del plato no se
- * repite: gana la pregunta, que es donde el plato la cobra.
+ * repite: gana la pregunta, que es donde el plato la cobra. Menos las preguntas
+ * opcionales que dependen de otra elección: "Swiss" sobre las papas no es "Swiss"
+ * en el sándwich, así que salen las dos y la del plato va primero.
  */
 export function searchAddons<T extends SearchableOption>(
   query: string,
   searchGroup: SearchGroupInput<T> | null,
-  otherGroups: (SearchGroupInput<T> & { is_required?: boolean | null })[],
+  otherGroups: (SearchGroupInput<T> & {
+    is_required?: boolean | null;
+    depends_on_option_id?: string | null;
+    depends_on_option_ids?: string[] | null;
+  })[],
   limit = 6,
 ): AddonMatch<T>[] {
   if (normalize(query).length < 2) return [];
+  // "add" / "extra" a secas: lo que suma al plato, o sea lo que se cobra. Quitar, cocción
+  // y cambios ("No Lettuce", "Crispy", "French Fries en vez de home fries") no son agregar.
+  const all = isCommandOnly(query);
+  const adds = (o: T) => Number(o.price_delta ?? 0) > 0;
+  const scoreOf = (o: T) => (all ? (adds(o) ? 1 : 0) : matchScore(query, o));
   const above: AddonMatch<T>[] = [];
   const direct: AddonMatch<T>[] = [];
   for (const g of otherGroups) {
@@ -224,20 +265,25 @@ export function searchAddons<T extends SearchableOption>(
     // marca desde acá. Obligatoria = una elección del plato (cocción, pan): se lleva
     // al cliente a la pregunta, que es donde se entiende.
     const optional = g.is_required === false;
+    const conditional = dependencyIds(g).length > 0;
+    // Una pregunta con algo ya marcado es un cambio de acompañante, no un agregado.
+    if (all && (!optional || g.options.some((o) => o.is_default))) continue;
     for (const option of g.options) {
-      const score = matchScore(query, option);
+      const score = scoreOf(option);
       if (score <= 0) continue;
       const m: AddonMatch<T> = { option, groupId: g.id, inSearchGroup: false, score, groupMatches: 1 };
-      if (optional) direct.push({ ...m, direct: true });
+      if (optional) direct.push({ ...m, direct: true, conditional });
       else above.push(m);
     }
   }
-  const takenNames = new Set([...above, ...direct].map((m) => normalize(m.option.name)));
+  const takenNames = new Set(
+    [...above, ...direct.filter((m) => !m.conditional)].map((m) => normalize(m.option.name)),
+  );
   const own: AddonMatch<T>[] = [];
   for (const option of searchGroup?.options ?? []) {
     if (!searchGroup) break;
     if (takenNames.has(normalize(option.name))) continue;
-    const score = matchScore(query, option);
+    const score = scoreOf(option);
     if (score > 0) own.push({ option, groupId: searchGroup.id, inSearchGroup: true, score, groupMatches: 1 });
   }
   const byScore = (a: AddonMatch<T>, b: AddonMatch<T>) => b.score - a.score;
@@ -248,8 +294,10 @@ export function searchAddons<T extends SearchableOption>(
     if (first) first.groupMatches += 1;
     else aboveByGroup.set(m.groupId, m);
   }
-  // Lo que encaja mejor primero, sea pregunta o agregado; a igual puntaje, la pregunta.
+  // Lo que encaja mejor primero; a igual puntaje: la pregunta del plato, después el
+  // agregado del plato y al final lo que depende de otra elección (papas, grits).
+  const rank = (m: AddonMatch<T>) => (m.conditional ? 2 : m.inSearchGroup ? 1 : 0);
   return [...Array.from(aboveByGroup.values()), ...direct, ...own]
-    .sort((a, b) => b.score - a.score || Number(a.inSearchGroup) - Number(b.inSearchGroup))
+    .sort((a, b) => b.score - a.score || rank(a) - rank(b))
     .slice(0, limit);
 }

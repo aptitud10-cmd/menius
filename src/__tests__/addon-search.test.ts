@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchScore, normalize, searchAddons, searchTerms, type SearchableOption } from '@/lib/addon-search';
+import { isCommandOnly, matchScore, normalize, searchAddons, searchTerms, stripFillers, type SearchableOption } from '@/lib/addon-search';
 
 const opt = (id: string, name: string, es?: string): SearchableOption => ({
   id,
@@ -145,5 +145,65 @@ describe('searchAddons — extras opcionales directo, platos sin buscador', () =
     const r = searchAddons('bacon', null, [{ ...meatGroup, is_required: false }]);
     expect(r.length).toBeGreaterThan(0);
     expect(r.every((m) => m.groupId === 'g-meat')).toBe(true);
+  });
+});
+
+// Auditoría 2026-11-29: en los chicken sandwiches "swiss" solo ofrecía queso en las
+// papas, y el queso del sándwich quedaba tapado por tener el mismo nombre.
+describe('searchAddons — pregunta condicional (queso en las papas)', () => {
+  const dish = { id: 'g-search', options: [opt('s-swiss', 'Swiss')] };
+  const fries = {
+    id: 'g-fries-cheese',
+    is_required: false,
+    depends_on_option_id: 'o-french-fries',
+    options: [opt('f-swiss', 'Swiss')],
+  };
+
+  it('no tapa el agregado del plato, y el del plato va primero', () => {
+    const r = searchAddons('swiss', dish, [fries]);
+    expect(r.map((m) => m.option.id)).toEqual(['s-swiss', 'f-swiss']);
+    expect(r[1]).toMatchObject({ direct: true, conditional: true });
+  });
+
+  it('también con la lista nueva de dependencias', () => {
+    const multi = { ...fries, depends_on_option_id: null, depends_on_option_ids: ['o-a', 'o-b'] };
+    expect(searchAddons('swiss', dish, [multi])).toHaveLength(2);
+  });
+
+  it('una pregunta del plato sin condición sigue ganando sola', () => {
+    const r = searchAddons('swiss', dish, [{ ...fries, depends_on_option_id: null }]);
+    expect(r.map((m) => m.option.id)).toEqual(['f-swiss']);
+  });
+});
+
+// Pedro 2026-11-29: "al escribir add no salía nada".
+describe('searchAddons — muletillas y "add" a secas', () => {
+  const paid = (id: string, name: string, es?: string) => ({ ...opt(id, name, es), price_delta: 1.25 });
+  const dish = { id: 'g-search', options: [paid('s-bacon', 'Bacon', 'Tocino'), paid('s-swiss', 'Swiss')] };
+  const extra = { id: 'g-extra', is_required: false, options: [paid('e-egg', 'Add 1 Egg')] };
+  const removed = { id: 'g-no', is_required: false, options: [opt('n-lettuce', 'No Lettuce')] };
+  const swap = {
+    id: 'g-swap',
+    is_required: false,
+    options: [{ ...opt('w-home', 'Home Fries'), is_default: true }, paid('w-waffle', 'Waffle Fries')],
+  };
+  const cooking = { id: 'g-cook', is_required: true, options: [opt('c-rare', 'Rare')] };
+
+  it.each(['add bacon', 'extra bacon', 'side of bacon', 'agregar tocino', 'con tocino'])('"%s" encuentra el bacon', (q) => {
+    expect(searchAddons(q, dish, []).map((m) => m.option.id)).toContain('s-bacon');
+  });
+
+  it('quita solo las muletillas del principio y nunca deja vacío', () => {
+    expect(stripFillers('Add a side of Bacon')).toBe('bacon');
+    expect(stripFillers('side')).toBe('side');
+    expect(isCommandOnly('Añadir')).toBe(true);
+    expect(isCommandOnly('side')).toBe(false);
+  });
+
+  it('"add" o "extra" a secas muestran lo que se cobra: ni quitar, ni cambios, ni cocción', () => {
+    for (const q of ['add', 'extra']) {
+      const ids = searchAddons(q, dish, [extra, cooking, removed, swap], Infinity).map((m) => m.option.id);
+      expect(ids.sort()).toEqual(['e-egg', 's-bacon', 's-swiss']);
+    }
   });
 });

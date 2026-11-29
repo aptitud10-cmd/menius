@@ -163,6 +163,10 @@ export interface Translations {
   /** Lo buscado ya es una pregunta del plato: "Already above · Would you like to add meat?" */
   addonSearchAbove: (question: string) => string;
   addonSearchAboveShort: string;
+  addonSearchOnPlate: string;
+  addonSearchShowAll: (count: number) => string;
+  addonSearchMax: (max: number) => string;
+  addonSearchNoExtras: string;
   addonSearchGoTo: string;
   addonSearchNone: (query: string) => string;
   addonSearchToNotes: string;
@@ -681,6 +685,10 @@ const es: Translations = {
   addonSearchLabel: 'Buscar un agregado',
   addonSearchAbove: (question) => `Ya está arriba · ${question}`,
   addonSearchAboveShort: 'Ya está arriba en las opciones del plato',
+  addonSearchOnPlate: 'Va en el plato',
+  addonSearchShowAll: (count) => `Ver todos (${count})`,
+  addonSearchMax: (max) => `Máximo ${max}: quita uno primero`,
+  addonSearchNoExtras: 'Este plato no tiene extras. Escribe lo que buscas.',
   addonSearchGoTo: 'Ver',
   addonSearchNone: (query) => `“${query}” no está en el menú.`,
   addonSearchToNotes: 'Escríbelo en Alguna indicación',
@@ -1177,6 +1185,10 @@ const en: Translations = {
   addonSearchLabel: 'Search add-ons',
   addonSearchAbove: (question) => `Already above · ${question}`,
   addonSearchAboveShort: 'Already above in this dish’s options',
+  addonSearchOnPlate: 'Added to the dish',
+  addonSearchShowAll: (count) => `Show all (${count})`,
+  addonSearchMax: (max) => `Up to ${max} — remove one first`,
+  addonSearchNoExtras: 'This dish has no extras. Type what you’re looking for.',
   addonSearchGoTo: 'Show',
   addonSearchNone: (query) => `“${query}” isn't on the menu.`,
   addonSearchToNotes: 'Add it to Special instructions',

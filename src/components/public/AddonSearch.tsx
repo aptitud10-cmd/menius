@@ -4,7 +4,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { Search, X, Plus, Check, ArrowUp, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { tName } from "@/lib/i18n";
-import { searchAddons } from "@/lib/addon-search";
+import { isCommandOnly, searchAddons, stripFillers } from "@/lib/addon-search";
 import { quickPickStep } from "@/lib/quick-pick";
 import type { ModifierGroup, ModifierOption, ModifierSelection, Product } from "@/types";
 import type { Translations, Locale } from "@/lib/translations";
@@ -35,6 +35,10 @@ interface AddonSearchProps {
   onUnqueue?: () => void;
   /** Agotada u otra hora (grits después de las 11): no se ofrece al elegir acá. */
   isOptionAvailable?: (o: ModifierOption) => boolean;
+  /** Lo que se escribe debajo de una opción que no se puede pedir ahora. */
+  unavailableLabel?: (o: ModifierOption) => string | null | undefined;
+  /** El máximo de la pregunta si ya está lleno (otro toque no haría nada). */
+  reachedMax?: (groupId: string) => number | null;
   fmtPrice: (n: number) => string;
   t: Translations;
   locale: Locale;
@@ -60,6 +64,8 @@ export function AddonSearch({
   onQueue,
   onUnqueue,
   isOptionAvailable,
+  unavailableLabel,
+  reachedMax,
   fmtPrice,
   t,
   locale,
@@ -70,12 +76,15 @@ export function AddonSearch({
   const [sentToOrder, setSentToOrder] = useState<string[]>([]);
   // Producto del menú que se está eligiendo acá mismo (Sodas → Sprite).
   const [pick, setPick] = useState<PickState | null>(null);
+  // "Show all" de cada lista; vuelve a cerrarse al escribir otra cosa.
+  const [allOnDish, setAllOnDish] = useState(false);
+  const [allMenu, setAllMenu] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const resultsId = useId();
 
   const results = useMemo(
-    () => searchAddons(query, group, otherGroups),
+    () => searchAddons(query, group, otherGroups, Infinity),
     [query, group, otherGroups],
   );
   const groupById = useMemo(
@@ -93,13 +102,19 @@ export function AddonSearch({
     ...(findOnMenu ? [t.addonSearchExampleDrink] : []),
   ].join(", ");
   const trimmed = query.trim();
+  // "add" a secas pide ver los extras del plato: no busca en el menú.
+  const commandOnly = isCommandOnly(trimmed);
   // Lo del menú sale siempre (no solo cuando no hay agregados): "fries" en una burger
   // encuentra el extra y también las papas como plato aparte.
-  const menuHits = useMemo(
-    () => (trimmed.length >= 2 && findOnMenu ? findOnMenu(trimmed).slice(0, 3) : []),
-    [findOnMenu, trimmed],
-  );
-  const noResults = trimmed.length >= 2 && results.length === 0 && menuHits.length === 0;
+  const menuAll = useMemo(() => {
+    if (trimmed.length < 2 || !findOnMenu || isCommandOnly(trimmed)) return [];
+    const hits = findOnMenu(trimmed);
+    // "add bacon" no es el nombre de nada: se busca "bacon".
+    const bare = stripFillers(trimmed);
+    return hits.length > 0 || bare.length < 2 ? hits : findOnMenu(bare);
+  }, [findOnMenu, trimmed]);
+  const menuHits = allMenu ? menuAll : menuAll.slice(0, MENU_SHOWN);
+  const noResults = trimmed.length >= 2 && results.length === 0 && menuAll.length === 0;
   const needsChoices = (p: Product) =>
     (p.variants?.length ?? 0) > 0 || (p.extras?.length ?? 0) > 0 || !!p.has_modifiers;
 
@@ -107,7 +122,19 @@ export function AddonSearch({
 
   // Con un resultado claro en el menú, los parecidos débiles del plato sobran:
   // "soda" no tiene que ofrecer "Soup" (sopa) en una cena.
-  const onDish = menuHits.length > 0 ? results.filter((r) => r.score >= 60) : results;
+  const onDish = menuAll.length > 0 ? results.filter((r) => r.score >= 60) : results;
+  const dishShown = allOnDish ? onDish : onDish.slice(0, DISH_SHOWN);
+
+  /** Debajo de cada fila marcable, a dónde va: dos "American +$1.25" iguales no dicen
+   *  cuál es el del omelette y cuál el de las papas. */
+  const destination = (r: (typeof results)[number]) => {
+    if (r.direct) {
+      const g = groupById.get(r.groupId);
+      return g ? tName(g, locale, defaultLocale) : null;
+    }
+    const twin = onDish.some((o) => o.direct && o.option.name === r.option.name);
+    return twin ? t.addonSearchOnPlate : null;
+  };
 
   const toggleResult = (r: (typeof results)[number]) => {
     if (r.inSearchGroup) {
@@ -120,6 +147,18 @@ export function AddonSearch({
   };
 
   const available = isOptionAvailable ?? ((o: ModifierOption) => !o.sold_out);
+
+  /** Marcable desde acá y ya marcada. */
+  const isOn = (r: (typeof results)[number]) =>
+    r.inSearchGroup ? isSelected(r.option) : !!isPicked?.(r.groupId, r.option.id);
+
+  /** Por qué un toque no haría nada (agotado, fuera de horario, máximo). null = se puede. */
+  const blocked = (r: (typeof results)[number]): string | null => {
+    if (isOn(r)) return null;
+    if (!available(r.option)) return unavailableLabel?.(r.option) ?? null;
+    const max = reachedMax?.(r.groupId);
+    return max ? t.addonSearchMax(max) : null;
+  };
 
   /** Lo agregado se confirma abajo: "Sodas (Sprite) added to your order". */
   const confirmAdded = (p: Product, chosen: ModifierOption[] = []) => {
@@ -193,15 +232,20 @@ export function AddonSearch({
           autoCorrect="off"
           spellCheck={false}
           value={query}
-          onChange={(e) => setQuery(e.target.value.slice(0, 40))}
+          onChange={(e) => {
+            setQuery(e.target.value.slice(0, 40));
+            setAllOnDish(false);
+            setAllMenu(false);
+          }}
           onFocus={onFocusInput}
           onKeyDown={(e) => {
             // Enter marca el primer extra que se puede marcar desde acá; nunca envía nada.
             if (e.key !== "Enter") return;
             e.preventDefault();
+            // Con "add" a secas no hay una opción obvia que marcar.
+            if (commandOnly) return;
             const first = onDish.find((r) => r.inSearchGroup || r.direct);
-            const picked = first && (first.inSearchGroup ? isSelected(first.option) : !!isPicked?.(first.groupId, first.option.id));
-            if (first && !picked) {
+            if (first && !isOn(first) && !blocked(first)) {
               toggleResult(first);
               setQuery("");
             }
@@ -230,9 +274,9 @@ export function AddonSearch({
       <div id={resultsId} aria-live="polite">
         {onDish.length > 0 && (
           <>
-            {menuHits.length > 0 && <p className={SECTION}>{t.addonSearchOnDish}</p>}
+            {menuAll.length > 0 && <p className={SECTION}>{t.addonSearchOnDish}</p>}
             <div className="mt-2 rounded-2xl border border-gray-200 divide-y divide-gray-100 overflow-hidden">
-              {onDish.map((r) => {
+              {dishShown.map((r) => {
                 const name = tName(r.option, locale, defaultLocale);
                 if (!r.inSearchGroup && !r.direct) {
                   const group_ = groupById.get(r.groupId);
@@ -262,17 +306,23 @@ export function AddonSearch({
                     </button>
                   );
                 }
-                const on = r.inSearchGroup
-                  ? isSelected(r.option)
-                  : !!isPicked?.(r.groupId, r.option.id);
+                const on = isOn(r);
                 const price = Number(r.option.price_delta);
+                const where = destination(r);
+                const why = blocked(r);
                 return (
                   <button
                     key={`${r.groupId}:${r.option.id}`}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => toggleResult(r)}
-                    className="w-full min-h-[52px] flex items-center gap-3 px-4 py-2.5 text-left text-gray-900 hover:bg-gray-50 active:bg-gray-100"
+                    aria-disabled={why ? true : undefined}
+                    onClick={() => {
+                      if (!why) toggleResult(r);
+                    }}
+                    className={cn(
+                      "w-full min-h-[52px] flex items-center gap-3 px-4 py-2.5 text-left",
+                      why ? "bg-gray-50 text-gray-500 cursor-default" : "text-gray-900 hover:bg-gray-50 active:bg-gray-100",
+                    )}
                   >
                     <span
                       aria-hidden="true"
@@ -287,8 +337,12 @@ export function AddonSearch({
                         <Plus className="w-3.5 h-3.5 text-gray-400" strokeWidth={3} />
                       )}
                     </span>
-                    <span className={cn("flex-1 min-w-0 text-[15px] leading-snug", on ? "font-semibold" : "font-medium")}>
-                      {name}
+                    <span className="flex-1 min-w-0">
+                      <span className={cn("block text-[15px] leading-snug", on ? "font-semibold" : "font-medium")}>
+                        {name}
+                      </span>
+                      {where && <span className="block text-[13px] leading-snug text-gray-600">{where}</span>}
+                      {why && <span className="block text-[13px] leading-snug font-semibold text-gray-700">{why}</span>}
                     </span>
                     {price !== 0 && (
                       <span className="text-[15px] text-gray-700 tabular-nums shrink-0">
@@ -299,6 +353,11 @@ export function AddonSearch({
                   </button>
                 );
               })}
+              {onDish.length > dishShown.length && (
+                <button type="button" onClick={() => setAllOnDish(true)} className={SHOW_ALL}>
+                  {t.addonSearchShowAll(onDish.length)}
+                </button>
+              )}
             </div>
           </>
         )}
@@ -416,12 +475,20 @@ export function AddonSearch({
                   </div>
                 );
               })}
+              {menuAll.length > menuHits.length && (
+                <button type="button" onClick={() => setAllMenu(true)} className={SHOW_ALL}>
+                  {t.addonSearchShowAll(menuAll.length)}
+                </button>
+              )}
             </div>
           </>
         )}
 
         {/* Una soda no va en las instrucciones del plato: si está en el menú, solo eso. */}
-        {noResults && (
+        {noResults && commandOnly && (
+          <p className="mt-2 rounded-2xl bg-gray-50 px-4 py-3 text-[14px] text-gray-700">{t.addonSearchNoExtras}</p>
+        )}
+        {noResults && !commandOnly && (
           <div className="mt-2 rounded-2xl bg-gray-50 px-4 py-3">
             <p className="text-[14px] text-gray-700">{t.addonSearchNone(trimmed)}</p>
             <button
@@ -491,6 +558,11 @@ export function AddonSearch({
     </div>
   );
 }
+
+const DISH_SHOWN = 6;
+const MENU_SHOWN = 3;
+const SHOW_ALL =
+  "w-full min-h-[48px] px-4 text-[14px] font-semibold text-gray-900 hover:bg-gray-50 active:bg-gray-100";
 
 /** Título chico de cada lista: lo que va en el plato y lo que va al pedido. */
 const SECTION = "mt-4 text-[12px] font-bold uppercase tracking-[0.06em] text-gray-600";

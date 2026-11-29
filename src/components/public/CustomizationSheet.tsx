@@ -1402,6 +1402,13 @@ export function CustomizationSheet({
               onQueue={onQueueNext}
               onUnqueue={onUnqueueNext}
               isOptionAvailable={isAvailableNow}
+              unavailableLabel={unavailableLabel}
+              reachedMax={(groupId) => {
+                // Mismo caso en que toggleOption ignora el toque: multi con máximo > 1.
+                const g = activeGroups.find((x) => x.id === groupId);
+                if (!g || g.selection_type === "single" || g.max_select <= 1) return null;
+                return (selections[groupId]?.length ?? 0) >= g.max_select ? g.max_select : null;
+              }}
               fmtPrice={fmtPrice}
               t={t}
               locale={locale}
