@@ -1654,6 +1654,8 @@ export function MenuShell({
   // omelette, chocolate-chip pancakes and a seafood platter were all "drinks".
   // No "waffle" in desserts: in a diner a Belgian waffle is breakfast, and it
   // put an $18.95 chicken & waffle under a burger as "dessert".
+  // "Fruits", "From the Fountain" (sundaes) and "The Bake Shop" (muffins) say
+  // nothing a word list knew, so "fruit salad" in a dinner's search found nothing.
   const classifyProduct = useCallback(
     (
       catName: string,
@@ -1667,13 +1669,13 @@ export function MenuShell({
       )
         return "drink";
       if (
-        /(?:^|[^a-zà-ÿ])(?:postre|postres|dessert|desserts|helado|helados|ice cream|pastel|cake|brownie|dulce|sweet|cookie|tiramisú|flan|churro|cheesecake|mousse|pudding|gelato|sorbet|donut|muffin|crepe|tarta|pie|eclair|profiterole|macaron|tres leches|panna cotta|tiramisu|cannoli|semifreddo|paleta|gelatina|mazapán)s?(?![a-zà-ÿ])/i.test(
+        /(?:^|[^a-zà-ÿ])(?:postre|postres|dessert|desserts|helado|helados|ice cream|pastel|cake|brownie|dulce|sweet|cookie|tiramisú|flan|churro|cheesecake|mousse|pudding|gelato|sorbet|donut|muffin|crepe|tarta|pie|eclair|profiterole|macaron|tres leches|panna cotta|tiramisu|cannoli|semifreddo|paleta|gelatina|mazapán|fountain|sundae|helader[ií]a)s?(?![a-zà-ÿ])/i.test(
           text,
         )
       )
         return "dessert";
       if (
-        /(?:^|[^a-zà-ÿ])(?:acompañ|acompañamiento|side|sides|ensalada|salad|sopa|soup|papa|fries|chips|guarnición|arroz|rice|wings|alitas|nachos|onion ring|mozzarella stick|guacamole|dip|coleslaw|breadstick|garlic bread|pan de ajo|bastones|elote|corn|coliflor|cauliflower|brócoli|broccoli|jalapeño|poppers|tater tot|yuca|plantain|patacón|tostón|boniato|camote|edamame|dumplings|gyoza|spring roll|rollo|extras?|adicional|complemento|entrante|entrada|appetizer|starter)s?(?![a-zà-ÿ])/i.test(
+        /(?:^|[^a-zà-ÿ])(?:acompañ|acompañamiento|side|sides|ensalada|salad|sopa|soup|papa|fries|chips|guarnición|arroz|rice|wings|alitas|nachos|onion ring|mozzarella stick|guacamole|dip|coleslaw|breadstick|garlic bread|pan de ajo|bastones|elote|corn|coliflor|cauliflower|brócoli|broccoli|jalapeño|poppers|tater tot|yuca|plantain|patacón|tostón|boniato|camote|edamame|dumplings|gyoza|spring roll|rollo|extras?|adicional|complemento|entrante|entrada|appetizer|starter|fruit|fruta|bake shop|bakery|panader[ií]a)s?(?![a-zà-ÿ])/i.test(
           text,
         )
       )
