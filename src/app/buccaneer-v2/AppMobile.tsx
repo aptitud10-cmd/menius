@@ -589,7 +589,7 @@ export function AppDays() {
         pal="yolk"
         side="l"
       >
-        <Photo slot="D06s" file="/buccaneer/v2/app-scene-dinner-c.webp" sizes={SCENE_WIDE} />
+        <Photo slot="D06s" file="/buccaneer/v2/app-scene-dinner-sole.webp" sizes={SCENE_WIDE} />
       </Scene>
       <Scene
         n={4}

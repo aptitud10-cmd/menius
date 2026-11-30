@@ -104,10 +104,11 @@ export const PHOTO_SLOTS: Record<
   D01: { src: '/buccaneer/v2/ia-pancakes-ovalada.webp', mobileSrc: '/buccaneer/v2/ia-pancakes-ovalada-m.webp', appSrc: '/buccaneer/v2/app-hero2-pancakes.webp', position: 'center 58%', label: 'D01 · Buttermilk pancakes, Morning hero', alt: 'Three buttermilk pancakes on an oval platter and a cup of black coffee on a marble booth table, placemats and cutlery behind' },
   D04: { src: '/buccaneer/v2/ia-burger-deluxe.webp', mobileSrc: '/buccaneer/v2/ia-burger-deluxe-m.webp', appSrc: '/buccaneer/v2/app-hero2-burger.webp', position: 'center 35%', label: 'D04 · Cheeseburger, Midday hero', alt: 'A cheeseburger with lettuce, tomato and fries on a booth table, the tan booth behind' },
   D06: { src: '/buccaneer/v2/ia-lobster-copa.webp', mobileSrc: '/buccaneer/v2/ia-lobster-copa-m.webp', appSrc: '/buccaneer/v2/app-hero2-lobster.webp', position: 'center 86%', label: 'D06 · Twin lobster tails, Evening hero', alt: 'Twin broiled lobster tails with mashed potatoes and corn and a glass of white wine in a booth under the ship’s-wheel clock' },
-  // Tighter crops of D04 and D06 for "Breakfast to dessert", so the plate reads at a glance
-  // (Pedro, 2026-11-29). Crops only, no other edits.
+  // "Breakfast to dessert": D04s is a tighter crop of D04 so the plate reads at a glance (Pedro,
+  // 2026-11-29). D06s is the stuffed filet of sole on the same booth table (Pedro, 2026-11-30): the
+  // lobster crop was blurry. 2048 px source.
   D04s: { src: '/buccaneer/v2/app-scene-lunch-c.webp', label: 'D04s · Cheeseburger, close', alt: 'A cheeseburger with lettuce, tomato and fries on a booth table' },
-  D06s: { src: '/buccaneer/v2/scene-dinner-wide-c.webp', label: 'D06s · Twin lobster tails, close', alt: 'Twin broiled lobster tails with mashed potatoes and corn and a glass of white wine on a booth table' },
+  D06s: { src: '/buccaneer/v2/scene-dinner-sole.webp', label: 'D06s · Stuffed filet of sole, close', alt: 'A stuffed filet of sole with mashed potatoes, corn and lemon, and a glass of white wine on a marble booth table' },
   S01: { src: '/buccaneer/v2/fachada-noche-vertical.webp', label: 'S01 · Facade at night, sign on', alt: 'Buccaneer Diner at night, the red neon sign lit over a wet parking lot', position: 'center 28%', appSrc: '/buccaneer/v2/app-hero2-fachada.webp', tabSrc: '/buccaneer/v2/fachada-noche.webp', wideSrc: '/buccaneer/v2/fachada-noche.webp' },
   S02: { src: '/buccaneer/v2/fachada-noche.webp', label: 'S02 · Facade video poster (video pending)', alt: 'Buccaneer Diner facade at night, red and blue neon along the roof', position: 'center 70%' },
   D02: { src: '/buccaneer/v2/huevos-barra.webp', position: '34% 90%', mobilePosition: '20% 90%', label: 'D02 · Eggs and home fries, at the counter', alt: 'Two sunny-side-up eggs with home fries, toast and a cup of coffee on the counter, red stools alongside' },
