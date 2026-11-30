@@ -1871,17 +1871,39 @@ export function MenuShell({
 
   // Add-on search fallback: only drinks, sides and desserts — a dish's add-on
   // box never sends the diner off to another main.
+  // Para llevar o delivery no se ofrece lo que es solo del local (cócteles); en la
+  // mesa sí, pero después del resto: "melon" es la fruta antes que el Melon Ball.
   const findOnMenu = useCallback(
     (query: string): Product[] => {
+      const { tableName: table, selectedOrderType } = useCartStore.getState();
+      const isDineIn = table != null || selectedOrderType === "dine_in";
       const catName = (p: Product) => categories.find((c) => c.id === p.category_id)?.name ?? "";
       const pool = liveProducts.filter(
         (p) =>
           p.in_stock !== false &&
           p.is_active !== false &&
           p.id !== customization?.product.id &&
+          (isDineIn || p.dine_in_only !== true) &&
           classifyProduct(catName(p), "") !== "main",
       );
-      return searchMenu({ products: pool, categories, query, locale, defaultLocale }) ?? [];
+      const hits = searchMenu({ products: pool, categories, query, locale, defaultLocale }) ?? [];
+      return [...hits.filter((p) => p.dine_in_only !== true), ...hits.filter((p) => p.dine_in_only === true)];
+    },
+    [liveProducts, categories, classifyProduct, customization?.product.id, locale, defaultLocale],
+  );
+
+  // Un plato principal no se agrega desde la ficha de otro, pero sí está en el
+  // menú: "cheeseburger" en una cena no puede decir que no existe.
+  const findDishOnMenu = useCallback(
+    (query: string): Product | null => {
+      const catName = (p: Product) => categories.find((c) => c.id === p.category_id)?.name ?? "";
+      const pool = liveProducts.filter(
+        (p) =>
+          p.is_active !== false &&
+          p.id !== customization?.product.id &&
+          classifyProduct(catName(p), "") === "main",
+      );
+      return searchMenu({ products: pool, categories, query, locale, defaultLocale })?.[0] ?? null;
     },
     [liveProducts, categories, classifyProduct, customization?.product.id, locale, defaultLocale],
   );
@@ -4772,6 +4794,7 @@ export function MenuShell({
                   }
                 }}
                 findOnMenu={findOnMenu}
+                findDishOnMenu={findDishOnMenu}
                 queuedNext={queuedNext}
                 onQueueNext={(p, selections) => {
                   if (selections) {

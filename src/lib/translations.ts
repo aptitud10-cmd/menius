@@ -169,6 +169,7 @@ export interface Translations {
   addonSearchNoExtras: string;
   addonSearchGoTo: string;
   addonSearchNone: (query: string) => string;
+  addonSearchSeparateDish: (name: string) => string;
   addonSearchToNotes: string;
   addonSearchClear: string;
   addonSearchRemove: (name: string) => string;
@@ -691,6 +692,7 @@ const es: Translations = {
   addonSearchNoExtras: 'Este plato no tiene extras. Escribe lo que buscas.',
   addonSearchGoTo: 'Ver',
   addonSearchNone: (query) => `“${query}” no está en el menú.`,
+  addonSearchSeparateDish: (name) => `${name} es un plato aparte. Agrega este primero y después búscalo en el menú.`,
   addonSearchToNotes: 'Escríbelo en Alguna indicación',
   addonSearchClear: 'Borrar búsqueda',
   addonSearchRemove: (name) => `Quitar ${name}`,
@@ -1191,6 +1193,7 @@ const en: Translations = {
   addonSearchNoExtras: 'This dish has no extras. Type what you’re looking for.',
   addonSearchGoTo: 'Show',
   addonSearchNone: (query) => `“${query}” isn't on the menu.`,
+  addonSearchSeparateDish: (name) => `${name} is a separate dish. Add this one first, then find it on the menu.`,
   addonSearchToNotes: 'Add it to Special instructions',
   addonSearchClear: 'Clear search',
   addonSearchRemove: (name) => `Remove ${name}`,

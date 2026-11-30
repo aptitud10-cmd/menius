@@ -28,6 +28,8 @@ interface AddonSearchProps {
   /** Sin agregado que encaje: lo que sí está en el menú (bebidas, sides, postres).
    *  "pepsi" en una burger → "Sodas — Pepsi, Sprite & more · Add after this". */
   findOnMenu?: (query: string) => Product[];
+  /** Un plato principal que coincide: no se agrega desde acá, pero existe en el menú. */
+  findDishOnMenu?: (query: string) => Product | null;
   /** Producto que se abre cuando el cliente agrega este plato. */
   queued?: Product | null;
   /** Con `selections` ya se eligió acá mismo (Sprite): va directo al carrito. */
@@ -60,6 +62,7 @@ export function AddonSearch({
   onGoToNotes,
   onFocusInput,
   findOnMenu,
+  findDishOnMenu,
   queued = null,
   onQueue,
   onUnqueue,
@@ -115,6 +118,12 @@ export function AddonSearch({
   }, [findOnMenu, trimmed]);
   const menuHits = allMenu ? menuAll : menuAll.slice(0, MENU_SHOWN);
   const noResults = trimmed.length >= 2 && results.length === 0 && menuAll.length === 0;
+  // "cheeseburger" en una cena: está en el menú como plato aparte, no "no existe".
+  const separateDish = useMemo(() => {
+    if (!noResults || commandOnly || !findDishOnMenu) return null;
+    const bare = stripFillers(trimmed);
+    return findDishOnMenu(trimmed) ?? (bare !== trimmed && bare.length >= 2 ? findDishOnMenu(bare) : null);
+  }, [noResults, commandOnly, findDishOnMenu, trimmed]);
   const needsChoices = (p: Product) =>
     (p.variants?.length ?? 0) > 0 || (p.extras?.length ?? 0) > 0 || !!p.has_modifiers;
 
@@ -488,7 +497,12 @@ export function AddonSearch({
         {noResults && commandOnly && (
           <p className="mt-2 rounded-2xl bg-gray-50 px-4 py-3 text-[14px] text-gray-700">{t.addonSearchNoExtras}</p>
         )}
-        {noResults && !commandOnly && (
+        {separateDish && (
+          <p className="mt-2 rounded-2xl bg-gray-50 px-4 py-3 text-[14px] text-gray-700">
+            {t.addonSearchSeparateDish(tName(separateDish, locale, defaultLocale))}
+          </p>
+        )}
+        {noResults && !commandOnly && !separateDish && (
           <div className="mt-2 rounded-2xl bg-gray-50 px-4 py-3">
             <p className="text-[14px] text-gray-700">{t.addonSearchNone(trimmed)}</p>
             <button

@@ -70,6 +70,8 @@ interface CustomizationSheetProps {
   timeZone?: string | null;
   /** Add-on search fallback: drinks/sides/desserts on the menu ("pepsi" in a burger). */
   findOnMenu?: (query: string) => Product[];
+  /** A main dish matching the search: it isn't added from here, but it exists. */
+  findDishOnMenu?: (query: string) => Product | null;
   /** Product to open once this dish is added ("Add after this"). */
   queuedNext?: Product | null;
   /** Con `selections`: ya elegido ahí mismo (Sprite), va directo al carrito. */
@@ -92,6 +94,7 @@ export function CustomizationSheet({
   isPreview = false,
   timeZone,
   findOnMenu,
+  findDishOnMenu,
   queuedNext = null,
   onQueueNext,
   onUnqueueNext,
@@ -1398,6 +1401,7 @@ export function CustomizationSheet({
               onGoToNotes={goToNotes}
               onFocusInput={() => scrollSheetTo(searchBlockRef.current)}
               findOnMenu={isEditing ? undefined : findOnMenu}
+              findDishOnMenu={isEditing ? undefined : findDishOnMenu}
               queued={queuedNext}
               onQueue={onQueueNext}
               onUnqueue={onUnqueueNext}
