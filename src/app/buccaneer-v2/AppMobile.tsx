@@ -393,7 +393,7 @@ export function AppStory() {
         menu, whatever the hour.
       </p>
       <p className="b2-story__p">
-        We still bake our own cakes, pies, and cheesecake, and we still pick our own fish.{' '}
+        We still bake our own cakes, pies, and cheesecake.{' '}
         <em>Some things are worth doing the long way.</em>
       </p>
       <dl className="b2-stats">
