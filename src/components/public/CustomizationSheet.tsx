@@ -184,9 +184,11 @@ export function CustomizationSheet({
 
   const groups =
     lazyModifiers?.modifier_groups ?? product.modifier_groups ?? [];
-  const { noteChips: noteChipRules, extrasVisibleProductIds, closeOnAddProductIds } = useStoreConfig();
-  /** Piloto: extras a la vista y opciones cortas en grilla de 2 columnas. */
+  const { noteChips: noteChipRules, extrasVisibleProductIds, closeOnAddProductIds, chipsGrid: chipsGridStore } = useStoreConfig();
+  /** Piloto: extras del buscador a la vista, agrupados por tipo. */
   const extrasVisible = extrasVisibleProductIds?.includes(product.id) ?? false;
+  /** Opciones cortas en grilla de 2 columnas del mismo ancho, precio debajo. */
+  const chipsGrid = !!chipsGridStore || extrasVisible;
   /** Piloto: en el celular la ficha se cierra al agregar (como tablet/desktop),
    *  en vez de dejar "View cart" donde estaba "Add" — un segundo toque iba al carrito. */
   const closeOnAdd = closeOnAddProductIds?.includes(product.id) ?? false;
@@ -872,7 +874,7 @@ export function CustomizationSheet({
         disabled={isDisabled}
         className={cn(
           "items-center gap-1.5 border text-[15px] leading-tight text-left transition-colors duration-150",
-          extrasVisible
+          chipsGrid
             ? "flex w-full min-w-0 min-h-[48px] px-3 py-2 rounded-xl"
             : "inline-flex min-h-[44px] px-4 py-2 rounded-full",
           isSelected
@@ -897,7 +899,7 @@ export function CustomizationSheet({
             <Plus className="w-4 h-4 opacity-60" />
           )}
         </span>
-        {extrasVisible ? (
+        {chipsGrid ? (
           // En la grilla de 2 columnas el precio y el horario van debajo del nombre:
           // al lado le quitaban ancho ("Sweet Potato Fries" en 3 líneas).
           <span className="min-w-0 flex-1">
@@ -1339,7 +1341,7 @@ export function CustomizationSheet({
                 <div
                   role="group"
                   aria-labelledby={headingId}
-                  className={extrasVisible ? "grid grid-cols-2 gap-2" : "flex flex-wrap gap-2"}
+                  className={chipsGrid ? "grid grid-cols-2 gap-2" : "flex flex-wrap gap-2"}
                 >
                   {group.options.map((opt) => renderChip(group, opt))}
                 </div>
@@ -1522,7 +1524,7 @@ export function CustomizationSheet({
             </p>
           )}
           {noteChips.length > 0 && (
-            <div className="mt-2.5 flex flex-wrap gap-2">
+            <div className={chipsGrid ? "mt-2.5 grid grid-cols-2 gap-2" : "mt-2.5 flex flex-wrap gap-2"}>
               {noteChips.map((chip) => {
                 const on = noteHasChip(notes, chip);
                 return (
@@ -1535,16 +1537,19 @@ export function CustomizationSheet({
                       setNotes((n) => toggleNoteChip(n, chip));
                     }}
                     className={cn(
-                      "inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full border text-[14px] transition-colors",
+                      "items-center gap-1.5 border text-[14px] text-left transition-colors",
+                      chipsGrid
+                        ? "flex w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl"
+                        : "inline-flex min-h-[40px] px-3.5 rounded-full",
                       on
                         ? "border-brand-500 bg-[#e6faf7] text-[#04241E] font-semibold"
                         : "border-gray-200 bg-white text-gray-700 font-medium hover:bg-gray-50 active:bg-gray-100",
                     )}
                   >
                     {on ? (
-                      <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden="true" />
+                      <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={3} aria-hidden="true" />
                     ) : (
-                      <Plus className="w-3.5 h-3.5 text-gray-400" strokeWidth={3} aria-hidden="true" />
+                      <Plus className="w-3.5 h-3.5 shrink-0 text-gray-400" strokeWidth={3} aria-hidden="true" />
                     )}
                     {chip}
                   </button>

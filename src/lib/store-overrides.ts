@@ -78,6 +78,10 @@ export interface StoreOverrides {
    *  van en grilla de 2 columnas del mismo ancho en vez de píldoras sueltas. */
   extrasVisibleProductIds?: string[];
 
+  /** Las opciones cortas (chips) de TODOS los platos van en grilla de 2
+   *  columnas del mismo ancho, con el precio debajo, en vez de píldoras sueltas. */
+  chipsGrid?: boolean;
+
   /** Piloto: en el celular la ficha de estos platos se cierra al tocar "Add"
    *  (vuelve al menú con el aviso), igual que en tablet y desktop. */
   closeOnAddProductIds?: string[];
@@ -169,6 +173,8 @@ const OVERRIDES: Record<string, StoreOverrides> = {
     /** El letrero del techo de noche (wordmark del sitio, buccaneer-v2). */
     emailHeaderImageUrl: 'https://menius.app/email/buccaneer-header-v1.png',
     noteChips: BUCCANEER_NOTE_CHIPS,
+    /** Pedro 2026-12-01: le gustaron los cuadritos del piloto → todos los platos. */
+    chipsGrid: true,
     /** Prueba de Pedro 2026-12-01 con un solo plato antes de pasarlo al resto. */
     extrasVisibleProductIds: ['565a2d35-5bea-4b9b-a990-710e9bab7169'], // Ham & Cheese Omelette
     /** Pedro 2026-12-01: probar el cierre al agregar en el mismo plato. */
