@@ -593,6 +593,11 @@ html:has(.lv2), body:has(.lv2) { background-color: #F6F1E7; }
 }
 
 /* — v2: movimiento reducido — */
+/* Celulares chicos (320–360): "Prueba Pro gratis" + menú no entraban y la hamburguesa
+   quedaba fuera de la pantalla. Mismo alto (44px, tamaño de dedo). */
+@media (max-width: 360px) {
+  .lv2 .nav .btn-sm { padding: 0 12px; font-size: 14px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .lv2 *, .lv2 *::before, .lv2 *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
