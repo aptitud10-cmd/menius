@@ -10,7 +10,10 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
     await Promise.all([
       supabase
         .from('products')
-        .select('*, restaurants(slug)')
+        // No `restaurants(slug)` embed: product_views_daily (PK restaurant_id+product_id) makes
+        // products↔restaurants ambiguous for PostgREST (PGRST201) → null → 404. The slug comes
+        // from the restaurants query below.
+        .select('*')
         .eq('id', id)
         .eq('restaurant_id', rid)
         .maybeSingle(),
@@ -41,7 +44,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
       timeZone={restaurant?.timezone ?? null}
       defaultLocale={restaurant?.locale || 'es'}
       availableLocales={restaurant?.available_locales || [restaurant?.locale || 'es']}
-      slug={restaurant?.slug ?? (product as any)?.restaurants?.slug ?? undefined}
+      slug={restaurant?.slug ?? undefined}
       allProducts={(allProducts ?? []) as any[]}
       restaurantId={rid}
       kdsStations={(kdsStations ?? []) as { id: string; name: string; color: string }[]}
