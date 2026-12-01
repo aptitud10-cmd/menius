@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { calcKeep, getLandingV2Copy, resolveLandingV2Locale, type LandingV2Copy } from '@/lib/landing-v2-copy';
 import { PLANS } from '@/lib/plans';
-import { APP_COMMISSION_RANGE, CHOWNOW_PRICING, FREE_PLAN_MAX_DISHES, cardFeeLabel, pctRange, usd } from '@/lib/pricing';
+import { APP_COMMISSION_RANGE, CHOWNOW_PRICING, FREE_PLAN_MAX_DISHES, PRO_ANNUAL, PRO_MONTHLY, SETUP_TIERS, WEBSITE_ADDON, cardFeeLabel, pctRange, usd } from '@/lib/pricing';
 
 /** Todas las rutas de texto del diccionario, con su valor. */
 function leaves(obj: unknown, prefix = ''): [string, string][] {
@@ -67,6 +67,23 @@ describe('landing v2 — diccionario', () => {
       expect(c.month.calc.noteShort).toContain('{pct}%');
     }
   });
+});
+
+describe('landing v2 — mismos números en todo el copy', () => {
+  // Todo monto en dólares del copy (pricing, FAQ, calculadora, tabla, sticky, metadata)
+  // tiene que ser uno de pricing.ts: si alguien escribe un precio a mano, falla.
+  const allowed = new Set(
+    [PRO_MONTHLY, PRO_ANNUAL, ...SETUP_TIERS, WEBSITE_ADDON, CHOWNOW_PRICING.monthlyMin, CHOWNOW_PRICING.monthlyMax].map(usd),
+  );
+  for (const locale of ['en', 'es'] as const) {
+    it(`${locale}: ningún monto fuera de pricing.ts`, () => {
+      for (const [k, v] of leaves(getLandingV2Copy(locale))) {
+        for (const amount of v.match(/\$[\d,]+/g) ?? []) {
+          expect(allowed.has(amount), `${k}: ${amount}`).toBe(true);
+        }
+      }
+    });
+  }
 });
 
 describe('landing v2 — calculadora', () => {

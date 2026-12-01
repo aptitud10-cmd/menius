@@ -162,6 +162,7 @@ export function V2Site({ c }: { c: LandingV2Copy }) {
           <div className="site-price">
             <b>{usd(WEBSITE_ADDON)}</b>
             <span>{s.priceNote}</span>
+            <a className="tlink" href="#website">{s.included}</a>
           </div>
         </div>
         <div className="site-visual">

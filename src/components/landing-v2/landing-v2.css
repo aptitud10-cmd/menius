@@ -308,6 +308,19 @@ html:has(.lv2), body:has(.lv2) { background-color: #F6F1E7; }
 .lv2 .fg ul { list-style: none; margin-top: 12px; display: grid; gap: 9px; }
 .lv2 .fg li { font-size: 15.5px; line-height: 1.4; padding-left: 20px; position: relative; }
 .lv2 .fg li::before { content: ''; position: absolute; left: 2px; top: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+.lv2 .addon { margin-top: 20px; display: grid; grid-template-columns: 4fr 8fr; border: 1px solid var(--line); border-radius: 28px; scroll-margin-top: 96px; }
+.lv2 .addon-l { padding: 36px 48px; border-right: 1px solid var(--line); }
+.lv2 .addon-k { display: block; font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
+.lv2 .addon-name { margin-top: 8px; font-size: 32px; line-height: 1.1; }
+.lv2 .addon-price { display: flex; align-items: baseline; gap: 10px; margin-top: 18px; }
+.lv2 .addon-price b { font-family: var(--serif); font-size: 56px; font-weight: 400; line-height: .9; }
+.lv2 .addon-price span { font-size: 15px; color: var(--ink-3); }
+.lv2 .addon-r { padding: 36px 48px; }
+.lv2 .addon-r ul { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 40px; }
+.lv2 .addon-r li { font-size: 15.5px; line-height: 1.4; padding-left: 20px; position: relative; }
+.lv2 .addon-r li::before { content: ''; position: absolute; left: 2px; top: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+.lv2 .addon-host { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.55; color: var(--ink-3); max-width: 72ch; }
+.lv2 .site-price .tlink { margin-left: auto; font-size: 15px; }
 .lv2 .plan-foot { margin-top: 22px; display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; font-size: 15px; color: var(--ink-2); padding: 0; }
 .lv2 .plan-foot b { color: var(--ink); }
 
@@ -390,6 +403,8 @@ html:has(.lv2), body:has(.lv2) { background-color: #F6F1E7; }
   .lv2 .vs { grid-template-columns: 1fr; gap: 28px; }
   .lv2 .setup-grid { grid-template-columns: 1fr; gap: 40px; }
   .lv2 .plan { grid-template-columns: 1fr; }
+  .lv2 .addon { grid-template-columns: 1fr; }
+  .lv2 .addon-l { border-right: 0; border-bottom: 1px solid var(--line); }
   .lv2 .plan-l { border-right: 0; border-bottom: 1px solid var(--line); }
   .lv2 .plan-l .btn { width: auto; }
   .lv2 .faq-head { grid-template-columns: 1fr; gap: 14px; }
@@ -496,6 +511,11 @@ html:has(.lv2), body:has(.lv2) { background-color: #F6F1E7; }
   .lv2 .contact .big { font-size: 34px; }
   .lv2 .plan { border-radius: 22px; }
   .lv2 .plan-l { padding: 28px 20px; }
+  .lv2 .addon { border-radius: 22px; }
+  .lv2 .addon-l, .lv2 .addon-r { padding: 26px 20px; }
+  .lv2 .addon-name { font-size: 28px; }
+  .lv2 .addon-price b { font-size: 48px; }
+  .lv2 .addon-r ul { grid-template-columns: 1fr; }
   .lv2 .plan-price b { font-size: 96px; }
   .lv2 .plan-l .btn { width: 100%; }
   .lv2 .plan-zero { display: none; }

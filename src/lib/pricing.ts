@@ -14,8 +14,11 @@ export const PRO_ANNUAL = PLANS.pro.price.annual;
 /** Configuración única según el tamaño del menú (≤80, 81–200, 201+ platos). Gratis con el plan anual. */
 export const SETUP_TIERS = [299, 499, 899] as const;
 
-/** Add-on: sitio web propio del restaurante, pago único. */
-export const WEBSITE_ADDON = 1200;
+/**
+ * Add-on: sitio web propio del restaurante, pago único (decisión de Pedro 2026-12-01).
+ * Cada sitio es un proyecto aparte (repo + Vercel propios), no código en MENIUS.
+ */
+export const WEBSITE_ADDON = 1900;
 
 /** Tarifa estándar de Stripe en EE. UU. por pago con tarjeta. */
 export const STRIPE_CARD_FEE = { pct: 2.9, fixedCents: 30 } as const;

@@ -105,7 +105,7 @@ export interface LandingV2Copy {
     driver: { h3: string; p: string; alt: string };
     delivered: { h3: string; p: string; alt: string };
   };
-  site: { when: string; h2: string; lead: string; priceNote: string; desktopAlt: string; phoneAlt: string };
+  site: { when: string; h2: string; lead: string; priceNote: string; included: string; desktopAlt: string; phoneAlt: string };
   month: {
     label: string;
     h2: string;
@@ -141,6 +141,7 @@ export interface LandingV2Copy {
     small: string;
     groups: FeatureGroup[];
     foot: { b: string; t: string }[];
+    addon: { label: string; title: string; priceNote: string; items: string[]; hosting: string };
   };
   proof: { label: string; h2: string };
   faq: { label: string; h2: string; side: string; items: QA[] };
@@ -242,6 +243,7 @@ const en: LandingV2Copy = {
     h2: 'Maria finds you on your own site.',
     lead: 'Not a listing next to your competitors. Your name, your photos, and an Order button that goes to your page.',
     priceNote: 'one-time, optional',
+    included: 'What’s included',
     desktopAlt: 'The Grill House website on desktop',
     phoneAlt: 'The Grill House website on a phone',
   },
@@ -321,6 +323,19 @@ const en: LandingV2Copy = {
       { b: 'Tablet and printer are yours.', t: ' You buy them; we tell you which ones work and set them up.' },
       { b: 'Only need dine-in?', t: ` The Free plan takes dine-in orders for up to ${FREE_PLAN_MAX_DISHES} dishes, cash only, free forever.` },
     ],
+    addon: {
+      label: 'Add-on',
+      title: 'Your own website',
+      priceNote: 'one-time',
+      items: [
+        'A one-page site designed for your restaurant, not a template, on your domain',
+        'Your photos, or a photo session at your place if you’re in NYC',
+        'Your menu by section, with an Order button to your ordering page',
+        'Hours, map and phone numbers',
+        'Two rounds of changes',
+      ],
+      hosting: 'Hosting is included while you’re a MENIUS customer. If you leave, the site is yours and we hand it over; only the Order button stops working, since it goes to MENIUS.',
+    },
   },
   proof: { label: 'From owners', h2: 'What owners say.' },
   faq: {
@@ -434,6 +449,7 @@ const es: LandingV2Copy = {
     h2: 'Maria te encuentra en tu propio sitio.',
     lead: 'No una ficha junto a tu competencia. Tu nombre, tus fotos y un botón para pedir que lleva a tu página.',
     priceNote: 'pago único, opcional',
+    included: 'Qué incluye',
     desktopAlt: 'El sitio web de The Grill House en una computadora',
     phoneAlt: 'El sitio web de The Grill House en un teléfono',
   },
@@ -513,6 +529,19 @@ const es: LandingV2Copy = {
       { b: 'La tablet y la impresora son tuyas.', t: ' Tú las compras; te decimos cuáles funcionan y las instalamos.' },
       { b: '¿Solo necesitas pedidos en mesa?', t: ` El plan Free toma pedidos en mesa con hasta ${FREE_PLAN_MAX_DISHES} platos, solo en efectivo, gratis para siempre.` },
     ],
+    addon: {
+      label: 'Extra',
+      title: 'Tu propio sitio web',
+      priceNote: 'pago único',
+      items: [
+        'Un sitio de una página diseñado para tu restaurante, no una plantilla, en tu dominio',
+        'Tus fotos, o una sesión de fotos en tu local si estás en NYC',
+        'Tu menú por secciones, con un botón para pedir que lleva a tu página',
+        'Horario, mapa y teléfonos',
+        'Dos rondas de cambios',
+      ],
+      hosting: 'El hosting está incluido mientras seas cliente de MENIUS. Si te vas, el sitio es tuyo y te lo entregamos; solo deja de funcionar el botón para pedir, porque lleva a MENIUS.',
+    },
   },
   proof: { label: 'De los dueños', h2: 'Lo que dicen los dueños.' },
   faq: {

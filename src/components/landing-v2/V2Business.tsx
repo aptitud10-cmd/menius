@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { SOURCE_URLS, type LandingV2Copy } from '@/lib/landing-v2-copy';
-import { PRO_MONTHLY, SETUP_TIERS, usd } from '@/lib/pricing';
+import { PRO_MONTHLY, SETUP_TIERS, WEBSITE_ADDON, usd } from '@/lib/pricing';
 import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
 import { V2Calculator } from './V2Calculator';
 import { V2FaqItem, V2FeatureGroup } from './V2Accordion';
@@ -135,6 +135,21 @@ export function V2Pricing({ c }: { c: LandingV2Copy }) {
             {p.groups.map((g) => (
               <V2FeatureGroup key={g.title} title={g.title} items={g.items} />
             ))}
+          </div>
+        </div>
+        <div className="addon" id="website">
+          <div className="addon-l">
+            <span className="addon-k">{p.addon.label}</span>
+            <h3 className="addon-name">{p.addon.title}</h3>
+            <div className="addon-price"><b>{usd(WEBSITE_ADDON)}</b><span>{p.addon.priceNote}</span></div>
+          </div>
+          <div className="addon-r">
+            <ul>
+              {p.addon.items.map((it) => (
+                <li key={it}>{it}</li>
+              ))}
+            </ul>
+            <p className="addon-host">{p.addon.hosting}</p>
           </div>
         </div>
         <div className="plan-foot">
