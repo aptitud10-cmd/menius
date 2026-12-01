@@ -177,6 +177,14 @@ function ContentEs() {
         Si en el futuro implementamos este tipo de cookies, actualizaremos esta
         política y solicitaremos tu consentimiento antes de instalarlas.
       </p>
+      <p>
+        <strong>Grabación de sesiones para corregir errores.</strong> Usamos
+        Sentry para detectar fallos. En las páginas públicas graba cerca del 5%
+        de las visitas, con todo el texto
+        y los campos de formularios ocultos. No usa cookies: guarda un
+        identificador en el almacenamiento de sesión del navegador, que se borra
+        al cerrar la pestaña.
+      </p>
 
       <h2>4. Cómo Gestionar las Cookies</h2>
       <p>Puedes controlar las cookies de varias formas:</p>
@@ -446,6 +454,12 @@ function ContentEn() {
         </strong>{" "}
         If we implement such cookies in the future, we will update this policy
         and request your consent before installing them.
+      </p>
+      <p>
+        <strong>Session recording to fix errors.</strong> We use Sentry to
+        detect bugs. On public pages it records about 5% of visits, with all text and form fields hidden. It does
+        not use cookies: it keeps an identifier in the browser&apos;s session
+        storage, which is cleared when you close the tab.
       </p>
 
       <h2>4. How to Manage Cookies</h2>

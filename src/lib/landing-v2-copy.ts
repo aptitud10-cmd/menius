@@ -241,7 +241,7 @@ const en: LandingV2Copy = {
     diffs: [
       { b: 'No contract', t: 'Month-to-month. Leave any month.' },
       { b: 'Your customer list', t: 'Names and phones stay with you.' },
-      { b: 'Support by phone', t: 'We set it up and answer your calls.' },
+      { b: 'Support by phone', t: 'We answer your calls, in English or Spanish.' },
     ],
     cmpHead: ['MENIUS Pro', 'Uber Eats / DoorDash', 'ChowNow'],
     cmpRows: [
@@ -257,10 +257,10 @@ const en: LandingV2Copy = {
   setup: {
     label: 'Before your first order',
     h2: 'We set it up for you.',
-    lead: 'On-site or by video call. You don’t type a single price.',
+    lead: 'Once you subscribe, on-site or by video call.',
     steps: [
       { h: 'We load your menu and photos.', p: 'Every dish, option and price, checked with you.' },
-      { h: 'We set up the tablet and printer.', p: 'At cost, and they’re yours to keep.' },
+      { h: 'We set up your tablet and printer.', p: 'You buy them, they’re yours. We tell you which ones work.' },
       { h: 'We train your staff.', p: 'On-site or by video call, in English or Spanish.' },
       { h: 'You go live.', p: 'In 3 to 14 days, depending on your menu.' },
     ],
@@ -280,13 +280,13 @@ const en: LandingV2Copy = {
     zeroRest: ' You only pay Stripe’s card fee.',
     small: `${TRIAL_DAYS} days, no card. Month-to-month, cancel anytime.`,
     groups: [
-      { title: 'Online ordering', items: ['Your ordering page, on your domain', 'Pickup, delivery and dine-in by QR', 'Card payments through Stripe', 'Menu in several languages'] },
+      { title: 'Online ordering', items: ['Your ordering page, on your domain', 'Pickup, delivery and dine-in by QR', 'Card payments through Stripe', 'Menu in English and Spanish'] },
       { title: 'In the restaurant', items: ['Counter tablet app that rings until accepted', 'Printed tickets: Bluetooth or Star CloudPRNT', 'Kitchen display screen', 'Soups and specials of the day'] },
       { title: 'Delivery', items: ['Your own drivers and delivery zone', 'Driver web app with live GPS', 'Live tracking for your customers'] },
       { title: 'Marketing', items: ['Automatic emails, you choose which', 'AI photos for dishes without one', 'Your customer list is yours'] },
     ],
     foot: [
-      { b: 'Tablet and printer at cost.', t: ' We get them for you, and they’re yours.' },
+      { b: 'Tablet and printer are yours.', t: ' You buy them; we tell you which ones work and set them up.' },
       { b: 'Only need dine-in?', t: ' The Free plan takes dine-in orders for up to 15 dishes, cash only, free forever.' },
     ],
   },
@@ -297,7 +297,7 @@ const en: LandingV2Copy = {
     items: [
       { q: 'Do I have to leave Uber Eats or DoorDash?', a: 'No. Keep them to reach new customers. MENIUS is for the people who already know you: your link goes on bags, receipts and your Google profile.' },
       { q: 'Who pays the card fees?', a: 'You pay Stripe’s standard fee, about 2.9% + 30¢ per card payment, like any card terminal. MENIUS takes 0%, and your customer pays no extra service fee.' },
-      { q: 'What tablet and printer do I need?', a: 'Any Android tablet with the Counter app from Google Play, plus a thermal printer (Bluetooth or Star CloudPRNT). We can get both for you at cost.' },
+      { q: 'What tablet and printer do I need?', a: 'To try it, none: the Counter runs in the browser of the phone, tablet or computer you already have. To print tickets, a thermal printer (Bluetooth or Star CloudPRNT). You buy them and they’re yours; we tell you which ones work.' },
       { q: 'Is there a contract?', a: 'No. Pro is month-to-month and you can cancel anytime. The annual plan is optional and includes free setup.' },
       { q: 'When do I get paid?', a: 'Card payments land in your own Stripe account. Stripe deposits to your bank, usually in 2 business days.' },
       { q: 'What if the internet goes down?', a: 'Your ordering page lives in the cloud. The tablet catches up when it reconnects, and an order nobody accepts in 15 minutes is cancelled and refunded on its own.' },
@@ -307,7 +307,7 @@ const en: LandingV2Copy = {
     when: 'Tonight',
     h2: 'The next order',
     h2Voice: 'is yours.',
-    small: `${TRIAL_DAYS} days free, no card. We set it up with you.`,
+    small: `${TRIAL_DAYS} days free, no card. Try it with the phone or computer you already have.`,
     cap: 'Order #022 is ringing.',
     alt: 'The Counter tablet with the next order, #022 for Sofia Ramirez, waiting to be accepted',
   },
@@ -425,7 +425,7 @@ const es: LandingV2Copy = {
     diffs: [
       { b: 'Sin contrato', t: 'Mes a mes. Te vas el mes que quieras.' },
       { b: 'Tu lista de clientes', t: 'Los nombres y teléfonos se quedan contigo.' },
-      { b: 'Soporte por teléfono', t: 'Lo configuramos y te atendemos por teléfono.' },
+      { b: 'Soporte por teléfono', t: 'Te atendemos por teléfono, en inglés o en español.' },
     ],
     cmpHead: ['MENIUS Pro', 'Uber Eats / DoorDash', 'ChowNow'],
     cmpRows: [
@@ -441,10 +441,10 @@ const es: LandingV2Copy = {
   setup: {
     label: 'Antes de tu primer pedido',
     h2: 'Lo configuramos por ti.',
-    lead: 'En tu local o por videollamada. No escribes ni un solo precio.',
+    lead: 'Al activar tu suscripción, en tu local o por videollamada.',
     steps: [
       { h: 'Cargamos tu menú y tus fotos.', p: 'Cada plato, opción y precio, revisado contigo.' },
-      { h: 'Instalamos la tablet y la impresora.', p: 'A precio de costo, y son tuyas.' },
+      { h: 'Instalamos tu tablet y tu impresora.', p: 'Las compras tú y son tuyas. Te decimos cuáles funcionan.' },
       { h: 'Capacitamos a tu equipo.', p: 'En tu local o por videollamada, en inglés o en español.' },
       { h: 'Empiezas a vender.', p: 'Listo en 3 a 14 días, según tu menú.' },
     ],
@@ -464,13 +464,13 @@ const es: LandingV2Copy = {
     zeroRest: ' Solo pagas la comisión de tarjeta de Stripe.',
     small: `${TRIAL_DAYS} días, sin tarjeta. Mes a mes, cancela cuando quieras.`,
     groups: [
-      { title: 'Pedidos en línea', items: ['Tu página de pedidos, en tu dominio', 'Para llevar, delivery y en mesa con QR', 'Pagos con tarjeta a través de Stripe', 'Menú en varios idiomas'] },
+      { title: 'Pedidos en línea', items: ['Tu página de pedidos, en tu dominio', 'Para llevar, delivery y en mesa con QR', 'Pagos con tarjeta a través de Stripe', 'Menú en inglés y español'] },
       { title: 'En el restaurante', items: ['App Counter para tablet que suena hasta que aceptas', 'Tickets impresos: Bluetooth o Star CloudPRNT', 'Pantalla de cocina', 'Sopas y especiales del día'] },
       { title: 'Delivery', items: ['Tus propios repartidores y tu zona de entrega', 'App web para repartidores con GPS en vivo', 'Seguimiento en vivo para tus clientes'] },
       { title: 'Marketing', items: ['Correos automáticos, tú eliges cuáles', 'Fotos con IA para platos sin foto', 'Tu lista de clientes es tuya'] },
     ],
     foot: [
-      { b: 'Tablet e impresora a precio de costo.', t: ' Te las conseguimos y son tuyas.' },
+      { b: 'La tablet y la impresora son tuyas.', t: ' Las compras tú; te decimos cuáles funcionan y las instalamos.' },
       { b: '¿Solo necesitas pedidos en mesa?', t: ' El plan Free toma pedidos en mesa con hasta 15 platos, solo en efectivo, gratis para siempre.' },
     ],
   },
@@ -481,7 +481,7 @@ const es: LandingV2Copy = {
     items: [
       { q: '¿Tengo que dejar Uber Eats o DoorDash?', a: 'No. Quédate con ellas para llegar a clientes nuevos. MENIUS es para la gente que ya te conoce: tu enlace va en las bolsas, en los recibos y en tu perfil de Google.' },
       { q: '¿Quién paga las comisiones de tarjeta?', a: 'Tú pagas la tarifa estándar de Stripe, cerca de 2.9% + 30¢ por pago con tarjeta, como con cualquier terminal. MENIUS cobra 0% y tu cliente no paga ningún cargo extra por servicio.' },
-      { q: '¿Qué tablet e impresora necesito?', a: 'Cualquier tablet Android con la app Counter de Google Play y una impresora térmica (Bluetooth o Star CloudPRNT). Podemos conseguirte ambas a precio de costo.' },
+      { q: '¿Qué tablet e impresora necesito?', a: 'Para probarlo, ninguno: el Counter funciona en el navegador del celular, la tablet o la computadora que ya tienes. Para imprimir tickets, una impresora térmica (Bluetooth o Star CloudPRNT). Las compras tú y son tuyas; te decimos cuáles funcionan.' },
       { q: '¿Hay contrato?', a: 'No. Pro es mes a mes y puedes cancelar cuando quieras. El plan anual es opcional e incluye la configuración gratis.' },
       { q: '¿Cuándo recibo el dinero?', a: 'Los pagos con tarjeta llegan a tu propia cuenta de Stripe. Stripe deposita en tu banco, normalmente en 2 días hábiles.' },
       { q: '¿Y si se cae el internet?', a: 'Tu página de pedidos vive en la nube. La tablet se pone al día cuando se reconecta, y un pedido que nadie acepta en 15 minutos se cancela y se reembolsa solo.' },
@@ -491,7 +491,7 @@ const es: LandingV2Copy = {
     when: 'Esta noche',
     h2: 'El próximo pedido',
     h2Voice: 'es tuyo.',
-    small: `${TRIAL_DAYS} días gratis, sin tarjeta. Lo configuramos contigo.`,
+    small: `${TRIAL_DAYS} días gratis, sin tarjeta. Pruébalo con el celular o la computadora que ya tienes.`,
     cap: 'Está sonando el pedido #022.',
     alt: 'La tablet Counter con el siguiente pedido, el #022 de Sofia Ramirez, esperando que lo acepten',
   },

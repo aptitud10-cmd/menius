@@ -150,7 +150,7 @@ const t = {
       },
       {
         q: "¿Tengo que comprar equipo?",
-        a: "No es obligatorio: MENIUS funciona en cualquier tablet, celular o computadora. Si quieres una tablet para el mostrador y una impresora de tickets, te las conseguimos al costo, sin ganancia para nosotros, y son tuyas. Para imprimir tickets se usa una tablet Android con la app MENIUS Counter.",
+        a: "No es obligatorio: MENIUS funciona en cualquier tablet, celular o computadora. Si quieres una tablet para el mostrador y una impresora de tickets, las compras tú y son tuyas; te decimos cuáles funcionan y las dejamos instaladas. Para imprimir tickets se usa una tablet Android con la app MENIUS Counter.",
       },
       {
         q: "¿Necesito una suscripción mensual también?",
@@ -287,7 +287,7 @@ const t = {
       },
       {
         q: "Do I need to buy equipment?",
-        a: "It's not required: MENIUS works on any tablet, phone or computer. If you want a counter tablet and a ticket printer, we get them for you at cost, with no markup, and they're yours. Ticket printing uses an Android tablet with the MENIUS Counter app.",
+        a: "It's not required: MENIUS works on any tablet, phone or computer. If you want a counter tablet and a ticket printer, you buy them and they're yours; we tell you which ones work and set them up. Ticket printing uses an Android tablet with the MENIUS Counter app.",
       },
       {
         q: "Do I need a monthly subscription too?",
