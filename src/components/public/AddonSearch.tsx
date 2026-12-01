@@ -1,10 +1,11 @@
 "use client";
 
 import { useId, useMemo, useRef, useState } from "react";
-import { Search, X, Plus, Check, ArrowUp, Loader2 } from "lucide-react";
+import { Search, X, Plus, Check, ArrowUp, Loader2, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { tName } from "@/lib/i18n";
-import { ADDON_KIND_ORDER, addonKind, isCommandOnly, normalize, searchAddons, stripFillers, type AddonKind } from "@/lib/addon-search";
+import { ADDON_KIND_ORDER, SIDE_KIND_ORDER, addonKind, isCommandOnly, normalize, searchAddons, sideKind, stripFillers, type AddonKind, type SideKind } from "@/lib/addon-search";
+import { supabaseLoader } from "@/lib/image-loader";
 import { quickPickStep } from "@/lib/quick-pick";
 import type { ModifierGroup, ModifierOption, ModifierSelection, Product } from "@/types";
 import type { Translations, Locale } from "@/lib/translations";
@@ -47,6 +48,22 @@ interface AddonSearchProps {
   defaultLocale: string;
   /** Piloto: los extras del plato se ven como botones agrupados sin escribir. */
   showAll?: boolean;
+  /** Sides del menú para este plato: primero los que mejor van, el resto aparte. */
+  sides?: { first: Product[]; rest: Product[] } | null;
+  /** Sides ya elegidos (se agregan al tocar el botón verde). */
+  pendingSides?: PendingSide[];
+  /** Side sin preguntas: 1 → 2 → 3 → se quita. */
+  onSideTap?: (product: Product) => void;
+  /** Side con su pregunta contestada acá mismo (Tossed Salad → Ranch). */
+  onSideChosen?: (product: Product, selections: ModifierSelection[], chosen: ModifierOption[]) => void;
+}
+
+export interface PendingSide {
+  product: Product;
+  qty: number;
+  selections: ModifierSelection[];
+  /** Lo elegido, para mostrarlo: "Ranch". */
+  chosen: string;
 }
 
 /**
@@ -76,6 +93,10 @@ export function AddonSearch({
   locale,
   defaultLocale,
   showAll = false,
+  sides = null,
+  pendingSides = [],
+  onSideTap,
+  onSideChosen,
 }: AddonSearchProps) {
   const [query, setQuery] = useState("");
   // Lo que se mandó directo al pedido desde acá (sin preguntas): se confirma abajo.
@@ -85,6 +106,9 @@ export function AddonSearch({
   // "Show all" de cada lista; vuelve a cerrarse al escribir otra cosa.
   const [allOnDish, setAllOnDish] = useState(false);
   const [allMenu, setAllMenu] = useState(false);
+  // Add-ons | Sides: los dos empiezan cerrados (la ficha queda corta) y se abre uno a la vez.
+  const [panel, setPanel] = useState<"addons" | "sides" | null>(null);
+  const [allSides, setAllSides] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const resultsId = useId();
@@ -205,13 +229,22 @@ export function AddonSearch({
   };
 
   /** Contesta el paso que toca; si ya no falta nada, al carrito. */
-  const advance = (p: Product, groups: ModifierGroup[], picks: Record<string, ModifierOption[]>) => {
+  const advance = (
+    p: Product,
+    groups: ModifierGroup[],
+    picks: Record<string, ModifierOption[]>,
+    target: PickTarget = "order",
+  ) => {
     const step = quickPickStep(groups, picks, available);
     if (step.kind === "ask") {
-      setPick({ product: p, status: "ready", groups, picks, step });
+      setPick({ product: p, status: "ready", groups, picks, step, target });
       return;
     }
     setPick(null);
+    if (target === "side" && step.kind === "done") {
+      onSideChosen?.(p, step.selections, Object.values(picks).flat());
+      return;
+    }
     if (step.kind === "full") {
       // Un plato con varias preguntas propias se abre entero después de este.
       onQueue?.(p);
@@ -222,12 +255,12 @@ export function AddonSearch({
     setQuery("");
   };
 
-  const startPick = (p: Product) => {
+  const startPick = (p: Product, target: PickTarget = "order") => {
     if (pick?.product.id === p.id) {
       setPick(null);
       return;
     }
-    setPick({ product: p, status: "loading", groups: [], picks: {}, step: null });
+    setPick({ product: p, status: "loading", groups: [], picks: {}, step: null, target });
     loadModifiers(p.id)
       .then((data) => {
         // Formato viejo (variantes/extras sueltos): se elige en su propia hoja.
@@ -236,12 +269,182 @@ export function AddonSearch({
           onQueue?.(p);
           return;
         }
-        advance(p, data.modifier_groups, {});
+        advance(p, data.modifier_groups, {}, target);
       })
       .catch(() => {
         setPick((cur) => (cur?.product.id === p.id ? { ...cur, status: "error" } : cur));
       });
   };
+
+  const hasAddons = !!group && byKind.length > 0;
+  const hasSides = !!sides && sides.first.length + sides.rest.length > 0;
+
+  const tabButton = (key: "addons" | "sides", label: string, count: number) => {
+    const on = panel === key;
+    return (
+      <button
+        type="button"
+        aria-expanded={on}
+        aria-controls={`${resultsId}-${key}`}
+        onClick={() => setPanel(on ? null : key)}
+        className={cn(
+          "flex items-center justify-center gap-1.5 min-h-[50px] px-3 rounded-xl border text-[15px] font-bold transition-colors",
+          on
+            ? "bg-[#e6faf7] border-brand-500 ring-1 ring-inset ring-brand-500 text-gray-900"
+            : "bg-white border-gray-400 text-gray-900 hover:border-gray-500 active:border-gray-600",
+        )}
+      >
+        {label}
+        {count > 0 && <span className="font-semibold text-[#047a65] tabular-nums">· {count}</span>}
+        <ChevronDown
+          aria-hidden="true"
+          className={cn("w-4 h-4 shrink-0 transition-transform duration-150", on && "rotate-180")}
+          strokeWidth={2.5}
+        />
+      </button>
+    );
+  };
+
+  const sideKindLabel: Record<SideKind, string> = {
+    potatoes: t.sideKindPotatoes,
+    salads: t.sideKindSalads,
+    meats: t.addonKindMeats,
+    bread: t.sideKindBread,
+    other: t.addonKindOther,
+  };
+  const sideGroups = (list: Product[]) => {
+    const by = new Map<SideKind, Product[]>();
+    for (const p of list) {
+      const k = sideKind(p.name);
+      by.set(k, [...(by.get(k) ?? []), p]);
+    }
+    return SIDE_KIND_ORDER.filter((k) => by.has(k)).map((k) => ({ kind: k, items: by.get(k) ?? [] }));
+  };
+
+  /** La pregunta de un side (aderezo, término del bacon) va debajo de su grupo. */
+  const pickedSideIn = (items: Product[]) => {
+    if (!pick || pick.target !== "side" || !items.some((p) => p.id === pick.product.id)) return null;
+    return <div className="mt-2 rounded-2xl overflow-hidden border border-gray-200">{renderPick(pick.product, pick, `${resultsId}-side-${pick.product.id}`)}</div>;
+  };
+
+  const sideTile = (p: Product) => {
+    const mine = pendingSides.find((x) => x.product.id === p.id);
+    const qty = mine?.qty ?? 0;
+    const asking = pick?.target === "side" && pick.product.id === p.id;
+    const img = p.image_url && !p.hide_image ? supabaseLoader({ src: p.image_url, width: 128 }) : null;
+    return (
+      <button
+        key={p.id}
+        type="button"
+        aria-pressed={qty > 0}
+        aria-expanded={needsChoices(p) ? asking : undefined}
+        onClick={() => {
+          if (needsChoices(p)) {
+            // Con su pregunta: un toque la abre; si ya estaba elegido, lo quita.
+            if (qty > 0) onSideTap?.(p);
+            else startPick(p, "side");
+            return;
+          }
+          onSideTap?.(p);
+        }}
+        className={cn(
+          "relative flex w-full min-w-0 items-center gap-2.5 min-h-[64px] p-1.5 pr-2.5 rounded-xl border text-left transition-colors",
+          qty > 0 || asking
+            ? "bg-[#e6faf7] border-brand-500 ring-1 ring-inset ring-brand-500"
+            : "bg-white border-gray-400 hover:border-gray-500 active:border-gray-600",
+          !img && "pl-3",
+        )}
+      >
+        {img && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={img} alt="" loading="lazy" className="w-[52px] h-[52px] rounded-lg object-cover shrink-0 bg-gray-100" />
+        )}
+        <span className="min-w-0 flex-1">
+          <span className={cn("block text-[14.5px] leading-tight break-words text-gray-900", qty > 0 ? "font-semibold" : "font-medium")}>
+            {tName(p, locale, defaultLocale)}
+          </span>
+          <span className="block mt-0.5 text-[13px] font-medium tabular-nums text-gray-600">
+            {mine?.chosen ? `${mine.chosen} · ` : ""}
+            {fmtPrice(Number(p.price))}
+          </span>
+        </span>
+        {qty > 0 && (
+          <span
+            aria-label={`× ${qty}`}
+            className="absolute -top-2 -right-1.5 min-w-[22px] h-[22px] px-1.5 grid place-items-center rounded-full bg-brand-500 text-[#04241E] text-[12px] font-extrabold"
+          >
+            {qty}
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  /** Las preguntas de un producto del menú, contestadas ahí mismo (Sodas → Sprite). */
+  const renderPick = (p: Product, open: PickState, panelId: string) => (
+      <div id={panelId} className="bg-gray-50 px-4 pt-1 pb-3.5">
+        {open.status === "loading" && (
+          <p className="flex items-center gap-2 min-h-[44px] text-[14px] text-gray-600" role="status">
+            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            {t.addonSearchPickLoading}
+          </p>
+        )}
+        {open.status === "error" && (
+          <button
+            type="button"
+            onClick={() => {
+              setPick(null);
+              startPick(p, open.target);
+            }}
+            className="min-h-[44px] text-left text-[14px] text-gray-700"
+          >
+            {t.addonSearchPickError}{" "}
+            <span className="font-semibold text-gray-900 underline underline-offset-2">
+              {t.addonSearchPickRetry}
+            </span>
+          </button>
+        )}
+        {open.status === "ready" && open.step && (
+          <div role="group" aria-labelledby={`${panelId}-q`}>
+            {Object.values(open.picks).flat().length > 0 && (
+              <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-[#047a65] font-semibold">
+                <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden="true" />
+                {Object.values(open.picks)
+                  .flat()
+                  .map((o) => tName(o, locale, defaultLocale))
+                  .join(" · ")}
+              </p>
+            )}
+            <p id={`${panelId}-q`} className="pt-2 text-[14px] font-semibold text-gray-900">
+              {tName(open.step.group, locale, defaultLocale)}
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {open.step.options.map((o) => {
+                const delta = Number(o.price_delta);
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    onClick={() =>
+                      advance(p, open.groups, { ...open.picks, [open.step!.group.id]: [o] }, open.target)
+                    }
+                    className="flex w-full min-w-0 flex-col items-start justify-center min-h-[48px] px-3 py-2 rounded-xl border border-gray-400 bg-white text-left text-[15px] leading-tight font-medium text-gray-900 hover:border-gray-500 active:border-gray-600"
+                  >
+                    {tName(o, locale, defaultLocale)}
+                    {delta !== 0 && (
+                      <span className="text-[14px] text-gray-600 tabular-nums">
+                        {delta > 0 ? "+" : ""}
+                        {fmtPrice(delta)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+  );
 
   return (
     <div className="px-5 pt-4">
@@ -445,70 +648,7 @@ export function AddonSearch({
                       )}
                     </button>
 
-                    {open && (
-                      <div id={panelId} className="bg-gray-50 px-4 pt-1 pb-3.5">
-                        {open.status === "loading" && (
-                          <p className="flex items-center gap-2 min-h-[44px] text-[14px] text-gray-600" role="status">
-                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                            {t.addonSearchPickLoading}
-                          </p>
-                        )}
-                        {open.status === "error" && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPick(null);
-                              startPick(p);
-                            }}
-                            className="min-h-[44px] text-left text-[14px] text-gray-700"
-                          >
-                            {t.addonSearchPickError}{" "}
-                            <span className="font-semibold text-gray-900 underline underline-offset-2">
-                              {t.addonSearchPickRetry}
-                            </span>
-                          </button>
-                        )}
-                        {open.status === "ready" && open.step && (
-                          <div role="group" aria-labelledby={`${panelId}-q`}>
-                            {Object.values(open.picks).flat().length > 0 && (
-                              <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-[#047a65] font-semibold">
-                                <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden="true" />
-                                {Object.values(open.picks)
-                                  .flat()
-                                  .map((o) => tName(o, locale, defaultLocale))
-                                  .join(" · ")}
-                              </p>
-                            )}
-                            <p id={`${panelId}-q`} className="pt-2 text-[14px] font-semibold text-gray-900">
-                              {tName(open.step.group, locale, defaultLocale)}
-                            </p>
-                            <div className="mt-2 flex flex-wrap gap-2">
-                              {open.step.options.map((o) => {
-                                const delta = Number(o.price_delta);
-                                return (
-                                  <button
-                                    key={o.id}
-                                    type="button"
-                                    onClick={() =>
-                                      advance(p, open.groups, { ...open.picks, [open.step!.group.id]: [o] })
-                                    }
-                                    className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full border border-gray-300 bg-white text-[15px] font-medium text-gray-900 hover:border-gray-900 active:bg-gray-100"
-                                  >
-                                    {tName(o, locale, defaultLocale)}
-                                    {delta !== 0 && (
-                                      <span className="text-[14px] text-gray-600 tabular-nums">
-                                        {delta > 0 ? "+" : ""}
-                                        {fmtPrice(delta)}
-                                      </span>
-                                    )}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                    {open && renderPick(p, open, panelId)}
                   </div>
                 );
               })}
@@ -544,8 +684,17 @@ export function AddonSearch({
         )}
       </div>
 
-      {group && byKind.length > 0 && trimmed.length < 2 && (
-        <div className="mt-1">
+      {trimmed.length < 2 && (hasAddons || hasSides) && (
+        <div
+          className={cn("mt-3 grid gap-2", hasAddons && hasSides ? "grid-cols-2" : "grid-cols-1")}
+        >
+          {hasAddons && tabButton("addons", t.addonTabAddons, selected.length)}
+          {hasSides && tabButton("sides", t.addonTabSides, pendingSides.reduce((n, x) => n + x.qty, 0))}
+        </div>
+      )}
+
+      {group && byKind.length > 0 && trimmed.length < 2 && panel === "addons" && (
+        <div id={`${resultsId}-addons`} className="mt-1">
           {byKind.map(({ kind, options }) => (
             <div key={kind}>
               <p className={SECTION}>{kindLabel[kind]}</p>
@@ -599,6 +748,36 @@ export function AddonSearch({
         </div>
       )}
 
+      {sides && trimmed.length < 2 && panel === "sides" && (
+        <div id={`${resultsId}-sides`} className="mt-1">
+          {sideGroups(sides.first).map(({ kind, items }) => (
+            <div key={kind}>
+              <p className={SECTION}>{sideKindLabel[kind]}</p>
+              <div role="group" aria-label={sideKindLabel[kind]} className="mt-2 grid grid-cols-2 gap-2">
+                {items.map(sideTile)}
+              </div>
+              {pickedSideIn(items)}
+            </div>
+          ))}
+          {allSides && sides.rest.length > 0 && (
+            <>
+              <p className={SECTION}>{t.addonTabSides}</p>
+              <div className="mt-2 grid grid-cols-2 gap-2">{sides.rest.map(sideTile)}</div>
+              {pickedSideIn(sides.rest)}
+            </>
+          )}
+          {sides.rest.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setAllSides((v) => !v)}
+              className="mt-3 min-h-[44px] text-[14px] font-semibold text-[#047a65] underline-offset-2 hover:underline"
+            >
+              {allSides ? t.sidesSeeFewer : t.sidesSeeAll(sides.first.length + sides.rest.length)}
+            </button>
+          )}
+        </div>
+      )}
+
       {sentToOrder.length > 0 && (
         <div className="mt-3 flex items-center gap-2 rounded-2xl bg-[#e6faf7] px-4 py-2.5" role="status">
           <Check className="w-4 h-4 text-[#047a65] shrink-0" strokeWidth={3} aria-hidden="true" />
@@ -626,7 +805,7 @@ export function AddonSearch({
       )}
 
       {/* Con los extras a la vista lo elegido ya se ve marcado arriba (menos mientras se busca). */}
-      {group && selected.length > 0 && (byKind.length === 0 || trimmed.length >= 2) && (
+      {group && selected.length > 0 && (byKind.length === 0 || trimmed.length >= 2 || panel !== "addons") && (
         <ul className="mt-3 flex flex-wrap gap-2" aria-label={t.addonSearchTitle}>
           {selected.map((o) => {
             const name = tName(o, locale, defaultLocale);
@@ -637,7 +816,7 @@ export function AddonSearch({
                   type="button"
                   onClick={() => onToggle(group, o)}
                   aria-label={t.addonSearchRemove(name)}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] pl-3.5 pr-2.5 rounded-full bg-brand-500 text-[#04241E] text-[14px] font-semibold"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] pl-3.5 pr-2.5 rounded-xl bg-brand-500 text-[#04241E] text-[14px] font-semibold"
                 >
                   {name}
                   {price !== 0 && (
@@ -665,8 +844,12 @@ const SHOW_ALL =
 /** Título chico de cada lista: lo que va en el plato y lo que va al pedido. */
 const SECTION = "mt-4 text-[12px] font-bold uppercase tracking-[0.06em] text-gray-600";
 
+/** A dónde va lo elegido: al pedido ya (soda del buscador) o como side del plato. */
+type PickTarget = "order" | "side";
+
 interface PickState {
   product: Product;
+  target: PickTarget;
   status: "loading" | "ready" | "error";
   groups: ModifierGroup[];
   picks: Record<string, ModifierOption[]>;

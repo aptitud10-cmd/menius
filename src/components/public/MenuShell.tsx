@@ -481,6 +481,8 @@ export function MenuShell({
   // exactly that line. Before, the toast reused the last quick-add's snapshot
   // and could roll the cart back to an older state.
   const undoUidRef = useRef<string | null>(null);
+  // Sides agregados con ese plato (botón "Sides" de la ficha): el Undo los quita juntos.
+  const undoSideUidsRef = useRef<string[]>([]);
   const stockAlertTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const catScrollRef = useRef<HTMLDivElement>(null);
@@ -1169,12 +1171,15 @@ export function MenuShell({
     if (prev) {
       useCartStore.setState(prev);
     } else if (uid) {
-      const { items, removeItem } = useCartStore.getState();
-      const index = items.findIndex((i) => i.uid === uid);
-      if (index >= 0) removeItem(index);
+      for (const u of [uid, ...undoSideUidsRef.current]) {
+        const { items, removeItem } = useCartStore.getState();
+        const index = items.findIndex((i) => i.uid === u);
+        if (index >= 0) removeItem(index);
+      }
     }
     undoCartRef.current = null;
     undoUidRef.current = null;
+    undoSideUidsRef.current = [];
     clearTimeout(toastTimer.current);
     setToastName(null);
   }, []);
@@ -1196,6 +1201,7 @@ export function MenuShell({
       const { items, reorderSkipped } = useCartStore.getState();
       undoCartRef.current = { items, reorderSkipped };
       undoUidRef.current = null;
+      undoSideUidsRef.current = [];
       // Con selecciones: elegido ahí mismo desde el buscador de otro plato (Sprite).
       addItem(product, null, [], 1, "", modifierSelections);
       showToast(product.name);
@@ -1444,6 +1450,16 @@ export function MenuShell({
       return q;
     });
   }, [products, stockOverrides, hoursLocal, t, locale, categoryHoursById]);
+
+  // Botón "Sides" de la ficha: lo que hay en las categorías de sides, pedible ahora.
+  const sidesCategoryKey = (storeConfig.sidesTab?.sidesCategoryIds ?? []).join(",");
+  const sideProducts = useMemo(() => {
+    if (!sidesCategoryKey) return undefined;
+    const ids = new Set(sidesCategoryKey.split(","));
+    return liveProducts.filter(
+      (p) => !!p.category_id && ids.has(p.category_id) && p.is_active !== false && p.in_stock !== false,
+    );
+  }, [sidesCategoryKey, liveProducts]);
 
   // Reorder with the diner's choices: each dish with options is rebuilt from
   // today's menu (prices, option hours, new required questions) before it goes
@@ -4781,9 +4797,14 @@ export function MenuShell({
                 editIndex={customization.editIndex}
                 onClose={handleCloseCustomization}
                 onViewCart={handleViewCartFromCustomization}
-                onAddToCart={(name) => {
+                onAddToCart={(name, sideCount = 0) => {
                   undoCartRef.current = null;
-                  undoUidRef.current = lastCartUid();
+                  // Los sides se agregan justo después del plato: el plato es el
+                  // renglón anterior a ellos.
+                  const cartItems = useCartStore.getState().items;
+                  const dishUid = cartItems[cartItems.length - 1 - sideCount]?.uid ?? null;
+                  undoUidRef.current = dishUid;
+                  undoSideUidsRef.current = sideCount > 0 ? cartItems.slice(-sideCount).flatMap((i) => (i.uid ? [i.uid] : [])) : [];
                   showToast(name);
                   const next = queuedNext;
                   if (next) {
@@ -4802,10 +4823,11 @@ export function MenuShell({
                       }));
                     }
                     setAddedByKeyboard(focusIsKeyboard());
-                    setAddedUid(lastCartUid());
+                    setAddedUid(dishUid);
                     setCustomization(null);
                   }
                 }}
+                sideProducts={sideProducts}
                 findOnMenu={findOnMenu}
                 findDishOnMenu={findDishOnMenu}
                 queuedNext={queuedNext}
@@ -5036,6 +5058,7 @@ export function MenuShell({
             <AddedToOrderCard
               key={addedUid}
               uid={addedUid}
+              extraUids={undoSideUidsRef.current}
               takeFocus={addedByKeyboard}
               onClose={closeAddedCard}
               onViewOrder={() => { closeAddedCard(); setOpen(true); }}

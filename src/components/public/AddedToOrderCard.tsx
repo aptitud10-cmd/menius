@@ -16,6 +16,8 @@ const VISIBLE_MS = 6000;
 interface AddedToOrderCardProps {
   /** Cart line just added (addItem always appends a new line with its own uid). */
   uid: string;
+  /** Sides agregados con el plato (botón "Sides"): el Undo los quita junto con él. */
+  extraUids?: string[];
   /** Added with the keyboard: move focus to "View order" (paused while focused). */
   takeFocus?: boolean;
   onClose: () => void;
@@ -31,7 +33,7 @@ interface AddedToOrderCardProps {
  * itself (DoorDash's mini-cart; Shopify Horizon's auto_open_cart_drawer: false).
  * Stays while the pointer or focus is on it; Esc or ✕ closes it.
  */
-export function AddedToOrderCard({ uid, takeFocus = false, onClose, onViewOrder, onCheckout, fmtPrice, t }: AddedToOrderCardProps) {
+export function AddedToOrderCard({ uid, extraUids, takeFocus = false, onClose, onViewOrder, onCheckout, fmtPrice, t }: AddedToOrderCardProps) {
   const items = useCartStore((s) => s.items);
   const removeItem = useCartStore((s) => s.removeItem);
   const index = items.findIndex((i) => i.uid === uid);
@@ -89,9 +91,12 @@ export function AddedToOrderCard({ uid, takeFocus = false, onClose, onViewOrder,
   useEffect(() => { if (!item) onClose(); }, [item, onClose]);
 
   const undo = useCallback(() => {
-    if (index >= 0) removeItem(index);
+    for (const u of [uid, ...(extraUids ?? [])]) {
+      const i = useCartStore.getState().items.findIndex((x) => x.uid === u);
+      if (i >= 0) removeItem(i);
+    }
     onClose();
-  }, [index, removeItem, onClose]);
+  }, [uid, extraUids, removeItem, onClose]);
 
   if (!item || !pos) return null;
 

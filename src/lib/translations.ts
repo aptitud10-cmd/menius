@@ -175,6 +175,17 @@ export interface Translations {
   addonKindVeggies: string;
   addonKindCheese: string;
   addonKindOther: string;
+  /** Botones que abren cada grilla debajo del buscador. */
+  addonTabAddons: string;
+  addonTabSides: string;
+  sideKindPotatoes: string;
+  sideKindSalads: string;
+  sideKindBread: string;
+  sidesSeeAll: (n: number) => string;
+  sidesSeeFewer: string;
+  /** Debajo del botón verde: los sides van como renglones aparte. */
+  sidesSeparate: (names: string) => string;
+  addItems: (n: number) => string;
   addonSearchToNotes: string;
   addonSearchClear: string;
   addonSearchRemove: (name: string) => string;
@@ -705,6 +716,15 @@ const es: Translations = {
   addonKindVeggies: 'Vegetales',
   addonKindCheese: 'Quesos',
   addonKindOther: 'Más',
+  addonTabAddons: 'Agregados',
+  addonTabSides: 'Acompañantes',
+  sideKindPotatoes: 'Papas',
+  sideKindSalads: 'Ensaladas',
+  sideKindBread: 'Pan',
+  sidesSeeAll: (n) => `Ver todos los acompañantes (${n})`,
+  sidesSeeFewer: 'Ver menos',
+  sidesSeparate: (names) => `Van aparte: ${names}`,
+  addItems: (n) => `Agregar ${n}`,
   addonSearchToNotes: 'Escríbelo en Alguna indicación',
   addonSearchClear: 'Borrar búsqueda',
   addonSearchRemove: (name) => `Quitar ${name}`,
@@ -1213,6 +1233,15 @@ const en: Translations = {
   addonKindVeggies: 'Veggies',
   addonKindCheese: 'Cheese',
   addonKindOther: 'More',
+  addonTabAddons: 'Add-ons',
+  addonTabSides: 'Sides',
+  sideKindPotatoes: 'Potatoes',
+  sideKindSalads: 'Salads & slaw',
+  sideKindBread: 'Bread',
+  sidesSeeAll: (n) => `See all sides (${n})`,
+  sidesSeeFewer: 'Show fewer sides',
+  sidesSeparate: (names) => `Separate items: ${names}`,
+  addItems: (n) => `Add ${n} items`,
   addonSearchToNotes: 'Add it to Special instructions',
   addonSearchClear: 'Clear search',
   addonSearchRemove: (name) => `Remove ${name}`,

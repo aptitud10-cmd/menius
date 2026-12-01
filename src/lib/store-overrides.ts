@@ -83,6 +83,15 @@ export interface StoreOverrides {
   /** Las opciones cortas (chips) de TODOS los platos van en grilla de 2
    *  columnas del mismo ancho, con el precio debajo, en vez de píldoras sueltas. */
   chipsGrid?: boolean;
+
+  /** Botón "Sides" en la ficha: los platos de las categorías de sides del menú,
+   *  en cuadritos con foto. Sale solo en los platos de `rules`; `first` son los
+   *  nombres de los sides que mejor van con ese tipo de plato (el resto, en
+   *  "See all sides"). Se agregan aparte, al tocar el botón verde. */
+  sidesTab?: {
+    sidesCategoryIds: string[];
+    rules: { categoryIds: string[]; first: string[] }[];
+  };
 }
 
 const BURGERS = ['c1000001-0000-0000-0000-000000000014', 'c1000001-0000-0000-0000-000000000015'];
@@ -104,6 +113,28 @@ const EGGS = [
 const SALADS = ['c1000001-0000-0000-0000-000000000021'];
 const SAUTEED = ['c1000001-0000-0000-0000-000000000035']; // todas llevan salsa
 const PASTAS = ['c1000001-0000-0000-0000-000000000032'];
+const BREAKFAST = [
+  ...EGGS,
+  'c1000001-0000-0000-0000-000000000009', // The Benedict
+  'c1000001-0000-0000-0000-000000000010', // Buttermilk Pancakes
+  'c1000001-0000-0000-0000-000000000011', // French Toast
+  'c1000001-0000-0000-0000-000000000012', // Belgian Waffles
+  'c1000001-0000-0000-0000-000000000037', // Steak and Eggs
+];
+const WRAPS = [
+  'c1000001-0000-0000-0000-000000000026', // Panini and Wrap Corner
+  '07945cb8-ad4d-4430-8f7e-c66748f57282', // Wraps & Burritos
+];
+const DINNER = [
+  'b02035b1-ed97-47e3-bd49-6c23f4918582', // Steaks & Ribs
+  'c1000001-0000-0000-0000-000000000029', // Entrees
+  'c1000001-0000-0000-0000-000000000030', // Greek Corner
+  'c1000001-0000-0000-0000-000000000031', // Italian Specialties
+  ...PASTAS,
+  'c1000001-0000-0000-0000-000000000033', // Signature Dishes
+  'c1000001-0000-0000-0000-000000000034', // Seafood
+  ...SAUTEED,
+];
 const AGLIO_E_OLIO = '281793e7-ab8d-4dcc-8a43-7eb24f7a5342'; // solo aceite y ajo
 
 const BUCCANEER_NOTE_CHIPS: NoteChipRule[] = [
@@ -177,6 +208,24 @@ const OVERRIDES: Record<string, StoreOverrides> = {
     extrasVisibleProductIds: ['565a2d35-5bea-4b9b-a990-710e9bab7169'], // Ham & Cheese Omelette
     /** Pedro 2026-12-01: extras a la vista en los sándwiches (18–26 escondidos
      *  en el buscador por plato), paninis y wraps. */
+    /** Pedro 2026-12-01: botones Add-ons | Sides (maqueta QkXPaLVGMEuuNncEJqELNH). */
+    sidesTab: {
+      sidesCategoryIds: ['c1000001-0000-0000-0000-000000000020'], // Side Orders
+      rules: [
+        {
+          categoryIds: BREAKFAST,
+          first: ['Home Fries', 'Side of Bacon', 'Side of Sausage', 'Side of Turkey Bacon', 'Side of Turkey Sausage', 'Side of Canadian Bacon', 'Side of Ham', 'Corned Beef Hash', 'Side of Toast', 'Side of 7 Grain Toast', 'Side of Grits', 'Sliced Avocado'],
+        },
+        {
+          categoryIds: [...BURGERS, ...SANDWICHES, ...WRAPS, 'c1000001-0000-0000-0000-000000000027' /* Hot Open */],
+          first: ['French Fries', 'Waffle Fries', 'Sweet Potato Fries', 'Loaded French Fries', 'Onion Rings', 'Fried Plantains (Tostones)', 'Coleslaw', 'Potato Salad', 'Lettuce & Tomato Salad', 'Tossed Salad', 'Side of Bacon'],
+        },
+        {
+          categoryIds: DINNER,
+          first: ['Baked Potato', 'Mashed Potatoes', 'French Fries', 'Sweet Potato Fries', 'Onion Rings', 'Side of Rice', 'Vegetable of the Day', 'Broccoli with Cheese', 'Spaghetti', 'Tossed Salad', 'Basket of Bread'],
+        },
+      ],
+    },
     extrasVisibleCategoryIds: [
       ...SANDWICHES,
       'c1000001-0000-0000-0000-000000000026', // Panini and Wrap Corner

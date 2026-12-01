@@ -27,7 +27,7 @@ import { hasHours, isOptionAvailableAt, optionHoursLabel } from "@/lib/option-ho
 import { inTimeZone } from "@/lib/orders/business-hours";
 import { showsAsRow } from "@/lib/product-display";
 import { planGroupLayout, splitOptionName } from "@/lib/modifier-layout";
-import { AddonSearch } from "./AddonSearch";
+import { AddonSearch, type PendingSide } from "./AddonSearch";
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { useStoreConfig } from "@/lib/store-config-context";
 import { pickNoteChips, noteHasChip, toggleNoteChip } from "@/lib/note-chips";
@@ -59,7 +59,8 @@ interface CustomizationSheetProps {
   editIndex: number | null;
   onClose: () => void;
   onViewCart?: () => void;
-  onAddToCart?: (productName: string) => void;
+  /** `sideCount`: renglones de sides agregados después del plato (el Undo los quita juntos). */
+  onAddToCart?: (productName: string, sideCount?: number) => void;
   fmtPrice: (n: number) => string;
   t: Translations;
   locale: Locale;
@@ -78,6 +79,8 @@ interface CustomizationSheetProps {
   /** Con `selections`: ya elegido ahí mismo (Sprite), va directo al carrito. */
   onQueueNext?: (product: Product, selections?: ModifierSelection[]) => void;
   onUnqueueNext?: () => void;
+  /** Platos de las categorías de sides (store override sidesTab), activos y en stock. */
+  sideProducts?: Product[];
 }
 
 export function CustomizationSheet({
@@ -99,6 +102,7 @@ export function CustomizationSheet({
   queuedNext = null,
   onQueueNext,
   onUnqueueNext,
+  sideProducts,
 }: CustomizationSheetProps) {
   const displayName = tName(product, locale, defaultLocale);
   const displayDesc = tDesc(product, locale, defaultLocale);
@@ -184,7 +188,42 @@ export function CustomizationSheet({
 
   const groups =
     lazyModifiers?.modifier_groups ?? product.modifier_groups ?? [];
-  const { noteChips: noteChipRules, extrasVisibleProductIds, extrasVisibleCategoryIds, chipsGrid: chipsGridStore } = useStoreConfig();
+  const { noteChips: noteChipRules, extrasVisibleProductIds, extrasVisibleCategoryIds, chipsGrid: chipsGridStore, sidesTab } = useStoreConfig();
+  // Botón "Sides": solo en los platos de una regla, nunca al editar una línea del carrito
+  // (un side nuevo sería otro renglón, no un cambio de este).
+  const sides = useMemo(() => {
+    if (isEditing || !sideProducts?.length || !product.category_id) return null;
+    const rule = sidesTab?.rules.find((r) => r.categoryIds.includes(product.category_id!));
+    if (!rule) return null;
+    const pool = sideProducts.filter((p) => p.id !== product.id);
+    const byName = new Map(pool.map((p) => [p.name, p]));
+    const first = rule.first.map((n) => byName.get(n)).filter((p): p is Product => !!p);
+    const firstIds = new Set(first.map((p) => p.id));
+    return { first, rest: pool.filter((p) => !firstIds.has(p.id)) };
+  }, [isEditing, sideProducts, product.category_id, product.id, sidesTab]);
+  const [pendingSides, setPendingSides] = useState<PendingSide[]>([]);
+  const sidesQty = pendingSides.reduce((n, x) => n + x.qty, 0);
+  const sidesTotal = pendingSides.reduce(
+    (sum, x) =>
+      sum +
+      x.qty *
+        (Number(x.product.price) +
+          x.selections.flatMap((sel) => sel.selectedOptions).reduce((d, o) => d + Number(o.price_delta), 0)),
+    0,
+  );
+  const tapSide = (p: Product) =>
+    setPendingSides((prev) => {
+      const cur = prev.find((x) => x.product.id === p.id);
+      if (!cur) return [...prev, { product: p, qty: 1, selections: [], chosen: "" }];
+      // Con pregunta propia, o ya en 3: el siguiente toque lo quita.
+      if (cur.selections.length > 0 || cur.qty >= 3) return prev.filter((x) => x.product.id !== p.id);
+      return prev.map((x) => (x.product.id === p.id ? { ...x, qty: x.qty + 1 } : x));
+    });
+  const chooseSide = (p: Product, selections: ModifierSelection[], chosen: ModifierOption[]) =>
+    setPendingSides((prev) => [
+      ...prev.filter((x) => x.product.id !== p.id),
+      { product: p, qty: 1, selections, chosen: chosen.map((o) => tName(o, locale, defaultLocale)).join(", ") },
+    ]);
   /** Extras del buscador a la vista, agrupados por tipo (carnes, vegetales, quesos). */
   const extrasVisible =
     !!extrasVisibleProductIds?.includes(product.id) ||
@@ -518,7 +557,12 @@ export function CustomizationSheet({
   // pairing just added vanished and the next card slid under the finger. Once one
   // is added, the row stays as it was (the added card keeps its ✓).
   const [frozenSuggestions, setFrozenSuggestions] = useState<Product[] | null>(null);
-  const shownSuggestions = (frozenSuggestions ?? suggestedProducts ?? []).slice(0, 12);
+  // Con el botón "Sides" en la ficha, "Goes well with" no repite los sides
+  // (papas, ensaladas): se queda con bebidas y postres.
+  const sideIds = useMemo(() => (sides ? new Set(sideProducts?.map((p) => p.id)) : null), [sides, sideProducts]);
+  const shownSuggestions = (frozenSuggestions ?? suggestedProducts ?? [])
+    .filter((p) => !sideIds?.has(p.id))
+    .slice(0, 12);
   const suggestionEdges = useScrollEdges(suggestionsScrollRef, [shownSuggestions.length]);
   const pickSuggestion = (p: Product) => {
     const configurable = (p.variants?.length ?? 0) > 0 || (p.extras?.length ?? 0) > 0 || !!p.has_modifiers;
@@ -794,7 +838,12 @@ export function CustomizationSheet({
         notes.trim(),
         modifierSelections,
       );
-      onAddToCart?.(displayName);
+      // Los sides van como renglones propios, justo debajo del plato.
+      for (const side of pendingSides) {
+        addItem(side.product, null, [], side.qty, "", side.selections);
+      }
+      onAddToCart?.(displayName, pendingSides.length);
+      setPendingSides([]);
       // La ficha se cierra al agregar en todos los tamaños (tablet/desktop ya lo
       // hacían en MenuShell). Antes, en el celular quedaba abierta y "View cart"
       // aparecía donde estaba "Add": un segundo toque mandaba al carrito sin
@@ -1486,6 +1535,10 @@ export function CustomizationSheet({
               locale={locale}
               defaultLocale={defaultLocale}
               showAll={extrasVisible}
+              sides={sides}
+              pendingSides={pendingSides}
+              onSideTap={tapSide}
+              onSideChosen={chooseSide}
             />
           </div>
         )}
@@ -1798,6 +1851,15 @@ export function CustomizationSheet({
   const sheetFooter = isPreview ? null : (
     <div className="border-t border-gray-100 shrink-0 bg-white pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="px-5 py-4">
+        {sidesQty > 0 && !unavailable && !added && (
+          <p className="mb-2 text-[13px] leading-snug text-gray-600 truncate">
+            {t.sidesSeparate(
+              pendingSides
+                .map((x) => `${x.qty > 1 ? `${x.qty}× ` : ""}${tName(x.product, locale, defaultLocale)}`)
+                .join(", "),
+            )}
+          </p>
+        )}
         {unavailable ? (
           <p
             role="status"
@@ -1874,10 +1936,12 @@ export function CustomizationSheet({
                   ? t.chooseMore(missingCount)
                   : isEditing
                     ? t.updateItem
-                    : t.add}
+                    : sidesQty > 0
+                      ? t.addItems(qty + sidesQty)
+                      : t.add}
               </span>
               <span className="shrink-0 tabular-nums">
-                · {fmtPrice(unitPrice * qty)}
+                · {fmtPrice(unitPrice * qty + sidesTotal)}
               </span>
             </button>
           )}

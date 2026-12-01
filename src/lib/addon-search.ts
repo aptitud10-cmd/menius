@@ -319,3 +319,17 @@ export function addonKind(name: string): AddonKind {
 }
 
 export const ADDON_KIND_ORDER: AddonKind[] = ["meats", "veggies", "cheese", "other"];
+
+/** Los sides del menú agrupados como en la carta: papas, ensaladas, carnes, pan. */
+export type SideKind = "potatoes" | "salads" | "meats" | "bread" | "other";
+const SIDE_POTATO_RE = /\b(fries|potato(es)?|rings|plantains?|tostones|hash|home fries|tater)\b/i;
+const SIDE_SALAD_RE = /\b(salad|slaw|coleslaw)\b/i;
+const SIDE_BREAD_RE = /\b(toast|bread|pita|bagel|muffin|roll|biscuit)\b/i;
+export function sideKind(name: string): SideKind {
+  if (SIDE_POTATO_RE.test(name)) return "potatoes";
+  if (SIDE_SALAD_RE.test(name)) return "salads";
+  if (MEAT_RE.test(name)) return "meats";
+  if (SIDE_BREAD_RE.test(name)) return "bread";
+  return "other";
+}
+export const SIDE_KIND_ORDER: SideKind[] = ["potatoes", "salads", "meats", "bread", "other"];

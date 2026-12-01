@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addonKind, isCommandOnly, matchScore, normalize, searchAddons, searchTerms, stripFillers, type SearchableOption } from '@/lib/addon-search';
+import { addonKind, sideKind, isCommandOnly, matchScore, normalize, searchAddons, searchTerms, stripFillers, type SearchableOption } from '@/lib/addon-search';
 
 const opt = (id: string, name: string, es?: string): SearchableOption => ({
   id,
@@ -218,5 +218,24 @@ describe('addonKind (extras a la vista)', () => {
       expect(addonKind(n), n).toBe('cheese');
     for (const n of ['Egg', 'Fresh Fruit', 'Nutella', 'Walnuts'])
       expect(addonKind(n), n).toBe('other');
+  });
+});
+
+describe('sideKind (botón Sides)', () => {
+  it('agrupa los sides de Buccaneer como en la carta', () => {
+    expect(sideKind('French Fries')).toBe('potatoes');
+    expect(sideKind('Home Fries')).toBe('potatoes');
+    expect(sideKind('Onion Rings')).toBe('potatoes');
+    expect(sideKind('Fried Plantains (Tostones)')).toBe('potatoes');
+    expect(sideKind('Corned Beef Hash')).toBe('potatoes');
+    expect(sideKind('Stuffed Baked Potato with Bacon & Cheese')).toBe('potatoes');
+    expect(sideKind('Coleslaw')).toBe('salads');
+    expect(sideKind('Lettuce & Tomato Salad')).toBe('salads');
+    expect(sideKind('Side of Bacon')).toBe('meats');
+    expect(sideKind('Side of Turkey Sausage')).toBe('meats');
+    expect(sideKind('Side of 7 Grain Toast')).toBe('bread');
+    expect(sideKind('Basket of Bread')).toBe('bread');
+    expect(sideKind('Side of Grits')).toBe('other');
+    expect(sideKind('Sliced Avocado')).toBe('other');
   });
 });
