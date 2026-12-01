@@ -22,8 +22,9 @@ export function V2LocaleSwitch({ locale, label, landing = false }: { locale: Lan
       <span className="lang" role="group" aria-label={label}>
         <b lang={locale} aria-current="true">{locale.toUpperCase()}</b>
         <span aria-hidden="true"> · </span>
-        <a href={LANDING_PATHS[other]} hrefLang={other} lang={other} onClick={saveCookie} aria-label={name}>
+        <a href={LANDING_PATHS[other]} hrefLang={other} lang={other} onClick={saveCookie}>
           {other.toUpperCase()}
+          <span className="sr-only"> ({name})</span>
         </a>
       </span>
     );

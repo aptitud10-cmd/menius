@@ -260,7 +260,8 @@ html:has(.lv2), body:has(.lv2) { background-color: #F6F1E7; }
 .lv2 .cmp tbody tr:last-child .us { border-radius: 0 0 14px 14px; }
 .lv2 .cmp-src { margin-top: 20px; font-size: 14px; line-height: 1.55; color: var(--ink-3); max-width: 72ch; }
 .lv2 .cmp-src a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
-.lv2 .ex-tag { display: inline-block; vertical-align: .12em; margin-right: 6px; padding: 2px 8px 1px; border: 1px solid currentColor; border-radius: 999px; font-family: var(--sans); font-size: 11px; font-style: normal; font-weight: 600; letter-spacing: .07em; line-height: 1.4; text-transform: uppercase; opacity: .72; white-space: nowrap; }
+.lv2 .ex-tag { display: inline-block; vertical-align: .12em; margin-right: 6px; padding: 2px 8px 1px; border: 1px solid currentColor; border-radius: 999px; font-family: var(--sans); font-size: 11px; font-style: normal; font-weight: 600; letter-spacing: .07em; line-height: 1.4; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
+.lv2 .closing .ex-tag { color: var(--night-ink-2); }
 .lv2 .story-intro .ex-tag { margin-top: 14px; }
 /* Testimonios (solo se renderizan si hay alguno real) */
 .lv2 .proof { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
