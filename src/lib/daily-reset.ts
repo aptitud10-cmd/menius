@@ -86,7 +86,9 @@ export async function syncSpecialCategories(supabase: SupabaseClient, restaurant
       .eq('restaurant_id', restaurantId)
       .eq('category_id', cat);
     const list = inCat ?? [];
-    if (list.some((p) => p.daily_kind !== 'special')) continue; // categoría mixta: no se toca
+    // Mixta = tiene un plato común PRENDIDO: esa no se toca. Los apagados (p. ej. un especial quitado de la
+    // biblioteca, que queda con daily_kind null) no cuentan: si no, un solo "Quitar" congelaba la categoría.
+    if (list.some((p) => p.daily_kind !== 'special' && p.is_active === true)) continue;
     const { error } = await supabase
       .from('categories')
       .update({ is_active: list.some((p) => p.is_active === true) })

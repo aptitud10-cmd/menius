@@ -11,6 +11,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Cormorant_Garamond } from 'next/font/google';
 import { Lock, Plus, RotateCcw, Search, X } from 'lucide-react';
 import { addDays, cutoffLabel } from '@/lib/daily-menu';
+import { parsePrice } from '@/lib/price-change';
+import { PinPad } from './OwnerPanelButton';
+import { relockTablet } from './PriceDialog';
 
 const serif = Cormorant_Garamond({ subsets: ['latin'], weight: ['600', '700'], style: ['normal', 'italic'], display: 'swap' });
 
@@ -18,6 +21,8 @@ type Kind = 'soup' | 'special';
 interface Item {
   id: string; name: string; description: string; price: number; kind: Kind; always: boolean;
   label: string | null; on: boolean; out: boolean; lastOn: string | null;
+  /** Nombres de sus preguntas (soup or salad, papa…), en orden. */
+  questions: string[];
 }
 interface DayState {
   day: string; cutoff: string; timezone: string; items: Item[]; yesterday: string[];
@@ -25,6 +30,9 @@ interface DayState {
   /** Solo en la respuesta de "Igual que ayer": lo que encendió. */
   activated?: string[];
 }
+type Sheet = { type: 'library' } | { type: 'soup'; replace: string | null } | { type: 'new'; kind: Kind };
+type LibResult = { ok: boolean; id?: string; code?: string };
+interface NewBody { name: string; price: number; description: string; label: string | null; like_id: string | null }
 /** restore: devuelve daily_last_on a como estaba (lo usa "Deshacer"). */
 type Op = { action: 'on' | 'off' | 'out' | 'back' | 'swap'; product_id: string; replace_id?: string; restore?: Record<string, string | null> };
 
@@ -51,6 +59,18 @@ function txt(en: boolean) {
     sameDone: 'Done: same as yesterday', full: (n: number) => `There are already ${n}: take one off first`,
     error: 'Could not save. Try again.', remove: 'Take off', loading: 'Loading…', today2: 'today',
     noneYet: 'No specials or soups loaded for this store yet.',
+    newSpecial: 'New special', newSoup: 'New soup', newSub: 'add it to the library', edit: 'Edit', editDone: 'Done',
+    removeLib: 'Remove', removeSure: 'Yes, remove', removed: (n: string) => `${n} removed from the library`,
+    fName: 'Name', fLabel: 'Card heading', fOther: 'Other…', fOtherPh: 'e.g. Chef’s Special', fDesc: 'Short description', fOptional: 'optional',
+    fPrice: 'Price', fCupPrice: 'Cup price', fLike: 'Same questions as', fNoQ: 'No questions',
+    fNoQHelp: 'No questions: it goes straight to the cart.', fQHelp: 'The customer will be asked:',
+    fSoupHelp: (n: string) => `Sizes and bread are copied from ${n}, and it is added to “Which soup?” on every dish.`,
+    fPutOn: 'Put it on the menu today', fNoRoom: (n: number) => `The menu already has ${n}: it stays in the library.`,
+    save: 'Save', saving: 'Saving…', cancel: 'Cancel', saved: (n: string) => `${n} saved to the library`,
+    errName: 'Write the name.', errPrice: 'Check the price.', errExists: 'There is already one with that name.',
+    pinTitle: 'Owner PIN to change the library',
+    errNoCategory: 'The first one has to be set up from the dashboard. Call us and we’ll do it with you.',
+    errPlan: 'Your plan has no room for more dishes.', errRate: 'Too many changes in a row. Try again in a few minutes.',
   } : {
     today: 'Hoy en', note: (c: string) => `lo que no se pone no aparece · todo vuelve a las ${c}`,
     specials: 'Especiales', soups: 'Sopas', onMenu: (n: number, max: number) => `${n} en el menú · máx. ${max}`,
@@ -65,6 +85,18 @@ function txt(en: boolean) {
     sameDone: 'Listo: lo mismo que ayer', full: (n: number) => `Ya hay ${n}: quita uno primero`,
     error: 'No se pudo guardar. Inténtalo de nuevo.', remove: 'Sacar', loading: 'Cargando…', today2: 'hoy',
     noneYet: 'Esta tienda todavía no tiene sopas ni especiales cargados.',
+    newSpecial: 'Nuevo especial', newSoup: 'Nueva sopa', newSub: 'agregarlo a la biblioteca', edit: 'Editar', editDone: 'Listo',
+    removeLib: 'Quitar', removeSure: 'Sí, quitar', removed: (n: string) => `${n} quitado de la biblioteca`,
+    fName: 'Nombre', fLabel: 'Cartelito', fOther: 'Otro…', fOtherPh: 'p. ej. Chef’s Special', fDesc: 'Descripción corta', fOptional: 'opcional',
+    fPrice: 'Precio', fCupPrice: 'Precio de la taza', fLike: 'Las mismas preguntas que', fNoQ: 'Sin preguntas',
+    fNoQHelp: 'Sin preguntas: va directo al carrito.', fQHelp: 'Al cliente se le pregunta:',
+    fSoupHelp: (n: string) => `Los tamaños y el pan se copian de ${n}, y se suma sola a “Which soup?” de todos los platos.`,
+    fPutOn: 'Ponerlo hoy en el menú', fNoRoom: (n: number) => `El menú ya tiene ${n}: queda en la biblioteca.`,
+    save: 'Guardar', saving: 'Guardando…', cancel: 'Cancelar', saved: (n: string) => `${n} guardado en la biblioteca`,
+    errName: 'Escribe el nombre.', errPrice: 'Revisa el precio.', errExists: 'Ya hay uno con ese nombre.',
+    pinTitle: 'PIN del dueño para cambiar la biblioteca',
+    errNoCategory: 'El primero se carga desde el panel. Llámanos y lo hacemos contigo.',
+    errPlan: 'Tu plan no tiene lugar para más platos.', errRate: 'Demasiados cambios seguidos. Inténtalo en unos minutos.',
   };
 }
 
@@ -122,7 +154,16 @@ export function TodayView({ en, restaurantName }: { en: boolean; restaurantName:
   const T = useMemo(() => txt(en), [en]);
   const [state, setState] = useState<DayState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<null | { type: 'library' } | { type: 'soup'; replace: string | null }>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  /** Modo "Editar" de la biblioteca: cada fila muestra "Quitar" (dos toques) en vez de "+". */
+  const [editing, setEditing] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  // PIN del dueño para tocar la biblioteca: se reintenta solo al acertar y la tablet se vuelve a bloquear
+  // al cerrar la hoja (el desbloqueo de 10 min abre más que esto; mismo criterio que precios).
+  const [pinOpen, setPinOpen] = useState(false);
+  const pinRetry = useRef<(() => void) | null>(null);
+  const pinCancel = useRef<(() => void) | null>(null);
+  const pinUsed = useRef(false);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'recent' | 'az'>('recent');
   const [toast, setToast] = useState<null | { msg: string; kick?: string | null; undo?: Op[] }>(null);
@@ -140,6 +181,33 @@ export function TodayView({ en, restaurantName }: { en: boolean; restaurantName:
     const id = setInterval(load, 60_000);
     return () => clearInterval(id);
   }, [load]);
+
+  useEffect(() => {
+    if (sheet === null && pinUsed.current) { pinUsed.current = false; relockTablet(); }
+  }, [sheet]);
+  useEffect(() => () => { if (pinUsed.current) relockTablet(); }, []);
+
+  /** POST a la biblioteca; si la tablet necesita el PIN, lo pide y reintenta. Resuelve con el resultado final. */
+  const sendLibrary = useCallback((body: Record<string, unknown>) => new Promise<LibResult>((resolve) => {
+    const attempt = async () => {
+      let r: LibResult;
+      try {
+        const res = await fetch('/api/counter/today/library', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => null);
+        r = res.ok && data?.ok ? { ok: true, id: data.id } : { ok: false, code: data?.error ?? 'error' };
+      } catch { r = { ok: false, code: 'error' }; }
+      if (!r.ok && r.code === 'pin_required') {
+        pinRetry.current = () => { void attempt(); };
+        pinCancel.current = () => resolve({ ok: false, code: 'cancelled' });
+        setPinOpen(true);
+        return;
+      }
+      resolve(r);
+    };
+    void attempt();
+  }), []);
 
   const showToast = useCallback((t: { msg: string; kick?: string | null; undo?: Op[] }) => {
     setToast(t);
@@ -176,6 +244,8 @@ export function TodayView({ en, restaurantName }: { en: boolean; restaurantName:
 
   /** Valor actual de daily_last_on, para que "Deshacer" lo devuelva tal cual. */
   const prevOn = useCallback((...ids: string[]) => Object.fromEntries(ids.map((id) => [id, byId.get(id)?.lastOn ?? null])), [byId]);
+
+  const openSheet = useCallback((next: Sheet) => { setEditing(false); setConfirmId(null); setSheet(next); }, []);
 
   const undo = useCallback(async (ops: Op[]) => {
     setToast(null);
@@ -215,6 +285,38 @@ export function TodayView({ en, restaurantName }: { en: boolean; restaurantName:
       } else showToast({ msg: T.error });
     } catch { showToast({ msg: T.error }); }
     finally { setBusy(null); }
+  };
+
+  /** Quitar de la biblioteca: el primer toque pide confirmar, el segundo archiva (no se borra: guarda el historial). */
+  const archive = async (it: Item) => {
+    if (confirmId !== it.id) { setConfirmId(it.id); return; }
+    setBusy(it.id);
+    const r = await sendLibrary({ action: 'archive', product_id: it.id });
+    setBusy(null);
+    setConfirmId(null);
+    if (r.code === 'cancelled') return;
+    if (!r.ok) { showToast({ msg: T.error }); return; }
+    await load();
+    showToast({ msg: T.removed(it.name) });
+  };
+
+  /** Guarda el plato nuevo; devuelve el código de error (null = listo y la hoja se cierra). */
+  const create = async (kind: Kind, body: NewBody, putOn: boolean): Promise<string | null> => {
+    const r = await sendLibrary({ action: 'create', kind, ...body });
+    if (r.code === 'cancelled') return 'cancelled';
+    if (!r.ok || !r.id) return r.code ?? 'error';
+    const id = r.id;
+    setSheet(null);
+    if (putOn) {
+      const on = await post({ action: 'on', product_id: id }).catch(() => null);
+      if (on && on !== 'full') {
+        showToast({ msg: T.isOn(body.name), kick: kind === 'soup' ? T.soupOfDay : body.label, undo: [{ action: 'off', product_id: id, restore: { [id]: null } }] });
+        return null;
+      }
+    }
+    await load();
+    showToast({ msg: T.saved(body.name) });
+    return null;
   };
 
   const libList = specials
@@ -296,7 +398,7 @@ export function TodayView({ en, restaurantName }: { en: boolean; restaurantName:
             </article>
           ))}
           {Array.from({ length: Math.max(0, state.limits.special - onSpecials.length) }).map((_, i) => (
-            <button key={`e${i}`} type="button" onClick={() => { setQuery(''); setSheet({ type: 'library' }); }}
+            <button key={`e${i}`} type="button" onClick={() => { setQuery(''); openSheet({ type: 'library' }); }}
               className="min-h-[300px] rounded-[8px] flex flex-col items-center justify-center gap-2.5 font-semibold text-[16px] active:bg-white/5"
               style={{ border: '1.5px dashed #ffffff30', color: K.sub }}>
               <span className="w-14 h-14 rounded-full grid place-items-center" style={{ border: '1.5px solid #ffffff40', color: K.ink }}>
@@ -343,7 +445,7 @@ export function TodayView({ en, restaurantName }: { en: boolean; restaurantName:
                 )}
                 {!it.always && (
                   <button type="button" className={`${act} flex-none`} style={actIdle} disabled={busy !== null}
-                    onClick={() => setSheet({ type: 'soup', replace: it.id })}>
+                    onClick={() => openSheet({ type: 'soup', replace: it.id })}>
                     {T.change}
                   </button>
                 )}
@@ -351,7 +453,7 @@ export function TodayView({ en, restaurantName }: { en: boolean; restaurantName:
             </article>
           ))}
           {Array.from({ length: Math.max(0, state.limits.soup - onSoups.length) }).map((_, i) => (
-            <button key={`s${i}`} type="button" onClick={() => setSheet({ type: 'soup', replace: null })}
+            <button key={`s${i}`} type="button" onClick={() => openSheet({ type: 'soup', replace: null })}
               className="min-h-[156px] rounded-[8px] flex items-center justify-center gap-3 font-semibold text-[16px] active:bg-white/5"
               style={{ border: '1.5px dashed #ffffff30', color: K.sub }}>
               <span className="w-12 h-12 rounded-full grid place-items-center" style={{ border: '1.5px solid #ffffff40', color: K.ink }}>
@@ -386,10 +488,11 @@ export function TodayView({ en, restaurantName }: { en: boolean; restaurantName:
             <div className="px-6 pt-6 pb-3 flex items-start gap-3">
               <div className="min-w-0 flex-1">
                 <div className={serif.className} style={{ fontStyle: 'italic', fontWeight: 600, color: K.red, fontSize: 22, lineHeight: 1 }}>
-                  {sheet.type === 'library' ? T.library : T.soupOfDay}
+                  {sheet.type === 'soup' ? T.soupOfDay : T.library}
                 </div>
                 <h3 className={`${serif.className} truncate`} style={{ fontWeight: 700, fontSize: 34, lineHeight: 1.05, marginTop: 4 }}>
                   {sheet.type === 'library' ? T.addSpecial
+                    : sheet.type === 'new' ? (sheet.kind === 'soup' ? T.newSoup : T.newSpecial)
                     : sheet.replace ? T.changeSoup(byId.get(sheet.replace)?.name ?? '') : T.chooseSoup}
                 </h3>
               </div>
@@ -412,11 +515,24 @@ export function TodayView({ en, restaurantName }: { en: boolean; restaurantName:
                         {s === 'recent' ? T.recent : T.az}
                       </button>
                     ))}
+                    <span className="flex-1" />
+                    <EditToggle T={T} editing={editing} onToggle={() => { setEditing((v) => !v); setConfirmId(null); }} />
                   </div>
+                  {!editing && <NewButton label={T.newSpecial} sub={T.newSub} onClick={() => setSheet({ type: 'new', kind: 'special' })} />}
                 </div>
                 <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 pb-6">
                   {libList.map((it) => {
                     const full = !it.on && onSpecials.length >= state.limits.special;
+                    if (editing) return (
+                      <div key={it.id} className="w-full flex items-center gap-3.5 px-3 py-3 min-h-[72px]" style={{ borderBottom: '1px solid #1E2A4412' }}>
+                        <div className="min-w-0 flex-1">
+                          {it.label && <div className={serif.className} style={{ fontStyle: 'italic', color: K.red, fontSize: 17, fontWeight: 600, lineHeight: 1 }}>{it.label}</div>}
+                          <div className={`${serif.className} uppercase`} style={{ fontWeight: 700, fontSize: 18, lineHeight: 1.1, letterSpacing: '.03em', marginTop: 3 }}>{it.name}</div>
+                          <div className="text-[12.5px] font-semibold mt-0.5" style={{ color: K.navySub }}>{it.on ? T.onBoard : usedLabel(it.lastOn, state.day, en, T)}</div>
+                        </div>
+                        {!it.always && <RemoveButton T={T} sure={confirmId === it.id} disabled={busy !== null} onClick={() => archive(it)} />}
+                      </div>
+                    );
                     return (
                       <button key={it.id} type="button" disabled={it.on || busy !== null}
                         onClick={async () => {
@@ -441,9 +557,27 @@ export function TodayView({ en, restaurantName }: { en: boolean; restaurantName:
                   })}
                 </div>
               </>
+            ) : sheet.type === 'new' ? (
+              <NewItemForm key={sheet.kind} kind={sheet.kind} T={T} items={sheet.kind === 'soup' ? soups : specials}
+                limit={state.limits[sheet.kind]}
+                room={(sheet.kind === 'soup' ? onSoups.length : onSpecials.length) < state.limits[sheet.kind]}
+                onCancel={() => setSheet(sheet.kind === 'soup' ? { type: 'soup', replace: null } : { type: 'library' })}
+                onSave={(body, putOn) => create(sheet.kind, body, putOn)} />
             ) : (
+              <>
+              <div className="px-6 pb-1 flex">
+                <span className="flex-1" />
+                <EditToggle T={T} editing={editing} onToggle={() => { setEditing((v) => !v); setConfirmId(null); }} />
+              </div>
               <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain grid grid-cols-2 gap-2.5 content-start px-6 pb-6 pt-2">
-                {soups.filter((s) => !s.always).map((s) => (
+                {editing && soups.filter((s) => !s.always).map((s) => (
+                  <div key={s.id} className="h-16 rounded-xl pl-3.5 pr-1.5 flex items-center justify-between gap-2"
+                    style={{ background: '#fff', border: '1px solid #1E2A4422' }}>
+                    <span className={`${serif.className} uppercase leading-[1.1] min-w-0`} style={{ fontWeight: 700, fontSize: 16.5, letterSpacing: '.03em' }}>{s.name}</span>
+                    <RemoveButton T={T} sure={confirmId === s.id} disabled={busy !== null} compact onClick={() => archive(s)} />
+                  </div>
+                ))}
+                {!editing && soups.filter((s) => !s.always).map((s) => (
                   <button key={s.id} type="button" disabled={s.on || busy !== null}
                     onClick={async () => {
                       const replace = sheet.replace;
@@ -463,10 +597,24 @@ export function TodayView({ en, restaurantName }: { en: boolean; restaurantName:
                     {s.on && <span className="normal-case text-[12px] font-semibold font-sans opacity-70">{T.today2}</span>}
                   </button>
                 ))}
+                {!editing && (
+                  <button type="button" onClick={() => setSheet({ type: 'new', kind: 'soup' })}
+                    className="h-16 rounded-xl px-3.5 flex items-center gap-2.5 font-semibold text-[15.5px] active:bg-black/5"
+                    style={{ border: '1.5px dashed #1E2A4455', color: K.navy }}>
+                    <Plus className="w-5 h-5 flex-none" strokeWidth={2.4} />{T.newSoup}
+                  </button>
+                )}
               </div>
+              </>
             )}
           </aside>
         </>
+      )}
+
+      {pinOpen && (
+        <PinPad en={en} title={T.pinTitle} layer="z-56"
+          onClose={() => { setPinOpen(false); pinRetry.current = null; const c = pinCancel.current; pinCancel.current = null; c?.(); }}
+          onUnlocked={() => { setPinOpen(false); pinUsed.current = true; pinCancel.current = null; const f = pinRetry.current; pinRetry.current = null; f?.(); }} />
       )}
     </div>
   );
@@ -478,6 +626,173 @@ function SectionTitle({ title, meta }: { title: string; meta: string }) {
       <h2 className="text-[13px] font-bold tracking-[.14em] uppercase" style={{ color: K.sub }}>{title}</h2>
       <span className="text-[13px] font-semibold" style={{ color: K.mute }}>{meta}</span>
       <span className="flex-1 h-px self-center" style={{ background: '#ffffff12' }} />
+    </div>
+  );
+}
+
+function EditToggle({ T, editing, onToggle }: { T: ReturnType<typeof txt>; editing: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" onClick={onToggle} aria-pressed={editing} className="h-10 px-4 rounded-full font-semibold text-[14.5px]"
+      style={editing ? { background: K.navy, color: K.paper } : { border: '1px solid #1E2A4422', color: K.navy }}>
+      {editing ? T.editDone : T.edit}
+    </button>
+  );
+}
+
+function NewButton({ label, sub, onClick }: { label: string; sub: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="mt-3 w-full h-[60px] rounded-xl flex items-center gap-3 px-4 text-left active:bg-black/5"
+      style={{ border: '1.5px dashed #1E2A4455', color: K.navy }}>
+      <span className="w-9 h-9 rounded-full grid place-items-center flex-none" style={{ background: K.navy, color: K.paper }}>
+        <Plus className="w-5 h-5" strokeWidth={2.4} />
+      </span>
+      <span className="font-semibold text-[16px]">{label}</span>
+      <span className="text-[13px] font-medium" style={{ color: K.navySub }}>· {sub}</span>
+    </button>
+  );
+}
+
+function RemoveButton({ T, sure, disabled, compact, onClick }: {
+  T: ReturnType<typeof txt>; sure: boolean; disabled: boolean; compact?: boolean; onClick: () => void;
+}) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled}
+      className={`${compact ? 'h-12 px-3 text-[14px]' : 'h-11 px-4 text-[15px]'} rounded-[11px] font-bold flex-none disabled:opacity-50`}
+      style={sure ? { background: K.red, color: '#fff' } : { border: `1.5px solid ${K.red}55`, color: K.red }}>
+      {sure ? T.removeSure : T.removeLib}
+    </button>
+  );
+}
+
+const fieldLabel = 'block text-[12.5px] font-bold tracking-[.08em] uppercase mb-2';
+const inputBox: React.CSSProperties = { background: '#fff', border: '1px solid #1E2A4430', color: K.navy };
+
+/** Formulario "Nuevo especial" / "Nueva sopa" dentro de la hoja de la biblioteca. */
+function NewItemForm({ kind, T, items, limit, room, onCancel, onSave }: {
+  kind: Kind; T: ReturnType<typeof txt>; items: Item[]; limit: number; room: boolean;
+  onCancel: () => void;
+  onSave: (body: NewBody, putOn: boolean) => Promise<string | null>;
+}) {
+  const labels = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const i of items) if (i.label) n.set(i.label, (n.get(i.label) ?? 0) + 1);
+    return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([l]) => l);
+  }, [items]);
+  // La sopa nueva copia de la primera de la biblioteca (el servidor usa el mismo orden).
+  const soupTemplate = kind === 'soup' ? items[0] : undefined;
+  const [name, setName] = useState('');
+  const [label, setLabel] = useState<string | null>(labels[0] ?? null);
+  const [other, setOther] = useState('');
+  const [desc, setDesc] = useState('');
+  const [price, setPrice] = useState(soupTemplate ? soupTemplate.price.toFixed(2) : '');
+  const [like, setLike] = useState<string | null>(null);
+  const [putOn, setPutOn] = useState(room);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const likeItem = like ? items.find((i) => i.id === like) : undefined;
+  const likeList = useMemo(() => [...items].sort((a, b) => a.name.localeCompare(b.name)), [items]);
+
+  const submit = async () => {
+    if (saving) return;
+    const n = name.trim();
+    if (!n) { setError(T.errName); return; }
+    const p = parsePrice(price);
+    if (p === null) { setError(T.errPrice); return; }
+    setError(null);
+    setSaving(true);
+    const code = await onSave({
+      name: n, price: p, description: kind === 'special' ? desc.trim() : '',
+      label: kind === 'special' ? ((label ?? other.trim()) || null) : null,
+      like_id: kind === 'special' ? like : null,
+    }, putOn && room);
+    setSaving(false);
+    if (!code || code === 'cancelled') return;
+    setError(code === 'exists' ? T.errExists : code === 'name_required' ? T.errName : code === 'invalid_price' ? T.errPrice
+      : code === 'no_category' ? T.errNoCategory : code === 'plan_limit' ? T.errPlan : code === 'rate_limited' ? T.errRate : T.error);
+  };
+
+  const chip = (on: boolean): React.CSSProperties => on
+    ? { background: K.navy, color: K.paper, border: `1px solid ${K.navy}` }
+    : { border: '1px solid #1E2A4430', color: K.navy, background: '#fff' };
+
+  return (
+    <div className="flex-1 min-h-0 flex flex-col">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pt-2 pb-6 flex flex-col gap-5">
+        <label className="block">
+          <span className={fieldLabel} style={{ color: K.navySub }}>{T.fName}</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off"
+            className="w-full h-[52px] rounded-xl px-4 text-[17px] font-semibold outline-hidden focus:ring-2 focus:ring-[#1E2A44]/30" style={inputBox} />
+        </label>
+
+        {kind === 'special' && (
+          <div>
+            <span className={fieldLabel} style={{ color: K.navySub }}>{T.fLabel}</span>
+            <div className="flex flex-wrap gap-2">
+              {labels.map((l) => (
+                <button key={l} type="button" onClick={() => setLabel(l)} className={`${serif.className} h-11 px-4 rounded-full italic`}
+                  style={{ ...chip(label === l), fontWeight: 600, fontSize: 18 }}>{l}</button>
+              ))}
+              <button type="button" onClick={() => setLabel(null)} className="h-11 px-4 rounded-full font-semibold text-[15px]" style={chip(label === null)}>{T.fOther}</button>
+            </div>
+            {label === null && (
+              <input value={other} onChange={(e) => setOther(e.target.value)} maxLength={40} placeholder={T.fOtherPh} autoComplete="off"
+                className="mt-2.5 w-full h-12 rounded-xl px-4 text-[16px] outline-hidden focus:ring-2 focus:ring-[#1E2A44]/30" style={inputBox} />
+            )}
+          </div>
+        )}
+
+        {kind === 'special' && (
+          <label className="block">
+            <span className={fieldLabel} style={{ color: K.navySub }}>{T.fDesc} <span className="normal-case tracking-normal font-medium">· {T.fOptional}</span></span>
+            <textarea value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={300} rows={2}
+              className="w-full rounded-xl px-4 py-3 text-[16px] leading-snug outline-hidden resize-none focus:ring-2 focus:ring-[#1E2A44]/30" style={inputBox} />
+          </label>
+        )}
+
+        <label className="block">
+          <span className={fieldLabel} style={{ color: K.navySub }}>{kind === 'soup' ? T.fCupPrice : T.fPrice}</span>
+          <span className="w-44 h-[52px] rounded-xl px-4 flex items-center gap-1" style={inputBox}>
+            <span className="text-[18px] font-semibold" style={{ color: K.navySub }}>$</span>
+            <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="0.00" autoComplete="off"
+              className="flex-1 min-w-0 bg-transparent outline-hidden text-[19px] font-bold tabular-nums" />
+          </span>
+        </label>
+
+        {kind === 'special' ? (
+          <div>
+            <span className={fieldLabel} style={{ color: K.navySub }}>{T.fLike}</span>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setLike(null)} className="h-11 px-4 rounded-full font-semibold text-[15px]" style={chip(like === null)}>{T.fNoQ}</button>
+              {likeList.map((i) => (
+                <button key={i.id} type="button" onClick={() => setLike(i.id)} className="h-11 px-4 rounded-full font-semibold text-[15px]" style={chip(like === i.id)}>{i.name}</button>
+              ))}
+            </div>
+            <p className="mt-3 text-[14px] leading-snug font-medium rounded-xl px-4 py-3" style={{ background: '#1E2A440a', color: K.navySub }}>
+              {likeItem && likeItem.questions.length > 0
+                ? <><b style={{ color: K.navy }}>{T.fQHelp}</b> {likeItem.questions.join(' · ')}</>
+                : T.fNoQHelp}
+            </p>
+          </div>
+        ) : soupTemplate ? (
+          <p className="text-[14px] leading-snug font-medium rounded-xl px-4 py-3" style={{ background: '#1E2A440a', color: K.navySub }}>{T.fSoupHelp(soupTemplate.name)}</p>
+        ) : null}
+
+        <label className={`flex items-center gap-3 min-h-12 ${room ? '' : 'opacity-60'}`}>
+          <input type="checkbox" checked={putOn && room} disabled={!room} onChange={(e) => setPutOn(e.target.checked)}
+            className="w-6 h-6 flex-none accent-[#1E2A44]" />
+          <span className="text-[16px] font-semibold">{room ? T.fPutOn : T.fNoRoom(limit)}</span>
+        </label>
+
+        {error && <p role="alert" className="text-[15px] font-semibold" style={{ color: K.red }}>{error}</p>}
+      </div>
+
+      <div className="px-6 pt-3 flex gap-3" style={{ borderTop: '1px solid #1E2A4418', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
+        <button type="button" onClick={onCancel} disabled={saving} className="h-14 px-6 rounded-xl font-semibold text-[16px] disabled:opacity-50"
+          style={{ border: '1px solid #1E2A4430', color: K.navy }}>{T.cancel}</button>
+        <button type="button" onClick={submit} disabled={saving} className="flex-1 h-14 rounded-xl font-bold text-[17px] disabled:opacity-60"
+          style={{ background: K.navy, color: K.paper }}>{saving ? T.saving : T.save}</button>
+      </div>
     </div>
   );
 }

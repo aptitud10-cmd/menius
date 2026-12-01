@@ -38,6 +38,7 @@ interface DailyRow {
   daily_label: string | null;
   daily_last_on: string | null;
   sort_order: number | null;
+  modifier_groups: { name: string; sort_order: number | null }[] | null;
 }
 
 /** Corre el corte si hace falta. Devuelve el día de trabajo y si reinició. */
@@ -60,7 +61,7 @@ async function ensureDay(supabase: SupabaseClient, restaurantId: string) {
 async function loadRows(supabase: SupabaseClient, restaurantId: string): Promise<DailyRow[]> {
   const { data, error } = await supabase
     .from('products')
-    .select('id, name, description, price, category_id, is_active, in_stock, daily_kind, daily_always, daily_label, daily_last_on, sort_order')
+    .select('id, name, description, price, category_id, is_active, in_stock, daily_kind, daily_always, daily_label, daily_last_on, sort_order, modifier_groups(name, sort_order)')
     .eq('restaurant_id', restaurantId)
     .not('daily_kind', 'is', null)
     .order('sort_order')
@@ -82,6 +83,8 @@ function toState(rows: DailyRow[], d: { day: string; cutoff: string; timezone: s
     on: r.is_active === true,
     out: r.in_stock === false,
     lastOn: r.daily_last_on,
+    // Las preguntas que trae (para "Nuevo especial: las mismas preguntas que…").
+    questions: [...(r.modifier_groups ?? [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)).map((g) => g.name),
   }));
   return {
     day: d.day,
