@@ -1,28 +1,29 @@
 "use client";
 
 /**
- * "Hoja del día" (variante C, Pedro 2026-11-20): sopas y especiales de hoy arriba de
- * la portada del menú. Es la hojita crema que el diner mete dentro de la carta, con el
- * cartelito rojo en cursiva de las tarjetas reales ("Chef's Special"). Lo que se ve
- * acá lo pone el Counter en la pestaña "Hoy" (products.daily_kind + is_active) y se
- * va solo al corte de las 5 AM.
+ * "Hoja del día": sopas y especiales de hoy arriba de la portada del menú. Lo que se ve
+ * acá lo pone el Counter en la pestaña "Hoy" (products.daily_kind + is_active) y se va
+ * solo al corte de las 5 AM.
  *
- * Segunda vuelta (2 críticos, 2026-11-21): en el celular los especiales son filas
- * alineadas a la izquierda (centrados medían ~230 px cada uno y la hoja empujaba
- * "Popular items" 2 pantallas); las sopas fijas van en una línea; "+" verde sólido.
- * Tercera vuelta (crítico visual): todo alineado a la izquierda también en tablet y
- * computadora, y el "Today's Special" con el nombre más grande.
- * 2026-11-22 (Pedro + crítico, variante C2 en .specify/docs/especiales/titulos/): cada sección
- * abre con una banda oscura de cartel ("Soups of the day · 4 today", "Today's specials ·
- * 4 dishes") para que se note al entrar. Las sopas fijas pasan a ser filas iguales a las del
- * día, con la etiqueta "Every day" (Pedro: se veían más chicas y también se piden).
+ * Historia: variante C (2026-11-20) → filas a la izquierda y bandas oscuras de cartel por
+ * sección (2026-11-22, .specify/docs/especiales/titulos/).
+ * 2026-12-01, dirección B "Cartel del mostrador" (Pedro; maqueta en
+ * .specify/docs/especiales/today-v2/direccion-b.html): la hoja medía 640 px fijos y en un
+ * monitor de 32" quedaba angosta. Ahora ocupa la columna del menú y se arma por el ANCHO DE
+ * LA HOJA (container queries en TodaySheet.module.css): la banda oscura crece hasta ser el
+ * letrero del diner con el "Today's Special" en grande; abajo "More specials" en columnas de
+ * carta y la barra de sopas. Especiales primero (es lo que se vende), sopas al final.
+ * Sin "Today's Special" disponible, el cartel lleva solo "Today" + fecha y la franja de
+ * especiales vuelve a llamarse "Today's specials".
  */
 
+import type { CSSProperties } from "react";
 import { Instrument_Serif } from "next/font/google";
 import { Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { tName, tDesc } from "@/lib/i18n";
 import type { Product } from "@/types";
+import s from "./TodaySheet.module.css";
 
 // Cursiva solo para el cartelito. Sin precarga: el navegador la baja únicamente
 // si hay un especial en pantalla (las tiendas sin especiales no la tocan).
@@ -33,37 +34,6 @@ const serifItalic = Instrument_Serif({
   display: "swap",
   preload: false,
 });
-
-const C = {
-  paper: "#FBF7EE",
-  edge: "#EADFCB",
-  red: "#B0232C",
-  label: "#7A5A2E",
-  leader: "#D9CBB0",
-  band: "#21180F",
-  bandText: "#FBF7EE",
-  bandCount: "#E3C48E",
-};
-
-/** Banda de cartel que abre cada sección. El -mx iguala el padding de la hoja: va de borde a borde. */
-function Band({ title, count }: { title: string; count: string }) {
-  return (
-    <div
-      className="-mx-4 flex min-h-[40px] items-center justify-between gap-3 px-4 py-2 sm:-mx-8 sm:min-h-[52px] sm:px-8 sm:py-2.5"
-      style={{ background: C.band }}
-    >
-      <h3 className="font-menu text-[1.3rem] leading-none sm:text-[1.85rem]" style={{ color: C.bandText }}>
-        {title}
-      </h3>
-      <span
-        className="flex-none text-[12px] font-semibold uppercase leading-none tracking-widest tabular-nums"
-        style={{ color: C.bandCount }}
-      >
-        {count}
-      </span>
-    </div>
-  );
-}
 
 const WEEKDAYS = {
   en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
@@ -108,16 +78,10 @@ interface TodaySheetProps {
 }
 
 /** "+" verde sólido. Decorativo: el botón es toda la fila. */
-function AddDot({ big }: { big?: boolean }) {
+function AddDot({ size }: { size?: "lg" | "xl" }) {
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-full bg-[#047a65] text-white",
-        big ? "h-9 w-9" : "h-8 w-8",
-      )}
-    >
-      <Plus className={big ? "h-[18px] w-[18px]" : "h-4 w-4"} strokeWidth={2.5} />
+    <span aria-hidden="true" className={cn(s.dot, size === "lg" && s.dotLg, size === "xl" && s.dotXl)}>
+      <Plus strokeWidth={2.6} />
     </span>
   );
 }
@@ -126,170 +90,182 @@ export function TodaySheet({ products, day, soupSizes, locale, defaultLocale, fm
   const en = locale !== "es";
   const T = en
     ? {
-        today: "Today", soups: "Soups of the day", specials: "Today\u2019s specials", every: "Every day",
-        out: "Sold out today", add: "Add",
-        soupCount: (n: number) => `${n} today`, dishCount: (n: number) => `${n} ${n === 1 ? "dish" : "dishes"}`,
+        today: "Today", soups: "Soups of the day", specials: "Today’s specials", more: "More specials",
+        every: "Every day", out: "Sold out today", add: "Add", sizes: "Soup sizes",
+        soupCount: (n: number) => `${n} today`,
+        dishCount: (n: number) => `${n} ${n === 1 ? "dish" : "dishes"}`,
+        sumSpecials: (n: number) => `${n} ${n === 1 ? "special" : "specials"}`,
+        sumSoups: (n: number) => `${n} ${n === 1 ? "soup" : "soups"}`,
       }
     : {
-        today: "Hoy", soups: "Sopas del día", specials: "Especiales de hoy", every: "Todos los días",
-        out: "Agotado por hoy", add: "Agregar",
-        soupCount: (n: number) => `${n} hoy`, dishCount: (n: number) => `${n} ${n === 1 ? "plato" : "platos"}`,
+        today: "Hoy", soups: "Sopas del día", specials: "Especiales de hoy", more: "Más especiales",
+        every: "Todos los días", out: "Agotado por hoy", add: "Agregar", sizes: "Tamaños de sopa",
+        soupCount: (n: number) => `${n} hoy`,
+        dishCount: (n: number) => `${n} ${n === 1 ? "plato" : "platos"}`,
+        sumSpecials: (n: number) => `${n} ${n === 1 ? "especial" : "especiales"}`,
+        sumSoups: (n: number) => `${n} ${n === 1 ? "sopa" : "sopas"}`,
       };
 
-  const soldLast = (a: Product, b: Product) => Number(a.in_stock === false) - Number(b.in_stock === false);
+  const isOut = (p: Product) => p.in_stock === false;
+  const soldLast = (a: Product, b: Product) => Number(isOut(a)) - Number(isOut(b));
   const specials = products.filter((p) => p.daily_kind === "special").sort(soldLast);
   const rotating = products.filter((p) => p.daily_kind === "soup" && !p.daily_always).sort(soldLast);
   const fixed = products.filter((p) => p.daily_kind === "soup" && p.daily_always);
   if (specials.length === 0 && rotating.length === 0) return null;
   // Las del día primero (son la noticia), después las de todos los días; agotadas al final.
   const soups = [...rotating, ...fixed].sort(soldLast);
-  const available = (list: Product[]) => list.filter((p) => p.in_stock !== false).length;
+  // Sopas en una fila desde hojas anchas; con 5–6 se parten parejas (3+2, 3+3), nunca 3+1.
+  const soupCols = soups.length <= 4 ? Math.max(1, soups.length) : Math.ceil(soups.length / 2);
+  const available = (list: Product[]) => list.filter((p) => !isOut(p)).length;
+
+  // El cartel lleva el "Today's Special" (la estrella de la tarjeta impresa) si está disponible.
+  const star = specials.find((p) => !isOut(p) && /today['’]?s special/i.test(p.daily_label ?? "")) ?? null;
+  const rest = star ? specials.filter((p) => p.id !== star.id) : specials;
+  // Columnas por CANTIDAD, no por ancho (auto-fit partía 4 en 3+1 en laptops y los
+  // filetes, que dependían de :first-child, quedaban corridos): máx. 4, filas parejas.
+  const cols = rest.length <= 4 ? Math.max(1, rest.length) : Math.ceil(rest.length / Math.ceil(rest.length / 4));
 
   const sizes = soupSizes ?? [];
+  const nSpecials = available(specials);
+  const nSoups = available(soups);
+  const summary = [nSpecials > 0 && T.sumSpecials(nSpecials), nSoups > 0 && T.sumSoups(nSoups)].filter(Boolean).join(" · ");
+
   // Agotado: sin onClick y aria-disabled (no `disabled`, que lo saca del teclado y de algunos lectores).
   const open = (p: Product) => () => {
-    if (p.in_stock !== false) onOpen(p);
+    if (!isOut(p)) onOpen(p);
   };
 
   return (
-    <section
-      aria-labelledby="today-sheet-title"
-      className="mx-auto w-full max-w-[640px] rounded-2xl border px-4 pt-5 pb-3 sm:px-8 sm:pt-6 sm:pb-5"
-      style={{
-        background: C.paper,
-        borderColor: C.edge,
-        boxShadow: "0 1px 0 #E8DCC4, 0 8px 24px -16px rgba(60,40,10,.18)",
-      }}
-    >
-      <header className="flex items-baseline justify-between gap-3">
-        <h2 id="today-sheet-title" className="font-menu text-[2rem] leading-none text-gray-950 sm:text-[2.4rem]">
-          {T.today}
-        </h2>
-        {day && <p className="text-[14px] text-gray-600 sm:text-[15px]">{dayLabel(day, en)}</p>}
-      </header>
+    <section aria-labelledby="today-sheet-title" className={s.today}>
+      <div className={cn(s.marquee, !star && s.marqueeSolo)}>
+        <header className={s.mqHead}>
+          <h2 id="today-sheet-title" className={cn(s.serif, s.mqTitle)}>
+            {T.today}
+          </h2>
+          {day && <p className={s.date}>{dayLabel(day, en)}</p>}
+          {summary && <p className={s.sum}>{summary}</p>}
+        </header>
 
-      {soups.length > 0 && (
-        <div className="mt-5 sm:mt-6">
-          <Band title={T.soups} count={T.soupCount(available(soups))} />
-          {sizes.length > 0 && (
-            // Cada tamaño entero y separado por aire, sin "·": nunca queda un
-            // separador huérfano ni "Extra Large Bowl" / "$10.85" partido.
-            <p className="mt-3.5 flex flex-wrap gap-x-4 text-[14px] text-gray-700 tabular-nums">
-              {sizes.map((s) => (
-                <span key={s.name} className="whitespace-nowrap">
-                  {s.name} <span className="font-semibold text-gray-950">{fmtPrice(s.price)}</span>
-                </span>
-              ))}
-            </p>
-          )}
-          {soups.length > 0 && (
-            <ul className="mt-2">
-              {soups.map((p) => {
+        {star && (
+          <button type="button" className={s.star} onClick={open(star)}>
+            <span className={s.starL}>
+              <span className="sr-only">{T.add} </span>
+              {star.daily_label && <span className={cn(serifItalic.className, s.starKick)}>{star.daily_label}</span>}
+              <span className={cn(s.serif, s.starName)}>{tName(star, locale, defaultLocale)}</span>
+              {tDesc(star, locale, defaultLocale) && (
+                <span className={s.starDesc}>{tDesc(star, locale, defaultLocale)}</span>
+              )}
+            </span>
+            <span className={s.starR}>
+              <span className={s.starPrice}>{fmtPrice(star.price)}</span>
+              <AddDot size="xl" />
+            </span>
+          </button>
+        )}
+      </div>
+
+      {(rest.length > 0 || soups.length > 0) && (
+      <div className={s.paper}>
+        {rest.length > 0 && (
+          <div>
+            <div className={s.secHead}>
+              <h3 className={cn(s.serif, s.secTitle)}>{star ? T.more : T.specials}</h3>
+              <span className={s.secCount}>{T.dishCount(available(rest))}</span>
+            </div>
+            <ul className={s.list} style={{ "--cols": cols } as CSSProperties}>
+              {rest.map((p, i) => {
                 const name = tName(p, locale, defaultLocale);
-                const out = p.in_stock === false;
-                const always = !!p.daily_always;
+                const desc = tDesc(p, locale, defaultLocale);
+                const out = isOut(p);
                 return (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      onClick={open(p)}
-                      aria-disabled={out || undefined}
-                      className={cn(
-                        "flex w-full min-h-[48px] items-center gap-2 text-left rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500",
-                        out && "cursor-default",
-                      )}
-                    >
-                      {!out && <span className="sr-only">{T.add} </span>}
-                      <span className={cn("text-[17px] font-semibold", out ? "text-gray-600" : "text-gray-950")}>{name}</span>
-                      {always && (
-                        <span className="flex-none whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: C.label }}>
-                          {T.every}
+                  <li
+                    key={p.id}
+                    className={cn(
+                      out && s.out,
+                      i % cols === 0 && s.colStart,
+                      (i % cols === cols - 1 || i === rest.length - 1) && s.colEnd,
+                      i >= cols && s.nextRow,
+                    )}
+                  >
+                    <button type="button" className={s.sp} onClick={open(p)} aria-disabled={out || undefined}>
+                      <span className={s.spL}>
+                        {!out && <span className="sr-only">{T.add} </span>}
+                        <span className={cn(serifItalic.className, s.kick)}>
+                          {p.daily_label}
+                          {out ? (
+                            <span className={s.outPill}>{T.out}</span>
+                          ) : (
+                            <span className={s.kickPrice} aria-hidden="true">{fmtPrice(p.price)}</span>
+                          )}
                         </span>
-                      )}
-                      <span aria-hidden="true" className="mx-1 h-0 min-w-[16px] flex-1 translate-y-[3px] border-b-2 border-dotted" style={{ borderColor: C.leader }} />
-                      {out ? (
-                        <span className="whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-1 text-[13px] font-semibold text-gray-700">{T.out}</span>
-                      ) : (
-                        <AddDot />
+                        <span className={cn(s.serif, s.name)}>{name}</span>
+                        {/* El precio visible está en .kickPrice (celular) o .foot (tablet+), ambos aria-hidden: se lee una vez, después del nombre. */}
+                        {!out && <span className="sr-only"> {fmtPrice(p.price)}</span>}
+                        {desc && !out && <span className={s.desc}>{desc}</span>}
+                      </span>
+                      {!out && (
+                        <>
+                          <span className={s.spR}>
+                            <AddDot size="lg" />
+                          </span>
+                          <span className={s.foot} aria-hidden="true">
+                            <span className={s.footPrice}>{fmtPrice(p.price)}</span>
+                            <AddDot size="lg" />
+                          </span>
+                        </>
                       )}
                     </button>
                   </li>
                 );
               })}
             </ul>
-          )}
-        </div>
-      )}
+          </div>
+        )}
 
-      {specials.length > 0 && (
-        <div className="mt-6">
-          <Band title={T.specials} count={T.dishCount(available(specials))} />
-          <ul>
-          {specials.map((p) => {
-            const name = tName(p, locale, defaultLocale);
-            const desc = tDesc(p, locale, defaultLocale);
-            const out = p.in_stock === false;
-            // El "Today's Special" es la estrella de la tarjeta impresa: nombre más grande.
-            const star = !out && /today'?s special/i.test(p.daily_label ?? "");
-            return (
-              <li key={p.id} className="border-t first:border-t-0" style={{ borderColor: C.edge }}>
-                <button
-                  type="button"
-                  onClick={open(p)}
-                  aria-disabled={out || undefined}
-                  className={cn(
-                    "flex w-full items-start gap-3 py-4 text-left rounded-xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 sm:gap-6 sm:py-5",
-                    out && "cursor-default",
-                  )}
-                >
-                  <span className="min-w-0 flex-1">
-                    {!out && <span className="sr-only">{T.add} </span>}
-                    {p.daily_label && (
-                      <span
-                        className={cn(serifItalic.className, "block text-[1.15rem] leading-tight sm:text-[1.3rem]")}
-                        style={{ color: out ? "#6b6460" : C.red }}
-                      >
-                        {p.daily_label}
-                      </span>
-                    )}
-                    <span
-                      className={cn(
-                        "block font-menu",
-                        star ? "text-[1.75rem] sm:text-[2rem]" : "text-[1.5rem] sm:text-[1.75rem]",
-                        // Después del tamaño: tailwind-merge borra el leading si el tamaño viene detrás.
-                        "leading-[1.1]",
-                        out ? "text-gray-600" : "text-gray-950",
-                      )}
+        {soups.length > 0 && (
+          <div className={cn(s.soups, rest.length === 0 && s.soupsFirst, sizes.length === 0 && s.soupsNoSizes)}>
+            <div className={s.secHead}>
+              <h3 className={cn(s.serif, s.secTitle)}>{T.soups}</h3>
+              <span className={s.secCount}>{T.soupCount(nSoups)}</span>
+            </div>
+            {sizes.length > 0 && (
+              // Cada tamaño entero: nunca "Extra Large Bowl" / "$10.85" partido.
+              <ul className={s.sizes} aria-label={T.sizes}>
+                {sizes.map((z) => (
+                  <li key={z.name}>
+                    <span>{z.name}</span>
+                    <span className={s.ld} aria-hidden="true" />
+                    <b>{fmtPrice(z.price)}</b>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <ul className={s.srows} style={{ "--scols": soupCols } as CSSProperties}>
+              {soups.map((p) => {
+                const out = isOut(p);
+                return (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      className={cn(s.srow, out && s.srowOut)}
+                      onClick={open(p)}
+                      aria-disabled={out || undefined}
                     >
-                      {name}
-                    </span>
-                    {desc && !out && (
-                      <span
-                        className={cn(
-                          "mt-1 max-w-[52ch] text-[14px] leading-snug text-gray-700 sm:mt-1.5 sm:text-[15px]",
-                          star ? "line-clamp-4 sm:line-clamp-3" : "line-clamp-2",
-                        )}
-                      >
-                        {desc}
+                      {!out && <span className="sr-only">{T.add} </span>}
+                      <span className={s.srowName}>{tName(p, locale, defaultLocale)}</span>
+                      <span className={s.bot}>
+                        {p.daily_always ? <span className={s.ev}>{T.every}</span> : <span />}
+                        <span className={s.leadDots} aria-hidden="true" />
+                        {out ? <span className={s.outPill}>{T.out}</span> : <AddDot />}
                       </span>
-                    )}
-                  </span>
-                  <span className="flex shrink-0 flex-col items-end gap-2 pt-1 sm:pt-2">
-                    {out ? (
-                      <span className="whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-1 text-[13px] font-semibold text-gray-700">{T.out}</span>
-                    ) : (
-                      <>
-                        <span className="text-[16px] font-bold text-gray-950 tabular-nums sm:text-[18px]">{fmtPrice(p.price)}</span>
-                        <AddDot big />
-                      </>
-                    )}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-          </ul>
-        </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </div>
       )}
     </section>
   );
