@@ -57,6 +57,12 @@ export async function getCounts(): Promise<Counts> {
     for (const [key, group] of Object.entries(COUNT_GROUPS) as [keyof typeof COUNT_GROUPS, string][]) {
       out[key] = byGroup.get(group) ?? byName.get(group) ?? 0;
     }
+    // The site links "From the Fountain" with its own count next to Desserts; when the
+    // Fountain is a section inside the Desserts group, don't count it twice.
+    const fountainCat = cats.find((c) => c.name === COUNT_GROUPS.fountain);
+    if (fountainCat && (fountainCat.group_name ?? fountainCat.name) === COUNT_GROUPS.desserts) {
+      out.desserts = Math.max(0, out.desserts - out.fountain);
+    }
     return out;
   } catch (err: unknown) {
     logger.error('counts fallback', { error: err instanceof Error ? err.message : String(err) });

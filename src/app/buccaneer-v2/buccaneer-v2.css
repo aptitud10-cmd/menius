@@ -136,11 +136,6 @@
   --line: var(--b2-paper);
   --ring: var(--b2-yolk);
 }
-.b2-foot {
-  --wm: var(--b2-neon);
-  --wm-diner: var(--b2-paper);
-  --ring: var(--b2-paper); /* AD 24.5: Paper focus inside header/footer on Sign */
-}
 
 /* ---------------------------------------------------------------- basics */
 .b2-root *,
@@ -1072,74 +1067,6 @@
   }
 }
 
-/* ------------------------------------------------------------------- Close */
-.b2-close {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  padding: 0 var(--gr) 64px var(--gl);
-  background: var(--g);
-  color: var(--ink);
-}
-.b2-root[data-bd-state='night'] .b2-close {
-  border-top: 2px solid var(--b2-fog);
-  padding-top: var(--air);
-}
-.b2-close__ph {
-  margin: 0 calc(-1 * var(--br)) 0 calc(-1 * var(--bl));
-  aspect-ratio: 4 / 5;
-}
-.b2-close__cap {
-  margin-top: 12px;
-}
-.b2-close__txt {
-  margin: 12px calc(-1 * var(--gr)) 0 calc(-1 * var(--gl));
-  padding: 24px var(--gr) 0 var(--gl);
-}
-.b2-close__cta .b2-lg {
-  margin-top: 16px;
-}
-.b2-close__cta .b2-cards {
-  margin-top: 24px;
-}
-.b2-root[data-bd-state='evening'] .b2-close__txt {
-  --g: var(--b2-yolk);
-  --ink2: var(--b2-bou);
-  --act-bg: var(--b2-bou);
-  --act-fg: var(--b2-paper);
-  --line: var(--b2-bou);
-  background: var(--g);
-  padding-bottom: 16px;
-}
-
-/* ------------------------------------------------------------------ Footer */
-.b2-foot {
-  background: var(--g);
-  color: var(--ink);
-  padding: 64px var(--gr) calc(60px + max(24px, env(safe-area-inset-bottom))) var(--gl);
-}
-.b2-root[data-bd-state='night'] .b2-foot {
-  border-top: 2px solid var(--b2-fog);
-}
-.b2-foot__data {
-  display: flex;
-  flex-direction: column;
-  margin-top: 24px;
-  font-style: normal;
-  font-size: var(--t-body);
-}
-.b2-foot__data span {
-  display: block;
-}
-.b2-foot__data a:first-of-type {
-  margin-top: 16px;
-}
-.b2-foot__fine {
-  margin-top: 24px;
-  display: grid;
-  gap: 4px;
-}
-
 /* ===========================================================================
    Phones in landscape (720+ wide, <= 500 tall): mobile layout with the 3.4 rules
    =========================================================================== */
@@ -1156,13 +1083,9 @@
   .b2-hero__text {
     max-width: 640px;
   }
-  .b2-foot {
-    padding-bottom: max(24px, env(safe-area-inset-bottom));
-  }
   .b2-m-photo,
   .b2-mid__ph,
   .b2-eve__ph,
-  .b2-close__ph,
   .b2-visit__video {
     max-height: calc(100svh - 120px);
   }
@@ -1259,33 +1182,28 @@
     white-space: nowrap;
     border: 0;
   }
-  .b2-hero .b2-cards,
-  .b2-close .b2-cards {
+  .b2-hero .b2-cards {
     margin-top: 16px;
     grid-template-columns: 1fr;
     gap: 0;
   }
-  .b2-hero .b2-card--o,
-  .b2-close .b2-card--o {
+  .b2-hero .b2-card--o {
     height: 56px;
     flex-direction: row;
     align-items: center;
     padding: 0 16px;
   }
-  .b2-hero .b2-card--o .b2-card__t,
-  .b2-close .b2-card--o .b2-card__t {
+  .b2-hero .b2-card--o .b2-card__t {
     flex: 1;
     align-items: center;
     font-size: 18px;
     line-height: 1;
     letter-spacing: 0;
   }
-  .b2-hero .b2-card--o .b2-card__m,
-  .b2-close .b2-card--o .b2-card__m {
+  .b2-hero .b2-card--o .b2-card__m {
     display: none;
   }
-  .b2-hero .b2-card--v,
-  .b2-close .b2-card--v {
+  .b2-hero .b2-card--v {
     display: block;
     height: 48px;
     padding: 0;
@@ -1297,26 +1215,22 @@
     text-decoration-thickness: 1.5px;
     text-underline-offset: 5px;
   }
-  .b2-hero .b2-card--v .b2-card__t,
-  .b2-close .b2-card--v .b2-card__t {
+  .b2-hero .b2-card--v .b2-card__t {
     display: inline;
     font-size: 16px;
     line-height: inherit;
     font-weight: 600;
   }
-  .b2-hero .b2-card--v .b2-card__t > span,
-  .b2-close .b2-card--v .b2-card__t > span {
+  .b2-hero .b2-card--v .b2-card__t > span {
     display: none;
   }
-  .b2-hero .b2-card--v .b2-card__m,
-  .b2-close .b2-card--v .b2-card__m {
+  .b2-hero .b2-card--v .b2-card__m {
     display: inline;
     font-size: 16px;
     font-weight: 400;
     color: var(--ink);
   }
-  .b2-hero .b2-card--v .b2-card__m::before,
-  .b2-close .b2-card--v .b2-card__m::before {
+  .b2-hero .b2-card--v .b2-card__m::before {
     content: ' · ';
     white-space: pre;
   }
@@ -1689,56 +1603,8 @@
     min-height: 0;
   }
 
-  /* Close T1: S10 4 cols | text 4 cols */
-  .b2-close {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: 20px;
-    align-items: start;
-    grid-template-rows: auto 1fr;
-  }
-  .b2-close__ph {
-    grid-column: 1;
-    grid-row: 1;
-    margin: 0;
-  }
-  .b2-close__cap {
-    grid-column: 1;
-    grid-row: 2;
-  }
-  .b2-close__txt {
-    grid-column: 2;
-    grid-row: 1 / -1;
-    align-self: stretch;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    margin: 0 calc(-1 * var(--gr)) 0 0;
-    padding: 24px var(--gr) 24px 0;
-  }
-  .b2-root[data-bd-state='evening'] .b2-close__txt {
-    padding-left: 20px;
-  }
-  .b2-close__cta .b2-lg {
-    margin-top: 0;
-    margin-bottom: 24px;
-  }
-
-  .b2-foot {
-    padding-top: 96px;
-    padding-bottom: max(32px, env(safe-area-inset-bottom));
-  }
   .b2-wm--b {
     width: 280px;
-  }
-}
-
-/* Tablet T1 (720–1023): the Close text column is half the width, so two
-   cards side by side are ~145–200px and a two-line title pushes the meta out
-   of the fixed 88px card. Stacked, each card gets the full column. */
-@media (min-width: 720px) and (max-width: 1023px) and (min-height: 501px) {
-  .b2-close__cta .b2-cards {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -2315,83 +2181,8 @@
     padding-top: 76%;
   }
 
-  /* Close — Dos relojes */
-  .b2-close {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-template-rows: auto auto;
-    padding-top: 128px;
-    padding-bottom: 128px;
-    align-items: start;
-  }
-  .b2-root[data-bd-state='night'] .b2-close {
-    padding-top: 96px;
-  }
-  .b2-close__ph {
-    grid-column: 2 / 6;
-    grid-row: 1;
-    aspect-ratio: 4 / 5;
-    position: relative;
-    z-index: 1;
-  }
-  .b2-close__cap {
-    grid-column: 2 / 6;
-    grid-row: 2;
-    position: relative;
-    z-index: 1;
-  }
-  .b2-close__txt {
-    grid-column: 7 / 13;
-    grid-row: 1;
-    align-self: stretch;
-    position: relative;
-    z-index: 1;
-    padding: 0 0 0 24px;
-    margin: 0;
-  }
-  .b2-close__txt {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 16px;
-  }
-  .b2-root[data-bd-state='evening'] .b2-close__txt {
-    background: none;
-    padding-bottom: 0;
-  }
-  .b2-root[data-bd-state='evening'] .b2-close::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(50% + 12px);
-    right: 0;
-    background: var(--b2-yolk);
-  }
-  .b2-close__cta .b2-lg {
-    margin-bottom: 24px;
-  }
-
-  .b2-foot {
-    display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    column-gap: 24px;
-    padding-top: 96px;
-    padding-bottom: 48px;
-    align-items: start;
-  }
-  .b2-foot__brand {
-    grid-column: 1 / 5;
-  }
   .b2-wm--b {
     width: 320px;
-  }
-  .b2-foot__data {
-    grid-column: 7 / 10;
-    margin-top: 0;
-  }
-  .b2-foot__fine {
-    grid-column: 10 / 13;
-    margin-top: 0;
   }
 }
 
@@ -2452,9 +2243,7 @@
 .b2-seal,
 .b2-ahero,
 .b2-as,
-.b2-foot__ig,
-.b2-m-call,
-.b2-root .b2-app-pre /* beats .b2-foot__data span { display: block } */ {
+.b2-m-call {
   display: none;
 }
 
@@ -2982,7 +2771,7 @@
     padding: 40px var(--gr) 0 64px;
   }
   .b2-scene__i {
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     line-height: 16px;
     letter-spacing: 0.14em;
@@ -3153,108 +2942,6 @@
     display: grid;
     gap: 10px;
     margin-top: 20px;
-  }
-
-  /* ---- close: two columns so the whole clock and the line fit on the last screen
-     (stacked, the end of the page always showed half the clock). Order lives in the dock. */
-  .b2-root .b2-close {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    grid-template-areas: 'ph txt' 'cap txt';
-    grid-template-rows: auto 1fr;
-    column-gap: 20px;
-    padding: 32px var(--gr) 32px var(--gl);
-  }
-  .b2-close .b2-cards {
-    display: none;
-  }
-  .b2-root[data-bd-state='night'] .b2-close {
-    padding-top: 32px;
-  }
-  .b2-close__ph {
-    grid-area: ph;
-    margin: 0;
-    aspect-ratio: 4 / 5;
-  }
-  .b2-root .b2-close__ph .b2-photo {
-    object-position: 50% 30%;
-  }
-  .b2-close__cap {
-    grid-area: cap;
-    margin-top: 8px;
-    line-height: 16px;
-  }
-  .b2-root .b2-close__txt,
-  .b2-root[data-bd-state='evening'] .b2-close__txt {
-    --g: var(--b2-paper);
-    --ink2: var(--b2-harbor);
-    grid-area: txt;
-    align-self: center;
-    margin: 0;
-    padding: 0;
-    background: none;
-  }
-  .b2-root[data-bd-state='night'] .b2-close__txt {
-    --g: var(--b2-bou);
-    --ink2: var(--b2-fog);
-  }
-  .b2-close__clock {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    margin: 0;
-  }
-  .b2-close .b2-clock {
-    height: 32px;
-    font-size: 32px;
-    line-height: 1;
-    white-space: nowrap;
-  }
-  .b2-close .b2-clock__s {
-    font-size: 32px;
-    letter-spacing: -0.02em;
-  }
-  .b2-close .b2-open {
-    line-height: 20px;
-  }
-  .b2-close__cta .b2-lg {
-    margin-top: 12px;
-  }
-
-  /* ---- footer: clears the dock */
-  .b2-root .b2-foot {
-    padding: 32px var(--gr) calc(var(--dock-h) + 24px) var(--gl);
-  }
-  .b2-root .b2-app-pre {
-    display: inline;
-  }
-  .b2-root .b2-foot__ig {
-    display: inline-flex;
-  }
-  .b2-root .b2-foot__data a:first-of-type {
-    margin-top: 0;
-  }
-  .b2-foot__fine {
-    margin-top: 16px;
-    gap: 0;
-  }
-  /* The last screen has to hold the whole close (clock + line) and the footer:
-     the second phone lives in the Visit sheet, the full menu in the Menu sheet. */
-  .b2-root .b2-foot__also,
-  .b2-root .b2-foot__menu,
-  .b2-root .b2-close__cap {
-    display: none;
-  }
-  /* Footer = signature only, as on tablet/desktop (Pedro 2026-11-25): address and phone are
-     already in Visit right above and in the dock's Call; repeating them made three "Call the diner". */
-  .b2-root .b2-foot__data > span,
-  .b2-root .b2-foot__data > a:not(.b2-foot__ig) {
-    display: none;
-  }
-  .b2-foot__also {
-    min-height: 44px;
-    font-size: 14px;
-    text-decoration-thickness: 1.5px;
   }
 
   /* ---- dock */
@@ -3655,15 +3342,8 @@
   .b2-root .b2-night,
   .b2-root .b2-visit,
   .b2-root .b2-phrase,
-  .b2-root .b2-bar,
-  .b2-root .b2-close .b2-cards,
-  .b2-root .b2-close__cap,
-  .b2-root .b2-foot__data > span,
-  .b2-root .b2-foot__data > a:not(.b2-foot__ig) {
+  .b2-root .b2-bar {
     display: none;
-  }
-  .b2-root .b2-foot__ig {
-    display: inline-flex;
   }
   .b2-root .b2-as {
     display: block;
@@ -4330,96 +4010,6 @@
     display: flex;
   }
 
-  /* ---- Close: the farewell. The actions live in Visit and in the header. */
-  .b2-root .b2-close {
-    display: grid;
-    grid-template-columns: repeat(var(--nc), minmax(0, 1fr));
-    grid-template-rows: auto;
-    column-gap: var(--gut);
-    align-items: center;
-    padding: var(--a-pad) var(--gr) var(--a-pad) var(--gl);
-  }
-  .b2-root[data-bd-state='night'] .b2-close {
-    padding-top: var(--a-pad);
-    border-top: 1px solid var(--b2-fog);
-  }
-  .b2-root .b2-close__ph {
-    grid-column: 1 / 4;
-    grid-row: 1;
-    margin: 0;
-    aspect-ratio: 4 / 5;
-    max-height: 600px;
-  }
-  .b2-root .b2-close__ph .b2-photo {
-    object-position: 50% 30%;
-  }
-  .b2-root .b2-close__txt,
-  .b2-root[data-bd-state='evening'] .b2-close__txt {
-    --g: var(--b2-paper);
-    --ink2: var(--b2-harbor);
-    grid-row: 1;
-    align-self: center;
-    display: block;
-    margin: 0;
-    padding: 0;
-    background: none;
-  }
-  .b2-root[data-bd-state='night'] .b2-close__txt {
-    --g: var(--b2-bou);
-    --ink2: var(--b2-fog);
-  }
-  .b2-root .b2-close .b2-clock {
-    height: auto;
-    font-size: var(--a-cclock);
-    line-height: 1;
-    white-space: nowrap;
-  }
-  .b2-root .b2-close .b2-clock__s {
-    font-size: calc(var(--a-cclock) * 0.42);
-    letter-spacing: 0;
-  }
-  .b2-root .b2-close .b2-open {
-    margin-top: 8px;
-    height: auto;
-    line-height: 1.4;
-    font-size: 17px;
-  }
-  .b2-root .b2-close__cta .b2-lg {
-    margin: 20px 0 0;
-    max-width: 22ch;
-    font-family: var(--serif);
-    font-weight: 700;
-    font-size: var(--a-cline);
-    line-height: 1.12;
-    letter-spacing: -0.015em;
-    text-wrap: balance;
-  }
-
-  /* ---- Footer: the signature only; address, phones and the full-menu link live in Visit */
-  .b2-root .b2-foot {
-    display: grid;
-    grid-template-columns: repeat(var(--nc), minmax(0, 1fr));
-    column-gap: var(--gut);
-    align-items: end;
-    padding: var(--a-pad) var(--gr) max(40px, env(safe-area-inset-bottom)) var(--gl);
-  }
-  .b2-root[data-bd-state='night'] .b2-foot {
-    border-top: 1px solid var(--b2-fog);
-  }
-  .b2-root .b2-foot__brand {
-    grid-column: 1 / 5;
-    grid-row: 1;
-  }
-  .b2-root .b2-foot__data {
-    grid-row: 1;
-    margin: 0;
-  }
-  .b2-root .b2-foot__fine {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 24px;
-    margin: 0;
-  }
 }
 
 @media (hover: hover) and (min-width: 720px) and (min-height: 501px), (hover: hover) and (min-width: 1280px) {
@@ -4446,11 +4036,11 @@
     --nc: 8;
     --sd: clamp(104px, 11.7vw, 120px);
     --a-pad: 72px;
-    --sc-pad: 80px;
+    --sc-pad: 64px; /* was 80: the gap between scenes read as empty (critics 2026-12-01) */
     --a-gap: 48px;
     --a-dish-ar: 4 / 3;
 
-    --a-eb: 13px;
+    --a-eb: 14px; /* was 13: too small on a tablet (critics 2026-12-01) */
     --a-h2: clamp(40px, calc(2.7vw + 21px), 44px);
     --a-h3: 27px;
     --a-lede: 18px;
@@ -4545,8 +4135,8 @@
     flex: 1;
   }
 
-  /* A day: 1 and 3 horizontal 3:2 cols 1–5 bleeding left; 2 vertical 4:5 cols 4–8 (cap 480);
-     4 vertical 4:5 cols 4–8 bleeding right */
+  /* A day: four horizontal 3:2 photos of one size, cols 1–5 bleeding left (1, 3) or cols 4–8
+     bleeding right (2, 4): one edge rule for the four scenes (critics 2026-12-01). */
   .b2-root .b2-scene--l .b2-scene__ph {
     grid-column: 1 / 6;
     margin-left: calc(-1 * var(--gl));
@@ -4556,17 +4146,10 @@
   }
   .b2-root .b2-scene--r .b2-scene__ph {
     grid-column: 4 / 9;
-    aspect-ratio: 4 / 5;
+    margin-right: calc(-1 * var(--gr));
   }
   .b2-root .b2-scene--r .b2-scene__b {
     grid-column: 1 / 4;
-  }
-  .b2-root .b2-days > .b2-scene:nth-of-type(2) .b2-scene__ph {
-    width: min(100%, 480px);
-    margin-left: auto;
-  }
-  .b2-root .b2-days > .b2-scene:nth-of-type(4) .b2-scene__ph {
-    margin-right: calc(-1 * var(--gr));
   }
 
   /* Reviews: score cols 1–3 + big quote cols 4–8, then two quotes, then the link */
@@ -4653,23 +4236,8 @@
     margin-top: 36px;
   }
 
-  /* Close: S10 cols 1–3, the clock and the line cols 4–8 */
-  .b2-root .b2-close__txt {
-    grid-column: 4 / 9;
-  }
-
-  /* Footer: lockup B left, Instagram right, small print under */
   .b2-root .b2-wm--b {
     width: 300px;
-  }
-  .b2-root .b2-foot__data {
-    grid-column: 5 / 9;
-    justify-self: end;
-  }
-  .b2-root .b2-foot__fine {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    margin-top: 40px;
   }
 }
 
@@ -4853,11 +4421,11 @@
     --cw: calc((100vw - var(--gl) - var(--gr) - 11 * var(--gut)) / 12);
     --sd: 156px;
     --a-pad: 96px;
-    --sc-pad: 96px;
+    --sc-pad: 72px; /* was 96 (critics 2026-12-01) */
     --a-gap: 64px;
     --a-dish-ar: 987 / 724;
 
-    --a-eb: 14px;
+    --a-eb: 15px; /* was 14 (critics 2026-12-01) */
     --a-h2: 52px;
     --a-h3: 30px;
     --a-lede: 20px;
@@ -4967,24 +4535,22 @@
   .b2-root .b2-scene--l .b2-scene__b {
     grid-column: 9 / 13;
   }
+  /* Lunch and Dessert: horizontal and the same size as Breakfast and Dinner, mirrored to the
+     right. Lunch as a 4:5 in 4 columns read half their size (Pedro 2026-12-01); Dessert sat off
+     the grid (critics 2026-12-01). */
   .b2-root .b2-scene--r .b2-scene__ph {
-    aspect-ratio: 4 / 5;
-  }
-  .b2-root .b2-days > .b2-scene:nth-of-type(2) .b2-scene__ph {
-    grid-column: 9 / 13;
-    width: min(100%, 480px);
+    grid-column: 6 / 13;
+    width: 100%;
+    max-width: 800px;
     margin-left: auto;
   }
-  .b2-root .b2-days > .b2-scene:nth-of-type(2) .b2-scene__b {
-    grid-column: 4 / 8;
+  .b2-root .b2-scene--r .b2-scene__b {
+    grid-column: 1 / 5;
   }
-  .b2-root .b2-days > .b2-scene:nth-of-type(4) .b2-scene__ph {
-    grid-column: 8 / 13;
-    width: min(100%, calc((100svh - 120px) * 0.8));
-    margin-left: auto;
-  }
-  .b2-root .b2-days > .b2-scene:nth-of-type(4) .b2-scene__b {
-    grid-column: 3 / 7;
+  /* the title leads the scene; the hour stays the plate on the photo (critics 2026-12-01) */
+  .b2-root .b2-scene .b2-ah3 {
+    font-size: clamp(32px, 2.6vw, 48px);
+    line-height: 1.08;
   }
 
   /* Reviews: the figure signs (cols 1–3), the quote speaks (cols 5–12) */
@@ -5107,40 +4673,6 @@
     grid-row: 5;
   }
 
-  /* Close: S10 cols 1–3; the clock at the dial's height, the line at the photo's base */
-  .b2-root .b2-close {
-    --cph: calc(1.25 * (3 * var(--cw) + 2 * var(--gut)));
-    align-items: stretch;
-  }
-  .b2-root .b2-close__txt {
-    grid-column: 5 / 12;
-    align-self: stretch;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 16px;
-    z-index: 1;
-  }
-  .b2-root .b2-close__cta .b2-lg {
-    margin-top: 0;
-    max-width: 24ch;
-  }
-  .b2-root .b2-close__ph {
-    max-height: none;
-  }
-
-  /* Footer: lockup B cols 1–4, Instagram cols 7–9, small print cols 10–12 */
-  .b2-root .b2-foot__brand {
-    grid-column: 1 / 5;
-  }
-  .b2-root .b2-foot__data {
-    grid-column: 7 / 10;
-  }
-  .b2-root .b2-foot__fine {
-    grid-column: 10 / 13;
-    grid-row: 1;
-    flex-direction: column;
-  }
 }
 
 /* ---- desktop 1280+: the 12-column scale of the design (margin 64 / 72 / 192, gutter 24) */
@@ -5181,12 +4713,6 @@
   }
   .b2-root .b2-story {
     padding-bottom: 128px;
-  }
-  .b2-root[data-bd-state='evening'] .b2-close::before {
-    left: calc(var(--gl) + 4 * (var(--cw) + var(--gut)) - 24px);
-  }
-  .b2-root[data-bd-state='evening'] .b2-close__txt {
-    --ink2: var(--b2-bou);
   }
 
   /* Hero: photo, text, lockup B and seal are composed as one piece inside a 1440px frame
@@ -5248,12 +4774,18 @@
   }
 }
 
-/* Days, desktop 1280+: the text is centred on the photo in all four scenes, not anchored to
+/* Days (720+; was 1280+ until 2026-12-01): the text is centred on the photo in all four scenes, not anchored to
    its base (anchored, the tall photos left ~450px of empty band above it, and at 1920 the
    dinner scene left ~360px of empty Yolk; Pedro 2026-11-25). */
-@media (min-width: 1280px) {
+@media (min-width: 720px) and (min-height: 501px), (min-width: 1280px) {
+  /* from 720 too: anchored to the base, the text left ~300px of empty band above it on tablets
+     (critics 2026-12-01) */
   .b2-root .b2-days > .b2-scene .b2-scene__b {
     align-self: center;
+  }
+  /* Lunch, cropped to 3:2 from its 4:5 file: keep the plate */
+  .b2-root .b2-days > .b2-scene:nth-of-type(2) .b2-photo {
+    --op: 50% 40%;
   }
 }
 
@@ -5287,9 +4819,7 @@
    viewport; `auto` remembers each one's real height after its first render, so the scrollbar
    does not jump. Observers and anchors keep working (the box keeps its size). */
 .b2-root .b2-as,
-.b2-root .b2-ch,
-.b2-root .b2-close,
-.b2-root .b2-foot {
+.b2-root .b2-ch {
   content-visibility: auto;
   contain-intrinsic-size: auto 900px;
 }
@@ -5473,5 +5003,239 @@
 @media (min-width: 1024px) and (max-width: 1279px) {
   .b2-root .b2-rev .b2-alnk {
     white-space: nowrap;
+  }
+}
+
+/* ===========================================================================
+   THE END + FOOTER (Pedro 2026-12-01: "que todo quede premium")
+   Three critics and the research agreed: the page ended three times (visit, clock, footer),
+   the clock was a beige rectangle stuck on Boulevard, "Open 24/7" said again what the line
+   says. Now: one farewell (the ship's-wheel clock cut from the wall as the brand object, the
+   line, one last way to order) and a single thin strip. Same composition at every size.
+   =========================================================================== */
+.b2-root .b2-end {
+  --end-h: 236px; /* height of the clock */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 72px var(--gr) 64px var(--gl);
+  background: var(--b2-bou);
+  color: var(--b2-paper);
+  text-align: center;
+  border-top: 1px solid color-mix(in srgb, var(--b2-fog) 30%, transparent);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 760px;
+}
+.b2-root .b2-end__obj {
+  position: relative;
+  height: var(--end-h);
+  aspect-ratio: 603 / 849;
+}
+/* a warm lamp behind the wheel: the dark wood and the rope read on Boulevard */
+.b2-root .b2-end__obj::before {
+  content: '';
+  position: absolute;
+  inset: -14% -42%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--b2-yolk) 17%, transparent), transparent);
+  pointer-events: none;
+}
+.b2-root .b2-end__obj .b2-photo {
+  object-fit: contain;
+  filter: drop-shadow(0 16px 22px rgb(0 0 0 / 0.38));
+}
+.b2-root .b2-end__line {
+  max-width: 15ch;
+  margin: 32px 0 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: clamp(30px, 2.2vw + 22px, 64px);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--b2-paper);
+  text-wrap: balance;
+}
+.b2-root .b2-end__cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 32px;
+}
+.b2-root .b2-end__btn {
+  --sv-d: inline-flex;
+  width: min(100%, 340px);
+  height: 56px;
+  padding: 0 24px;
+  font-size: 17px;
+}
+.b2-root .b2-end__call {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--b2-fog);
+}
+.b2-root .b2-end__call a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 2px;
+  color: var(--b2-paper);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+
+.b2-root .b2-foot {
+  --wm: var(--b2-neon);
+  --wm-diner: var(--b2-paper);
+  --ring: var(--b2-paper);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px var(--gr) 28px var(--gl);
+  overflow: hidden;
+  background: var(--b2-bou);
+  color: var(--b2-paper);
+  text-align: center;
+  border-top: 1px solid color-mix(in srgb, var(--b2-fog) 24%, transparent);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 200px;
+}
+.b2-root .b2-foot .b2-wm--b {
+  width: 148px;
+  height: auto;
+}
+.b2-root .b2-foot__ig {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  font-size: 15px;
+  color: var(--b2-paper);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.b2-root .b2-foot__fine span {
+  white-space: nowrap; /* it breaks between the two pieces, never inside one */
+}
+.b2-root .b2-foot__fine {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--b2-fog);
+}
+
+/* portrait phones: the dock covers the last 64px + the home bar */
+@media (max-width: 719px) and (min-height: 501px) {
+  /* Order and Call live in the dock and the phones in Visit right above: repeating them made
+     three "Call the diner" (Pedro 2026-11-25). On phones the end is the clock and the line. */
+  .b2-root .b2-end__cta {
+    display: none;
+  }
+  .b2-root .b2-foot {
+    padding-bottom: calc(24px + var(--dock-h, 0px));
+  }
+}
+/* tablets, desktops and landscape phones: the strip is one row */
+@media (min-width: 720px) {
+  .b2-root .b2-end {
+    --end-h: 300px;
+    padding-top: 96px;
+    padding-bottom: 88px;
+  }
+  .b2-root .b2-foot {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 24px;
+    padding-top: 24px;
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+    text-align: left;
+  }
+  .b2-root .b2-foot__fine {
+    justify-self: end;
+    text-align: right;
+  }
+  .b2-root .b2-end__line {
+    max-width: 19ch; /* three lines, not four */
+  }
+}
+@media (min-width: 720px) and (max-height: 500px) {
+  .b2-root .b2-end {
+    --end-h: 200px;
+    padding-top: 56px;
+    padding-bottom: 56px;
+  }
+}
+@media (min-width: 1024px) and (min-height: 501px), (min-width: 1280px) {
+  .b2-root .b2-end {
+    --end-h: clamp(280px, 38svh, 400px);
+    padding-top: 96px;
+    padding-bottom: 88px;
+  }
+
+  .b2-root .b2-foot .b2-wm--b {
+    width: 168px;
+  }
+}
+
+/* Dessert: the cheesecake plate is a cut-out (Pedro 2026-12-01, until a photo of the cake case):
+   drawn whole on Boulevard, like the favorites, with the shadow of a plate on a table. */
+.b2-root .b2-scene--cut .b2-photo {
+  object-fit: contain;
+  padding: 2% 5% 4%; /* the plate reads the size of the photos; the hour plate still bites its rim */
+  filter: drop-shadow(0 18px 26px rgb(0 0 0 / 0.4));
+}
+.b2-root .b2-scene--cut .b2-scene__ph > picture,
+.b2-root .b2-scene--cut .b2-scene__ph > .b2-photo {
+  overflow: visible;
+}
+@media (max-width: 719px) and (min-height: 501px) {
+  .b2-root .b2-scene--cut .b2-scene__ph {
+    aspect-ratio: 4 / 3;
+  }
+}
+
+/* Desktop: the photos were capped at 800px and left ~240px between photo and text at 1920; the
+   ending read as a small icon in an empty field (critic 2026-12-01). */
+@media (min-width: 1280px) {
+  .b2-root .b2-scene--l .b2-scene__ph,
+  .b2-root .b2-scene--r .b2-scene__ph {
+    max-width: none;
+  }
+  .b2-root .b2-end {
+    --end-h: clamp(340px, 44svh, 480px);
+  }
+  .b2-root .b2-end__line {
+    font-size: clamp(48px, 3.4vw, 76px);
+  }
+  .b2-root .b2-end__call,
+  .b2-root .b2-foot__ig {
+    font-size: 16px;
+  }
+  .b2-root .b2-foot__fine {
+    font-size: 14px;
+  }
+}
+
+/* Very wide screens: the content stopped at 1536px and left 512px of empty Boulevard on each
+   side at 2560 (critics 2026-12-01). */
+@media (min-width: 2200px) {
+  .b2-root {
+    --gl: max(64px, calc((100vw - 1760px) / 2));
+    --gr: var(--gl);
+    --bl: var(--gl);
+    --br: var(--gr);
+  }
+  .b2-root .b2-hero .b2-ahero {
+    max-width: 1760px;
+  }
+  .b2-root .b2-scene--l .b2-scene__ph,
+  .b2-root .b2-scene--r .b2-scene__ph {
+    max-width: 900px;
   }
 }

@@ -76,9 +76,7 @@ function CloseIcon() {
  * `sizes` of the scene photos: horizontal scenes (1, 3), the tall one (2) and the last one (4).
  * Phones: 85vw as before. On a tablet the boxes are ~60% of the width (they bleed off the edge).
  */
-const SCENE_WIDE = '(max-width: 719px) 85vw, (max-width: 1023px) 62vw, (max-width: 1919px) 55vw, 800px';
-const SCENE_TALL = '(max-width: 719px) 85vw, 480px';
-const SCENE_LAST = '(max-width: 719px) 85vw, (max-width: 1023px) 62vw, 40vw';
+const SCENE_WIDE = '(max-width: 719px) 85vw, (max-width: 1023px) 62vw, (max-width: 1919px) 55vw, 900px';
 
 // --------------------------------------------------------------------- dock
 export function AppDock() {
@@ -389,8 +387,7 @@ export function AppStory() {
       </figure>
       <p className="b2-story__p">
         Neighbors come in for breakfast. Mets fans come after the game. Travelers come straight from LaGuardia,
-        just down the road, and taxi and truck drivers come at three in the morning. Everyone gets the same full
-        menu, whatever the hour.
+        just down the road, and taxi and truck drivers come at three in the morning.
       </p>
       <p className="b2-story__p">
         We still bake our own cakes, pies, and cheesecake.{' '}
@@ -508,6 +505,7 @@ function Scene({
   href,
   pal,
   side,
+  cut = false,
   children,
 }: {
   n: number;
@@ -518,10 +516,12 @@ function Scene({
   href: string;
   pal: 'day' | 'yolk' | 'sign';
   side: 'l' | 'r';
+  /** a cut-out plate (transparent file) instead of a photo: drawn whole, never cropped */
+  cut?: boolean;
   children: ReactNode;
 }) {
   return (
-    <article className={`b2-scene b2-scene--${side}`} data-pal={pal}>
+    <article className={`b2-scene b2-scene--${side}${cut ? ' b2-scene--cut' : ''}`} data-pal={pal}>
       <div className="b2-scene__ph">
         {children}
         <span className="b2-scene__h" aria-hidden="true">
@@ -577,7 +577,7 @@ export function AppDays() {
         pal="day"
         side="r"
       >
-        <Photo slot="D04s" sizes={SCENE_TALL} />
+        <Photo slot="D04s" sizes={SCENE_WIDE} />
       </Scene>
       <Scene
         n={3}
@@ -600,8 +600,9 @@ export function AppDays() {
         href={LINKS.desserts}
         pal="sign"
         side="r"
+        cut
       >
-        <Photo slot="S06" sizes={SCENE_LAST} />
+        <Photo slot="D07s" sizes={SCENE_WIDE} />
       </Scene>
     </section>
   );

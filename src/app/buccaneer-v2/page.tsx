@@ -500,18 +500,28 @@ export default async function BuccaneerV2Page() {
           </div>
         </section>
 
-        {/* ------------------------------------------------------------ Close */}
-        <section className="b2-close" id="close">
-          <Fig slot="S10" cls="b2-close__ph b2-reveal" sizes="(max-width: 1023px) 100vw, 30vw" />
-          {hasPhoto('S10') ? <p className="b2-meta b2-close__cap">The dining room clock.</p> : null}
-          <div className="b2-close__txt">
-            <div className="b2-close__clock">
-              <OpenLine />
-            </div>
-            <div className="b2-close__cta">
-              <p className="b2-lg">Whatever time it is on Astoria Boulevard, we’re open.</p>
-              <Cards id="b2-close-cta" />
-            </div>
+        {/* -------------------------------------------------------- The end
+            One farewell, not three (Pedro 2026-12-01; critics + research: at most 3 blocks and one
+            brand object). The ship's-wheel clock, cut from the wall, is the brand object; then the
+            line and one last way to order. The footer below is a single thin strip. */}
+        <section className="b2-end" id="close" data-pal="sign" aria-labelledby="b2-end-t">
+          <div className="b2-end__obj b2-reveal">
+            <Photo slot="S10" sizes="(max-width: 719px) 200px, (max-width: 1279px) 260px, 320px" />
+          </div>
+          <h2 className="b2-end__line" id="b2-end-t">
+            Whatever time it is on Astoria Boulevard, we’re&nbsp;open.
+          </h2>
+          <div className="b2-end__cta" id="b2-close-cta">
+            {STATES.map((s) => (
+              <a key={s} className={`b2-sv b2-sv--${s} b2-btn b2-btn--solid b2-end__btn`} href={STATE_COPY[s].href}>
+                Order pickup or delivery <span aria-hidden="true">→</span>
+              </a>
+            ))}
+            <p className="b2-end__call">
+              or call <a href={PHONE_HREF}>{PHONE_TEXT}</a>
+              <span aria-hidden="true"> · </span>
+              <a href={PHONE2_HREF}>{PHONE2_TEXT}</a>
+            </p>
           </div>
         </section>
       </main>
@@ -521,28 +531,14 @@ export default async function BuccaneerV2Page() {
         <div className="b2-foot__brand">
           <WordmarkB />
         </div>
-        <address className="b2-foot__data">
-          <span>{ADDRESS_1}</span>
-          <span>{ADDRESS_2}</span>
-          <a className="b2-lnk" href={PHONE_HREF}>
-            <span className="b2-app-pre">Call the diner ·&nbsp;</span>
-            {PHONE_TEXT}
-          </a>
-          <a className="b2-lnk b2-foot__also" href={PHONE2_HREF}>
-            <span className="b2-app-pre">Also&nbsp;</span>
-            {PHONE2_TEXT}
-          </a>
-          <a className="b2-lnk b2-foot__menu" href={MENU_URL}>
-            Full menu — {COUNTS.total} dishes →
-          </a>
-          <a className="b2-lnk b2-foot__ig" href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">
-            Instagram @buccaneer_diner
-          </a>
-        </address>
-        <div className="b2-foot__fine">
-          <p className="b2-meta">Powered by MENIUS</p>
-          <p className="b2-meta">© 2026 Buccaneer Diner</p>
-        </div>
+        <a className="b2-foot__ig" href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">
+          Instagram @buccaneer_diner
+        </a>
+        <p className="b2-foot__fine">
+          <span>© 2026 Buccaneer Diner</span>
+          <span aria-hidden="true"> · </span>
+          <span>Powered by MENIUS</span>
+        </p>
       </footer>
 
       {/* Portrait phones (app layout): dock + Menu / Visit sheets. Hidden elsewhere. */}

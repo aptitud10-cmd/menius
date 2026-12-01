@@ -65,10 +65,10 @@ export const INSTAGRAM_URL = 'https://www.instagram.com/buccaneer_diner/';
 export const FAVORITES = [
   { id: '6655f59e-90d9-4aa0-9099-41dfa6e3fbbd', name: 'Challah Bread French Toast', price: '12.95', line: 'Thick-cut challah, butter, and warm syrup. Served all day.', img: '/buccaneer/v2/app-dish-french-toast.webp' },
   { id: '388bb707-2bcc-4105-84bf-73d99cafa3f2', name: 'Roadhouse Burger', price: '15.95', line: 'Nine-ounce steak burger with pepper jack, bacon, avocado, grilled onions, and chipotle.', img: '/buccaneer/v2/app-dish-roadhouse.webp' },
-  { id: '3d588e53-348e-41ad-84b2-0fb8a7def775', name: 'Crispy Chicken Parmigiana', price: '20.95', line: 'Breaded chicken, melted mozzarella, and marinara on ciabatta.', img: '/buccaneer/v2/app-dish-chicken-parm.webp' },
+  { id: '3d588e53-348e-41ad-84b2-0fb8a7def775', name: 'Crispy Breaded Chicken Parmigiana', price: '20.95', line: 'Breaded chicken, melted mozzarella, and marinara on ciabatta.', img: '/buccaneer/v2/app-dish-chicken-parm.webp' },
   { id: 'cba8ab37-fd43-4b03-b62a-c3b4a49b19cc', name: "Fisherman's Platter", price: '45.95', line: 'Lobster tail, stuffed shrimp, stuffed filet, stuffed clam, and scallops, broiled in garlic sauce.', img: '/buccaneer/v2/app-dish-fishermans.webp', tag: 'House signature' },
-  { id: 'f19dfa7e-6832-4cd7-bddd-34c974a4f651', name: 'Greek Gyro', price: '25.95', line: 'Sliced gyro on warm pita with fries, Greek salad, and tzatziki.', img: '/buccaneer/v2/app-dish-gyro.webp' },
-  { id: 'de5500c3-9f4c-4b9f-823c-0d562c02d087', name: 'New York Cheesecake', price: '7.45', line: 'Baked here, like every cake in the case.', img: '/buccaneer/v2/app-dish-cheesecake.webp' },
+  { id: 'f19dfa7e-6832-4cd7-bddd-34c974a4f651', name: 'Greek Gyro Dinner', price: '25.95', line: 'Sliced gyro on warm pita with fries, Greek salad, and tzatziki.', img: '/buccaneer/v2/app-dish-gyro.webp' },
+  { id: 'de5500c3-9f4c-4b9f-823c-0d562c02d087', name: 'Plain Cheesecake - NY Style', price: '7.45', line: 'Baked here, like every cake in the case.', img: '/buccaneer/v2/app-dish-cheesecake.webp' },
 ] as const;
 
 // ---------------------------------------------------------------------------
@@ -78,7 +78,7 @@ export const FAVORITES = [
 // ---------------------------------------------------------------------------
 export type SlotId =
   | 'D01' | 'D04' | 'D06' | 'S01' | 'S02' | 'D02' | 'S05a' | 'D05' | 'D09'
-  | 'S06' | 'S03' | 'S04' | 'S05b' | 'S11' | 'S10' | 'D04s' | 'D06s';
+  | 'S06' | 'S03' | 'S04' | 'S05b' | 'S11' | 'S10' | 'D04s' | 'D06s' | 'D07s';
 
 /** `position`: CSS object-position when the subject isn't centred (default `center`). */
 // PROVISIONAL (2026-11-21, for the owner demo; the page is noindex): the `ia-*`
@@ -115,13 +115,16 @@ export const PHOTO_SLOTS: Record<
   S05a: { src: '/buccaneer/v2/barra-vertical.webp', position: 'center 60%', label: 'S05a · Counter and stools', alt: 'The long counter with its red stools, the coffee station and the bar behind it' },
   D05: { src: '/buccaneer/v2/ia-calamari-booth12.webp', label: 'D05 · Dinner plate to share, booth', alt: 'A plate of fried calamari with a dish of marinara on a booth table, the tabletop jukebox behind' },
   D09: { src: '/buccaneer/v2/torta-booth.webp', label: 'D09 · Slice from the case, served', alt: 'A slice of chocolate layer cake and a cup of coffee on a booth table, the jukebox behind' },
+  // Dessert scene: the cheesecake plate (cut out, like the favorites) until Pedro brings a photo
+  // of the cake case; the bake-shop case showed muffins while the copy names cheesecake (2026-12-01).
+  D07s: { src: '/buccaneer/v2/app-dish-cheesecake.webp', label: 'D07s · NY cheesecake, plate', alt: 'A slice of New York cheesecake with caramel and chocolate drizzle and whipped cream' },
   S06: { src: '/buccaneer/v2/vitrina-bake-shop.webp', label: 'S06 · Bake Shop dessert case, night', alt: 'The bake shop case: croissants, muffins and pound cake by the coffee urns' },
   // Not shown (2026-11-23): the dawn shot still has the neon on and read as a copy of S01. Needs a real daytime facade.
   S03: { src: null, label: 'S03 · Facade by day', alt: 'Buccaneer Diner by day' },
   S04: { src: '/buccaneer/v2/salon.webp', label: 'S04 · Dining room, wide', alt: 'The counter stools and orange booths of the dining room' },
   S05b: { src: '/buccaneer/v2/barra-cubierto.webp', position: '50% 60%', label: 'S05b · Counter detail', alt: 'A place set at the granite counter, the red stools alongside' },
   S11: { src: '/buccaneer/v2/jukebox.webp', label: 'S11 · Tabletop jukebox, booth', alt: 'A tabletop jukebox in a booth' },
-  S10: { src: '/buccaneer/v2/reloj-timon.webp', appSrc: '/buccaneer/v2/app-reloj.webp', label: 'S10 · Dining room wheel clock', alt: 'A ship’s-wheel clock with an anchor on the dining room wall, between two windows over the booths' },
+  S10: { src: '/buccaneer/v2/reloj-recorte.webp', label: 'S10 · Dining room wheel clock, cut out', alt: 'The ship’s-wheel clock with an anchor from the dining room wall' },
 };
 
 // ---------------------------------------------------------------------------

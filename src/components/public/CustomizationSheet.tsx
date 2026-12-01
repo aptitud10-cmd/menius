@@ -111,6 +111,11 @@ export function CustomizationSheet({
   // search results and links can: the sheet still shows the dish, it just
   // can't be added — before, "Add" worked and the server refused it at checkout.
   const unavailable = product.in_stock === false && !isEditing;
+  // Dine-in-only dishes (alcohol): the cards carry a badge, but a sheet opened from a
+  // link or a search did not, and checkout then refused the dish for pickup/delivery.
+  const tableName = useCartStore((s) => s.tableName);
+  const selectedOrderType = useCartStore((s) => s.selectedOrderType);
+  const showDineInOnly = product.dine_in_only === true && tableName == null && selectedOrderType !== 'dine_in';
   const editItem = isEditing ? items[editIndex] : null;
 
   // ── Lazy-load modifier data ──────────────────────────────────────────────────
@@ -1090,6 +1095,11 @@ export function CustomizationSheet({
               <p className="mt-1 text-[17px] font-semibold text-gray-900 tabular-nums">
                 {fmtPrice(Number(product.price))}
               </p>
+              {showDineInOnly && !unavailable && (
+                <p className="mt-2 inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-[13px] font-semibold text-amber-900">
+                  {t.dineInOnlyBadge}
+                </p>
+              )}
               {displayDesc && (
                 <p className="text-[15px] text-gray-600 mt-2 leading-relaxed">
                   {displayDesc}
