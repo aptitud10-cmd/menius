@@ -70,7 +70,7 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
   {
     path: "counter",
     label: "Counter",
-    what: "Cashier/POS screen: take walk-in orders, set an ETA, assign delivery drivers and print tickets. Works on tablet.",
+    what: "Order screen for the counter tablet: it rings until someone accepts an online order, then you pick the ready time, accept or reject, print the ticket and assign a delivery driver. From the tablet you can also mark a dish sold out (it comes back on its own at the start of the next day), change a price with the owner's PIN, turn on busy mode or pause orders, and put today's specials and soups on the menu from the restaurant's list (the 'Today' tab). It does not take walk-in or phone orders: it handles the orders that come in online.",
     covers: ["counter/tablet"],
   },
   {
@@ -111,7 +111,7 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
   {
     path: "marketing",
     label: "Marketing Hub",
-    what: "Email campaigns segmented by audience (all, VIP, inactive, recent) and an AI generator for social posts. The automations panel is informational: it shows which automated emails are running, there is no switch to turn them on or off.",
+    what: "Email campaigns segmented by audience (all, VIP, inactive, recent) and an AI generator for social posts. The automations panel has a switch for each automated email (second visit, 'the usual', win-back): they come off by default and only go to customers who accepted offers. Each one has a preview and a test send.",
     plan: "pro",
   },
   {
@@ -129,7 +129,7 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
   {
     path: "business",
     label: "Business",
-    what: "Business overview: revenue, costs and margin across periods.",
+    what: "Overview of today for each location the owner has: revenue, orders and active orders, with a button to switch between locations. There are no costs or margins here.",
     plan: "pro",
   },
   {
@@ -147,7 +147,7 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
   {
     path: "staff",
     label: "Team",
-    what: "Invite staff members and assign roles.",
+    what: "Two lists: delivery drivers (add them, turn them on or off, and link each one's driver app with a code) and a team list with roles. Adding someone to the team list does not give them a login: the dashboard has a single owner account.",
     plan: "pro",
   },
   {
