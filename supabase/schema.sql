@@ -86,6 +86,7 @@ CREATE TABLE public.categories (
   group_name text,
   group_sort_order integer,
   send_to_kitchen boolean NOT NULL DEFAULT true,
+  min_notice_hours integer,
   display_mode text
 );
 

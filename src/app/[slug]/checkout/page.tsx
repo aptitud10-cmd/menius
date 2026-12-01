@@ -28,5 +28,11 @@ export default async function CheckoutPage(props: PageProps) {
 
   const orderToken = generateOrderToken(data.restaurant.id);
 
-  return <CheckoutPageClient restaurant={data.restaurant} locale={data.locale} slug={params.slug} orderToken={orderToken} />;
+  // Categorías que piden aviso (catering 48 h): el checkout obliga a programar.
+  const noticeByCategory: Record<string, number> = {};
+  for (const c of data.categories) {
+    if (c.min_notice_hours && c.min_notice_hours > 0) noticeByCategory[c.id] = c.min_notice_hours;
+  }
+
+  return <CheckoutPageClient restaurant={data.restaurant} locale={data.locale} slug={params.slug} orderToken={orderToken} noticeByCategory={noticeByCategory} />;
 }

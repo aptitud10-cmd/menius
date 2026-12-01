@@ -73,6 +73,31 @@ export function validScheduledFor(raw: unknown, nowMs = Date.now()): Date | null
 }
 
 /**
+ * Aviso mínimo (horas) que exige un carrito: el mayor `min_notice_hours` entre
+ * las categorías de sus platos (catering de Buccaneer: 48). 0 = sin aviso.
+ */
+export function requiredNoticeHours(
+  categoryIds: ReadonlyArray<string | null | undefined>,
+  noticeByCategory: Readonly<Record<string, number | null | undefined>>,
+): number {
+  let max = 0;
+  for (const id of categoryIds) {
+    const h = id ? noticeByCategory[id] : 0;
+    if (typeof h === 'number' && h > max) max = h;
+  }
+  return max;
+}
+
+/**
+ * ¿La hora programada cumple el aviso? Sin aviso, siempre. `graceMs`: el
+ * servidor perdona unos minutos (el cliente eligió el mínimo exacto y tardó en pagar).
+ */
+export function meetsNotice(scheduled: Date | null, hours: number, nowMs = Date.now(), graceMs = 0): boolean {
+  if (hours <= 0) return true;
+  return !!scheduled && scheduled.getTime() >= nowMs + hours * 3_600_000 - graceMs;
+}
+
+/**
  * When the restaurant next opens, from `local` (getters in the restaurant's
  * zone): daysAhead 0 = later today. null when no day of the next week opens
  * (or the hours say nothing). The menu shows "Closed now · Opens at 7 AM".

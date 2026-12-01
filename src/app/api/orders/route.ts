@@ -31,7 +31,7 @@ import { dependencyIds } from "@/lib/conditional-modifiers";
 import { isOptionAvailableAt, optionHoursLabel } from "@/lib/option-hours";
 import { linkedOptionState, linkedProductIds, type LinkedProductState } from "@/lib/linked-options";
 import { formatPrice } from "@/lib/utils";
-import { isOpenAt, inTimeZone, validScheduledFor, type OperatingHours } from "@/lib/orders/business-hours";
+import { isOpenAt, inTimeZone, validScheduledFor, requiredNoticeHours, meetsNotice, type OperatingHours } from "@/lib/orders/business-hours";
 import { haversineKm } from "@/lib/utils/eta";
 import { onlinePaymentsAllowedByPlan } from "@/lib/payments/online-ready";
 
@@ -576,18 +576,24 @@ export async function POST(request: NextRequest) {
         )
         .in("product_id", productIds),
       // Categorías con horario (Breakfast 6–11): el menú las bloquea, pero eso
-      // es solo pantalla — un carrito viejo o la API las saltaba.
+      // es solo pantalla — un carrito viejo o la API las saltaba. También las
+      // que piden aviso mínimo (catering: 48 h).
       supabase
         .from("categories")
-        .select("id, available_from, available_to")
+        .select("id, available_from, available_to, min_notice_hours")
         .eq("restaurant_id", restaurant_id)
-        .or("available_from.not.is.null,available_to.not.is.null"),
+        .or("available_from.not.is.null,available_to.not.is.null,min_notice_hours.gt.0"),
     ]);
     const categoryHours = new Map(
-      (dbCategoryHours ?? []).map((c) => [
-        c.id,
-        { available_from: c.available_from, available_until: c.available_to },
-      ]),
+      (dbCategoryHours ?? [])
+        .filter((c) => c.available_from != null || c.available_to != null)
+        .map((c) => [
+          c.id,
+          { available_from: c.available_from, available_until: c.available_to },
+        ]),
+    );
+    const categoryNotice: Record<string, number | null> = Object.fromEntries(
+      (dbCategoryHours ?? []).map((c) => [c.id, c.min_notice_hours]),
     );
 
     const modGroupIds = (dbModGroups ?? []).map((g) => g.id);
@@ -701,6 +707,25 @@ export async function POST(request: NextRequest) {
           );
         }
       }
+    }
+
+    // Aviso mínimo (catering 48 h): esos platos solo entran programados con esa
+    // anticipación. El checkout ya lo pide; esto frena un carrito viejo o la API.
+    const noticeHours = requiredNoticeHours(
+      parsed.data.items.map((i) => productMap.get(i.product_id)?.category_id),
+      categoryNotice,
+    );
+    if (!meetsNotice(validScheduledFor(body.scheduled_for), noticeHours, Date.now(), 15 * 60_000)) {
+      return NextResponse.json(
+        {
+          error: en
+            ? `Some items in your cart must be ordered at least ${noticeHours} hours ahead. Please schedule your order.`
+            : `Algunos platos de tu carrito se piden con al menos ${noticeHours} horas de anticipación. Programa tu pedido.`,
+          code: "NEEDS_NOTICE",
+          notice_hours: noticeHours,
+        },
+        { status: 400 },
+      );
     }
 
     // Hora local a la que se va a preparar el pedido (la programada, o ahora):

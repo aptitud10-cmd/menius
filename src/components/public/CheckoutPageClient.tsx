@@ -39,7 +39,7 @@ import { showsAsRow, cartItemImage } from '@/lib/product-display';
 import { ProductGlyph } from './ProductGlyph';
 import { cartModLines, withTitle } from '@/lib/modifier-lines';
 import { tipAllowedFor, tipOptions, customTipAmount } from '@/lib/order-pricing';
-import { isOpenAt, inTimeZone, type OperatingHours } from '@/lib/orders/business-hours';
+import { isOpenAt, inTimeZone, requiredNoticeHours, type OperatingHours } from '@/lib/orders/business-hours';
 import {
   isPossiblePhoneNumber, formatPhoneNumber, formatPhoneNumberIntl, getCountryCallingCode, type Country,
 } from 'react-phone-number-input';
@@ -78,6 +78,8 @@ interface CheckoutPageClientProps {
   locale: Locale;
   slug: string;
   orderToken?: string;
+  /** Horas de aviso por categoría (solo las que piden: catering 48). */
+  noticeByCategory?: Record<string, number>;
 }
 
 type CheckoutStep = 'form' | 'payment' | 'confirmation';
@@ -103,7 +105,7 @@ function localDateTimeInput(ms: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '' }: CheckoutPageClientProps) {
+export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', noticeByCategory }: CheckoutPageClientProps) {
   const router = useRouter();
   const t = getTranslations(locale);
   const fmtPrice = useCallback((price: number) => formatPrice(price, restaurant.currency), [restaurant.currency]);
@@ -1874,8 +1876,16 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '' }
   // Hora pasada o a menos de 5 min: el servidor la rechaza (SCHEDULE_TOO_SOON).
   // Antes la tomaba como "lo antes posible" y la cocina lo hacía en el acto
   // aunque la pantalla dijera "mañana 8:00" (iOS no respeta el min del input).
-  const scheduledTooSoon = scheduleOn && !(new Date(scheduledFor).getTime() > Date.now() + 5 * 60_000);
-  const needsSchedule = closedNow && !scheduleOn && orderType !== 'dine_in';
+  // Catering (48 h): el carrito entero se programa con esa anticipación.
+  const noticeHours = requiredNoticeHours(items.map((i) => i.product.category_id), noticeByCategory ?? {});
+  const noticeText = noticeHours > 0
+    ? t.ckNeedsNotice.replace(/\{n\}/g, noticeHours >= 48 && noticeHours % 24 === 0
+      ? t.ckNoticeDays.replace('{n}', String(noticeHours / 24))
+      : t.ckNoticeHours.replace('{n}', String(noticeHours)))
+    : '';
+  const minLeadMs = noticeHours > 0 ? noticeHours * 3_600_000 : 5 * 60_000;
+  const scheduledTooSoon = scheduleOn && !(new Date(scheduledFor).getTime() > Date.now() + minLeadMs);
+  const needsSchedule = !scheduleOn && ((closedNow && orderType !== 'dine_in') || noticeHours > 0);
   const openScheduler = () => { setScheduleEnabled(true); setActiveSheet('when'); };
   const runErrorAction = () => {
     const action = orderErrorAction;
@@ -2412,13 +2422,14 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '' }
                   }
                 />
               )}
-              {orderType !== 'dine_in' && (
+              {(orderType !== 'dine_in' || noticeHours > 0) && (
                 <CkRow
                   icon={<Clock />}
                   label={t.ckWhen}
                   value={whenValue}
                   sub={
-                    scheduledTooSoon ? <span className="text-[#7a4d00]">{t.ckTimeTooSoon}</span>
+                    noticeHours > 0 && (scheduledTooSoon || !scheduleOn) ? <span className="text-[#7a4d00]">{noticeText}</span>
+                    : scheduledTooSoon ? <span className="text-[#7a4d00]">{t.ckTimeTooSoon}</span>
                     : scheduledClosed ? <span className="text-[#7a4d00]">{t.ckClosedAtTime}</span>
                     : closedNow && !scheduleOn ? <span className="text-[#7a4d00]">{t.ckClosedNow}</span>
                     : !scheduleOn ? etaText
@@ -2728,9 +2739,9 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '' }
         <div role="radiogroup" aria-label={t.ckWhenTitle} className="grid gap-2">
           <CkChoice
             title={t.ckAsap}
-            sub={closedNow ? t.ckClosedNow : etaText}
+            sub={noticeHours > 0 ? noticeText : closedNow ? t.ckClosedNow : etaText}
             selected={!scheduleEnabled}
-            disabled={closedNow}
+            disabled={closedNow || noticeHours > 0}
             onClick={() => setScheduleEnabled(false)}
           />
           <CkChoice title={t.ckScheduleLater} selected={scheduleEnabled} onClick={() => setScheduleEnabled(true)} />
@@ -2744,19 +2755,19 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '' }
                   type="datetime-local"
                   value={scheduledFor}
                   onChange={(e) => setScheduledFor(e.target.value)}
-                  min={localDateTimeInput(Date.now() + 10 * 60_000)}
+                  min={localDateTimeInput(Date.now() + Math.max(10 * 60_000, minLeadMs))}
                   className={fieldInputCls}
                 />
               </label>
             </CkFields>
             {(scheduledTooSoon || scheduledClosed) && (
-              <p className="mt-2.5 px-3 py-2.5 rounded-xl bg-[#fff6e0] text-[#7a4d00] text-[13.5px] leading-snug" role="alert">{scheduledTooSoon ? t.ckTimeTooSoon : t.ckClosedAtTime}</p>
+              <p className="mt-2.5 px-3 py-2.5 rounded-xl bg-[#fff6e0] text-[#7a4d00] text-[13.5px] leading-snug" role="alert">{scheduledTooSoon ? (noticeHours > 0 ? noticeText : t.ckTimeTooSoon) : t.ckClosedAtTime}</p>
             )}
           </div>
         )}
         <button
           type="button"
-          className={cn(ckCtaClass((scheduleEnabled && !scheduledFor) || scheduledTooSoon || scheduledClosed || (!scheduleEnabled && closedNow)), 'mt-[18px]')}
+          className={cn(ckCtaClass((scheduleEnabled && !scheduledFor) || scheduledTooSoon || scheduledClosed || (!scheduleEnabled && (closedNow || noticeHours > 0))), 'mt-[18px]')}
           onClick={() => { setOrderError(''); setOrderErrorAction(null); closeSheet(); }}
         >
           {t.ckDone}

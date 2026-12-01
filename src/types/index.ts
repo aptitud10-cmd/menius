@@ -114,6 +114,8 @@ export interface Category {
   available_to?: string | null;   // "HH:MM" 24h
   /** false = sus productos no van a la pantalla ni al ticket de cocina (bebidas, postres). */
   send_to_kitchen?: boolean;
+  /** Horas de anticipación con que se piden sus platos (catering: 48). null/0 = sin aviso. */
+  min_notice_hours?: number | null;
   /** Parent group for menu navigation on large catalogs (e.g. "Breakfast").
    *  null = ungrouped; the menu falls back to the flat category list. */
   group_name?: string | null;

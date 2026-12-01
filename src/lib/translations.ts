@@ -465,6 +465,9 @@ export interface Translations {
   ckScheduleCta: string;
   ckClosedAtTime: string;
   ckTimeTooSoon: string;
+  ckNeedsNotice: string;
+  ckNoticeDays: string;
+  ckNoticeHours: string;
   ckUnitLabel: string;
   ckUnitPlaceholder: string;
   ckChangeTime: string;
@@ -976,6 +979,9 @@ const es: Translations = {
   ckUnitLabel: 'Apto, piso o local (opcional)',
   ckUnitPlaceholder: 'Ej.: Apto 4B',
   ckTimeTooSoon: 'Esa hora ya pasó o está muy cerca. Elige una al menos 10 minutos más tarde.',
+  ckNeedsNotice: 'Algunos platos se piden con {n} de anticipación. Elige una hora al menos {n} más tarde.',
+  ckNoticeDays: '{n} días',
+  ckNoticeHours: '{n} horas',
   ckChangeTime: 'Cambiar hora',
   ckPaused: '{name} no está tomando pedidos en este momento. Prueba en un rato.',
   ckPausedCta: 'Pedidos en pausa',
@@ -1481,6 +1487,9 @@ const en: Translations = {
   ckUnitLabel: 'Apt, suite or floor (optional)',
   ckUnitPlaceholder: 'E.g. Apt 4B',
   ckTimeTooSoon: 'That time has passed or is too soon. Pick one at least 10 minutes from now.',
+  ckNeedsNotice: 'Some items must be ordered {n} ahead. Pick a time at least {n} from now.',
+  ckNoticeDays: '{n} days',
+  ckNoticeHours: '{n} hours',
   ckChangeTime: 'Change time',
   ckPaused: "{name} isn't taking orders right now. Try again shortly.",
   ckPausedCta: 'Orders paused',
