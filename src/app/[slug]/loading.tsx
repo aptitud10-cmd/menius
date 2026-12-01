@@ -47,7 +47,7 @@ export default function MenuLoading() {
         {/* Dishes: 2 columns on phones, 3 from md (as the real grid). */}
         <div className="flex-1 min-w-0 px-4 lg:px-8 pt-5 lg:pt-9">
           <div className="skeleton h-6 w-36 rounded-lg mb-4" />
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 min-[112.5rem]:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
             {[0, 1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="bg-white rounded-2xl overflow-hidden border border-gray-100">
                 <div className="skeleton w-full aspect-square lg:aspect-video" />

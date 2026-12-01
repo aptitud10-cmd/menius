@@ -67,7 +67,7 @@ export const MenuHeaderDesktop = memo(function MenuHeaderDesktop({
       animate={{ boxShadow: isScrolled ? '0 1px 12px rgba(0,0,0,0.07)' : '0 0 0 transparent' }}
       transition={{ duration: 0.3 }}
     >
-      <div className="max-w-[1760px] mx-auto px-6 flex items-center gap-3 h-12">
+      <div className="max-w-[1440px] mx-auto px-6 flex items-center gap-3 h-12">
         {/* Back */}
         {backUrl && (
           <Link

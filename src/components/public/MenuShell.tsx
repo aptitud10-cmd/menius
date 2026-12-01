@@ -3075,7 +3075,7 @@ export function MenuShell({
           ref={mainRefCb}
           id="main-content"
           tabIndex={-1}
-          className={`flex-1 overflow-y-auto overscroll-contain outline-hidden max-w-[1760px] w-full mx-auto ${cartCount > 0 ? "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0" : "pb-[env(safe-area-inset-bottom)]"}`}
+          className={`flex-1 overflow-y-auto overscroll-contain outline-hidden max-w-[1440px] w-full mx-auto ${cartCount > 0 ? "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0" : "pb-[env(safe-area-inset-bottom)]"}`}
           style={
             {
               overscrollBehavior: "contain",
@@ -3116,7 +3116,7 @@ export function MenuShell({
                 src={restaurant.cover_image_url}
                 alt={restaurant.name}
                 fill
-                sizes="(max-width: 1760px) 100vw, 1760px"
+                sizes="(max-width: 1440px) 100vw, 1440px"
                 className="object-cover animate-cover-zoom"
                 priority
                 quality={60}
@@ -3584,7 +3584,7 @@ export function MenuShell({
                               drink still leads the row list. */}
                           <motion.div
                             className={cn(
-                              "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 min-[112.5rem]:grid-cols-5 gap-3",
+                              "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3",
                               searchCards.length === 0 && "hidden",
                             )}
                             initial="hidden"
@@ -3687,7 +3687,7 @@ export function MenuShell({
                           return (
                             <>
                               {favCards.length > 0 && (
-                                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 min-[112.5rem]:grid-cols-5 gap-3">
+                                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                                   {favCards.map((product) => (
                                     <ProductCard
                                       key={product.id}
@@ -3808,7 +3808,7 @@ export function MenuShell({
                           {t.viewFullMenu}
                         </button>
                       </div>
-                      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 min-[112.5rem]:grid-cols-5 gap-3">
+                      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                         {filteredProducts.map((product) => (
                           <ProductCard
                             key={product.id}
@@ -4071,7 +4071,7 @@ export function MenuShell({
                                     ) : lightMobileProductGrid ? (
                                       <div
                                         className={cn(
-                                          "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 min-[112.5rem]:grid-cols-5 gap-3",
+                                          "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3",
                                           isLocked && "opacity-40",
                                           cardItems.length === 0 && "hidden",
                                         )}
@@ -4117,7 +4117,7 @@ export function MenuShell({
                                     ) : (
                                       <motion.div
                                         className={cn(
-                                          "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 min-[112.5rem]:grid-cols-5 gap-3",
+                                          "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3",
                                           isLocked && "opacity-40",
                                           cardItems.length === 0 && "hidden",
                                         )}
