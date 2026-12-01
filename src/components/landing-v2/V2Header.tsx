@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import Image, { getImageProps } from 'next/image';
 import Link from 'next/link';
-import { exampleAlt, type LandingV2Copy, type LandingV2Locale } from '@/lib/landing-v2-copy';
+import { LANDING_PATHS, exampleAlt, type LandingV2Copy, type LandingV2Locale } from '@/lib/landing-v2-copy';
 import { ExampleTag } from './V2Story';
 import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
 import { V2MobileMenu } from './V2MobileMenu';
@@ -22,9 +22,9 @@ export function talkHref(): string {
   return supportWhatsAppUrl() ?? TEL;
 }
 
-export function Logo() {
+export function Logo({ locale = 'en' }: { locale?: LandingV2Locale }) {
   return (
-    <Link className="logo" href="/" aria-label="MENIUS">
+    <Link className="logo" href={LANDING_PATHS[locale]} aria-label="MENIUS">
       MENIUS<i aria-hidden="true" />
     </Link>
   );
@@ -46,12 +46,14 @@ export function V2Nav({
   base?: '' | '/';
   ctaSlot?: ReactNode;
 }) {
-  const how = `${base}#how`;
-  const pricing = `${base}#pricing`;
+  // En otras páginas (base="/") los anclajes van a la landing del mismo idioma.
+  const home = base ? LANDING_PATHS[locale] : '';
+  const how = `${home}#how`;
+  const pricing = `${home}#pricing`;
   return (
     <header className="nav">
       <div className="wrap">
-        <Logo />
+        <Logo locale={locale} />
         <nav className="nav-links" aria-label={c.nav.mainNav}>
           {base ? <Link href={how}>{c.nav.how}</Link> : <a href={how}>{c.nav.how}</a>}
           {base ? <Link href={pricing}>{c.nav.pricing}</Link> : <a href={pricing}>{c.nav.pricing}</a>}

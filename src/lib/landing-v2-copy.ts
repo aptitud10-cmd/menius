@@ -400,7 +400,7 @@ const es: LandingV2Copy = {
   hero: {
     h1: 'Tu propia página de pedidos,',
     h1Voice: 'sin pagar comisión.',
-    lead: `Las apps de delivery se quedan con el ${appRange} de cada pedido. Los pedidos de tu propia página llegan directo a tu mostrador. ${pro} al mes, 0% de comisión.`,
+    lead: `Las apps de delivery cobran entre el ${APP_COMMISSION_RANGE[0]} y el ${APP_COMMISSION_RANGE[1]}% de cada pedido. Los pedidos de tu propia página llegan directo a tu mostrador. ${pro} al mes, 0% de comisión.`,
     talk: 'Habla con nosotros',
     cue: 'Acaba de entrar el pedido #021 en The Grill House. Síguelo hasta la puerta.',
     counterAlt: 'La tablet Counter con un pedido nuevo de delivery de Maria Gonzalez, listo para aceptar',
@@ -480,7 +480,7 @@ const es: LandingV2Copy = {
     cmpRows: [
       { label: 'Lo que pagas', us: `${pro} al mes, fijo`, apps: `${appRange} de cada pedido`, chownow: `${chownowMonthly} al mes + instalación` },
       { label: 'Procesamiento de tarjeta', us: `~${cardFee} (Stripe)`, apps: 'Incluido en la comisión', chownow: chownowCard },
-      { label: 'Tus clientes', us: 'Tuyos', apps: 'La app se queda con la relación con el cliente', chownow: 'Tuyos' },
+      { label: 'Tus clientes', us: 'Tuyos', apps: 'La relación con el cliente es de la app', chownow: 'Tuyos' },
       { label: 'Tu marca', us: 'Tu página, tu dominio', apps: 'Dentro del catálogo de la app', chownow: 'Sitio y app con tu marca' },
       { label: 'Contrato', us: 'Mes a mes', apps: 'Ninguno', chownow: 'Mensual o anual, aviso de 30 días' },
     ],
@@ -490,7 +490,7 @@ const es: LandingV2Copy = {
       doordash: 'precios de DoorDash para comercios',
       chownow: 'precios de ChowNow',
       checked: 'consultadas en nov. 2026.',
-      rangeNote: `La comisión de las apps va del ${appRange} según el plan.`,
+      rangeNote: `La comisión de las apps va del ${APP_COMMISSION_RANGE[0]} al ${APP_COMMISSION_RANGE[1]}% según el plan.`,
     },
     cmpCaption: 'MENIUS Pro comparado con Uber Eats, DoorDash y ChowNow',
   },
@@ -530,7 +530,7 @@ const es: LandingV2Copy = {
       { b: '¿Solo necesitas pedidos en mesa?', t: ` El plan Free toma pedidos en mesa con hasta ${FREE_PLAN_MAX_DISHES} platos, solo en efectivo, gratis para siempre.` },
     ],
     addon: {
-      label: 'Extra',
+      label: 'Adicional',
       title: 'Tu propio sitio web',
       priceNote: 'pago único',
       items: [

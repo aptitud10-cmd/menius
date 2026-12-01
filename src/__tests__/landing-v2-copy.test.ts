@@ -55,7 +55,8 @@ describe('landing v2 — diccionario', () => {
     const range = pctRange(APP_COMMISSION_RANGE);
     for (const c of [en, es]) {
       const text = leaves(c).map(([, v]) => v).join(' ');
-      expect(c.hero.lead).toContain(range);
+      const [lo, hi] = APP_COMMISSION_RANGE;
+      expect(c.hero.lead).toContain(c === en ? range : `entre el ${lo} y el ${hi}%`);
       expect(c.month.cmpRows[0].apps).toContain(range);
       expect(text).not.toMatch(/up to 30%|hasta el 30%/i);
       expect(c.zero.small).toContain(cardFeeLabel());

@@ -43,16 +43,18 @@ export function LandingRoutePage({ locale }: { locale: LandingV2Locale }) {
 
   return (
     <LandingV2 locale={locale}>
-      {/* Quien eligió español va a /es. proxy.ts ya redirige, pero el Service Worker
+      {/* <html lang> según la página (el layout raíz no ve la ruta sin volverse dinámico).
+          En /: quien eligió español va a /es. proxy.ts ya redirige, pero el Service Worker
           (public/sw.js) puede responder / sin pasar por el servidor; esto cubre ese caso
-          antes de pintar. Sin la cookie (bots, inglés) no hace nada. */}
-      {isEs ? null : (
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try{if(/(?:^|; )menius_locale=es(?:;|$)/.test(document.cookie))location.replace('/es'+location.search+location.hash)}catch(e){}`,
-          }}
-        />
-      )}
+          antes de pintar. Sin la cookie (bots, inglés) no redirige. Este script solo existe
+          en la landing, nunca en el menú de un dominio propio. */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html: isEs
+            ? `document.documentElement.lang='es'`
+            : `try{document.documentElement.lang='en';if(/(?:^|; )menius_locale=es(?:;|$)/.test(document.cookie))location.replace('/es'+location.search+location.hash)}catch(e){}`,
+        }}
+      />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareAppSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(webSiteSchema) }} />
       <CrispChat desktopOnly />

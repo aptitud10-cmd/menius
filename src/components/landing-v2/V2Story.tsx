@@ -21,7 +21,12 @@ export { Stamp };
 
 /** Etiqueta discreta para los datos de demo (The Grill House, Maria, #021…). */
 export function ExampleTag({ label }: { label: string }) {
-  return <span className="ex-tag">{label}</span>;
+  return (
+    <span className="ex-tag">
+      {label}
+      <span className="sr-only">:</span>
+    </span>
+  );
 }
 
 export function V2Zero({ c }: { c: LandingV2Copy }) {

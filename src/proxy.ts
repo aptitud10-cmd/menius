@@ -28,10 +28,14 @@ export async function proxy(request: NextRequest) {
     });
   }
 
+  const hostname = request.headers.get('host') || '';
+  const isMainDomain = !MAIN_DOMAIN || hostname === MAIN_DOMAIN || hostname.startsWith('localhost') || hostname.startsWith('127.0.0.1');
+
   // Landing: `/` es inglés y `/es` español (con hreflang). Quien tiene la cookie
   // en español —o la pide su navegador en la primera visita— va a /es. Los bots
-  // sin Accept-Language: es reciben inglés y no se redirigen.
-  if (request.nextUrl.pathname === '/' && request.method === 'GET' && request.cookies.get('menius_locale')?.value === 'es') {
+  // sin Accept-Language: es reciben inglés y no se redirigen. SOLO en el dominio
+  // principal: en el dominio propio de un restaurante, `/` es su menú.
+  if (isMainDomain && request.nextUrl.pathname === '/' && request.method === 'GET' && request.cookies.get('menius_locale')?.value === 'es') {
     const esUrl = request.nextUrl.clone();
     esUrl.pathname = '/es';
     const redirect = NextResponse.redirect(esUrl, 307);
@@ -85,8 +89,6 @@ export async function proxy(request: NextRequest) {
       return response;
     }
 
-    const hostname = request.headers.get('host') || '';
-    const isMainDomain = !MAIN_DOMAIN || hostname === MAIN_DOMAIN || hostname.startsWith('localhost') || hostname.startsWith('127.0.0.1');
     if (!isMainDomain) {
       const cleanHost = hostname.replace(/:\d+$/, '');
       const { data: restaurant } = await supabase

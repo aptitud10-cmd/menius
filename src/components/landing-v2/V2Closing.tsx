@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { exampleAlt, type LandingV2Copy, type LandingV2Locale } from '@/lib/landing-v2-copy';
 import { SUPPORT_CONTACT } from '@/lib/support-contact';
 import { Logo, talkHref } from './V2Header';
+import { LANDING_PATHS } from '@/lib/landing-v2-copy';
 import { ExampleTag, Stamp } from './V2Story';
 import { V2LocaleSwitch } from './V2LocaleSwitch';
 
@@ -44,7 +45,7 @@ export function V2Footer({ c, locale, base = '' }: { c: LandingV2Copy; locale: L
       <div className="wrap">
         <div className="foot-grid">
           <div className="talk">
-            <Logo />
+            <Logo locale={locale} />
             <a className="tel" href={`tel:${SUPPORT_CONTACT.phoneE164}`}>{SUPPORT_CONTACT.phoneDisplay}</a>
             <p>
               {f.callOr} <a href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>
@@ -53,8 +54,8 @@ export function V2Footer({ c, locale, base = '' }: { c: LandingV2Copy; locale: L
           <nav aria-labelledby="lv2-f-product">
             <h2 id="lv2-f-product">{f.product}</h2>
             <ul>
-              <li>{base ? <Link href="/#how">{c.nav.how}</Link> : <a href="#how">{c.nav.how}</a>}</li>
-              <li>{base ? <Link href="/#pricing">{c.nav.pricing}</Link> : <a href="#pricing">{c.nav.pricing}</a>}</li>
+              <li>{base ? <Link href={`${LANDING_PATHS[locale]}#how`}>{c.nav.how}</Link> : <a href="#how">{c.nav.how}</a>}</li>
+              <li>{base ? <Link href={`${LANDING_PATHS[locale]}#pricing`}>{c.nav.pricing}</Link> : <a href="#pricing">{c.nav.pricing}</a>}</li>
               <li><Link href="/demo">{c.nav.demo}</Link></li>
               <li><Link href="/login">{c.nav.signIn}</Link></li>
             </ul>

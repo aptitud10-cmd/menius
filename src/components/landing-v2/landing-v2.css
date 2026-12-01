@@ -321,7 +321,7 @@ html:has(.lv2), body:has(.lv2) { background-color: #F6F1E7; }
 .lv2 .addon-r li { font-size: 15.5px; line-height: 1.4; padding-left: 20px; position: relative; }
 .lv2 .addon-r li::before { content: ''; position: absolute; left: 2px; top: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
 .lv2 .addon-host { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.55; color: var(--ink-3); max-width: 72ch; }
-.lv2 .site-price .tlink { margin-left: auto; font-size: 15px; }
+.lv2 .site-price .tlink { margin-left: auto; font-size: 15px; white-space: nowrap; }
 .lv2 .plan-foot { margin-top: 22px; display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; font-size: 15px; color: var(--ink-2); padding: 0; }
 .lv2 .plan-foot b { color: var(--ink); }
 

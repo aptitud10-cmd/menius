@@ -46,7 +46,7 @@ export function cardFeeLabel(fee: { pct: number; fixedCents: number } = STRIPE_C
   return `${fee.pct}% + ${fee.fixedCents}¢`;
 }
 
-/** "15–30%" */
+/** "15–30%" — con word joiners (U+2060) para que nunca se corte en dos líneas. */
 export function pctRange(range: readonly [number, number] = APP_COMMISSION_RANGE): string {
-  return `${range[0]}–${range[1]}%`;
+  return `${range[0]}\u2060–\u2060${range[1]}%`;
 }

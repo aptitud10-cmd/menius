@@ -1,6 +1,6 @@
 # SPEC — Arreglos de la landing (menius.app)
 
-Estado: **BORRADOR, espera OK de Pedro** · 2026-12-01
+Estado: **APROBADO por Pedro (2026-12-01), implementado** · falta OK visual antes del push
 Página: la landing en vivo (`/`, commit c0450952). No es la v10.
 Scope cerrado: solo lo que figura acá.
 
@@ -11,7 +11,7 @@ Scope cerrado: solo lo que figura acá.
 | 1 | Precio Pro | Se queda en **$149/mes · $1,490/año** |
 | 2 | Setup | Se queda en **$299 / $499 / $899** según el tamaño del menú; **gratis con el plan anual** |
 | 3 | Tabla contra apps | **Se suaviza**: "Your own ordering channel, alongside the apps" |
-| 4 | Sitio web | **Pasa a Pricing como add-on.** Es un sitio como el de Buccaneer. Precio e incluidos: **ver §6, PENDIENTE de confirmar** |
+| 4 | Sitio web | **Pasa a Pricing como add-on.** Es un sitio como el de Buccaneer. **$1,900 pago único**, incluidos en §6 (confirmado por Pedro 2026-12-01) |
 | 5 | Español | **Ruta `/es` indexable**, con `hreflang`, `lang` y metadata propia |
 
 ## 2. Archivos de la landing
@@ -76,9 +76,9 @@ El prompt original salió del texto extraído del HTML. Resultado de la revisió
 ### Bloque C — Español en `/es`
 - **C1.** `src/app/es/page.tsx` renderiza `LandingV2` con `locale='es'`. `/` renderiza siempre `en`. Ninguna de las dos lee cookies, así que pasan a estáticas (mejora de TTFB).
 - **C2.** Metadata por idioma con un helper compartido. `alternates`: `canonical` propio, `languages: { en: '/', es: '/es', 'x-default': '/' }`. OG `locale` es `en_US` / `es_US` (público hispano en EE. UU.).
-- **C3.** `<html lang>`: el layout raíz no puede leer la ruta sin volverse dinámico (rompería el ISR del menú). El script inline existente se extiende: en `/es` pone `es`, en `/` pone `en`, y en el resto sigue la cookie. Además, el `div.lv2` ya lleva `lang={locale}`.
+- **C3.** `<html lang>`: el layout raíz no puede leer la ruta sin volverse dinámico (rompería el ISR del menú) y su script sigue igual. Cada página de la landing trae su propio script inline que pone `en` o `es` (así nunca toca el menú de un dominio propio, donde `/` es la tienda). Además, el `div.lv2` ya lleva `lang={locale}`.
 - **C4.** Toggle EN · ES: es un link real a `/` o `/es` y además guarda la cookie `menius_locale`, para que `/faq`, `/blog`, etc. sigan el idioma.
-- **C5.** `proxy.ts`: un GET a `/` exacto con cookie `es` → **307 a `/es`**. Los bots sin cookie ni `Accept-Language: es` reciben inglés y no se redirigen. `/es` nunca se redirige.
+- **C5.** `proxy.ts`: un GET a `/` exacto con cookie `es` → **307 a `/es`**, **solo en el dominio principal** (en un dominio propio `/` es el menú del restaurante), con `Cache-Control: private, no-store`. Los bots sin cookie ni `Accept-Language: es` reciben inglés y no se redirigen. `/es` nunca se redirige. Como el Service Worker puede responder `/` sin pasar por el servidor, la página en inglés repite el chequeo de la cookie en un script inline.
 - **C6.** `sitemap.ts`: entrada `/es` y alternates `en`/`es` en las dos.
 - **C7.** Revisión del ES: español latino neutro con tú, para dueños en EE. UU. "delivery" y "pickup" quedan en inglés donde suenan más naturales. Todos los números salen de `pricing.ts`, en USD.
 - **Fuera de scope**: `/faq`, `/blog` y las demás páginas siguen con la cookie.
@@ -92,8 +92,8 @@ El prompt original salió del texto extraído del HTML. Resultado de la revisió
 - La v10 (D1/D2/D3).
 - Bug aparte, anotado: el chat IA dice "Professional setup starting at $149" (`src/app/api/ai/chat/route.ts:620`) y el real es desde $299.
 
-## 6. Add-on sitio web — PENDIENTE DE PEDRO
-Propuesta, a confirmar:
+## 6. Add-on sitio web — CONFIRMADO por Pedro (2026-12-01)
+Lo que se publica:
 - **Precio: $1,900 pago único.**
 - **Incluye:**
   - sitio de una página con diseño propio del restaurante (no plantilla), en su dominio;
