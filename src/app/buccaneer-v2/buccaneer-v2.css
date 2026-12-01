@@ -5119,8 +5119,23 @@
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
-.b2-root .b2-foot__fine span {
+.b2-root .b2-foot__fine span,
+.b2-root .b2-foot__fine a {
   white-space: nowrap; /* it breaks between the two pieces, never inside one */
+}
+/* the credit: a quiet link to the platform, same grey as the line (Pedro 2026-12-01) */
+.b2-root .b2-foot__fine a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
+.b2-root .b2-foot__fine a:hover {
+  color: var(--b2-paper);
 }
 .b2-root .b2-foot__fine {
   margin: 0;

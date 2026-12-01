@@ -537,7 +537,9 @@ export default async function BuccaneerV2Page() {
         <p className="b2-foot__fine">
           <span>© 2026 Buccaneer Diner</span>
           <span aria-hidden="true"> · </span>
-          <span>Powered by MENIUS</span>
+          <a href="https://menius.app/?utm_source=buccaneer-site&utm_medium=footer" target="_blank" rel="noopener">
+            Powered by MENIUS
+          </a>
         </p>
       </footer>
 
