@@ -170,6 +170,11 @@ export interface Translations {
   addonSearchGoTo: string;
   addonSearchNone: (query: string) => string;
   addonSearchSeparateDish: (name: string) => string;
+  /** Títulos de los extras a la vista (piloto extrasVisibleProductIds). */
+  addonKindMeats: string;
+  addonKindVeggies: string;
+  addonKindCheese: string;
+  addonKindOther: string;
   addonSearchToNotes: string;
   addonSearchClear: string;
   addonSearchRemove: (name: string) => string;
@@ -693,6 +698,10 @@ const es: Translations = {
   addonSearchGoTo: 'Ver',
   addonSearchNone: (query) => `“${query}” no está en el menú.`,
   addonSearchSeparateDish: (name) => `${name} es un plato aparte. Agrega este primero y después búscalo en el menú.`,
+  addonKindMeats: 'Carnes',
+  addonKindVeggies: 'Vegetales',
+  addonKindCheese: 'Quesos',
+  addonKindOther: 'Más',
   addonSearchToNotes: 'Escríbelo en Alguna indicación',
   addonSearchClear: 'Borrar búsqueda',
   addonSearchRemove: (name) => `Quitar ${name}`,
@@ -1194,6 +1203,10 @@ const en: Translations = {
   addonSearchGoTo: 'Show',
   addonSearchNone: (query) => `“${query}” isn't on the menu.`,
   addonSearchSeparateDish: (name) => `${name} is a separate dish. Add this one first, then find it on the menu.`,
+  addonKindMeats: 'Meats',
+  addonKindVeggies: 'Veggies',
+  addonKindCheese: 'Cheese',
+  addonKindOther: 'More',
   addonSearchToNotes: 'Add it to Special instructions',
   addonSearchClear: 'Clear search',
   addonSearchRemove: (name) => `Remove ${name}`,

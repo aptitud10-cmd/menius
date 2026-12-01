@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isCommandOnly, matchScore, normalize, searchAddons, searchTerms, stripFillers, type SearchableOption } from '@/lib/addon-search';
+import { addonKind, isCommandOnly, matchScore, normalize, searchAddons, searchTerms, stripFillers, type SearchableOption } from '@/lib/addon-search';
 
 const opt = (id: string, name: string, es?: string): SearchableOption => ({
   id,
@@ -205,5 +205,18 @@ describe('searchAddons — muletillas y "add" a secas', () => {
       const ids = searchAddons(q, dish, [extra, cooking, removed, swap], Infinity).map((m) => m.option.id);
       expect(ids.sort()).toEqual(['e-egg', 's-bacon', 's-swiss']);
     }
+  });
+});
+
+describe('addonKind (extras a la vista)', () => {
+  it('agrupa los extras del catálogo de Buccaneer', () => {
+    for (const n of ['Ham', 'Salami', 'Sliced Turkey', 'Turkey Bacon', 'Pastrami', 'Corned Beef', 'Canadian Bacon', 'Chicken', 'Gyro Meat', 'Bacon'])
+      expect(addonKind(n), n).toBe('meats');
+    for (const n of ['Onions', 'Peppers', 'Mushrooms', 'Spinach', 'Scallions', 'Jalapeños', 'Avocado', 'Olives', 'Broccoli', 'Tomato', 'Tomatoes'])
+      expect(addonKind(n), n).toBe('veggies');
+    for (const n of ['American', 'Cheddar', 'Swiss', 'Mozzarella', 'Pepper Jack', 'Feta', 'Cream Cheese'])
+      expect(addonKind(n), n).toBe('cheese');
+    for (const n of ['Egg', 'Fresh Fruit', 'Nutella', 'Walnuts'])
+      expect(addonKind(n), n).toBe('other');
   });
 });

@@ -301,3 +301,21 @@ export function searchAddons<T extends SearchableOption>(
     .sort((a, b) => b.score - a.score || rank(a) - rank(b))
     .slice(0, limit);
 }
+
+export type AddonKind = "meats" | "veggies" | "cheese" | "other";
+
+// Por nombre (inglés del menú): "Pepper Jack" es queso aunque diga pepper, por eso
+// el queso se mira primero.
+const CHEESE_RE = /\b(cheese|american|cheddar|swiss|mozzarella|pepper jack|provolone|feta|muenster|gouda|parmesan)\b/i;
+const MEAT_RE = /\b(bacon|ham|salami|turkey|pastrami|corned beef|chicken|gyro|sausage|steak|beef|chorizo|salmon|lox|shrimp|tuna|meatball|pork|prosciutto|pepperoni)\b/i;
+const VEGGIE_RE = /\b(peppers?|jalape[nñ]os?|onions?|mushrooms?|spinach|scallions?|broccoli|tomato(es)?|avocado|olives?|lettuce|pickles?|cucumbers?|corn|beans|zucchini|eggplant|kale|cabbage)\b/i;
+
+/** En qué grupo se muestra un extra cuando los extras van a la vista. */
+export function addonKind(name: string): AddonKind {
+  if (CHEESE_RE.test(name)) return "cheese";
+  if (MEAT_RE.test(name)) return "meats";
+  if (VEGGIE_RE.test(name)) return "veggies";
+  return "other";
+}
+
+export const ADDON_KIND_ORDER: AddonKind[] = ["meats", "veggies", "cheese", "other"];

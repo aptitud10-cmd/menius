@@ -184,7 +184,9 @@ export function CustomizationSheet({
 
   const groups =
     lazyModifiers?.modifier_groups ?? product.modifier_groups ?? [];
-  const { noteChips: noteChipRules } = useStoreConfig();
+  const { noteChips: noteChipRules, extrasVisibleProductIds } = useStoreConfig();
+  /** Piloto: extras a la vista y opciones cortas en grilla de 2 columnas. */
+  const extrasVisible = extrasVisibleProductIds?.includes(product.id) ?? false;
   const noteChips = useMemo(
     () => pickNoteChips(noteChipRules, product.category_id, groups, locale, product.id),
     [noteChipRules, product.category_id, groups, locale, product.id],
@@ -861,7 +863,10 @@ export function CustomizationSheet({
         onClick={() => !isDisabled && toggleOption(group, opt)}
         disabled={isDisabled}
         className={cn(
-          "inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-full border text-[15px] leading-tight text-left transition-colors duration-150",
+          "items-center gap-1.5 border text-[15px] leading-tight text-left transition-colors duration-150",
+          extrasVisible
+            ? "flex w-full min-w-0 min-h-[48px] px-3 py-2 rounded-xl"
+            : "inline-flex min-h-[44px] px-4 py-2 rounded-full",
           isSelected
             ? "bg-brand-500 border-brand-500 text-[#04241E]"
             : isDisabled
@@ -886,7 +891,13 @@ export function CustomizationSheet({
         </span>
         <StableWeightLabel text={tName(opt, locale, defaultLocale)} bold={isSelected} />
         {price !== 0 && (
-          <span className={cn("text-[13px] font-medium tabular-nums", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
+          <span
+            className={cn(
+              "text-[13px] font-medium tabular-nums",
+              extrasVisible && "ml-auto shrink-0",
+              isSelected ? "text-[#04241E]/80" : "text-gray-600",
+            )}
+          >
             {priceLabel(price)}
           </span>
         )}
@@ -1303,7 +1314,11 @@ export function CustomizationSheet({
               {format === "toggle" ? (
                 renderToggle(group, headingId)
               ) : format === "chips" ? (
-                <div role="group" aria-labelledby={headingId} className="flex flex-wrap gap-2">
+                <div
+                  role="group"
+                  aria-labelledby={headingId}
+                  className={extrasVisible ? "grid grid-cols-2 gap-2" : "flex flex-wrap gap-2"}
+                >
                   {group.options.map((opt) => renderChip(group, opt))}
                 </div>
               ) : format === "list" ? (
@@ -1445,6 +1460,7 @@ export function CustomizationSheet({
               t={t}
               locale={locale}
               defaultLocale={defaultLocale}
+              showAll={extrasVisible}
             />
           </div>
         )}

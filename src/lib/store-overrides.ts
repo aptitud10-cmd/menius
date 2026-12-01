@@ -72,6 +72,11 @@ export interface StoreOverrides {
   /** Botoncitos bajo "Special instructions": un toque escribe el pedido en la
    *  nota. Para lo ocasional; lo que se pide seguido va como opción. */
   noteChips?: NoteChipRule[];
+
+  /** Piloto: en estos platos los extras del buscador se ven como botones
+   *  agrupados (carnes, vegetales, quesos) sin escribir, y las opciones cortas
+   *  van en grilla de 2 columnas del mismo ancho en vez de píldoras sueltas. */
+  extrasVisibleProductIds?: string[];
 }
 
 const BURGERS = ['c1000001-0000-0000-0000-000000000014', 'c1000001-0000-0000-0000-000000000015'];
@@ -160,6 +165,8 @@ const OVERRIDES: Record<string, StoreOverrides> = {
     /** El letrero del techo de noche (wordmark del sitio, buccaneer-v2). */
     emailHeaderImageUrl: 'https://menius.app/email/buccaneer-header-v1.png',
     noteChips: BUCCANEER_NOTE_CHIPS,
+    /** Prueba de Pedro 2026-12-01 con un solo plato antes de pasarlo al resto. */
+    extrasVisibleProductIds: ['6fcb9b14-e6fc-4542-ab68-291165b43763'], // BLT
   },
   // Configuración para el nuevo modo de alta conversión (ejemplo)
   // ¡Recuerda reemplazar los IDs de producto con IDs reales de tu base de datos!

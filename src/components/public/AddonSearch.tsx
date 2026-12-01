@@ -4,7 +4,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { Search, X, Plus, Check, ArrowUp, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { tName } from "@/lib/i18n";
-import { isCommandOnly, searchAddons, stripFillers } from "@/lib/addon-search";
+import { ADDON_KIND_ORDER, addonKind, isCommandOnly, normalize, searchAddons, stripFillers, type AddonKind } from "@/lib/addon-search";
 import { quickPickStep } from "@/lib/quick-pick";
 import type { ModifierGroup, ModifierOption, ModifierSelection, Product } from "@/types";
 import type { Translations, Locale } from "@/lib/translations";
@@ -45,6 +45,8 @@ interface AddonSearchProps {
   t: Translations;
   locale: Locale;
   defaultLocale: string;
+  /** Piloto: los extras del plato se ven como botones agrupados sin escribir. */
+  showAll?: boolean;
 }
 
 /**
@@ -73,6 +75,7 @@ export function AddonSearch({
   t,
   locale,
   defaultLocale,
+  showAll = false,
 }: AddonSearchProps) {
   const [query, setQuery] = useState("");
   // Lo que se mandó directo al pedido desde acá (sin preguntas): se confirma abajo.
@@ -128,6 +131,31 @@ export function AddonSearch({
     (p.variants?.length ?? 0) > 0 || (p.extras?.length ?? 0) > 0 || !!p.has_modifiers;
 
   const isSelected = (o: ModifierOption) => selected.some((s) => s.id === o.id);
+
+  // Piloto: los extras del plato a la vista, por grupo (carnes, vegetales, quesos).
+  const byKind = useMemo(() => {
+    if (!showAll || !group) return [];
+    // Lo que ya pregunta el plato no se repite (mismo criterio que searchAddons):
+    // si "American" está en una pregunta de arriba, se cobra ahí y no dos veces.
+    const taken = new Set(
+      otherGroups
+        .filter((g) => !g.depends_on_option_id && !(g.depends_on_option_ids?.length))
+        .flatMap((g) => g.options.map((o) => normalize(o.name))),
+    );
+    const by = new Map<AddonKind, ModifierOption[]>();
+    for (const o of group.options) {
+      if (taken.has(normalize(o.name))) continue;
+      const k = addonKind(o.name);
+      by.set(k, [...(by.get(k) ?? []), o]);
+    }
+    return ADDON_KIND_ORDER.filter((k) => by.has(k)).map((k) => ({ kind: k, options: by.get(k) ?? [] }));
+  }, [showAll, group, otherGroups]);
+  const kindLabel: Record<AddonKind, string> = {
+    meats: t.addonKindMeats,
+    veggies: t.addonKindVeggies,
+    cheese: t.addonKindCheese,
+    other: t.addonKindOther,
+  };
 
   // Con un resultado claro en el menú, los parecidos débiles del plato sobran:
   // "soda" no tiene que ofrecer "Soup" (sopa) en una cena.
@@ -516,6 +544,61 @@ export function AddonSearch({
         )}
       </div>
 
+      {group && byKind.length > 0 && trimmed.length < 2 && (
+        <div className="mt-1">
+          {byKind.map(({ kind, options }) => (
+            <div key={kind}>
+              <p className={SECTION}>{kindLabel[kind]}</p>
+              <div role="group" aria-label={kindLabel[kind]} className="mt-2 grid grid-cols-2 gap-2">
+                {options.map((o) => {
+                  const on = isSelected(o);
+                  const price = Number(o.price_delta);
+                  const max = on ? null : reachedMax?.(group.id);
+                  const why = on ? null : !available(o) ? (unavailableLabel?.(o) ?? null) : max ? t.addonSearchMax(max) : null;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      aria-pressed={on}
+                      aria-disabled={why ? true : undefined}
+                      onClick={() => {
+                        if (!why) onToggle(group, o);
+                      }}
+                      className={cn(
+                        "flex w-full min-w-0 items-center gap-1.5 min-h-[48px] px-3 py-2 rounded-xl border text-left text-[15px] leading-tight transition-colors duration-150",
+                        on
+                          ? "bg-brand-500 border-brand-500 text-[#04241E]"
+                          : why
+                            ? "bg-gray-50 border-dashed border-gray-200 text-gray-500 cursor-default"
+                            : "bg-white border-gray-200 text-gray-800 hover:border-gray-300 active:border-gray-400",
+                      )}
+                    >
+                      <span className="w-4 h-4 shrink-0 grid place-items-center" aria-hidden="true">
+                        {on ? <Check className="w-4 h-4" strokeWidth={2.5} /> : <Plus className="w-4 h-4 opacity-60" />}
+                      </span>
+                      {/* El precio va debajo: con 2 columnas en un celular, "Canadian Bacon
+                          +$3.00" en una línea cortaba el nombre. */}
+                      <span className="min-w-0 flex-1">
+                        <span className={cn("block break-words", on ? "font-semibold" : "font-medium")}>
+                          {tName(o, locale, defaultLocale)}
+                        </span>
+                        {price !== 0 && (
+                          <span className={cn("block text-[13px] font-medium tabular-nums", on ? "text-[#04241E]/80" : "text-gray-600")}>
+                            {price > 0 ? "+" : ""}
+                            {fmtPrice(price)}
+                          </span>
+                        )}
+                        {why && <span className="block text-[12px] font-medium text-gray-600">{why}</span>}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {sentToOrder.length > 0 && (
         <div className="mt-3 flex items-center gap-2 rounded-2xl bg-[#e6faf7] px-4 py-2.5" role="status">
           <Check className="w-4 h-4 text-[#047a65] shrink-0" strokeWidth={3} aria-hidden="true" />
@@ -542,7 +625,8 @@ export function AddonSearch({
         </div>
       )}
 
-      {group && selected.length > 0 && (
+      {/* Con los extras a la vista lo elegido ya se ve marcado arriba (menos mientras se busca). */}
+      {group && selected.length > 0 && (byKind.length === 0 || trimmed.length >= 2) && (
         <ul className="mt-3 flex flex-wrap gap-2" aria-label={t.addonSearchTitle}>
           {selected.map((o) => {
             const name = tName(o, locale, defaultLocale);
