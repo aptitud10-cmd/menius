@@ -192,7 +192,11 @@ export function isCommandOnly(query: string): boolean {
 export function matchScore(query: string, opt: SearchableOption): number {
   const q = normalize(query);
   const bare = stripFillers(q);
-  return bare === q ? scoreFor(q, opt) : Math.max(scoreFor(q, opt), scoreFor(bare, opt));
+  const best = bare === q ? scoreFor(q, opt) : Math.max(scoreFor(q, opt), scoreFor(bare, opt));
+  if (best >= 90) return best;
+  // "fried egg" → Egg; "Fried Onion" igual gana por nombre completo, arriba.
+  const plain = withoutPrepWords(q);
+  return plain ? Math.max(best, Math.min(scoreFor(plain, opt), 85)) : best;
 }
 
 function scoreFor(q: string, opt: SearchableOption): number {
@@ -333,3 +337,110 @@ export function sideKind(name: string): SideKind {
   return "other";
 }
 export const SIDE_KIND_ORDER: SideKind[] = ["potatoes", "salads", "meats", "bread", "other"];
+
+/* ── Lo que se busca en el MENÚ desde la ficha (sodas, sides, postres) ──────── */
+
+/**
+ * Cómo se pide en la calle lo que en el menú tiene otro nombre: "coke" en un
+ * diner que sirve Pepsi, "papas" por fries, "refresco" por soda. De lo más
+ * largo a lo más corto ("french fry" antes que "fry").
+ */
+const MENU_ALIASES: [string, string][] = [
+  ['papas fritas', 'fries'], ['french fry', 'french fries'], ['aros de cebolla', 'onion rings'],
+  ['jugo de naranja', 'orange juice'], ['coca cola', 'soda'], ['diet coke', 'soda'],
+  ['soft drink', 'soda'], ['ginger ale', 'soda'], ['pan tostado', 'toast'],
+  ['papitas', 'fries'], ['papas', 'fries'], ['fry', 'fries'], ['frys', 'fries'],
+  ['fris', 'fries'], ['fires', 'fries'], ['coke', 'soda'], ['cola', 'soda'],
+  ['refresco', 'soda'], ['refrescos', 'soda'], ['gaseosa', 'soda'], ['sprite', 'soda'],
+  ['7up', 'soda'], ['agua', 'water'], ['cafe', 'coffee'], ['te', 'tea'], ['jugo', 'juice'],
+  ['zumo', 'juice'], ['leche', 'milk'], ['postre', 'dessert'], ['postres', 'dessert'],
+  ['sopa', 'soup'], ['ensalada', 'salad'], ['arroz', 'rice'], ['tostada', 'toast'],
+  ['batido', 'shake'], ['malteada', 'shake'], ['helado', 'ice cream'], ['pastel', 'cake'],
+  // El pan del sándwich se elige en el plato; como side está en "Side of Toast".
+  ['whole wheat', 'toast'], ['wheat', 'toast'], ['rye', 'toast'], ['sourdough', 'toast'],
+];
+
+/** Palabra en español → la del menú en inglés, sacada de SYNONYMS ("tocino" → bacon). */
+// Ya son nombres del menú o son ambiguos: "salmon" no es lox, "chorizo" tiene platos propios.
+const NOT_TRANSLATED = new Set(['salmon', 'nova', 'chocolate', 'chorizo', 'guacamole', 'shawarma', 'spicy', 'chile', 'carne', 'res', 'philadelphia']);
+const SPANISH_TO_MENU: Map<string, string> = (() => {
+  const m = new Map<string, string>();
+  for (const [key, words] of Object.entries(SYNONYMS)) {
+    for (const w of words) {
+      const n = normalize(w);
+      // Una palabra sola y que no sea ya inglés ("chocolate", "salmon" quedan como están).
+      if (!n.includes(' ') && n !== key && !NOT_TRANSLATED.has(n) && !m.has(n)) m.set(n, key);
+    }
+  }
+  return m;
+})();
+
+/** Palabras del menú contra las que se corrigen los errores ("bacn" → bacon). */
+const MENU_VOCAB: string[] = Array.from(
+  new Set([
+    ...Object.keys(SYNONYMS).filter((k) => !k.includes(' ')),
+    ...MENU_ALIASES.flatMap(([, to]) => to.split(' ')),
+    'potato', 'cheese', 'onion', 'rings', 'sausage', 'pancake', 'waffle', 'muffin', 'bagel',
+  ]),
+);
+
+/**
+ * La búsqueda traducida al menú: `alias` ("coke" → "soda", "papas" → "fries",
+ * "tocino" → "bacon") vale siempre; `typo` ("bacn" → "bacon") solo si lo escrito
+ * tal cual no encontró nada ("wings" está bien escrito aunque se parezca a "rings").
+ */
+export function menuQueryFor(query: string): { alias: string | null; typo: string | null } {
+  const bare = stripFillers(query);
+  let q = ` ${bare} `;
+  for (const [from, to] of MENU_ALIASES) q = q.replace(` ${from} `, ` ${to} `);
+  const translated = q.trim().split(' ').map((w) => SPANISH_TO_MENU.get(w) ?? w);
+  const aliasQ = translated.join(' ');
+  const fixed = translated.map((w) => {
+    if (w.length < 4 || MENU_VOCAB.includes(w) || MENU_VOCAB.includes(stem(w))) return w;
+    const budget = w.length >= 7 ? 2 : 1;
+    return MENU_VOCAB.find((v) => editDistance(w, v, budget) <= budget) ?? w;
+  });
+  const typoQ = fixed.join(' ');
+  return { alias: aliasQ !== bare ? aliasQ : null, typo: typoQ !== aliasQ ? typoQ : null };
+}
+
+/**
+ * Lo que no es un plato ni un extra cobrado sino una indicación para la cocina:
+ * condimentos de mesa ("ketchup", "hot sauce") y cómo prepararlo ("no onions",
+ * "well done", "extra crispy"). No se busca en el menú (custard ≠ mustard) ni se
+ * confunde con otro plato: si el plato no lo tiene como opción, va a las notas.
+ */
+const CONDIMENTS = new Set([
+  'ketchup', 'catsup', 'mayo', 'mayonnaise', 'mayonesa', 'mustard', 'mostaza', 'hot sauce',
+  'tabasco', 'sriracha', 'ranch', 'bbq', 'barbecue', 'bbq sauce', 'salsa', 'relish', 'pickle',
+  'pickles', 'pepinillo', 'pepinillos', 'sour cream', 'crema agria', 'butter', 'mantequilla',
+  'syrup', 'jelly', 'jam', 'honey', 'lemon', 'limon', 'sugar', 'azucar', 'salt', 'sal',
+  'napkins', 'servilletas', 'utensils', 'cubiertos', 'fork', 'knife', 'spoon', 'straw',
+  'vinegar', 'oil', 'dressing', 'gravy', 'tartar sauce', 'cocktail sauce', 'horseradish',
+]);
+const PREP_RE =
+  /^(no|sin|without|hold|less|light|lite|poco|poca|crispy|well done|medium|rare|toasted|cut|cortad[oa]|on the side|aparte|al lado|bien cocid[oa]|bien tostad[oa]|dorad[oa])\b/;
+
+/**
+ * Un ingrediente conocido ("swiss", "egg", "tocino"): si el plato no lo tiene como
+ * opción, no es "otro plato del menú" (Swiss Cheese Sandwich) sino algo para pedir
+ * en las indicaciones.
+ */
+export function isIngredient(query: string): boolean {
+  const q = withoutPrepWords(query) || stripFillers(query);
+  const key = SPANISH_TO_MENU.get(q) ?? q;
+  return key in SYNONYMS || stem(key) in SYNONYMS;
+}
+
+export function isNoteOnly(query: string): boolean {
+  const q = stripFillers(query);
+  return PREP_RE.test(q) || CONDIMENTS.has(q);
+}
+
+/** Cómo se prepara algo no cambia qué es: "fried egg" es el Egg del plato. */
+const PREP_WORDS = new Set(['fried', 'scrambled', 'grilled', 'sliced', 'chopped', 'toasted', 'crispy', 'frito', 'frita', 'revuelto', 'revueltos']);
+export function withoutPrepWords(query: string): string {
+  const words = stripFillers(query).split(' ');
+  const rest = words.filter((w) => !PREP_WORDS.has(w));
+  return rest.length > 0 && rest.length < words.length ? rest.join(' ') : '';
+}

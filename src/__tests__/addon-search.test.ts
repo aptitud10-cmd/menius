@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addonKind, sideKind, isCommandOnly, matchScore, normalize, searchAddons, searchTerms, stripFillers, type SearchableOption } from '@/lib/addon-search';
+import { addonKind, sideKind, isIngredient, isNoteOnly, menuQueryFor, isCommandOnly, matchScore, normalize, searchAddons, searchTerms, stripFillers, type SearchableOption } from '@/lib/addon-search';
 
 const opt = (id: string, name: string, es?: string): SearchableOption => ({
   id,
@@ -237,5 +237,51 @@ describe('sideKind (botón Sides)', () => {
     expect(sideKind('Basket of Bread')).toBe('bread');
     expect(sideKind('Side of Grits')).toBe('other');
     expect(sideKind('Sliced Avocado')).toBe('other');
+  });
+});
+
+describe('menuQueryFor (lo que se busca en el menú desde la ficha)', () => {
+  it('traduce cómo se pide en la calle', () => {
+    expect(menuQueryFor('coke').alias).toBe('soda');
+    expect(menuQueryFor('refresco').alias).toBe('soda');
+    expect(menuQueryFor('papas').alias).toBe('fries');
+    expect(menuQueryFor('french fry').alias).toBe('french fries');
+    expect(menuQueryFor('frys').alias).toBe('fries');
+    expect(menuQueryFor('tocino').alias).toBe('bacon');
+    expect(menuQueryFor('aguacate').alias).toBe('avocado');
+    expect(menuQueryFor('side of papas').alias).toBe('fries');
+  });
+  it('corrige errores solo como respaldo, y no toca lo que ya es inglés', () => {
+    expect(menuQueryFor('bacn').typo).toBe('bacon');
+    expect(menuQueryFor('salmon').alias).toBeNull();
+    expect(menuQueryFor('wings').alias).toBeNull(); // el typo "rings" solo se usa si "wings" no encuentra nada
+    expect(menuQueryFor('fries')).toEqual({ alias: null, typo: null });
+  });
+});
+
+describe('isNoteOnly (condimentos e indicaciones van a las notas)', () => {
+  it('reconoce condimentos y cómo prepararlo', () => {
+    for (const q of ['ketchup', 'mayo', 'mustard', 'hot sauce', 'pickles', 'no onions', 'well done', 'extra crispy', 'sin cebolla', 'on the side']) {
+      expect(isNoteOnly(q), q).toBe(true);
+    }
+  });
+  it('no confunde comida con indicaciones', () => {
+    for (const q of ['bacon', 'extra cheese', 'fries', 'onion rings', 'coke', 'egg']) {
+      expect(isNoteOnly(q), q).toBe(false);
+    }
+  });
+});
+
+describe('matchScore sin la forma de preparar', () => {
+  it('"fried egg" encuentra el Egg del plato', () => {
+    expect(matchScore('fried egg', { id: '1', name: 'Egg' })).toBeGreaterThanOrEqual(60);
+    expect(matchScore('fried onion', { id: '2', name: 'Fried Onion' })).toBe(100);
+  });
+});
+
+describe('isIngredient (no es "otro plato del menú")', () => {
+  it('reconoce ingredientes en inglés, español y con la forma de preparar', () => {
+    for (const q of ['swiss', 'egg', 'fried egg', 'tocino', 'avocado', 'mushrooms']) expect(isIngredient(q), q).toBe(true);
+    for (const q of ['fries', 'cheeseburger', 'coffee']) expect(isIngredient(q), q).toBe(false);
   });
 });

@@ -4,7 +4,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { Search, X, Plus, Check, ArrowUp, Loader2, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { tName } from "@/lib/i18n";
-import { ADDON_KIND_ORDER, SIDE_KIND_ORDER, addonKind, isCommandOnly, normalize, searchAddons, sideKind, stripFillers, type AddonKind, type SideKind } from "@/lib/addon-search";
+import { ADDON_KIND_ORDER, SIDE_KIND_ORDER, addonKind, isCommandOnly, isIngredient, isNoteOnly, menuQueryFor, normalize, searchAddons, sideKind, stripFillers, type AddonKind, type SideKind } from "@/lib/addon-search";
 import { supabaseLoader } from "@/lib/image-loader";
 import { quickPickStep } from "@/lib/quick-pick";
 import type { ModifierGroup, ModifierOption, ModifierSelection, Product } from "@/types";
@@ -136,18 +136,67 @@ export function AddonSearch({
   const commandOnly = isCommandOnly(trimmed);
   // Lo del menú sale siempre (no solo cuando no hay agregados): "fries" en una burger
   // encuentra el extra y también las papas como plato aparte.
-  const menuAll = useMemo(() => {
-    if (trimmed.length < 2 || !findOnMenu || isCommandOnly(trimmed)) return [];
-    const hits = findOnMenu(trimmed);
-    // "add bacon" no es el nombre de nada: se busca "bacon".
+  // Condimento o indicación de cocina ("ketchup", "no onions", "well done"): no se
+  // busca en el menú; si el plato no lo tiene como opción, va a las notas.
+  const noteOnly = trimmed.length >= 2 && isNoteOnly(trimmed);
+  const { hits: menuAll, key: menuKey, fromTypo } = useMemo(() => {
     const bare = stripFillers(trimmed);
-    return hits.length > 0 || bare.length < 2 ? hits : findOnMenu(bare);
-  }, [findOnMenu, trimmed]);
+    if (trimmed.length < 2 || !findOnMenu || isCommandOnly(trimmed) || isNoteOnly(trimmed)) {
+      return { hits: [] as Product[], key: bare, fromTypo: false };
+    }
+    // "add bacon" no es el nombre de nada: se busca "bacon".
+    const raw = findOnMenu(trimmed);
+    let hits = raw.length > 0 || bare.length < 2 ? raw : findOnMenu(bare);
+    let key = bare;
+    // "coke" → soda, "papas" → fries, "tocino" → bacon: lo traducido va primero.
+    const { alias, typo } = menuQueryFor(trimmed);
+    if (alias) {
+      const translated = findOnMenu(alias);
+      if (translated.length > 0) {
+        const seen = new Set(translated.map((p) => p.id));
+        hits = [...translated, ...hits.filter((p) => !seen.has(p.id))];
+        key = alias;
+      }
+    }
+    // "bacn" → bacon, solo si tal cual no encontró nada ("wings" no es "rings").
+    let fromTypo = false;
+    if (hits.length === 0 && typo) {
+      hits = findOnMenu(typo);
+      key = typo;
+      fromTypo = hits.length > 0;
+    }
+    // Palabra entera primero (con plural): "cheese" es Cottage Cheese antes que un
+    // cheesecake; "soda" es Sodas antes que Ice Cream Soda.
+    const words = key.split(" ");
+    const whole = (p: Product) => {
+      const name = normalize(tName(p, locale, defaultLocale)).split(" ");
+      return name.some((_, i) =>
+        words.every((w, j) => {
+          const n = name[i + j];
+          return n === w || n === `${w}s` || n === `${w}es`;
+        }),
+      );
+    };
+    const startsWithKey = (p: Product) => normalize(tName(p, locale, defaultLocale)).startsWith(key);
+    hits = [
+      ...hits.filter((p) => whole(p) && startsWithKey(p)),
+      ...hits.filter((p) => whole(p) && !startsWithKey(p)),
+      ...hits.filter((p) => !whole(p)),
+    ];
+    return { hits, key, fromTypo };
+  }, [findOnMenu, trimmed, locale, defaultLocale]);
   const menuHits = allMenu ? menuAll : menuAll.slice(0, MENU_SHOWN);
-  const noResults = trimmed.length >= 2 && results.length === 0 && menuAll.length === 0;
+  // Con "bacn" corregido a bacon, el Bacon del plato (por el mismo error) también vale.
+  const menuStrong =
+    !fromTypo && menuAll.some((p) => ` ${normalize(tName(p, locale, defaultLocale))}`.includes(` ${menuKey}`));
+  // Solo si el menú encontró lo escrito de verdad (no por un parecido): con "chese"
+  // los quesos del plato (por error de tipeo) siguen valiendo. Y un condimento no se
+  // adivina por parecido: "salsa" no es Sausage.
+  const dishResults = menuStrong || noteOnly ? results.filter((r) => r.score >= 60) : results;
+  const noResults = trimmed.length >= 2 && dishResults.length === 0 && menuAll.length === 0;
   // "cheeseburger" en una cena: está en el menú como plato aparte, no "no existe".
   const separateDish = useMemo(() => {
-    if (!noResults || commandOnly || !findDishOnMenu) return null;
+    if (!noResults || commandOnly || noteOnly || isIngredient(trimmed) || !findDishOnMenu) return null;
     const bare = stripFillers(trimmed);
     return findDishOnMenu(trimmed) ?? (bare !== trimmed && bare.length >= 2 ? findDishOnMenu(bare) : null);
   }, [noResults, commandOnly, findDishOnMenu, trimmed]);
@@ -182,8 +231,8 @@ export function AddonSearch({
   };
 
   // Con un resultado claro en el menú, los parecidos débiles del plato sobran:
-  // "soda" no tiene que ofrecer "Soup" (sopa) en una cena.
-  const onDish = menuAll.length > 0 ? results.filter((r) => r.score >= 60) : results;
+  // "soda" no tiene que ofrecer "Soup" (sopa) en una cena (ver dishResults).
+  const onDish = dishResults;
   const dishShown = allOnDish ? onDish : onDish.slice(0, DISH_SHOWN);
 
   /** Debajo de cada fila marcable, a dónde va: dos "American +$1.25" iguales no dicen
@@ -276,6 +325,7 @@ export function AddonSearch({
       });
   };
 
+  const pendingQty = (p: Product) => pendingSides.find((x) => x.product.id === p.id)?.qty ?? 0;
   const hasAddons = !!group && byKind.length > 0;
   const hasSides = !!sides && sides.first.length + sides.rest.length > 0;
 
@@ -617,6 +667,12 @@ export function AddonSearch({
                       aria-expanded={choose ? !!open : undefined}
                       aria-controls={choose ? panelId : undefined}
                       onClick={() => {
+                        // En la ficha de un plato: espera al botón verde, como los Sides.
+                        if (onSideTap) {
+                          if (choose && !pendingQty(p)) startPick(p, "side");
+                          else onSideTap(p);
+                          return;
+                        }
                         if (choose) {
                           startPick(p);
                           return;
@@ -635,13 +691,18 @@ export function AddonSearch({
                           {fmtPrice(Number(p.price))}
                         </span>
                       </span>
-                      {open ? (
-                        <span className="inline-flex items-center gap-1 min-h-[36px] px-3.5 rounded-full bg-gray-100 text-[14px] font-semibold text-gray-700 shrink-0">
+                      {pendingQty(p) > 0 ? (
+                        <span className="inline-flex items-center gap-1 min-h-[36px] px-3.5 rounded-xl bg-brand-500 text-[14px] font-semibold text-[#04241E] shrink-0 tabular-nums">
+                          <Check className="w-4 h-4" strokeWidth={3} aria-hidden="true" />
+                          {t.addonSearchAdded(pendingQty(p))}
+                        </span>
+                      ) : open ? (
+                        <span className="inline-flex items-center gap-1 min-h-[36px] px-3.5 rounded-xl bg-gray-100 text-[14px] font-semibold text-gray-700 shrink-0">
                           <X className="w-4 h-4" aria-hidden="true" />
                           {t.addonSearchPickCancel}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 min-h-[36px] px-3.5 rounded-full bg-[#e6faf7] text-[14px] font-semibold text-[#047a65] shrink-0">
+                        <span className="inline-flex items-center gap-1 min-h-[36px] px-3.5 rounded-xl bg-[#e6faf7] text-[14px] font-semibold text-[#047a65] shrink-0">
                           <Plus className="w-4 h-4" aria-hidden="true" />
                           {t.addonSearchAddToOrder}
                         </span>
@@ -672,7 +733,9 @@ export function AddonSearch({
         )}
         {noResults && !commandOnly && !separateDish && (
           <div className="mt-2 rounded-2xl bg-gray-50 px-4 py-3">
-            <p className="text-[14px] text-gray-700">{t.addonSearchNone(trimmed)}</p>
+            <p className="text-[14px] text-gray-700">
+              {noteOnly || isIngredient(trimmed) ? t.addonSearchNoteOnly(trimmed) : t.addonSearchNone(trimmed)}
+            </p>
             <button
               type="button"
               onClick={() => onGoToNotes(trimmed)}

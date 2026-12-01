@@ -1912,7 +1912,7 @@ export function MenuShell({
           (isDineIn || p.dine_in_only !== true) &&
           classifyProduct(catName(p), "") !== "main",
       );
-      const hits = searchMenu({ products: pool, categories, query, locale, defaultLocale }) ?? [];
+      const hits = searchMenu({ products: pool, categories, query, locale, defaultLocale, matchDescriptions: false }) ?? [];
       return [...hits.filter((p) => p.dine_in_only !== true), ...hits.filter((p) => p.dine_in_only === true)];
     },
     [liveProducts, categories, classifyProduct, customization?.product.id, locale, defaultLocale],
@@ -1929,7 +1929,7 @@ export function MenuShell({
           p.id !== customization?.product.id &&
           classifyProduct(catName(p), "") === "main",
       );
-      return searchMenu({ products: pool, categories, query, locale, defaultLocale })?.[0] ?? null;
+      return searchMenu({ products: pool, categories, query, locale, defaultLocale, matchDescriptions: false })?.[0] ?? null;
     },
     [liveProducts, categories, classifyProduct, customization?.product.id, locale, defaultLocale],
   );

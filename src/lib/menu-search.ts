@@ -101,6 +101,11 @@ export interface SearchOptions {
   query: string;
   locale: string;
   defaultLocale: string;
+  /**
+   * false = solo nombre y categoría. El buscador de la ficha lo usa así: "mayo"
+   * no es Mini Crab Cakes por llevar mayo en la descripción.
+   */
+  matchDescriptions?: boolean;
 }
 
 /**
@@ -114,6 +119,7 @@ export function searchMenu({
   query,
   locale,
   defaultLocale,
+  matchDescriptions = true,
 }: SearchOptions): Product[] | null {
   const q = normalize(query);
   if (!q) return null;
@@ -127,7 +133,7 @@ export function searchMenu({
     if (rankOf(name, q) !== null) matchedCategoryIds.add(cat.id);
   }
 
-  const descriptionSearchEnabled = matchedCategoryIds.size === 0;
+  const descriptionSearchEnabled = matchDescriptions && matchedCategoryIds.size === 0;
 
   const hits: SearchHit[] = [];
 

@@ -169,6 +169,10 @@ export interface Translations {
   addonSearchNoExtras: string;
   addonSearchGoTo: string;
   addonSearchNone: (query: string) => string;
+  /** Condimento o indicación ("ketchup", "no onions") que el plato no tiene como opción. */
+  addonSearchNoteOnly: (query: string) => string;
+  /** En la fila de un producto del menú ya elegido (se agrega con el botón verde). */
+  addonSearchAdded: (qty: number) => string;
   addonSearchSeparateDish: (name: string) => string;
   /** Títulos de los extras a la vista (piloto extrasVisibleProductIds). */
   addonKindMeats: string;
@@ -711,6 +715,8 @@ const es: Translations = {
   addonSearchNoExtras: 'Este plato no tiene extras. Escribe lo que buscas.',
   addonSearchGoTo: 'Ver',
   addonSearchNone: (query) => `“${query}” no está en el menú.`,
+  addonSearchNoteOnly: (query) => `“${query}” no es una opción de este plato: pídelo en las indicaciones y la cocina lo verá.`,
+  addonSearchAdded: (qty) => (qty > 1 ? `Agregado · ${qty}` : 'Agregado'),
   addonSearchSeparateDish: (name) => `${name} es un plato aparte. Agrega este primero y después búscalo en el menú.`,
   addonKindMeats: 'Carnes',
   addonKindVeggies: 'Vegetales',
@@ -1228,6 +1234,8 @@ const en: Translations = {
   addonSearchNoExtras: 'This dish has no extras. Type what you’re looking for.',
   addonSearchGoTo: 'Show',
   addonSearchNone: (query) => `“${query}” isn't on the menu.`,
+  addonSearchNoteOnly: (query) => `“${query}” isn't an option on this dish. Ask for it in Special instructions and the kitchen will see it.`,
+  addonSearchAdded: (qty) => (qty > 1 ? `Added · ${qty}` : 'Added'),
   addonSearchSeparateDish: (name) => `${name} is a separate dish. Add this one first, then find it on the menu.`,
   addonKindMeats: 'Meats',
   addonKindVeggies: 'Veggies',
