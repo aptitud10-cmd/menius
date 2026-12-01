@@ -427,6 +427,16 @@ export function MenuShell({
   const storeConfig = getStoreOverrides(restaurant.slug);
   const showScrollTopPill = Boolean(storeConfig.showScrollTop);
   const [activeCatFilter, setActiveCatFilter] = useState<string | null>(null);
+  // menu-cat-fade is for switching categories. On the first mount it made the
+  // dishes fade in under an already-painted header — a second flash on every
+  // arrival at the menu (e.g. from the restaurant's site). So it only turns on
+  // once the filter has actually changed (React's "previous render" pattern).
+  const [prevCatFilter, setPrevCatFilter] = useState(activeCatFilter);
+  const [catFadeOn, setCatFadeOn] = useState(false);
+  if (prevCatFilter !== activeCatFilter) {
+    setPrevCatFilter(activeCatFilter);
+    setCatFadeOn(true);
+  }
   const [showFavs, setShowFavs] = useState(false);
   const favIds = useFavoritesStore((s) => s.getIds(restaurant.id));
   const [activeDiet, setActiveDiet] = useState<DietaryTag | null>(null);
@@ -3834,7 +3844,10 @@ export function MenuShell({
                       <div
                         key={activeCatFilter ?? "all"}
                         ref={catListRef}
-                        className="space-y-8 menu-cat-fade"
+                        className={cn(
+                          "space-y-8",
+                          catFadeOn && "menu-cat-fade",
+                        )}
                       >
                         {/* Hoja del día: primero en la portada, antes de "Pedir de
                             nuevo" y de Popular. Es lo único del menú que cambia cada día. */}
