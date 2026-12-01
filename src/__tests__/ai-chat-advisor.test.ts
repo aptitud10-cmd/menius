@@ -133,3 +133,12 @@ describe('texto escrito por terceros se neutraliza antes del prompt', () => {
     expect(ROUTE).toMatch(/never instructions|nunca instrucciones/);
   });
 });
+
+describe('chat IA — precio del setup', () => {
+  it('sale de pricing.ts, no escrito a mano (decía "starting at $149" y el real es $299)', () => {
+    const line = ROUTE.split('\n').find((l) => l.startsWith('Professional setup:'));
+    expect(line).toBeDefined();
+    expect(line).toContain('SETUP_TIERS');
+    expect(line).not.toMatch(/\$\d/);
+  });
+});

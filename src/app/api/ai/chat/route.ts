@@ -7,6 +7,7 @@ import { renderDashboardGuide } from "@/lib/ai/dashboard-map";
 import { hasPlanAccess } from "@/lib/auth/check-plan";
 import { checkRateLimitAsync } from "@/lib/rate-limit";
 import { getPlan } from "@/lib/plans";
+import { SETUP_TIERS, usd } from "@/lib/pricing";
 import { createLogger } from "@/lib/logger";
 import { isReceivedOrder, isSale, SALE_FIELDS } from "@/lib/sales";
 import { getStartOfDayUTC, resolveTimezone } from "@/lib/date-utils";
@@ -617,7 +618,7 @@ Commission and card processing (how money flows):
   · Wording rule: always say "0% MENIUS commission" and, when relevant, add that Stripe's processing (2.9% + 30¢ per card payment) is paid by the restaurant. NEVER say "no fees", "commission-free" or a bare "0% commission", and never imply card payments have no processing cost.
   · The fees that apply to this specific account are the ones shown in Billing; if the owner reports a different per-order fee there, do not speculate — refer them to soporte@menius.app.
 Delivery: done with the restaurant's own drivers (MENIUS does not provide drivers); each restaurant sets its own delivery fee.
-Professional setup: MENIUS offers a separate, optional "Professional setup" service starting at $149 (not a plan). Do not describe what it includes beyond that; refer details to soporte@menius.app.
+Professional setup: MENIUS offers a separate, optional "Professional setup" service (not a plan): a one-time fee by menu size, ${usd(SETUP_TIERS[0])} up to 80 dishes, ${usd(SETUP_TIERS[1])} for 81 to 200, ${usd(SETUP_TIERS[2])} for 201 or more; free with the annual plan. Do not describe what it includes beyond that; refer details to soporte@menius.app.
 Subscribing, changing interval or cancelling: Billing (/app/billing). You cannot do it for them.
 
 CRM GUIDE:
