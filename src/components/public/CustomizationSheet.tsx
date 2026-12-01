@@ -184,14 +184,11 @@ export function CustomizationSheet({
 
   const groups =
     lazyModifiers?.modifier_groups ?? product.modifier_groups ?? [];
-  const { noteChips: noteChipRules, extrasVisibleProductIds, closeOnAddProductIds, chipsGrid: chipsGridStore } = useStoreConfig();
+  const { noteChips: noteChipRules, extrasVisibleProductIds, chipsGrid: chipsGridStore } = useStoreConfig();
   /** Piloto: extras del buscador a la vista, agrupados por tipo. */
   const extrasVisible = extrasVisibleProductIds?.includes(product.id) ?? false;
   /** Opciones cortas en grilla de 2 columnas del mismo ancho, precio debajo. */
   const chipsGrid = !!chipsGridStore || extrasVisible;
-  /** Piloto: en el celular la ficha se cierra al agregar (como tablet/desktop),
-   *  en vez de dejar "View cart" donde estaba "Add" — un segundo toque iba al carrito. */
-  const closeOnAdd = closeOnAddProductIds?.includes(product.id) ?? false;
   const noteChips = useMemo(
     () => pickNoteChips(noteChipRules, product.category_id, groups, locale, product.id),
     [noteChipRules, product.category_id, groups, locale, product.id],
@@ -796,9 +793,11 @@ export function CustomizationSheet({
         modifierSelections,
       );
       onAddToCart?.(displayName);
-      // Stay open so user can add suggested products — they close manually
-      // (salvo el piloto closeOnAdd; si hay un plato en cola, MenuShell abre ese).
-      if (closeOnAdd && !queuedNext) {
+      // La ficha se cierra al agregar en todos los tamaños (tablet/desktop ya lo
+      // hacían en MenuShell). Antes, en el celular quedaba abierta y "View cart"
+      // aparecía donde estaba "Add": un segundo toque mandaba al carrito sin
+      // querer (Pedro, 2026-12-01). Si hay un plato en cola, MenuShell abre ese.
+      if (!queuedNext) {
         setTimeout(onClose, 350);
         return;
       }
