@@ -77,6 +77,10 @@ export interface StoreOverrides {
    *  agrupados (carnes, vegetales, quesos) sin escribir, y las opciones cortas
    *  van en grilla de 2 columnas del mismo ancho en vez de píldoras sueltas. */
   extrasVisibleProductIds?: string[];
+
+  /** Piloto: en el celular la ficha de estos platos se cierra al tocar "Add"
+   *  (vuelve al menú con el aviso), igual que en tablet y desktop. */
+  closeOnAddProductIds?: string[];
 }
 
 const BURGERS = ['c1000001-0000-0000-0000-000000000014', 'c1000001-0000-0000-0000-000000000015'];
@@ -167,6 +171,8 @@ const OVERRIDES: Record<string, StoreOverrides> = {
     noteChips: BUCCANEER_NOTE_CHIPS,
     /** Prueba de Pedro 2026-12-01 con un solo plato antes de pasarlo al resto. */
     extrasVisibleProductIds: ['565a2d35-5bea-4b9b-a990-710e9bab7169'], // Ham & Cheese Omelette
+    /** Pedro 2026-12-01: probar el cierre al agregar en el mismo plato. */
+    closeOnAddProductIds: ['565a2d35-5bea-4b9b-a990-710e9bab7169'], // Ham & Cheese Omelette
   },
   // Configuración para el nuevo modo de alta conversión (ejemplo)
   // ¡Recuerda reemplazar los IDs de producto con IDs reales de tu base de datos!

@@ -184,9 +184,12 @@ export function CustomizationSheet({
 
   const groups =
     lazyModifiers?.modifier_groups ?? product.modifier_groups ?? [];
-  const { noteChips: noteChipRules, extrasVisibleProductIds } = useStoreConfig();
+  const { noteChips: noteChipRules, extrasVisibleProductIds, closeOnAddProductIds } = useStoreConfig();
   /** Piloto: extras a la vista y opciones cortas en grilla de 2 columnas. */
   const extrasVisible = extrasVisibleProductIds?.includes(product.id) ?? false;
+  /** Piloto: en el celular la ficha se cierra al agregar (como tablet/desktop),
+   *  en vez de dejar "View cart" donde estaba "Add" — un segundo toque iba al carrito. */
+  const closeOnAdd = closeOnAddProductIds?.includes(product.id) ?? false;
   const noteChips = useMemo(
     () => pickNoteChips(noteChipRules, product.category_id, groups, locale, product.id),
     [noteChipRules, product.category_id, groups, locale, product.id],
@@ -792,6 +795,11 @@ export function CustomizationSheet({
       );
       onAddToCart?.(displayName);
       // Stay open so user can add suggested products — they close manually
+      // (salvo el piloto closeOnAdd; si hay un plato en cola, MenuShell abre ese).
+      if (closeOnAdd && !queuedNext) {
+        setTimeout(onClose, 350);
+        return;
+      }
     }
     setAdded(true);
   };
