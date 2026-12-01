@@ -28,6 +28,7 @@ import { inTimeZone } from "@/lib/orders/business-hours";
 import { showsAsRow } from "@/lib/product-display";
 import { planGroupLayout, splitOptionName } from "@/lib/modifier-layout";
 import { AddonSearch } from "./AddonSearch";
+import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { useStoreConfig } from "@/lib/store-config-context";
 import { pickNoteChips, noteHasChip, toggleNoteChip } from "@/lib/note-chips";
 
@@ -494,18 +495,35 @@ export function CustomizationSheet({
     return () => io.disconnect();
   }, [product.id, isDesktop]);
 
+  // No wheel → sideways hijack any more: with the pointer over the carousel the
+  // vertical wheel never reached the options (and never let go at the last card).
+  // Like the cart's row: swipe, sideways trackpad, and the arrows.
   const suggestionsScrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = suggestionsScrollRef.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // already horizontal
-      e.preventDefault();
-      el.scrollLeft += e.deltaY;
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, []);
+
+  // Pairings picked here (quick-added). Configurable ones are queued instead:
+  // they open after this dish is added, so the dish being built is never lost.
+  const [pairedIds, setPairedIds] = useState<Set<string>>(() => new Set());
+  // The menu leaves out of the suggestions whatever is already in the cart, so a
+  // pairing just added vanished and the next card slid under the finger. Once one
+  // is added, the row stays as it was (the added card keeps its ✓).
+  const [frozenSuggestions, setFrozenSuggestions] = useState<Product[] | null>(null);
+  const shownSuggestions = (frozenSuggestions ?? suggestedProducts ?? []).slice(0, 12);
+  const suggestionEdges = useScrollEdges(suggestionsScrollRef, [shownSuggestions.length]);
+  const pickSuggestion = (p: Product) => {
+    const configurable = (p.variants?.length ?? 0) > 0 || (p.extras?.length ?? 0) > 0 || !!p.has_modifiers;
+    if (!configurable) setFrozenSuggestions((f) => f ?? shownSuggestions);
+    // Already in the cart (phones keep the sheet open after Add): nothing to lose.
+    if (added || !onQueueNext) {
+      onSuggestAdd?.(p);
+    } else if (configurable) {
+      if (queuedNext?.id === p.id) onUnqueueNext?.();
+      else onQueueNext(p);
+      return;
+    } else {
+      onQueueNext(p); // MenuShell quick-adds a dish with no options
+    }
+    if (!configurable) setPairedIds((prev) => new Set(prev).add(p.id));
+  };
 
   // Desktop arrow nav: scroll the suggestions carousel by ~2 cards. Mobile uses
   // touch swipe (the arrows are hidden on mobile).
@@ -1494,7 +1512,7 @@ export function CustomizationSheet({
             buttons + wheel-to-horizontal. Cards peek past the right edge to signal
             there's more. The quick-add control is an OUTLINE "+" so it stays
             visually subordinate to the solid sticky CTA below (avoids confusion). */}
-        {!isEditing && (suggestedProducts ?? []).length > 0 && (
+        {!isEditing && shownSuggestions.length > 0 && (
           <div className="pt-5 pb-6">
             <div className="mb-3 px-5">
               <h4 className="text-[17px] font-semibold leading-snug text-gray-900">
@@ -1505,7 +1523,9 @@ export function CustomizationSheet({
             <div className="relative group/sugg">
               <div
                 ref={suggestionsScrollRef}
-                className="flex gap-3 overflow-x-auto px-5 pb-1 scroll-smooth"
+                // overscroll-x-contain: at the last card iOS bounced the whole sheet
+                // sideways (same fix the category pills already have).
+                className="flex gap-3 overflow-x-auto overscroll-x-contain px-5 pb-1 scroll-smooth"
                 style={
                   {
                     WebkitOverflowScrolling: "touch",
@@ -1514,17 +1534,24 @@ export function CustomizationSheet({
                   } as React.CSSProperties
                 }
               >
-                {(suggestedProducts ?? []).slice(0, 12).map((p) => (
+                {shownSuggestions.map((p) => {
+                  const isQueued = !added && queuedNext?.id === p.id;
+                  const isPaired = pairedIds.has(p.id);
+                  return (
                   <button
                     type="button"
                     key={p.id}
-                    onClick={() => onSuggestAdd?.(p)}
+                    onClick={() => pickSuggestion(p)}
+                    aria-pressed={isQueued || isPaired}
                     aria-label={
                       locale === "es"
                         ? `Agregar ${tName(p, locale, defaultLocale)}`
                         : `Add ${tName(p, locale, defaultLocale)}`
                     }
-                    className="group/card shrink-0 w-[132px] lg:w-[160px] text-left bg-white rounded-2xl overflow-hidden cursor-pointer active:scale-[0.97] transition-all duration-200 shadow-[0_1px_3px_rgba(0,0,0,0.06)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.1)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
+                    className={cn(
+                      "group/card shrink-0 w-[132px] lg:w-[160px] text-left bg-white rounded-2xl overflow-hidden cursor-pointer active:scale-[0.97] transition-all duration-200 shadow-[0_1px_3px_rgba(0,0,0,0.06)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.1)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500",
+                      (isQueued || isPaired) && "ring-2 ring-brand-500",
+                    )}
                   >
                     <div className="relative w-full aspect-square bg-gray-100">
                       {!showsAsRow(p) && p.image_url ? (
@@ -1541,10 +1568,21 @@ export function CustomizationSheet({
                         </div>
                       )}
                       {/* Outline quick-add "+" — white fill, brand border, sits over
-                          the image corner. Deliberately lighter weight than the CTA. */}
-                      <span className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-white border-[1.5px] border-brand-500 flex items-center justify-center shadow-xs group-hover/card:bg-brand-500 transition-colors">
-                        <Plus className="w-4 h-4 text-[#047a65] group-hover/card:text-white transition-colors" />
-                      </span>
+                          the image corner. Deliberately lighter weight than the CTA.
+                          Solid ✓ once added; "Next" while it waits for this dish. */}
+                      {isQueued ? (
+                        <span className="absolute bottom-2 right-2 h-7 px-2.5 rounded-full bg-brand-500 text-[#04241E] text-[12px] font-bold flex items-center shadow-xs">
+                          {locale === "es" ? "Después" : "Next"}
+                        </span>
+                      ) : isPaired ? (
+                        <span className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-brand-500 flex items-center justify-center shadow-xs">
+                          <Check className="w-4 h-4 text-[#04241E]" strokeWidth={3} />
+                        </span>
+                      ) : (
+                        <span className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-white border-[1.5px] border-brand-500 flex items-center justify-center shadow-xs group-hover/card:bg-brand-500 transition-colors">
+                          <Plus className="w-4 h-4 text-[#047a65] group-hover/card:text-white transition-colors" />
+                        </span>
+                      )}
                     </div>
                     <div className="p-2.5">
                       <p className="text-[14px] font-medium text-gray-900 line-clamp-2 leading-tight mb-1">
@@ -1555,29 +1593,35 @@ export function CustomizationSheet({
                       </span>
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
 
-              {/* Desktop arrow controls — appear on hover. Hidden on mobile (swipe). */}
-              <button
-                type="button"
-                onClick={() => scrollSuggestions("left")}
-                aria-label={locale === "es" ? "Ver anteriores" : "Scroll left"}
-                className="hidden lg:flex absolute left-1.5 top-[78px] -translate-y-1/2 w-9 h-9 rounded-full bg-white shadow-md border border-gray-100 items-center justify-center text-gray-600 hover:text-gray-900 hover:scale-105 transition-all opacity-0 group-hover/sugg:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollSuggestions("right")}
-                aria-label={locale === "es" ? "Ver más" : "Scroll right"}
-                className="hidden lg:flex absolute right-1.5 top-[78px] -translate-y-1/2 w-9 h-9 rounded-full bg-white shadow-md border border-gray-100 items-center justify-center text-gray-600 hover:text-gray-900 hover:scale-105 transition-all opacity-0 group-hover/sugg:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
+              {/* Desktop arrows — only toward where there is more to see (3 cards
+                  that fit used to get two arrows that did nothing). Phones swipe. */}
+              {suggestionEdges.left && (
+                <button
+                  type="button"
+                  onClick={() => scrollSuggestions("left")}
+                  aria-label={locale === "es" ? "Ver anteriores" : "Scroll left"}
+                  className="hidden lg:flex absolute left-1.5 top-[78px] -translate-y-1/2 w-9 h-9 rounded-full bg-white shadow-md border border-gray-100 items-center justify-center text-gray-600 hover:text-gray-900 hover:scale-105 transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
+              {suggestionEdges.right && (
+                <button
+                  type="button"
+                  onClick={() => scrollSuggestions("right")}
+                  aria-label={locale === "es" ? "Ver más" : "Scroll right"}
+                  className="hidden lg:flex absolute right-1.5 top-[78px] -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white shadow-md border border-gray-100 items-center justify-center text-gray-600 hover:text-gray-900 hover:scale-105 transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              )}
 
               {/* Right-edge fade — signals more content past the peek. */}
-              {(suggestedProducts ?? []).length > 3 && (
+              {suggestionEdges.right && (
                 <div
                   className="pointer-events-none absolute top-0 right-0 h-full w-12"
                   style={{
@@ -1586,6 +1630,14 @@ export function CustomizationSheet({
                 />
               )}
             </div>
+            {/* A pairing with its own choices waits for this dish (it opens right
+                after Add) instead of replacing the dish being built. */}
+            {/* (The add-on search, when shown, already says it with a Remove link.) */}
+            {!added && !showSearch && queuedNext && shownSuggestions.some((s) => s.id === queuedNext.id) && (
+              <p role="status" className="mx-5 mt-3 rounded-2xl bg-[#e6faf7] px-4 py-2.5 text-[14px] leading-snug text-[#04241E]">
+                {t.addonSearchQueued(tName(queuedNext, locale, defaultLocale))}
+              </p>
+            )}
           </div>
         )}
     </>
@@ -1598,7 +1650,9 @@ export function CustomizationSheet({
       className="flex-1 overflow-y-auto overscroll-contain"
       style={
         {
-          touchAction: "pan-y",
+          // pan-x too: the pairings carousel lives in here, and WebKit may
+          // intersect this with the carousel's own touch-action.
+          touchAction: "pan-x pan-y",
           WebkitOverflowScrolling: "touch",
         } as React.CSSProperties
       }

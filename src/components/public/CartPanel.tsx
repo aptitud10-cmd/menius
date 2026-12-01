@@ -9,6 +9,7 @@ import { useCartStore } from '@/store/cartStore';
 import { cn } from '@/lib/utils';
 import { showsAsRow } from '@/lib/product-display';
 import { ProductGlyph } from './ProductGlyph';
+import { useScrollEdges } from '@/hooks/use-scroll-edges';
 import { cartItemImage } from '@/lib/product-display';
 import { cartModLines, withTitle } from '@/lib/modifier-lines';
 import type { Translations } from '@/lib/translations';
@@ -111,15 +112,19 @@ function CartSuggestionRow({
   t: Translations;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const edges = useScrollEdges(ref, [products.length]);
   const scroll = (dir: -1 | 1) => ref.current?.scrollBy({ left: dir * 244, behavior: 'smooth' });
+  // Only where there is somewhere to go: 3 cards that fit used to get two dead arrows.
   const arrow =
-    'hidden md:flex absolute top-[56px] -translate-y-1/2 w-8 h-8 rounded-full bg-white shadow-md border border-gray-100 items-center justify-center text-gray-600 hover:text-gray-900 transition-opacity opacity-0 group-hover/cs:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500';
+    'hidden md:flex absolute top-[56px] -translate-y-1/2 w-8 h-8 rounded-full bg-white shadow-md border border-gray-100 items-center justify-center text-gray-600 hover:text-gray-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500';
 
   return (
     <div className="relative group/cs -mx-4">
       <div
         ref={ref}
-        className="px-4 flex gap-2.5 overflow-x-auto pb-1 scroll-smooth"
+        // overscroll-x-contain: at the last card iOS bounced the whole sheet sideways
+        // (same fix the category pills already have).
+        className="px-4 flex gap-2.5 overflow-x-auto overscroll-x-contain pb-1 scroll-smooth"
         style={{ scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' } as React.CSSProperties}
       >
         {products.map((p) => (
@@ -147,15 +152,15 @@ function CartSuggestionRow({
           </button>
         ))}
       </div>
-      {products.length > 2 && (
-        <>
-          <button type="button" onClick={() => scroll(-1)} aria-label="Scroll left" className={cn(arrow, 'left-1.5')}>
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button type="button" onClick={() => scroll(1)} aria-label="Scroll right" className={cn(arrow, 'right-1.5')}>
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </>
+      {edges.left && (
+        <button type="button" onClick={() => scroll(-1)} aria-label="Scroll left" className={cn(arrow, 'left-1.5')}>
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+      )}
+      {edges.right && (
+        <button type="button" onClick={() => scroll(1)} aria-label="Scroll right" className={cn(arrow, 'right-1.5')}>
+          <ChevronRight className="w-4 h-4" />
+        </button>
       )}
     </div>
   );
