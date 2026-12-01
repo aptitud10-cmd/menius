@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
+import { isReservedSlug } from '@/lib/reserved-slugs';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,8 +25,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ available: false, reason: 'invalid_chars' });
   }
 
-  const reserved = ['app', 'api', 'admin', 'www', 'mail', 'help', 'support', 'menius', 'demo', 'test', 'link', 'connect', 'counter', 'kds', 'login', 'signup', 'auth', 'onboarding', 'es', 'en'];
-  if (reserved.includes(slug)) {
+  if (isReservedSlug(slug)) {
     return NextResponse.json({ available: false, reason: 'reserved' });
   }
 

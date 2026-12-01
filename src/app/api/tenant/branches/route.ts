@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenant } from '@/lib/auth/get-tenant';
 import { hasPlanAccess } from '@/lib/auth/check-plan';
 import { createLogger } from '@/lib/logger';
+import { isReservedSlug } from '@/lib/reserved-slugs';
 
 const logger = createLogger('api:branches');
 
@@ -68,6 +69,9 @@ export async function POST(req: NextRequest) {
     const normalizedSlug = slug.trim().toLowerCase();
     if (!/^[a-z0-9]([a-z0-9-]{0,58}[a-z0-9])?$/.test(normalizedSlug)) {
       return NextResponse.json({ error: 'Slug inválido (solo letras, números y guiones, 2–60 caracteres)' }, { status: 400 });
+    }
+    if (isReservedSlug(normalizedSlug)) {
+      return NextResponse.json({ error: 'Ese slug está reservado, elige otro' }, { status: 400 });
     }
 
     const supabase = await createClient();

@@ -28,6 +28,7 @@ import { getStartOfDayUTC } from "@/lib/date-utils";
 import { broadcastOrderUpdate } from "@/lib/realtime/broadcast-order";
 import { nextCutoffInstant } from "@/lib/daily-menu";
 import { BUSY_CHOICES, BUSY_DURATION_MIN } from "@/lib/busy-mode";
+import { isReservedSlug } from "@/lib/reserved-slugs";
 
 /**
  * order_status_history solo tiene política de LECTURA para el dueño: con el
@@ -52,6 +53,9 @@ export async function createRestaurant(data: CreateRestaurantInput) {
   } = await supabase.auth.getUser();
   if (!user) return { error: "No autenticado" };
   if (await isDeviceSession(supabase)) return { error: "No disponible en la tablet" };
+
+  // Rutas del sitio (/blog, /es…): le taparían la tienda.
+  if (isReservedSlug(data.slug)) return { error: "Ese slug está reservado, elige otro" };
 
   // Check slug is unique
   const { data: existing } = await supabase
