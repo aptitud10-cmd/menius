@@ -889,22 +889,36 @@ export function CustomizationSheet({
             <Plus className="w-4 h-4 opacity-60" />
           )}
         </span>
-        <StableWeightLabel text={tName(opt, locale, defaultLocale)} bold={isSelected} />
-        {price !== 0 && (
-          <span
-            className={cn(
-              "text-[13px] font-medium tabular-nums",
-              extrasVisible && "ml-auto shrink-0",
-              isSelected ? "text-[#04241E]/80" : "text-gray-600",
+        {extrasVisible ? (
+          // En la grilla de 2 columnas el precio y el horario van debajo del nombre:
+          // al lado le quitaban ancho ("Sweet Potato Fries" en 3 líneas).
+          <span className="min-w-0 flex-1">
+            <StableWeightLabel text={tName(opt, locale, defaultLocale)} bold={isSelected} block />
+            {price !== 0 && (
+              <span className={cn("block text-[13px] font-medium tabular-nums", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
+                {priceLabel(price)}
+              </span>
             )}
-          >
-            {priceLabel(price)}
+            {hours && (
+              <span className={cn("block text-[13px] font-medium", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
+                {hours}
+              </span>
+            )}
           </span>
-        )}
-        {hours && (
-          <span className={cn("text-[13px] font-medium", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
-            {hours}
-          </span>
+        ) : (
+          <>
+            <StableWeightLabel text={tName(opt, locale, defaultLocale)} bold={isSelected} />
+            {price !== 0 && (
+              <span className={cn("text-[13px] font-medium tabular-nums", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
+                {priceLabel(price)}
+              </span>
+            )}
+            {hours && (
+              <span className={cn("text-[13px] font-medium", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
+                {hours}
+              </span>
+            )}
+          </>
         )}
       </button>
     );

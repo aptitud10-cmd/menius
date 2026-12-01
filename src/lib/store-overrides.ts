@@ -166,7 +166,7 @@ const OVERRIDES: Record<string, StoreOverrides> = {
     emailHeaderImageUrl: 'https://menius.app/email/buccaneer-header-v1.png',
     noteChips: BUCCANEER_NOTE_CHIPS,
     /** Prueba de Pedro 2026-12-01 con un solo plato antes de pasarlo al resto. */
-    extrasVisibleProductIds: ['6fcb9b14-e6fc-4542-ab68-291165b43763'], // BLT
+    extrasVisibleProductIds: ['565a2d35-5bea-4b9b-a990-710e9bab7169'], // Ham & Cheese Omelette
   },
   // Configuración para el nuevo modo de alta conversión (ejemplo)
   // ¡Recuerda reemplazar los IDs de producto con IDs reales de tu base de datos!
