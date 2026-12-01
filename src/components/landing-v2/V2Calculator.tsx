@@ -1,14 +1,15 @@
 'use client';
 
 import { useId, useState, type CSSProperties } from 'react';
-import { calcKeep, usd, type CalcCopy } from '@/lib/landing-v2-copy';
+import { calcKeep, type CalcCopy } from '@/lib/landing-v2-copy';
+import { usd } from '@/lib/pricing';
 
 const MIN = 1000;
 const MAX = 30000;
 const STEP = 500;
 const CHIPS = [15, 20, 25, 30] as const;
 
-/** Calculadora "What you keep": ventas en apps × comisión − tarjeta (~3%) − Pro. */
+/** Calculadora "What you keep": ventas en apps × comisión − tarjeta (~CALC_CARD_APPROX_PCT%) − Pro. */
 export function V2Calculator({ copy, proMonthly }: { copy: CalcCopy; proMonthly: number }) {
   const [sales, setSales] = useState(10000);
   const [pct, setPct] = useState<number>(20);
@@ -19,7 +20,8 @@ export function V2Calculator({ copy, proMonthly }: { copy: CalcCopy; proMonthly:
   const third = Math.round(r.third);
   const note = (third > 0 ? copy.note : copy.noteShort)
     .replace('{third}', usd(Math.abs(third)))
-    .replace('{breakeven}', usd(r.breakeven));
+    .replace('{breakeven}', usd(r.breakeven))
+    .replace('{pct}', String(pct));
   const p = (sales - MIN) / (MAX - MIN);
 
   return (
@@ -45,6 +47,7 @@ export function V2Calculator({ copy, proMonthly }: { copy: CalcCopy; proMonthly:
           </div>
           <div className="range-ends" aria-hidden="true">
             <span>{usd(MIN)}</span>
+            <span className="sep"> – </span>
             <span>{usd(MAX)}</span>
           </div>
         </div>
@@ -58,7 +61,6 @@ export function V2Calculator({ copy, proMonthly }: { copy: CalcCopy; proMonthly:
             ))}
           </div>
         </div>
-        <p className="calc-note no-m">{note}</p>
       </div>
       <div className="calc-out">
         <div className="ln"><span>{copy.commissionLine}</span><b>{usd(r.commission)}</b></div>
@@ -68,8 +70,8 @@ export function V2Calculator({ copy, proMonthly }: { copy: CalcCopy; proMonthly:
           <small>{copy.keepLabel}</small>
           <b>{usd(r.keep)}<span>{copy.perMonth}</span></b>
         </div>
-        <p className="calc-note only-m">{note}</p>
       </div>
+      <p className="calc-note">{note}</p>
     </div>
   );
 }

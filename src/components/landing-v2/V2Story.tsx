@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import type { CSSProperties } from 'react';
-import { usd, WEBSITE_PRICE, PRO_MONTHLY, type LandingV2Copy } from '@/lib/landing-v2-copy';
+import type { LandingV2Copy } from '@/lib/landing-v2-copy';
+import { usd, WEBSITE_ADDON, PRO_MONTHLY } from '@/lib/pricing';
 
 const IMG = '/landing/v2';
 /** Las capturas de teléfono son 600×1298 (390:844), mostradas a 220–290px. */
@@ -151,7 +152,7 @@ export function V2Site({ c }: { c: LandingV2Copy }) {
           <h2 className="h-b" id="lv2-site">{s.h2}</h2>
           <p className="lead">{s.lead}</p>
           <div className="site-price">
-            <b>{usd(WEBSITE_PRICE)}</b>
+            <b>{usd(WEBSITE_ADDON)}</b>
             <span>{s.priceNote}</span>
           </div>
         </div>

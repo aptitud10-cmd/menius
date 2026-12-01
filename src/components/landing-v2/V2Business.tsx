@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { PRO_MONTHLY, SETUP_TIERS, usd, type LandingV2Copy } from '@/lib/landing-v2-copy';
+import type { LandingV2Copy } from '@/lib/landing-v2-copy';
+import { PRO_MONTHLY, SETUP_TIERS, usd } from '@/lib/pricing';
 import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
 import { V2Calculator } from './V2Calculator';
 import { V2FaqItem, V2FeatureGroup } from './V2Accordion';
@@ -41,15 +42,14 @@ export function V2Month({ c }: { c: LandingV2Copy }) {
                 </tr>
               </thead>
               <tbody>
-                {m.cmpRows.flatMap((r) => [
-                  <tr key={`${r.label}-g`} className="grp" aria-hidden="true"><td colSpan={3}>{r.label}</td></tr>,
+                {m.cmpRows.map((r) => (
                   <tr key={r.label}>
-                    <th scope="row">{r.label}</th>
+                    <th scope="row"><span>{r.label}</span></th>
                     <td className="us">{r.us}</td>
                     <td>{r.apps}</td>
                     <td>{r.chownow}</td>
-                  </tr>,
-                ])}
+                  </tr>
+                ))}
               </tbody>
             </table>
             <p className="cmp-src">{m.cmpSource}</p>

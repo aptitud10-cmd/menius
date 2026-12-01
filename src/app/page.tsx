@@ -2,7 +2,8 @@ import { cookies } from 'next/headers';
 import type { Metadata, Viewport } from 'next';
 import { LandingV2 } from '@/components/landing-v2/LandingV2';
 import CrispChat from '@/components/CrispChat';
-import { getLandingV2Copy, resolveLandingV2Locale, PRO_MONTHLY, type LandingV2Locale } from '@/lib/landing-v2-copy';
+import { getLandingV2Copy, resolveLandingV2Locale, type LandingV2Locale } from '@/lib/landing-v2-copy';
+import { PRO_MONTHLY } from '@/lib/pricing';
 import { TRIAL_DAYS } from '@/lib/plans';
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app';

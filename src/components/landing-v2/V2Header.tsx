@@ -131,10 +131,7 @@ export function V2Hero({ c }: { c: LandingV2Copy }) {
         </div>
         <div className="hero-row">
           <div className="hero-copy">
-            <p className="lead">
-              <span className="no-m">{h.leadWide}</span>
-              <span className="only-mi">{h.leadPhone}</span>
-            </p>
+            <p className="lead">{h.lead}</p>
             <div className="hero-actions">
               <Link className="btn btn-primary" href="/signup">{c.nav.tryPro}</Link>
               <a className="tlink" href={talkHref()} target="_blank" rel="noopener noreferrer">{h.talk}</a>

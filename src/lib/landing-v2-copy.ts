@@ -5,10 +5,21 @@
  * ES = español neutro con tuteo. Los datos de la demo (The Grill House, Maria G.,
  * #021, horas, montos) son iguales en los dos idiomas: es el mismo pedido.
  *
- * Los precios del plan salen de plans.ts; los de setup y sitio web no están en
- * plans.ts (no son suscripción) y viven acá.
+ * Todos los montos y porcentajes salen de src/lib/pricing.ts: acá no se escribe
+ * ningún número de precio a mano.
  */
-import { PLANS, TRIAL_DAYS } from '@/lib/plans';
+import { TRIAL_DAYS } from '@/lib/plans';
+import {
+  APP_COMMISSION_RANGE,
+  CALC_CARD_APPROX_PCT,
+  CHOWNOW_PRICING,
+  FREE_PLAN_MAX_DISHES,
+  PRO_ANNUAL,
+  PRO_MONTHLY,
+  cardFeeLabel,
+  pctRange,
+  usd,
+} from '@/lib/pricing';
 
 export type LandingV2Locale = 'en' | 'es';
 
@@ -16,17 +27,6 @@ export type LandingV2Locale = 'en' | 'es';
 export function resolveLandingV2Locale(cookieValue: string | undefined): LandingV2Locale {
   return cookieValue === 'es' ? 'es' : 'en';
 }
-
-/** $1,490 — siempre con formato en-US (mismo resultado en servidor y cliente). */
-export function usd(n: number): string {
-  const abs = Math.round(Math.abs(n)).toLocaleString('en-US');
-  return `${n < 0 ? '−' : ''}$${abs}`;
-}
-
-export const PRO_MONTHLY = PLANS.pro.price.monthly;
-export const PRO_ANNUAL = PLANS.pro.price.annual;
-export const SETUP_TIERS = [299, 499, 899] as const;
-export const WEBSITE_PRICE = 1200;
 
 export interface CalcCopy {
   salesLabel: string;
@@ -36,7 +36,7 @@ export interface CalcCopy {
   proLine: string;
   keepLabel: string;
   perMonth: string;
-  /** Plantilla: {third} y {breakeven} se reemplazan con montos. */
+  /** Plantilla: {third} y {breakeven} se reemplazan con montos; {pct} con la comisión elegida. */
   note: string;
   /** Cuando mover un tercio todavía no cubre el plan. {third} = lo que falta. */
   noteShort: string;
@@ -68,8 +68,7 @@ export interface LandingV2Copy {
   hero: {
     h1: string;
     h1Voice: string;
-    leadWide: string;
-    leadPhone: string;
+    lead: string;
     talk: string;
     cue: string;
     counterAlt: string;
@@ -145,6 +144,10 @@ export interface LandingV2Copy {
 
 const pro = usd(PRO_MONTHLY);
 const proYear = usd(PRO_ANNUAL);
+const cardFee = cardFeeLabel();
+const appRange = pctRange(APP_COMMISSION_RANGE);
+const chownowMonthly = `${usd(CHOWNOW_PRICING.monthlyMin)}–${usd(CHOWNOW_PRICING.monthlyMax)}`;
+const chownowCard = cardFeeLabel(CHOWNOW_PRICING.card);
 
 const en: LandingV2Copy = {
   meta: {
@@ -167,8 +170,7 @@ const en: LandingV2Copy = {
   hero: {
     h1: 'Your own online ordering,',
     h1Voice: 'without the app cut.',
-    leadWide: `Delivery apps take up to 30% of every order. Orders from your own page go straight to your counter. ${pro} a month, 0% commission.`,
-    leadPhone: `Apps take up to 30%. Here, orders go straight to your counter. ${pro} a month, 0% commission.`,
+    lead: `Delivery apps take ${appRange} of every order. Orders from your own page go straight to your counter. ${pro} a month, 0% commission.`,
     talk: 'Talk to us',
     cue: 'Order #021 just came in at The Grill House. Follow it to the front door.',
     counterAlt: 'The Counter tablet with a new delivery order from Maria Gonzalez, ready to accept',
@@ -177,7 +179,7 @@ const en: LandingV2Copy = {
   zero: {
     h2: 'commission on every order. Delivery, pickup or dine-in.',
     perMonth: 'a month, flat. Month-to-month, no contract.',
-    small: 'You pay Stripe’s card fee, about 2.9% + 30¢. Your customer pays no extra service fee.',
+    small: `You pay Stripe’s card fee, about ${cardFee}. Your customer pays no extra service fee.`,
   },
   story: {
     h2: 'One order, start to finish.',
@@ -228,15 +230,15 @@ const en: LandingV2Copy = {
       salesLabel: 'Your monthly sales on delivery apps',
       chargeLabel: 'What the apps charge you',
       commissionLine: 'Commission you stop paying',
-      cardLine: 'Card processing (~3%)',
+      cardLine: `Card processing (approx. ${cardFee} per order)`,
       proLine: 'MENIUS Pro',
       keepLabel: 'You keep',
       perMonth: '/ month',
-      note: 'If all of those orders move to your page. Move a third and you keep about {third}. Below about {breakeven} a month in app sales, MENIUS doesn’t pay for itself on commission alone.',
-      noteShort: 'If all of those orders move to your page. Move a third and you’d still be about {third} short. Below about {breakeven} a month in app sales, MENIUS doesn’t pay for itself on commission alone.',
+      note: 'If all of those orders move to your page. Move a third and you keep about {third}. At a {pct}% app commission, below about {breakeven} a month in app sales MENIUS doesn’t pay for itself on commission alone.',
+      noteShort: 'If all of those orders move to your page. Move a third and you’d still be about {third} short. At a {pct}% app commission, below about {breakeven} a month in app sales MENIUS doesn’t pay for itself on commission alone.',
       chipsLabel: 'App commission',
     },
-    vsH3: 'Before you decide: side by side.',
+    vsH3: 'Your own ordering channel, alongside the apps.',
     verdict: 'Keep the apps for discovery. Move your regulars to direct.',
     diffs: [
       { b: 'No contract', t: 'Month-to-month. Leave any month.' },
@@ -245,13 +247,13 @@ const en: LandingV2Copy = {
     ],
     cmpHead: ['MENIUS Pro', 'Uber Eats / DoorDash', 'ChowNow'],
     cmpRows: [
-      { label: 'What you pay', us: `${pro} a month, flat`, apps: '15–30% of each order', chownow: '$249–$449 a month + setup' },
-      { label: 'Card processing', us: '~2.9% + 30¢ (Stripe)', apps: 'Part of the commission', chownow: '2.95% + 29¢' },
-      { label: 'Your customers', us: 'Yours', apps: 'Theirs', chownow: 'Yours' },
-      { label: 'Your brand', us: 'Your page, your domain', apps: 'Listed next to competitors', chownow: 'Branded site and app' },
+      { label: 'What you pay', us: `${pro} a month, flat`, apps: `${appRange} of each order`, chownow: `${chownowMonthly} a month + setup` },
+      { label: 'Card processing', us: `~${cardFee} (Stripe)`, apps: 'Part of the commission', chownow: chownowCard },
+      { label: 'Your customers', us: 'Yours', apps: 'The app keeps the customer relationship', chownow: 'Yours' },
+      { label: 'Your brand', us: 'Your page, your domain', apps: 'Listed in the app’s marketplace', chownow: 'Branded site and app' },
       { label: 'Contract', us: 'Month‑to‑month', apps: 'None', chownow: 'Monthly or annual, 30‑day notice' },
     ],
-    cmpSource: 'Sources: DoorDash and Uber Eats merchant pricing, 2026 (15–30% depending on plan). ChowNow pricing page (get.chownow.com/pricing), Nov 2026.',
+    cmpSource: `Sources: DoorDash and Uber Eats merchant pricing, 2026 (${appRange} depending on plan). ChowNow pricing page (get.chownow.com/pricing), Nov 2026.`,
     cmpCaption: 'MENIUS Pro compared with Uber Eats, DoorDash and ChowNow',
   },
   setup: {
@@ -287,7 +289,7 @@ const en: LandingV2Copy = {
     ],
     foot: [
       { b: 'Tablet and printer are yours.', t: ' You buy them; we tell you which ones work and set them up.' },
-      { b: 'Only need dine-in?', t: ' The Free plan takes dine-in orders for up to 15 dishes, cash only, free forever.' },
+      { b: 'Only need dine-in?', t: ` The Free plan takes dine-in orders for up to ${FREE_PLAN_MAX_DISHES} dishes, cash only, free forever.` },
     ],
   },
   faq: {
@@ -296,7 +298,7 @@ const en: LandingV2Copy = {
     side: 'Not here? Call or write to us, in English or Spanish.',
     items: [
       { q: 'Do I have to leave Uber Eats or DoorDash?', a: 'No. Keep them to reach new customers. MENIUS is for the people who already know you: your link goes on bags, receipts and your Google profile.' },
-      { q: 'Who pays the card fees?', a: 'You pay Stripe’s standard fee, about 2.9% + 30¢ per card payment, like any card terminal. MENIUS takes 0%, and your customer pays no extra service fee.' },
+      { q: 'Who pays the card fees?', a: `You pay Stripe’s standard fee, about ${cardFee} per card payment, like any card terminal. MENIUS takes 0%, and your customer pays no extra service fee.` },
       { q: 'What tablet and printer do I need?', a: 'To try it, none: the Counter runs in the browser of the phone, tablet or computer you already have. To print tickets, a thermal printer (Bluetooth or Star CloudPRNT). You buy them and they’re yours; we tell you which ones work.' },
       { q: 'Is there a contract?', a: 'No. Pro is month-to-month and you can cancel anytime. The annual plan is optional and includes free setup.' },
       { q: 'When do I get paid?', a: 'Card payments land in your own Stripe account. Stripe deposits to your bank, usually in 2 business days.' },
@@ -351,8 +353,7 @@ const es: LandingV2Copy = {
   hero: {
     h1: 'Tu propia página de pedidos,',
     h1Voice: 'sin pagar comisión.',
-    leadWide: `Las apps de delivery se quedan con hasta el 30% de cada pedido. Los pedidos de tu propia página llegan directo a tu mostrador. ${pro} al mes, 0% de comisión.`,
-    leadPhone: `Las apps cobran hasta el 30%. Aquí, los pedidos llegan directo a tu mostrador. ${pro} al mes, 0% de comisión.`,
+    lead: `Las apps de delivery se quedan con el ${appRange} de cada pedido. Los pedidos de tu propia página llegan directo a tu mostrador. ${pro} al mes, 0% de comisión.`,
     talk: 'Habla con nosotros',
     cue: 'Acaba de entrar el pedido #021 en The Grill House. Síguelo hasta la puerta.',
     counterAlt: 'La tablet Counter con un pedido nuevo de delivery de Maria Gonzalez, listo para aceptar',
@@ -361,7 +362,7 @@ const es: LandingV2Copy = {
   zero: {
     h2: 'de comisión en cada pedido. Delivery, para llevar o en el local.',
     perMonth: 'al mes, fijo. Mes a mes, sin contrato.',
-    small: 'Tú pagas la comisión de tarjeta de Stripe, cerca de 2.9% + 30¢. Tu cliente no paga ningún cargo extra por servicio.',
+    small: `Tú pagas la comisión de tarjeta de Stripe, cerca de ${cardFee}. Tu cliente no paga ningún cargo extra por servicio.`,
   },
   story: {
     h2: 'Un pedido, de principio a fin.',
@@ -412,15 +413,15 @@ const es: LandingV2Copy = {
       salesLabel: 'Tus ventas mensuales en apps de delivery',
       chargeLabel: 'Lo que te cobran las apps',
       commissionLine: 'Comisión que dejas de pagar',
-      cardLine: 'Tarjeta (~3%)',
+      cardLine: `Tarjeta (aprox. ${cardFee} por pedido)`,
       proLine: 'MENIUS Pro',
       keepLabel: 'Te quedas con',
       perMonth: '/ mes',
-      note: 'Si todos esos pedidos pasan a tu página. Si pasa un tercio, te quedas con unos {third}. Con menos de unos {breakeven} al mes en ventas por apps, MENIUS no se paga solo con la comisión que ahorras.',
-      noteShort: 'Si todos esos pedidos pasan a tu página. Si pasa solo un tercio, todavía te faltarían unos {third}. Con menos de unos {breakeven} al mes en ventas por apps, MENIUS no se paga solo con la comisión que ahorras.',
+      note: 'Si todos esos pedidos pasan a tu página. Si pasa un tercio, te quedas con unos {third}. Con una comisión de apps del {pct}%, por debajo de unos {breakeven} al mes en ventas por apps MENIUS no se paga solo con la comisión que ahorras.',
+      noteShort: 'Si todos esos pedidos pasan a tu página. Si pasa solo un tercio, todavía te faltarían unos {third}. Con una comisión de apps del {pct}%, por debajo de unos {breakeven} al mes en ventas por apps MENIUS no se paga solo con la comisión que ahorras.',
       chipsLabel: 'Comisión de las apps',
     },
-    vsH3: 'Antes de decidir: lado a lado.',
+    vsH3: 'Tu propio canal de pedidos, junto a las apps.',
     verdict: 'Usa las apps para que te descubran. Pasa a tus clientes de siempre al pedido directo.',
     diffs: [
       { b: 'Sin contrato', t: 'Mes a mes. Te vas el mes que quieras.' },
@@ -429,13 +430,13 @@ const es: LandingV2Copy = {
     ],
     cmpHead: ['MENIUS Pro', 'Uber Eats / DoorDash', 'ChowNow'],
     cmpRows: [
-      { label: 'Lo que pagas', us: `${pro} al mes, fijo`, apps: '15–30% de cada pedido', chownow: '$249–$449 al mes + instalación' },
-      { label: 'Procesamiento de tarjeta', us: '~2.9% + 30¢ (Stripe)', apps: 'Incluido en la comisión', chownow: '2.95% + 29¢' },
-      { label: 'Tus clientes', us: 'Tuyos', apps: 'De ellos', chownow: 'Tuyos' },
-      { label: 'Tu marca', us: 'Tu página, tu dominio', apps: 'Junto a tu competencia', chownow: 'Sitio y app con tu marca' },
+      { label: 'Lo que pagas', us: `${pro} al mes, fijo`, apps: `${appRange} de cada pedido`, chownow: `${chownowMonthly} al mes + instalación` },
+      { label: 'Procesamiento de tarjeta', us: `~${cardFee} (Stripe)`, apps: 'Incluido en la comisión', chownow: chownowCard },
+      { label: 'Tus clientes', us: 'Tuyos', apps: 'La app se queda con la relación con el cliente', chownow: 'Tuyos' },
+      { label: 'Tu marca', us: 'Tu página, tu dominio', apps: 'Dentro del catálogo de la app', chownow: 'Sitio y app con tu marca' },
       { label: 'Contrato', us: 'Mes a mes', apps: 'Ninguno', chownow: 'Mensual o anual, aviso de 30 días' },
     ],
-    cmpSource: 'Fuentes: precios para comercios de DoorDash y Uber Eats, 2026 (15–30% según el plan). Página de precios de ChowNow (get.chownow.com/pricing), nov. 2026.',
+    cmpSource: `Fuentes: precios para comercios de DoorDash y Uber Eats, 2026 (${appRange} según el plan). Página de precios de ChowNow (get.chownow.com/pricing), nov. 2026.`,
     cmpCaption: 'MENIUS Pro comparado con Uber Eats, DoorDash y ChowNow',
   },
   setup: {
@@ -471,7 +472,7 @@ const es: LandingV2Copy = {
     ],
     foot: [
       { b: 'La tablet y la impresora son tuyas.', t: ' Las compras tú; te decimos cuáles funcionan y las instalamos.' },
-      { b: '¿Solo necesitas pedidos en mesa?', t: ' El plan Free toma pedidos en mesa con hasta 15 platos, solo en efectivo, gratis para siempre.' },
+      { b: '¿Solo necesitas pedidos en mesa?', t: ` El plan Free toma pedidos en mesa con hasta ${FREE_PLAN_MAX_DISHES} platos, solo en efectivo, gratis para siempre.` },
     ],
   },
   faq: {
@@ -480,7 +481,7 @@ const es: LandingV2Copy = {
     side: '¿No está aquí? Llámanos o escríbenos, en inglés o en español.',
     items: [
       { q: '¿Tengo que dejar Uber Eats o DoorDash?', a: 'No. Quédate con ellas para llegar a clientes nuevos. MENIUS es para la gente que ya te conoce: tu enlace va en las bolsas, en los recibos y en tu perfil de Google.' },
-      { q: '¿Quién paga las comisiones de tarjeta?', a: 'Tú pagas la tarifa estándar de Stripe, cerca de 2.9% + 30¢ por pago con tarjeta, como con cualquier terminal. MENIUS cobra 0% y tu cliente no paga ningún cargo extra por servicio.' },
+      { q: '¿Quién paga las comisiones de tarjeta?', a: `Tú pagas la tarifa estándar de Stripe, cerca de ${cardFee} por pago con tarjeta, como con cualquier terminal. MENIUS cobra 0% y tu cliente no paga ningún cargo extra por servicio.` },
       { q: '¿Qué tablet e impresora necesito?', a: 'Para probarlo, ninguno: el Counter funciona en el navegador del celular, la tablet o la computadora que ya tienes. Para imprimir tickets, una impresora térmica (Bluetooth o Star CloudPRNT). Las compras tú y son tuyas; te decimos cuáles funcionan.' },
       { q: '¿Hay contrato?', a: 'No. Pro es mes a mes y puedes cancelar cuando quieras. El plan anual es opcional e incluye la configuración gratis.' },
       { q: '¿Cuándo recibo el dinero?', a: 'Los pagos con tarjeta llegan a tu propia cuenta de Stripe. Stripe deposita en tu banco, normalmente en 2 días hábiles.' },
@@ -522,11 +523,12 @@ export function getLandingV2Copy(locale: LandingV2Locale): LandingV2Copy {
 
 /** Cuentas de la calculadora (las mismas que muestra la maqueta: $10,000 al 20% → $1,551). */
 export function calcKeep(sales: number, appPct: number, proMonthly: number = PRO_MONTHLY) {
+  const cardRate = CALC_CARD_APPROX_PCT / 100;
   const commission = sales * (appPct / 100);
-  const card = sales * 0.03;
+  const card = sales * cardRate;
   const keep = commission - card - proMonthly;
   const third = commission / 3 - card / 3 - proMonthly;
   // Ventas por apps a partir de las cuales el ahorro cubre el plan, redondeado a $10.
-  const breakeven = Math.round(proMonthly / (appPct / 100 - 0.03) / 10) * 10;
+  const breakeven = Math.round(proMonthly / (appPct / 100 - cardRate) / 10) * 10;
   return { commission, card, keep, third, breakeven };
 }

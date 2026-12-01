@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { calcKeep, getLandingV2Copy, resolveLandingV2Locale, usd, type LandingV2Copy } from '@/lib/landing-v2-copy';
+import { calcKeep, getLandingV2Copy, resolveLandingV2Locale, type LandingV2Copy } from '@/lib/landing-v2-copy';
 import { PLANS } from '@/lib/plans';
+import { APP_COMMISSION_RANGE, CHOWNOW_PRICING, FREE_PLAN_MAX_DISHES, cardFeeLabel, pctRange, usd } from '@/lib/pricing';
 
 /** Todas las rutas de texto del diccionario, con su valor. */
 function leaves(obj: unknown, prefix = ''): [string, string][] {
@@ -45,9 +46,26 @@ describe('landing v2 — diccionario', () => {
 
   it('los precios salen de plans.ts', () => {
     const pro = usd(PLANS.pro.price.monthly);
-    expect(en.hero.leadWide).toContain(pro);
-    expect(es.hero.leadWide).toContain(pro);
+    expect(en.hero.lead).toContain(pro);
+    expect(es.hero.lead).toContain(pro);
     expect(en.pricing.altBold).toContain(usd(PLANS.pro.price.annual));
+  });
+
+  it('un solo rango de comisión de apps y una sola tarifa de tarjeta en todo el copy', () => {
+    const range = pctRange(APP_COMMISSION_RANGE);
+    for (const c of [en, es]) {
+      const text = leaves(c).map(([, v]) => v).join(' ');
+      expect(c.hero.lead).toContain(range);
+      expect(c.month.cmpRows[0].apps).toContain(range);
+      expect(text).not.toMatch(/up to 30%|hasta el 30%/i);
+      expect(c.zero.small).toContain(cardFeeLabel());
+      expect(c.month.calc.cardLine).toContain(cardFeeLabel());
+      expect(c.month.cmpRows[1].chownow).toBe(cardFeeLabel(CHOWNOW_PRICING.card));
+      expect(c.pricing.foot[1].t).toContain(String(FREE_PLAN_MAX_DISHES));
+      // La nota del equilibrio nombra la comisión elegida.
+      expect(c.month.calc.note).toContain('{pct}%');
+      expect(c.month.calc.noteShort).toContain('{pct}%');
+    }
   });
 });
 
