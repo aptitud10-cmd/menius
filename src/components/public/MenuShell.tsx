@@ -90,6 +90,7 @@ import { DietIcon } from "./DietIcon";
 import { prettyPhone, telHref } from "@/lib/phone-format";
 import { usablePaymentMethods } from "@/lib/payments/online-ready";
 import { DEEP_LINK_ATTR } from "./DeepLinkGuard";
+import { ActiveOrderPill } from "./ActiveOrderPill";
 import { uniqueTopic } from '@/lib/supabase/realtime-topic';
 interface ReviewStats {
   average: number;
@@ -240,6 +241,9 @@ export function MenuShell({
   const [hasMounted, setHasMounted] = useState(false);
   const [visitCount, setVisitCount] = useState(0);
   const [reorderDismissed, setReorderDismissed] = useState(false);
+  // Pedido en curso en este teléfono: la píldora "Your order" ocupa el lugar
+  // del banner de repetir (no se ofrece repetir algo que todavía no llegó).
+  const [hasActiveOrder, setHasActiveOrder] = useState(false);
   const [loyaltyData, setLoyaltyData] = useState<{
     points: number;
     config: { min_redeem_points: number; peso_per_point: number } | null;
@@ -3442,8 +3446,17 @@ export function MenuShell({
                   </div>
                 )}
 
+                {hasMounted && (
+                  <ActiveOrderPill
+                    slug={restaurant.slug}
+                    restaurantId={restaurant.id}
+                    locale={locale}
+                    onActiveChange={setHasActiveOrder}
+                  />
+                )}
+
                 {/* Reorder banner — shown when customer has a previous order here */}
-                {showReorderBanner && (
+                {showReorderBanner && !hasActiveOrder && (
                   <div className="mx-4 lg:mx-8 mt-3 lg:mt-5 flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#e6faf7] border border-[#b3efe6]">
                     <div className="w-9 h-9 rounded-xl bg-[#d0f7f1] flex items-center justify-center shrink-0">
                       <RotateCcw
