@@ -29,15 +29,47 @@ export const CALC_CARD_APPROX_PCT = 3;
 /** Comisión de Uber Eats / DoorDash según el plan del comercio. */
 export const APP_COMMISSION_RANGE = [15, 30] as const;
 
-/** ChowNow (get.chownow.com/pricing, nov. 2026). */
-export const CHOWNOW_PRICING = { monthlyMin: 249, monthlyMax: 449, card: { pct: 2.95, fixedCents: 29 } } as const;
+/**
+ * ChowNow (get.chownow.com/pricing, nov. 2026). `serviceFee`: lo que ChowNow le
+ * cobra al cliente por pedido (su FAQ de service charge, dic. 2026).
+ */
+export const CHOWNOW_PRICING = { monthlyMin: 249, monthlyMax: 449, card: { pct: 2.95, fixedCents: 29 }, serviceFee: 0.99 } as const;
 
 /** Platos del plan Free. */
 export const FREE_PLAN_MAX_DISHES = PLANS.free.limits.maxProducts;
 
+/** Tope de platos de cada tramo de SETUP_TIERS: ≤80, 81–200 y 201 o más. */
+export const SETUP_TIER_MAX_DISHES = [80, 200] as const;
+
+/** Tablet Android + impresora térmica, aproximado (los compra el restaurante, más impuestos). */
+export const EQUIPMENT_ESTIMATE = 700;
+
+/** Solo la impresora, para quien ya tiene una tablet Android. */
+export const PRINTER_ESTIMATE = 400;
+
+/** Ciudad de Nueva York: tope legal de la comisión de las apps de delivery (%). */
+export const NYC_DELIVERY_CAP_PCT = 15;
+
+/**
+ * Calculadora de la landing v3 (`/`): pedido promedio supuesto, el pedido de
+ * ejemplo de la tabla "en un solo pedido", el rango del slider de ventas y los
+ * porcentajes de comisión que se pueden elegir.
+ */
+export const CALC_AVG_ORDER = 35;
+export const CALC_EXAMPLE_ORDER = 40;
+export const CALC_SALES_RANGE = { min: 2000, max: 40000, step: 500, initial: 10000 } as const;
+export const CALC_APP_PCTS = [15, 20, 25, 30] as const;
+export const CALC_APP_PCT_DEFAULT = 20;
+
 /** $1,490 — siempre con formato en-US (mismo resultado en servidor y cliente). */
 export function usd(n: number): string {
   const abs = Math.round(Math.abs(n)).toLocaleString('en-US');
+  return `${n < 0 ? '−' : ''}$${abs}`;
+}
+
+/** $1,490.00 — con centavos, formato en-US. */
+export function usdCents(n: number): string {
+  const abs = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `${n < 0 ? '−' : ''}$${abs}`;
 }
 

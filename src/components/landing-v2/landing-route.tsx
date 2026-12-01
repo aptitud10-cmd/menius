@@ -1,11 +1,15 @@
-import { LandingV2 } from '@/components/landing-v2/LandingV2';
+import { LandingV3 } from '@/components/landing-v3/LandingV3';
 import CrispChat from '@/components/CrispChat';
 import { getLandingV2Copy, type LandingV2Locale } from '@/lib/landing-v2-copy';
 import { landingUrl } from '@/lib/landing-metadata';
 import { PRO_MONTHLY, usd } from '@/lib/pricing';
 import { TRIAL_DAYS } from '@/lib/plans';
 
-/** La landing completa en un idioma fijo (sin cookies: la ruta queda estática). */
+/**
+ * La landing completa en un idioma fijo (sin cookies: la ruta queda estática).
+ * Desde 2026-12-01 dibuja la landing v3 (maqueta v11); la metadata y el JSON-LD
+ * siguen saliendo del copy v2. Las demás páginas públicas siguen con landing-v2.
+ */
 export function LandingRoutePage({ locale }: { locale: LandingV2Locale }) {
   const isEs = locale === 'es';
   const m = getLandingV2Copy(locale).meta;
@@ -42,7 +46,7 @@ export function LandingRoutePage({ locale }: { locale: LandingV2Locale }) {
   };
 
   return (
-    <LandingV2 locale={locale}>
+    <LandingV3 locale={locale}>
       {/* <html lang> según la página (el layout raíz no ve la ruta sin volverse dinámico).
           En /: quien eligió español va a /es. proxy.ts ya redirige, pero el Service Worker
           (public/sw.js) puede responder / sin pasar por el servidor; esto cubre ese caso
@@ -58,6 +62,6 @@ export function LandingRoutePage({ locale }: { locale: LandingV2Locale }) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareAppSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(webSiteSchema) }} />
       <CrispChat desktopOnly />
-    </LandingV2>
+    </LandingV3>
   );
 }

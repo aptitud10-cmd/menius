@@ -12,7 +12,20 @@ const DISMISS_KEY = 'menius_sticky_cta_dismissed';
  * En celular el scroll NO vive en window: lo tiene el contenedor .root-scroll
  * (body scroll container, globals.css, ≤768px), así que se lee su scrollTop.
  */
-export function V2StickyCta({ b, t, cta, closeLabel }: { b: string; t: string; cta: string; closeLabel: string }) {
+export function V2StickyCta({
+  b,
+  t,
+  cta,
+  closeLabel,
+  root = '.lv2',
+}: {
+  b: string;
+  t: string;
+  cta: string;
+  closeLabel: string;
+  /** Clase raíz de la landing que lo usa ('.lv2' o '.lv3'): de ahí salen el scroller y el pie. */
+  root?: '.lv2' | '.lv3';
+}) {
   const [show, setShow] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
@@ -27,11 +40,11 @@ export function V2StickyCta({ b, t, cta, closeLabel }: { b: string; t: string; c
   useEffect(() => {
     if (dismissed) return;
     if (!window.matchMedia(PHONE_QUERY).matches) return;
-    const scroller = document.querySelector<HTMLElement>('.lv2.root-scroll');
+    const scroller = document.querySelector<HTMLElement>(`${root}.root-scroll`);
     const container = scroller && scroller.scrollHeight > scroller.clientHeight ? scroller : null;
     const target: HTMLElement | Window = container ?? window;
     const getY = () => (container ? container.scrollTop : window.scrollY);
-    const footer = document.querySelector('.lv2 .foot');
+    const footer = document.querySelector(`${root} .foot`);
 
     let pastHero = false;
     let atFooter = false;
@@ -60,7 +73,7 @@ export function V2StickyCta({ b, t, cta, closeLabel }: { b: string; t: string; c
       cancelAnimationFrame(raf);
       obs?.disconnect();
     };
-  }, [dismissed]);
+  }, [dismissed, root]);
 
   if (dismissed) return null;
 

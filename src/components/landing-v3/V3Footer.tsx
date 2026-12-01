@@ -1,0 +1,70 @@
+import Link from 'next/link';
+import { LANGUAGE_NAME, type LandingV3Copy, type LandingV3Locale } from '@/lib/landing-v3-copy';
+import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
+import { V3LangLink } from './V3Nav';
+
+/**
+ * Pie con "MENIUS gigante" (el de la landing oscura anterior, c0450952^), tal
+ * como lo trae la maqueta v11. El V2Footer actual es otro pie (claro, sin la
+ * palabra gigante), por eso no se reusa.
+ */
+export function V3Footer({ c, locale }: { c: LandingV3Copy; locale: LandingV3Locale }) {
+  const f = c.footer;
+  const wa = supportWhatsAppUrl();
+  const year = new Date().getFullYear();
+  return (
+    <footer className="foot">
+      <div className="giant-wrap" aria-hidden="true"><span className="giant">MENIUS</span></div>
+      <div className="foot-panel">
+        <div className="wrap">
+          <div className="foot-grid">
+            <div>
+              <p className="talk">{f.talk}</p>
+              <a className="phone-big" href={`tel:${SUPPORT_CONTACT.phoneE164}`}>{SUPPORT_CONTACT.phoneDisplay}</a>
+              <div className="contact">
+                {wa && <a href={wa}>WhatsApp</a>}
+                <a href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>
+              </div>
+            </div>
+            <div>
+              <h4>{f.product}</h4>
+              <ul>
+                <li><a href="#how">{f.how}</a></li>
+                <li><a href="#pricing">{f.pricing}</a></li>
+                <li><Link href="/the-grill-house">{f.demo}</Link></li>
+                <li><Link href="/setup-profesional">{f.setup}</Link></li>
+                <li><a href="#website">{f.website}</a></li>
+              </ul>
+            </div>
+            <div>
+              <h4>{f.company}</h4>
+              <ul>
+                <li><a href="#faq">{f.faq}</a></li>
+                <li><Link href="/blog">{f.blog}</Link></li>
+                <li><Link href="/status">{f.status}</Link></li>
+                <li><Link href="/login">{f.signIn}</Link></li>
+              </ul>
+            </div>
+            <div>
+              <h4>{f.legal}</h4>
+              <ul>
+                <li><Link href="/terms">{f.terms}</Link></li>
+                <li><Link href="/privacy">{f.privacy}</Link></li>
+                <li><Link href="/cookies">{f.cookies}</Link></li>
+                <li><Link href="/accessibility">{f.accessibility}</Link></li>
+              </ul>
+            </div>
+          </div>
+          <div className="foot-bottom">
+            <span>© {year} MENIUS LLC · <span>{f.tagline}</span></span>
+            <span className="lang-t">
+              {(['en', 'es'] as const).map((l) => (
+                <V3LangLink key={l} to={l} current={l === locale}>{LANGUAGE_NAME[l]}</V3LangLink>
+              ))}
+            </span>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+}
