@@ -184,9 +184,11 @@ export function CustomizationSheet({
 
   const groups =
     lazyModifiers?.modifier_groups ?? product.modifier_groups ?? [];
-  const { noteChips: noteChipRules, extrasVisibleProductIds, chipsGrid: chipsGridStore } = useStoreConfig();
-  /** Piloto: extras del buscador a la vista, agrupados por tipo. */
-  const extrasVisible = extrasVisibleProductIds?.includes(product.id) ?? false;
+  const { noteChips: noteChipRules, extrasVisibleProductIds, extrasVisibleCategoryIds, chipsGrid: chipsGridStore } = useStoreConfig();
+  /** Extras del buscador a la vista, agrupados por tipo (carnes, vegetales, quesos). */
+  const extrasVisible =
+    !!extrasVisibleProductIds?.includes(product.id) ||
+    (!!product.category_id && !!extrasVisibleCategoryIds?.includes(product.category_id));
   /** Opciones cortas en grilla de 2 columnas del mismo ancho, precio debajo. */
   const chipsGrid = !!chipsGridStore || extrasVisible;
   const noteChips = useMemo(

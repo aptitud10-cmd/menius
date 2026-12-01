@@ -77,6 +77,8 @@ export interface StoreOverrides {
    *  agrupados (carnes, vegetales, quesos) sin escribir, y las opciones cortas
    *  van en grilla de 2 columnas del mismo ancho en vez de píldoras sueltas. */
   extrasVisibleProductIds?: string[];
+  /** Lo mismo que extrasVisibleProductIds, para categorías enteras. */
+  extrasVisibleCategoryIds?: string[];
 
   /** Las opciones cortas (chips) de TODOS los platos van en grilla de 2
    *  columnas del mismo ancho, con el precio debajo, en vez de píldoras sueltas. */
@@ -173,6 +175,13 @@ const OVERRIDES: Record<string, StoreOverrides> = {
     chipsGrid: true,
     /** Prueba de Pedro 2026-12-01 con un solo plato antes de pasarlo al resto. */
     extrasVisibleProductIds: ['565a2d35-5bea-4b9b-a990-710e9bab7169'], // Ham & Cheese Omelette
+    /** Pedro 2026-12-01: extras a la vista en los sándwiches (18–26 escondidos
+     *  en el buscador por plato), paninis y wraps. */
+    extrasVisibleCategoryIds: [
+      ...SANDWICHES,
+      'c1000001-0000-0000-0000-000000000026', // Panini and Wrap Corner
+      '07945cb8-ad4d-4430-8f7e-c66748f57282', // Wraps & Burritos
+    ],
   },
   // Configuración para el nuevo modo de alta conversión (ejemplo)
   // ¡Recuerda reemplazar los IDs de producto con IDs reales de tu base de datos!
