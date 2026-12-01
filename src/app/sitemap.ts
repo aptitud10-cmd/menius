@@ -8,7 +8,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
 
   const staticPages: MetadataRoute.Sitemap = [
-    { url: url(), lastModified: now, changeFrequency: "weekly", priority: 1 },
+    // Landing en inglés (/) y español (/es), enlazadas con hreflang.
+    ...(["", "es"] as const).map((path) => ({
+      url: url(path),
+      lastModified: now,
+      changeFrequency: "weekly" as const,
+      priority: path ? 0.9 : 1,
+      alternates: { languages: { en: url(), es: url("es"), "x-default": url() } },
+    })),
     {
       url: url("signup"),
       lastModified: now,

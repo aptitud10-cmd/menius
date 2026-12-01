@@ -65,6 +65,7 @@ export function V2Nav({
             openLabel={c.nav.openMenu}
             closeLabel={c.nav.closeMenu}
             languageLabel={c.footer.language}
+            landing={!base}
             links={[
               { href: how, label: c.nav.how },
               { href: pricing, label: c.nav.pricing },

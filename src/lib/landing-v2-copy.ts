@@ -23,7 +23,10 @@ import {
 
 export type LandingV2Locale = 'en' | 'es';
 
-/** El idioma de la landing sale de la cookie `menius_locale`; inglés por defecto (como el middleware). */
+/** URL de la landing en cada idioma: `/` (inglés) y `/es` (español, con hreflang). */
+export const LANDING_PATHS: Record<LandingV2Locale, string> = { en: '/', es: '/es' };
+
+/** El idioma de las demás páginas públicas sale de la cookie `menius_locale`; inglés por defecto (como el middleware). */
 export function resolveLandingV2Locale(cookieValue: string | undefined): LandingV2Locale {
   return cookieValue === 'es' ? 'es' : 'en';
 }
@@ -254,8 +257,8 @@ const en: LandingV2Copy = {
       proLine: 'MENIUS Pro',
       keepLabel: 'You keep',
       perMonth: '/ month',
-      note: 'If all of those orders move to your page. Move a third and you keep about {third}. At a {pct}% app commission, below about {breakeven} a month in app sales MENIUS doesn’t pay for itself on commission alone.',
-      noteShort: 'If all of those orders move to your page. Move a third and you’d still be about {third} short. At a {pct}% app commission, below about {breakeven} a month in app sales MENIUS doesn’t pay for itself on commission alone.',
+      note: 'If all of those orders move to your page. Move a third and you keep about {third}. At a {pct}% app commission, below about {breakeven} a month in app sales, MENIUS doesn’t pay for itself on commission alone.',
+      noteShort: 'If all of those orders move to your page. Move a third and you’d still be about {third} short. At a {pct}% app commission, below about {breakeven} a month in app sales, MENIUS doesn’t pay for itself on commission alone.',
       chipsLabel: 'App commission',
     },
     vsH3: 'Your own ordering channel, alongside the apps.',
@@ -446,12 +449,12 @@ const es: LandingV2Copy = {
       proLine: 'MENIUS Pro',
       keepLabel: 'Te quedas con',
       perMonth: '/ mes',
-      note: 'Si todos esos pedidos pasan a tu página. Si pasa un tercio, te quedas con unos {third}. Con una comisión de apps del {pct}%, por debajo de unos {breakeven} al mes en ventas por apps MENIUS no se paga solo con la comisión que ahorras.',
-      noteShort: 'Si todos esos pedidos pasan a tu página. Si pasa solo un tercio, todavía te faltarían unos {third}. Con una comisión de apps del {pct}%, por debajo de unos {breakeven} al mes en ventas por apps MENIUS no se paga solo con la comisión que ahorras.',
+      note: 'Si todos esos pedidos pasan a tu página. Si pasa un tercio, te quedas con unos {third}. Con una comisión del {pct}%, por debajo de unos {breakeven} al mes en ventas por apps, MENIUS no se paga solo con la comisión que ahorras.',
+      noteShort: 'Si todos esos pedidos pasan a tu página. Si pasa solo un tercio, todavía te faltarían unos {third}. Con una comisión del {pct}%, por debajo de unos {breakeven} al mes en ventas por apps, MENIUS no se paga solo con la comisión que ahorras.',
       chipsLabel: 'Comisión de las apps',
     },
     vsH3: 'Tu propio canal de pedidos, junto a las apps.',
-    verdict: 'Usa las apps para que te descubran. Pasa a tus clientes de siempre al pedido directo.',
+    verdict: 'Usa las apps para que te descubran. Lleva a tus clientes de siempre al pedido directo.',
     diffs: [
       { b: 'Sin contrato', t: 'Mes a mes. Te vas el mes que quieras.' },
       { b: 'Tu lista de clientes', t: 'Los nombres y teléfonos se quedan contigo.' },
@@ -481,7 +484,7 @@ const es: LandingV2Copy = {
     lead: 'Al activar tu suscripción, en tu local o por videollamada.',
     steps: [
       { h: 'Cargamos tu menú y tus fotos.', p: 'Cada plato, opción y precio, revisado contigo.' },
-      { h: 'Instalamos tu tablet y tu impresora.', p: 'Las compras tú y son tuyas. Te decimos cuáles funcionan.' },
+      { h: 'Instalamos tu tablet y tu impresora.', p: 'Tú las compras y son tuyas. Te decimos cuáles funcionan.' },
       { h: 'Capacitamos a tu equipo.', p: 'En tu local o por videollamada, en inglés o en español.' },
       { h: 'Empiezas a vender.', p: 'Listo en 3 a 14 días, según tu menú.' },
     ],
@@ -507,7 +510,7 @@ const es: LandingV2Copy = {
       { title: 'Marketing', items: ['Correos automáticos, tú eliges cuáles', 'Fotos con IA para platos sin foto', 'Tu lista de clientes es tuya'] },
     ],
     foot: [
-      { b: 'La tablet y la impresora son tuyas.', t: ' Las compras tú; te decimos cuáles funcionan y las instalamos.' },
+      { b: 'La tablet y la impresora son tuyas.', t: ' Tú las compras; te decimos cuáles funcionan y las instalamos.' },
       { b: '¿Solo necesitas pedidos en mesa?', t: ` El plan Free toma pedidos en mesa con hasta ${FREE_PLAN_MAX_DISHES} platos, solo en efectivo, gratis para siempre.` },
     ],
   },
@@ -519,7 +522,7 @@ const es: LandingV2Copy = {
     items: [
       { q: '¿Tengo que dejar Uber Eats o DoorDash?', a: 'No. Quédate con ellas para llegar a clientes nuevos. MENIUS es para la gente que ya te conoce: tu enlace va en las bolsas, en los recibos y en tu perfil de Google.' },
       { q: '¿Quién paga las comisiones de tarjeta?', a: `Tú pagas la tarifa estándar de Stripe, cerca de ${cardFee} por pago con tarjeta, como con cualquier terminal. MENIUS cobra 0% y tu cliente no paga ningún cargo extra por servicio.` },
-      { q: '¿Qué tablet e impresora necesito?', a: 'Para probarlo, ninguno: el Counter funciona en el navegador del celular, la tablet o la computadora que ya tienes. Para imprimir tickets, una impresora térmica (Bluetooth o Star CloudPRNT). Las compras tú y son tuyas; te decimos cuáles funcionan.' },
+      { q: '¿Qué tablet e impresora necesito?', a: 'Para probarlo, no necesitas ninguna: el Counter funciona en el navegador del celular, la tablet o la computadora que ya tienes. Para imprimir tickets, una impresora térmica (Bluetooth o Star CloudPRNT). Tú las compras y son tuyas; te decimos cuáles funcionan.' },
       { q: '¿Hay contrato?', a: 'No. Pro es mes a mes y puedes cancelar cuando quieras. El plan anual es opcional e incluye la configuración gratis.' },
       { q: '¿Cuándo recibo el dinero?', a: 'Los pagos con tarjeta llegan a tu propia cuenta de Stripe. Stripe deposita en tu banco, normalmente en 2 días hábiles.' },
       { q: '¿Y si se cae el internet?', a: 'Tu página de pedidos vive en la nube. La tablet se pone al día cuando se reconecta, y un pedido que nadie acepta en 15 minutos se cancela y se reembolsa solo.' },
@@ -549,7 +552,7 @@ const es: LandingV2Copy = {
     cookies: 'Cookies',
     language: 'Idioma',
   },
-  sticky: { b: `${TRIAL_DAYS} días gratis`, t: 'Sin tarjeta.', close: 'Cerrar' },
+  sticky: { b: `${TRIAL_DAYS} días gratis`, t: 'Sin tarjeta. Sin contrato.', close: 'Cerrar' },
 };
 
 const COPY: Record<LandingV2Locale, LandingV2Copy> = { en, es };

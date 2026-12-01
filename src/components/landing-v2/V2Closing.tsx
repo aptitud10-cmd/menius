@@ -81,7 +81,7 @@ export function V2Footer({ c, locale, base = '' }: { c: LandingV2Copy; locale: L
         </div>
         <div className="foot-bottom">
           <span>© {year} MENIUS LLC</span>
-          <V2LocaleSwitch locale={locale} label={f.language} />
+          <V2LocaleSwitch locale={locale} label={f.language} landing={!base} />
         </div>
       </div>
     </footer>

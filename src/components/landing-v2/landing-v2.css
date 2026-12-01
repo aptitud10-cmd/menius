@@ -345,8 +345,8 @@ html:has(.lv2), body:has(.lv2) { background-color: #F6F1E7; }
 .lv2 .lang { display: inline; white-space: nowrap; }
 .lv2 .lang b { color: var(--ink); }
 /* — v2: el cambio de idioma es un botón; 44px de área táctil sin mover la línea — */
-.lv2 .lang button { display: inline-block; padding: 12px 14px 12px 10px; margin: -12px -14px -12px -10px; line-height: 20px; font-size: 14px; vertical-align: baseline; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
-.lv2 .lang button:hover { color: var(--ink); }
+.lv2 .lang button, .lv2 .lang a { display: inline-block; padding: 12px 14px 12px 10px; margin: -12px -14px -12px -10px; line-height: 20px; font-size: 14px; vertical-align: baseline; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
+.lv2 .lang button:hover, .lv2 .lang a:hover { color: var(--ink); }
 .lv2 .sticky-cta { display: none; }
 
 /* ================= Tablet (≤1100) ================= */

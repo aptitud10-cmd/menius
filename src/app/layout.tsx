@@ -198,7 +198,7 @@ export default async function RootLayout({
       <body className="bg-white text-gray-900 antialiased font-sans">
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{if(/(?:^|; )menius_locale=en(?:;|$)/.test(document.cookie))document.documentElement.lang='en'}catch(e){}`,
+            __html: `try{var p=location.pathname,l=null;if(p==='/es'||p.indexOf('/es/')===0)l='es';else if(p==='/'||/(?:^|; )menius_locale=en(?:;|$)/.test(document.cookie))l='en';if(l)document.documentElement.lang=l}catch(e){}`,
           }}
         />
         <a

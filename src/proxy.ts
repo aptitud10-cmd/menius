@@ -28,6 +28,21 @@ export async function proxy(request: NextRequest) {
     });
   }
 
+  // Landing: `/` es inglés y `/es` español (con hreflang). Quien tiene la cookie
+  // en español —o la pide su navegador en la primera visita— va a /es. Los bots
+  // sin Accept-Language: es reciben inglés y no se redirigen.
+  if (request.nextUrl.pathname === '/' && request.method === 'GET' && request.cookies.get('menius_locale')?.value === 'es') {
+    const esUrl = request.nextUrl.clone();
+    esUrl.pathname = '/es';
+    const redirect = NextResponse.redirect(esUrl, 307);
+    // Depende de la cookie: nunca en caché (next.config pone public, s-maxage en `/`).
+    redirect.headers.set('Cache-Control', 'private, no-store');
+    if (detectedLocale) {
+      redirect.cookies.set('menius_locale', detectedLocale, { path: '/', maxAge: 365 * 24 * 60 * 60, sameSite: 'lax' });
+    }
+    return redirect;
+  }
+
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,

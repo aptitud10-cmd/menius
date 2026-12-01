@@ -1,0 +1,61 @@
+import { LandingV2 } from '@/components/landing-v2/LandingV2';
+import CrispChat from '@/components/CrispChat';
+import { getLandingV2Copy, type LandingV2Locale } from '@/lib/landing-v2-copy';
+import { landingUrl } from '@/lib/landing-metadata';
+import { PRO_MONTHLY, usd } from '@/lib/pricing';
+import { TRIAL_DAYS } from '@/lib/plans';
+
+/** La landing completa en un idioma fijo (sin cookies: la ruta queda estática). */
+export function LandingRoutePage({ locale }: { locale: LandingV2Locale }) {
+  const isEs = locale === 'es';
+  const m = getLandingV2Copy(locale).meta;
+  const url = landingUrl(locale);
+
+  const softwareAppSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'MENIUS',
+    url,
+    inLanguage: locale,
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: 'Web, Android',
+    description: m.schemaDescription,
+    offers: {
+      '@type': 'Offer',
+      name: 'MENIUS Pro',
+      price: String(PRO_MONTHLY),
+      priceCurrency: 'USD',
+      description: isEs
+        ? `Plan Pro, ${usd(PRO_MONTHLY)} al mes, 0% de comisión. Prueba gratis de ${TRIAL_DAYS} días.`
+        : `Pro plan, ${usd(PRO_MONTHLY)} a month, 0% commission. ${TRIAL_DAYS}-day free trial.`,
+    },
+    author: { '@type': 'Organization', name: 'MENIUS' },
+  };
+
+  const webSiteSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'MENIUS',
+    url,
+    inLanguage: locale,
+    description: m.siteDescription,
+  };
+
+  return (
+    <LandingV2 locale={locale}>
+      {/* Quien eligió español va a /es. proxy.ts ya redirige, pero el Service Worker
+          (public/sw.js) puede responder / sin pasar por el servidor; esto cubre ese caso
+          antes de pintar. Sin la cookie (bots, inglés) no hace nada. */}
+      {isEs ? null : (
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(/(?:^|; )menius_locale=es(?:;|$)/.test(document.cookie))location.replace('/es'+location.search+location.hash)}catch(e){}`,
+          }}
+        />
+      )}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareAppSchema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(webSiteSchema) }} />
+      <CrispChat desktopOnly />
+    </LandingV2>
+  );
+}
