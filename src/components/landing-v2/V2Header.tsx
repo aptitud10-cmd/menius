@@ -5,6 +5,7 @@ import { LANDING_PATHS, exampleAlt, type LandingV2Copy, type LandingV2Locale } f
 import { ExampleTag } from './V2Story';
 import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
 import { V2MobileMenu } from './V2MobileMenu';
+import { V2NavLang } from './V2LocaleSwitch';
 
 /**
  * Foto real del mostrador (pendiente: la trae Pedro). Con null se ve la versión
@@ -60,6 +61,7 @@ export function V2Nav({
           <Link href="/demo">{c.nav.demo}</Link>
         </nav>
         <div className="nav-right">
+          <V2NavLang locale={locale} landing={!base} />
           <a className="nav-phone" href={TEL}>{SUPPORT_CONTACT.phoneDisplay}</a>
           {ctaSlot ?? <Link className="btn btn-primary btn-sm" href="/signup">{c.nav.tryPro}</Link>}
           <V2MobileMenu

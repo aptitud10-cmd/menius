@@ -97,6 +97,8 @@ html:has(.lv2), body:has(.lv2) { background-color: #F6F1E7; }
 .lv2 .nav-links a:hover { color: var(--ink); }
 .lv2 .nav-right { margin-left: auto; display: flex; align-items: center; gap: 24px; }
 .lv2 .nav-phone { font-size: 15px; font-weight: 600; text-decoration: none; font-variant-numeric: tabular-nums; }
+.lv2 .nav-lang { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; margin: 0 -12px 0 0; border-radius: 10px; font-size: 15px; font-weight: 500; color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+.lv2 .nav-lang:hover { color: var(--ink); background: var(--paper-2); }
 .lv2 .menu-btn { display: none; width: 44px; height: 44px; margin-right: -10px; border-radius: 50%; border: 0; align-items: center; justify-content: center; background: none; color: var(--ink); cursor: pointer; }
 .lv2 .menu-btn:active { background: var(--paper-2); }
 
@@ -430,6 +432,7 @@ html:has(.lv2), body:has(.lv2) { background-color: #F6F1E7; }
   .lv2 .nav { height: 64px; }
   .lv2 .nav .wrap { gap: 10px; }
   .lv2 .nav-phone { display: none; }
+  .lv2 .nav-lang { display: none; }
   .lv2 .nav-right { gap: 8px; }
   .lv2 .menu-btn { display: inline-flex; }
   .lv2 h1 { font-size: 54px; line-height: .96; }
