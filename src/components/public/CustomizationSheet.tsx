@@ -884,7 +884,7 @@ export function CustomizationSheet({
               ? "bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed"
               : isOffHours
                 ? "bg-gray-50 border-dashed border-gray-200 text-gray-500"
-                : "bg-white border-gray-200 text-gray-800 hover:border-gray-300 active:border-gray-400",
+                : "bg-white border-gray-400 text-gray-800 hover:border-gray-500 active:border-gray-600",
         )}
       >
         {/* The tick is not decoration: colour alone must not carry the
@@ -1388,7 +1388,7 @@ export function CustomizationSheet({
                               ? "bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed"
                               : isOffHours
                                 ? "bg-gray-50 border-dashed border-gray-200 text-gray-500"
-                                : "bg-white border-gray-200 text-gray-700 hover:border-gray-300 hover:shadow-xs active:border-gray-400",
+                                : "bg-white border-gray-400 text-gray-700 hover:border-gray-500 hover:shadow-xs active:border-gray-400",
                         )}
                       >
                         {isSelected && (
@@ -1544,7 +1544,7 @@ export function CustomizationSheet({
                         : "inline-flex min-h-[40px] px-3.5 rounded-full",
                       on
                         ? "border-brand-500 bg-[#e6faf7] text-[#04241E] font-semibold"
-                        : "border-gray-200 bg-white text-gray-700 font-medium hover:bg-gray-50 active:bg-gray-100",
+                        : "border-gray-400 bg-white text-gray-700 font-medium hover:bg-gray-50 active:bg-gray-100",
                     )}
                   >
                     {on ? (

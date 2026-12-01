@@ -570,7 +570,7 @@ export function AddonSearch({
                           ? "bg-brand-500 border-brand-500 text-[#04241E]"
                           : why
                             ? "bg-gray-50 border-dashed border-gray-200 text-gray-500 cursor-default"
-                            : "bg-white border-gray-200 text-gray-800 hover:border-gray-300 active:border-gray-400",
+                            : "bg-white border-gray-400 text-gray-800 hover:border-gray-500 active:border-gray-600",
                       )}
                     >
                       <span className="w-4 h-4 shrink-0 grid place-items-center" aria-hidden="true">
