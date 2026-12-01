@@ -4,7 +4,7 @@ import { exampleAlt, type LandingV2Copy, type LandingV2Locale } from '@/lib/land
 import { SUPPORT_CONTACT } from '@/lib/support-contact';
 import { Logo, talkHref } from './V2Header';
 import { LANDING_PATHS } from '@/lib/landing-v2-copy';
-import { ExampleTag, Stamp } from './V2Story';
+import { ExampleTag, Stamp, shotSrc } from './V2Story';
 import { V2LocaleSwitch } from './V2LocaleSwitch';
 
 export function V2Closing({ c }: { c: LandingV2Copy }) {
@@ -13,7 +13,7 @@ export function V2Closing({ c }: { c: LandingV2Copy }) {
     <section className="closing" aria-labelledby="lv2-closing">
       <div className="wrap closing-grid">
         <div>
-          <Stamp time="7:02" when={k.when} inv />
+          <Stamp time="7:02" when={k.when} inv lang={c.lang} />
           <h2 id="lv2-closing">
             {k.h2} <span className="voice">{k.h2Voice}</span>
           </h2>
@@ -26,7 +26,7 @@ export function V2Closing({ c }: { c: LandingV2Copy }) {
         <div className="shot">
           <div className="tablet">
             <div className="scr">
-              <Image src="/landing/v2/counter-next-v1.webp" alt={exampleAlt(c, k.alt)} width={1120} height={1380} quality={80} sizes="(max-width: 1100px) 276px, 450px" />
+              <Image src={shotSrc(c, 'counter-next')} alt={exampleAlt(c, k.alt)} width={1120} height={1380} quality={80} sizes="(max-width: 1100px) 276px, 450px" />
             </div>
           </div>
           <p className="cap"><ExampleTag label={c.example} /> {k.cap}</p>

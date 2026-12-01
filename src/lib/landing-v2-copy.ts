@@ -73,6 +73,8 @@ export const SOURCE_URLS = {
 } as const;
 
 export interface LandingV2Copy {
+  /** Idioma de las capturas del producto (public/landing/v2/*-v1.webp en, *-es-v1.webp es). */
+  lang: LandingV2Locale;
   /** Etiqueta de los datos de demo (The Grill House, Maria, #021…): no son clientes reales. */
   example: string;
   meta: { title: string; description: string; ogAlt: string; schemaDescription: string; siteDescription: string };
@@ -173,6 +175,7 @@ const chownowMonthly = `${usd(CHOWNOW_PRICING.monthlyMin)}–${usd(CHOWNOW_PRICI
 const chownowCard = cardFeeLabel(CHOWNOW_PRICING.card);
 
 const en: LandingV2Copy = {
+  lang: 'en',
   example: 'Example',
   meta: {
     title: 'Commission-free online ordering for restaurants',
@@ -379,6 +382,7 @@ const en: LandingV2Copy = {
 };
 
 const es: LandingV2Copy = {
+  lang: 'es',
   example: 'Ejemplo',
   meta: {
     title: 'Pedidos en línea sin comisión para restaurantes',
@@ -428,7 +432,7 @@ const es: LandingV2Copy = {
     },
     kitchen: {
       h3: 'La cocina lo ve en pantalla.',
-      p: 'Letra grande, “sin lechuga” en rojo y un toque en Listo cuando está terminado.',
+      p: 'Letra grande, lo que no lleva en rojo y un toque en Listo cuando está terminado.',
       fullAlt: 'Pantalla de cocina con el pedido #021 de Maria G.',
       cropAlt: 'El pedido #021 de Maria G. en la pantalla de cocina',
       allDayAlt: 'All Day: lo que la cocina tiene que preparar ahora',

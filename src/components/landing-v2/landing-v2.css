@@ -482,7 +482,11 @@ html:has(.lv2), body:has(.lv2) { background-color: #F6F1E7; }
   .lv2 .kds-allday { display: none; }
   .lv2 .kitchen .beat-head { margin-bottom: 36px; }
   .lv2 .hero h1 { font-size: 54px; }
-  .lv2 .hero-cue { display: none; }
+  /* En celular la caja del pedido #021 queda como una línea chica, para que la
+     etiqueta "Ejemplo" esté junto a la tablet de Maria (sin sello ni flecha). */
+  .lv2 .hero-cue { margin-top: 20px; padding: 0; border: 0; background: none; font-size: 14px; line-height: 1.45; }
+  .lv2 .hero-cue p { max-width: none; }
+  .lv2 .hero-cue .stamp, .lv2 .hero-cue .arrow { display: none; }
   .lv2 .chap-head { margin-bottom: 32px; }
   .lv2 .site-visual { margin: 0; padding: 0; height: 340px; overflow: hidden; border-radius: 20px; background: #E5DCCB; }
   .lv2 .site-visual .browser { display: none; }

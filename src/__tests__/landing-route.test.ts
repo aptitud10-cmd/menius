@@ -23,3 +23,11 @@ describe('landing — / y /es', () => {
     expect((landingMetadata('en').openGraph as { locale?: string }).locale).toBe('en_US');
   });
 });
+
+describe('landing — imagen al compartir', () => {
+  it('cada idioma usa su propia imagen', () => {
+    const img = (l: 'en' | 'es') => ((landingMetadata(l).openGraph as { images?: { url: string }[] }).images ?? [])[0]?.url;
+    expect(img('en')).toBe(url('opengraph-image'));
+    expect(img('es')).toBe(url('es/opengraph-image'));
+  });
+});

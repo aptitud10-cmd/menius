@@ -13,6 +13,8 @@ export function landingMetadata(locale: LandingV2Locale): Metadata {
   // El layout raíz agrega " | MENIUS" (title.template).
   const ogTitle = `${m.title} | MENIUS`;
   const url = landingUrl(locale);
+  // Cada idioma con su imagen: src/app/opengraph-image.tsx y src/app/es/opengraph-image.tsx.
+  const ogImage = siteUrl(locale === 'es' ? 'es/opengraph-image' : 'opengraph-image');
 
   return {
     title: m.title,
@@ -29,13 +31,13 @@ export function landingMetadata(locale: LandingV2Locale): Metadata {
       description: m.description,
       locale: locale === 'es' ? 'es_US' : 'en_US',
       alternateLocale: locale === 'es' ? ['en_US'] : ['es_US'],
-      images: [{ url: siteUrl('opengraph-image'), width: 1200, height: 630, alt: m.ogAlt }],
+      images: [{ url: ogImage, width: 1200, height: 630, alt: m.ogAlt }],
     },
     twitter: {
       card: 'summary_large_image',
       title: ogTitle,
       description: m.description,
-      images: [siteUrl('opengraph-image')],
+      images: [ogImage],
     },
   };
 }

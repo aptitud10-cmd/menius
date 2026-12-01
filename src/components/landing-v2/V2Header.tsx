@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import Image, { getImageProps } from 'next/image';
 import Link from 'next/link';
 import { LANDING_PATHS, exampleAlt, type LandingV2Copy, type LandingV2Locale } from '@/lib/landing-v2-copy';
-import { ExampleTag } from './V2Story';
+import { ExampleTag, shotSrc } from './V2Story';
 import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
 import { V2MobileMenu } from './V2MobileMenu';
 import { V2NavLang } from './V2LocaleSwitch';
@@ -16,7 +16,6 @@ import { V2NavLang } from './V2LocaleSwitch';
 export const HERO_PHOTO: string | null = null;
 const HERO_PHOTO_SIZE = { width: 1600, height: 2000 };
 
-const IMG = '/landing/v2';
 const TEL = `tel:${SUPPORT_CONTACT.phoneE164}`;
 
 export function talkHref(): string {
@@ -91,25 +90,25 @@ export function V2Nav({
 }
 
 /** Captura del Counter con el #021: una imagen distinta por corte (celular / tablet / desktop). */
-function HeroCounter({ alt }: { alt: string }) {
+function HeroCounter({ c, alt }: { c: LandingV2Copy; alt: string }) {
   const common = { alt, quality: 80 } as const;
   const phone = getImageProps({
     ...common,
-    src: `${IMG}/counter-hero-phone-v1.webp`,
+    src: shotSrc(c, 'counter-hero-phone'),
     width: 780,
     height: 1132,
     sizes: 'calc(100vw - 48px)',
   }).props;
   const tablet = getImageProps({
     ...common,
-    src: `${IMG}/counter-hero-tablet-v1.webp`,
+    src: shotSrc(c, 'counter-hero-tablet'),
     width: 1120,
     height: 1120,
     sizes: 'calc(100vw - 88px)',
   }).props;
   const desktop = getImageProps({
     ...common,
-    src: `${IMG}/counter-hero-desktop-v1.webp`,
+    src: shotSrc(c, 'counter-hero-desktop'),
     width: 2360,
     height: 854,
     sizes: '(min-width: 1281px) 1176px, calc(100vw - 104px)',
@@ -144,7 +143,7 @@ export function V2Hero({ c }: { c: LandingV2Copy }) {
             </div>
           </div>
           <div className="hero-cue">
-            <span className="stamp">7:02<small>PM</small></span>
+            <span className="stamp">7:02<small>{c.lang === 'es' ? 'p. m.' : 'PM'}</small></span>
             <p><ExampleTag label={c.example} /> {h.cue}</p>
             <span className="arrow" aria-hidden="true">↓</span>
           </div>
@@ -160,7 +159,7 @@ export function V2Hero({ c }: { c: LandingV2Copy }) {
             />
             <div className="tablet">
               <div className="scr">
-                <Image src={`${IMG}/counter-hero-tablet-v1.webp`} alt={exampleAlt(c, h.counterAlt)} width={1120} height={1120} quality={80} sizes="(max-width: 640px) calc(100vw - 48px), 312px" />
+                <Image src={shotSrc(c, 'counter-hero-tablet')} alt={exampleAlt(c, h.counterAlt)} width={1120} height={1120} quality={80} sizes="(max-width: 640px) calc(100vw - 48px), 312px" />
               </div>
             </div>
           </div>
@@ -168,7 +167,7 @@ export function V2Hero({ c }: { c: LandingV2Copy }) {
           <div className="hero-shot">
             <div className="tablet">
               <div className="scr">
-                <HeroCounter alt={exampleAlt(c, h.counterAlt)} />
+                <HeroCounter c={c} alt={exampleAlt(c, h.counterAlt)} />
               </div>
             </div>
           </div>
