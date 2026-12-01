@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { LandingV2Copy } from '@/lib/landing-v2-copy';
+import { SOURCE_URLS, type LandingV2Copy } from '@/lib/landing-v2-copy';
 import { PRO_MONTHLY, SETUP_TIERS, usd } from '@/lib/pricing';
 import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
 import { V2Calculator } from './V2Calculator';
@@ -52,7 +52,16 @@ export function V2Month({ c }: { c: LandingV2Copy }) {
                 ))}
               </tbody>
             </table>
-            <p className="cmp-src">{m.cmpSource}</p>
+            <p className="cmp-src">
+              {m.cmpSources.lead}{' '}
+              <a href={SOURCE_URLS.uber} target="_blank" rel="noopener noreferrer">{m.cmpSources.uber}</a>
+              {' · '}
+              <a href={SOURCE_URLS.doordash} target="_blank" rel="noopener noreferrer">{m.cmpSources.doordash}</a>
+              {' · '}
+              <a href={SOURCE_URLS.chownow} target="_blank" rel="noopener noreferrer">{m.cmpSources.chownow}</a>
+              {' — '}
+              {m.cmpSources.checked} {m.cmpSources.rangeNote}
+            </p>
           </div>
         </div>
       </div>

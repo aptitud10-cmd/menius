@@ -30,7 +30,7 @@ Reglas:
 
 ## Bloque B — Credibilidad → commit `feat(landing): ejemplos marcados, slot de testimonios y fuentes con link`
 - [ ] B1 Chip "Example" / "Ejemplo" en el hero cue, el lead de la historia, el sitio y el cierre, y "Example" en los `alt` de las imágenes de demo.
-- [ ] B2 `src/lib/social-proof.ts` (array vacío y tipado) + `V2SocialProof.tsx` (devuelve `null` si está vacío), montado entre Pricing y FAQ. Test: vacío → `null`.
+- [ ] B2 `src/lib/landing-testimonials.ts` (array vacío y tipado) + `V2SocialProof.tsx` (devuelve `null` si está vacío), montado entre Pricing y FAQ. Test: vacío → `null`.
 - [ ] B3 Fuentes con link y fecha. Verificar que las 3 URLs respondan (con pocas requests).
 - [ ] B.qa Build + lint + tests.
 

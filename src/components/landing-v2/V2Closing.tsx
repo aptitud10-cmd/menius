@@ -1,9 +1,9 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import type { LandingV2Copy, LandingV2Locale } from '@/lib/landing-v2-copy';
+import { exampleAlt, type LandingV2Copy, type LandingV2Locale } from '@/lib/landing-v2-copy';
 import { SUPPORT_CONTACT } from '@/lib/support-contact';
 import { Logo, talkHref } from './V2Header';
-import { Stamp } from './V2Story';
+import { ExampleTag, Stamp } from './V2Story';
 import { V2LocaleSwitch } from './V2LocaleSwitch';
 
 export function V2Closing({ c }: { c: LandingV2Copy }) {
@@ -25,10 +25,10 @@ export function V2Closing({ c }: { c: LandingV2Copy }) {
         <div className="shot">
           <div className="tablet">
             <div className="scr">
-              <Image src="/landing/v2/counter-next-v1.webp" alt={k.alt} width={1120} height={1380} quality={80} sizes="(max-width: 1100px) 276px, 450px" />
+              <Image src="/landing/v2/counter-next-v1.webp" alt={exampleAlt(c, k.alt)} width={1120} height={1380} quality={80} sizes="(max-width: 1100px) 276px, 450px" />
             </div>
           </div>
-          <p className="cap">{k.cap}</p>
+          <p className="cap"><ExampleTag label={c.example} /> {k.cap}</p>
         </div>
       </div>
     </section>

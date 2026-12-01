@@ -23,7 +23,7 @@ Scope cerrado: solo lo que figura acá.
 | `src/lib/pricing.ts` | **NUEVO**: fuente única de números para la landing |
 | `src/lib/plans.ts` | Precio de Pro y límites del plan Free (solo lectura) |
 | `src/lib/landing-v2-copy.ts` | Copy EN + ES y `calcKeep()` |
-| `src/lib/social-proof.ts` | **NUEVO**: array de testimonios, vacío |
+| `src/lib/landing-testimonials.ts` | **NUEVO**: array de testimonios, vacío |
 | `src/components/landing-v2/*` | Secciones: `V2Header` (hero), `V2Story`, `V2Business`, `V2Calculator`, `V2Closing`, `V2LocaleSwitch`, `V2MobileMenu`, `landing-v2.css` |
 | `src/components/landing-v2/V2SocialProof.tsx` | **NUEVO** |
 | `src/app/layout.tsx` | Script inline que corrige `<html lang>` |
@@ -70,7 +70,7 @@ El prompt original salió del texto extraído del HTML. Resultado de la revisió
 
 ### Bloque B — Credibilidad
 - **B1.** Etiqueta discreta **"Example" / "Ejemplo"** (chip chico, mismo estilo de texto secundario) en: el cue del hero (#021 The Grill House), el lead de la historia (Maria, #021), la sección del sitio (thegrillhouse.com) y el cierre (#022 Sofia). Cada imagen con datos de demo lleva "Example" en su `alt`.
-- **B2.** `<V2SocialProof />` lee `SOCIAL_PROOF` de `src/lib/social-proof.ts`: `{ quote, name, role, restaurant, logoSrc?, href? }[]`, de 1 a 3 elementos. **Con el array vacío devuelve `null`** (sin sección, sin título, sin espacio). Va entre Pricing y FAQ. Sin testimonios inventados: el array se commitea vacío.
+- **B2.** `<V2SocialProof />` lee `LANDING_TESTIMONIALS` de `src/lib/landing-testimonials.ts`: `{ quote, name, role, restaurant, logoSrc?, href? }[]`, de 1 a 3 elementos. **Con el array vacío devuelve `null`** (sin sección, sin título, sin espacio). Va entre Pricing y FAQ. Sin testimonios inventados: el array se commitea vacío.
 - **B3.** Fuentes de la tabla: cada competidor con link (`rel="noopener"`, `target="_blank"`) y fecha. "Sources: Uber Eats merchant pricing · DoorDash merchant pricing · ChowNow pricing — checked Nov 2026." Las URLs se verifican antes de commitear. El texto va a 14px, separado de la tabla, y legible en celular.
 
 ### Bloque C — Español en `/es`

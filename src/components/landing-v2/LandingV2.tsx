@@ -6,6 +6,7 @@ import { V2Site, V2Story, V2Zero } from './V2Story';
 import { V2Faq, V2Month, V2Pricing, V2Setup } from './V2Business';
 import { V2Closing, V2Footer } from './V2Closing';
 import { V2StickyCta } from './V2StickyCta';
+import { V2SocialProof } from './V2SocialProof';
 import './landing-v2.css';
 
 /**
@@ -28,6 +29,7 @@ export function LandingV2({ locale, children }: { locale: LandingV2Locale; child
         <V2Month c={c} />
         <V2Setup c={c} />
         <V2Pricing c={c} />
+        <V2SocialProof c={c} />
         <V2Faq c={c} />
         <V2Closing c={c} />
       </main>

@@ -53,7 +53,25 @@ export interface FeatureGroup {
   items: string[];
 }
 
+export interface SourcesCopy {
+  lead: string;
+  uber: string;
+  doordash: string;
+  chownow: string;
+  checked: string;
+  rangeNote: string;
+}
+
+/** Páginas de precios citadas en la tabla comparativa. */
+export const SOURCE_URLS = {
+  uber: 'https://merchants.ubereats.com/us/en/pricing/',
+  doordash: 'https://merchants.doordash.com/en-us/pricing',
+  chownow: 'https://get.chownow.com/pricing/',
+} as const;
+
 export interface LandingV2Copy {
+  /** Etiqueta de los datos de demo (The Grill House, Maria, #021…): no son clientes reales. */
+  example: string;
   meta: { title: string; description: string; ogAlt: string; schemaDescription: string; siteDescription: string };
   nav: {
     how: string;
@@ -95,7 +113,7 @@ export interface LandingV2Copy {
     diffs: { b: string; t: string }[];
     cmpHead: [string, string, string];
     cmpRows: { label: string; us: string; apps: string; chownow: string }[];
-    cmpSource: string;
+    cmpSources: SourcesCopy;
     cmpCaption: string;
   };
   setup: {
@@ -121,6 +139,7 @@ export interface LandingV2Copy {
     groups: FeatureGroup[];
     foot: { b: string; t: string }[];
   };
+  proof: { label: string; h2: string };
   faq: { label: string; h2: string; side: string; items: QA[] };
   closing: { when: string; h2: string; h2Voice: string; small: string; cap: string; alt: string };
   footer: {
@@ -150,6 +169,7 @@ const chownowMonthly = `${usd(CHOWNOW_PRICING.monthlyMin)}–${usd(CHOWNOW_PRICI
 const chownowCard = cardFeeLabel(CHOWNOW_PRICING.card);
 
 const en: LandingV2Copy = {
+  example: 'Example',
   meta: {
     title: 'Commission-free online ordering for restaurants',
     description: `Your own ordering page, a Counter tablet that rings, printed tickets and a kitchen screen. ${pro} a month, 0% commission. ${TRIAL_DAYS}-day free trial.`,
@@ -253,7 +273,14 @@ const en: LandingV2Copy = {
       { label: 'Your brand', us: 'Your page, your domain', apps: 'Listed in the app’s marketplace', chownow: 'Branded site and app' },
       { label: 'Contract', us: 'Month‑to‑month', apps: 'None', chownow: 'Monthly or annual, 30‑day notice' },
     ],
-    cmpSource: `Sources: DoorDash and Uber Eats merchant pricing, 2026 (${appRange} depending on plan). ChowNow pricing page (get.chownow.com/pricing), Nov 2026.`,
+    cmpSources: {
+      lead: 'Sources:',
+      uber: 'Uber Eats merchant pricing',
+      doordash: 'DoorDash merchant pricing',
+      chownow: 'ChowNow pricing',
+      checked: 'checked Nov 2026.',
+      rangeNote: `App commission runs ${appRange} depending on the plan.`,
+    },
     cmpCaption: 'MENIUS Pro compared with Uber Eats, DoorDash and ChowNow',
   },
   setup: {
@@ -292,6 +319,7 @@ const en: LandingV2Copy = {
       { b: 'Only need dine-in?', t: ` The Free plan takes dine-in orders for up to ${FREE_PLAN_MAX_DISHES} dishes, cash only, free forever.` },
     ],
   },
+  proof: { label: 'From owners', h2: 'What owners say.' },
   faq: {
     label: 'Any time',
     h2: 'Questions owners ask.',
@@ -333,6 +361,7 @@ const en: LandingV2Copy = {
 };
 
 const es: LandingV2Copy = {
+  example: 'Ejemplo',
   meta: {
     title: 'Pedidos en línea sin comisión para restaurantes',
     description: `Tu propia página de pedidos, una tablet que suena, tickets impresos y pantalla de cocina. ${pro} al mes, 0% de comisión. Prueba gratis de ${TRIAL_DAYS} días.`,
@@ -436,7 +465,14 @@ const es: LandingV2Copy = {
       { label: 'Tu marca', us: 'Tu página, tu dominio', apps: 'Dentro del catálogo de la app', chownow: 'Sitio y app con tu marca' },
       { label: 'Contrato', us: 'Mes a mes', apps: 'Ninguno', chownow: 'Mensual o anual, aviso de 30 días' },
     ],
-    cmpSource: `Fuentes: precios para comercios de DoorDash y Uber Eats, 2026 (${appRange} según el plan). Página de precios de ChowNow (get.chownow.com/pricing), nov. 2026.`,
+    cmpSources: {
+      lead: 'Fuentes:',
+      uber: 'precios de Uber Eats para comercios',
+      doordash: 'precios de DoorDash para comercios',
+      chownow: 'precios de ChowNow',
+      checked: 'consultadas en nov. 2026.',
+      rangeNote: `La comisión de las apps va del ${appRange} según el plan.`,
+    },
     cmpCaption: 'MENIUS Pro comparado con Uber Eats, DoorDash y ChowNow',
   },
   setup: {
@@ -475,6 +511,7 @@ const es: LandingV2Copy = {
       { b: '¿Solo necesitas pedidos en mesa?', t: ` El plan Free toma pedidos en mesa con hasta ${FREE_PLAN_MAX_DISHES} platos, solo en efectivo, gratis para siempre.` },
     ],
   },
+  proof: { label: 'De los dueños', h2: 'Lo que dicen los dueños.' },
   faq: {
     label: 'Cuando quieras',
     h2: 'Lo que preguntan los dueños.',
@@ -519,6 +556,11 @@ const COPY: Record<LandingV2Locale, LandingV2Copy> = { en, es };
 
 export function getLandingV2Copy(locale: LandingV2Locale): LandingV2Copy {
   return COPY[locale];
+}
+
+/** Alt de una captura con datos de demo: "Example: …" / "Ejemplo: …". */
+export function exampleAlt(c: LandingV2Copy, alt: string): string {
+  return `${c.example}: ${alt}`;
 }
 
 /** Cuentas de la calculadora (las mismas que muestra la maqueta: $10,000 al 20% → $1,551). */

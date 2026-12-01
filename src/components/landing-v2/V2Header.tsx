@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import Image, { getImageProps } from 'next/image';
 import Link from 'next/link';
-import type { LandingV2Copy, LandingV2Locale } from '@/lib/landing-v2-copy';
+import { exampleAlt, type LandingV2Copy, type LandingV2Locale } from '@/lib/landing-v2-copy';
+import { ExampleTag } from './V2Story';
 import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
 import { V2MobileMenu } from './V2MobileMenu';
 
@@ -139,7 +140,7 @@ export function V2Hero({ c }: { c: LandingV2Copy }) {
           </div>
           <div className="hero-cue">
             <span className="stamp">7:02<small>PM</small></span>
-            <p>{h.cue}</p>
+            <p><ExampleTag label={c.example} /> {h.cue}</p>
             <span className="arrow" aria-hidden="true">↓</span>
           </div>
         </div>
@@ -154,7 +155,7 @@ export function V2Hero({ c }: { c: LandingV2Copy }) {
             />
             <div className="tablet">
               <div className="scr">
-                <Image src={`${IMG}/counter-hero-tablet-v1.webp`} alt={h.counterAlt} width={1120} height={1120} quality={80} sizes="(max-width: 640px) calc(100vw - 48px), 312px" />
+                <Image src={`${IMG}/counter-hero-tablet-v1.webp`} alt={exampleAlt(c, h.counterAlt)} width={1120} height={1120} quality={80} sizes="(max-width: 640px) calc(100vw - 48px), 312px" />
               </div>
             </div>
           </div>
@@ -162,7 +163,7 @@ export function V2Hero({ c }: { c: LandingV2Copy }) {
           <div className="hero-shot">
             <div className="tablet">
               <div className="scr">
-                <HeroCounter alt={h.counterAlt} />
+                <HeroCounter alt={exampleAlt(c, h.counterAlt)} />
               </div>
             </div>
           </div>
