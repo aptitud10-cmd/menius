@@ -18,6 +18,7 @@ import {
 import { loadTicketData, loadTestTicketData } from '@/lib/printing/load-ticket';
 import { renderTicketPng, renderTestTicketPng } from '@/lib/printing/render-ticket';
 import { pngToStarPrnt } from '@/lib/printing/starprnt';
+import { warmRenderer } from '@/lib/printing/render-png';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -116,7 +117,11 @@ export async function POST(req: NextRequest, props: Ctx) {
   if (!printer) return notFound();
   const body: unknown = await req.json().catch(() => ({}));
   try {
-    return NextResponse.json(await handlePoll(printer, body, makeStore()));
+    const res = await handlePoll(printer, body, makeStore());
+    // Hay ticket: el GET llega enseguida. Que encuentre el render ya cargado
+    // (en frío la primera carga suma varios segundos). Si falla, el GET reintenta.
+    if (res.jobReady) await warmRenderer().catch(() => undefined);
+    return NextResponse.json(res);
   } catch (err: unknown) {
     logger.error('poll failed', { printerId: printer.id, message: err instanceof Error ? err.message : String(err) });
     captureError(err, { route: 'cloudprnt/poll', printerId: printer.id });
@@ -142,12 +147,14 @@ export async function GET(req: NextRequest, props: Ctx) {
     return notFound();
   }
   try {
+    const t0 = Date.now();
     const png = await renderJob(job);
     if (!png) {
       logger.error('ticket data missing', { jobId: job.id });
       return new NextResponse(null, { status: 500 });
     }
     const body = mediaType === STARPRNT_MEDIA_TYPE ? await pngToStarPrnt(png) : png;
+    logger.info('job served', { jobId: job.id, mediaType, ms: Date.now() - t0, bytes: body.length });
     return new NextResponse(new Uint8Array(body), {
       headers: { 'Content-Type': mediaType, 'Cache-Control': 'no-store' },
     });

@@ -34,17 +34,35 @@ function loadFonts(): Promise<SatoriFont[]> {
   return fontsPromise;
 }
 
+function loadRenderer() {
+  return Promise.all([import('satori'), import('@resvg/resvg-js'), import('sharp'), loadFonts()]);
+}
+
+/**
+ * Carga satori/resvg/sharp y los fonts sin dibujar nada. La primera carga en una
+ * instancia nueva del server tarda varios segundos (medido 2026-12-02: ticket en
+ * 15 s en frío vs 3 s en caliente). El poll de CloudPRNT la llama cuando hay un
+ * job listo, así el GET que viene enseguida ya encuentra todo cargado.
+ */
+let warmed: Promise<void> | null = null;
+
+export function warmRenderer(): Promise<void> {
+  if (!warmed) {
+    // Un dibujo diminuto: además de los imports, inicializa el motor de layout
+    // de satori (WASM) y los binarios de resvg/sharp, que arrancan en el 1er uso.
+    warmed = renderToPng({ type: 'div', props: { style: { display: 'flex' }, children: '.' } } as unknown as ReactNode, 8)
+      .then(() => undefined);
+    warmed.catch(() => { warmed = null; });
+  }
+  return warmed;
+}
+
 /**
  * Renderiza `node` a un PNG blanco y negro puro de `width` px de ancho. El alto
  * lo decide el contenido. Umbral 50 %: lo gris (antialiasing) va a blanco o negro.
  */
 export async function renderToPng(node: ReactNode, width: number = TICKET_WIDTH): Promise<Buffer> {
-  const [{ default: satori }, { Resvg }, { default: sharp }, fonts] = await Promise.all([
-    import('satori'),
-    import('@resvg/resvg-js'),
-    import('sharp'),
-    loadFonts(),
-  ]);
+  const [{ default: satori }, { Resvg }, { default: sharp }, fonts] = await loadRenderer();
 
   const svg = await satori(node, { width, fonts });
   const rendered = new Resvg(svg, {

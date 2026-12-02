@@ -55,3 +55,12 @@ describe('pngToStarPrnt', () => {
     expect(out[8 + 72]).toBe(0);
   });
 });
+
+describe('warmRenderer', () => {
+  it('dibuja el ticket diminuto sin fallar y queda cacheado', async () => {
+    const { warmRenderer } = await import('@/lib/printing/render-png');
+    const a = warmRenderer();
+    expect(warmRenderer()).toBe(a);
+    await expect(a).resolves.toBeUndefined();
+  });
+});
