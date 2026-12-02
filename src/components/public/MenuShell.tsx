@@ -48,6 +48,7 @@ import { wheelToHorizontal } from "@/lib/wheel-to-horizontal";
 import { StoreConfigProvider } from "@/lib/store-config-context";
 import { getStoreOverrides } from "@/lib/store-overrides";
 import { useNaturalSearch } from "@/lib/hooks/useNaturalSearch";
+import { isFilterableDietTag } from "@/lib/dietary-explain";
 import {
   useBackToClose,
   unwindOverlayHistory,
@@ -1606,21 +1607,33 @@ export function MenuShell({
     window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
   }, [hasMounted, lastOrder, restaurant.id, handleReorder, anyProductHours, hoursClock]);
 
+  // Platos de categorías VISIBLES. La página manda todos los platos activos,
+  // también los de categorías apagadas (Catering de Buccaneer: va aparte, no
+  // se mezcla con el menú). El filtro dietario y el buscador recorren la lista
+  // entera, así que sin esto los mostraban como si fueran del menú.
+  const menuProducts = useMemo(() => {
+    const visible = new Set(categories.map((c) => c.id));
+    return liveProducts.filter((p) => visible.has(p.category_id));
+  }, [liveProducts, categories]);
+
   const filteredProducts = useMemo(
     () =>
       !activeDiet
         ? liveProducts
-        : liveProducts.filter((p) => p.dietary_tags?.includes(activeDiet)),
-    [liveProducts, activeDiet],
+        : menuProducts.filter((p) => p.dietary_tags?.includes(activeDiet)),
+    [liveProducts, menuProducts, activeDiet],
   );
 
   const availableDietTags = useMemo(() => {
     const seen = new Set<DietaryTag>();
+    const visible = new Set(categories.map((c) => c.id));
     for (const p of products) {
+      if (!visible.has(p.category_id)) continue;
       if (p.dietary_tags) for (const tag of p.dietary_tags) seen.add(tag);
     }
-    return DIETARY_TAGS.filter((t) => seen.has(t.id as DietaryTag));
-  }, [products]);
+    // "Contains nuts" no es filtro: ver solo los platos CON nueces no sirve.
+    return DIETARY_TAGS.filter((t) => seen.has(t.id as DietaryTag) && isFilterableDietTag(t.id));
+  }, [products, categories]);
 
   // Category open right now, in the restaurant's zone (it used to read the
   // diner's phone clock: a visitor in another zone, or with the clock off, saw
@@ -2254,13 +2267,13 @@ export function MenuShell({
   const searchResults = useMemo(
     () =>
       searchMenu({
-        products: liveProducts,
+        products: menuProducts,
         categories,
         query: searchQuery,
         locale,
         defaultLocale,
       }),
-    [searchQuery, liveProducts, categories, locale, defaultLocale],
+    [searchQuery, menuProducts, categories, locale, defaultLocale],
   );
 
   // ── Búsqueda en lenguaje natural ──
@@ -2271,7 +2284,7 @@ export function MenuShell({
     enabled: Boolean(storeConfig.naturalSearch),
     query: searchQuery,
     restaurantId: restaurant.id,
-    products: liveProducts,
+    products: menuProducts,
     categories,
     locale,
     defaultLocale,
@@ -3847,26 +3860,59 @@ export function MenuShell({
                           {t.viewFullMenu}
                         </button>
                       </div>
-                      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
-                        {filteredProducts.map((product) => (
-                          <ProductCard
-                            key={product.id}
-                            product={product}
-                            restaurantId={restaurant.id}
-                            onSelect={handleProductSelect}
-                            onQuickAdd={handleQuickAdd}
-                            fmtPrice={fmtPrice}
-                            addLabel={t.addToCart}
-                            customizeLabel={t.customize}
-                            popularLabel={t.popular}
-                            soldOutLabel={t.soldOut}
-                            unavailableLabel={t.unavailable}
-                            addedShortLabel={t.addedShort}
-                            locale={locale}
-                            defaultLocale={defaultLocale}
-                          />
-                        ))}
-                      </div>
+                      {/* Con foto, tarjeta; sin foto, fila compacta (como en el menú):
+                          una tarjeta sin foto dejaba un hueco gris en la grilla. */}
+                      {(() => {
+                        const { cards: dietCards, rows: dietRows } = splitByDisplay(filteredProducts);
+                        return (
+                          <>
+                            {dietCards.length > 0 && (
+                              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
+                                {dietCards.map((product) => (
+                                  <ProductCard
+                                    key={product.id}
+                                    product={product}
+                                    restaurantId={restaurant.id}
+                                    onSelect={handleProductSelect}
+                                    onQuickAdd={handleQuickAdd}
+                                    fmtPrice={fmtPrice}
+                                    addLabel={t.addToCart}
+                                    customizeLabel={t.customize}
+                                    popularLabel={t.popular}
+                                    soldOutLabel={t.soldOut}
+                                    unavailableLabel={t.unavailable}
+                                    addedShortLabel={t.addedShort}
+                                    locale={locale}
+                                    defaultLocale={defaultLocale}
+                                  />
+                                ))}
+                              </div>
+                            )}
+                            {dietRows.length > 0 && (
+                              <div className={cn("border-t border-gray-100 lg:columns-2 lg:gap-x-10", dietCards.length > 0 && "mt-3")}>
+                                {dietRows.map((product) => (
+                                  <ProductRow
+                                    key={product.id}
+                                    product={product}
+                                    restaurantId={restaurant.id}
+                                    onSelect={handleProductSelect}
+                                    onQuickAdd={handleQuickAdd}
+                                    fmtPrice={fmtPrice}
+                                    addLabel={t.addToCart}
+                                    customizeLabel={t.customize}
+                                    popularLabel={t.popular}
+                                    soldOutLabel={t.soldOut}
+                                    unavailableLabel={t.unavailable}
+                                    addedShortLabel={t.addedShort}
+                                    locale={locale}
+                                    defaultLocale={defaultLocale}
+                                  />
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   ) : (
                     <MenuErrorBoundary section="products" locale={locale}>

@@ -1,4 +1,4 @@
-import { Beef, Flame, Leaf, MilkOff, Nut, Sprout, WheatOff, BadgeCheck, Salad } from 'lucide-react';
+import { Beef, Flame, Leaf, MilkOff, Nut, Sprout, WheatOff, BadgeCheck, Vegan } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 /**
@@ -6,8 +6,9 @@ import type { LucideIcon } from 'lucide-react';
  * colors (purple, blue…) and off the menu's visual system.
  */
 const ICONS: Record<string, LucideIcon> = {
-  vegetarian: Salad,
-  vegan: Leaf,
+  // La ensaladera (Salad) se leía como un bol de sopa: la hoja dice vegetariano.
+  vegetarian: Leaf,
+  vegan: Vegan,
   gluten_free: WheatOff,
   dairy_free: MilkOff,
   spicy: Flame,

@@ -7,8 +7,7 @@ import { Plus, Check, UtensilsCrossed, Heart, Ban } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { showsPopularityBadge } from '@/lib/social-proof';
 import { SHOW_FAVORITES } from '@/lib/menu-ui';
-import { DIETARY_TAGS } from '@/lib/dietary-tags';
-import { DietIcon } from './DietIcon';
+import { DietBadges } from './DietBadges';
 import { useFavoritesStore } from '@/store/favoritesStore';
 import { useCartStore } from '@/store/cartStore';
 import { tName, tDesc } from '@/lib/i18n';
@@ -188,21 +187,7 @@ export const ProductCardMobile = memo(function ProductCardMobile({
             {tDesc(product, locale, defaultLocale)}
           </p>
         )}
-        {(product.dietary_tags?.length ?? 0) > 0 && (
-          <div className="flex items-center gap-1 mt-1 flex-wrap">
-            {product.dietary_tags!.slice(0, 3).map((tagId) => {
-              const tag = DIETARY_TAGS.find((t) => t.id === tagId);
-              if (!tag) return null;
-              const label = locale === 'en' ? tag.labelEn : tag.labelEs;
-              return (
-                <span key={tagId} title={label} className="inline-flex">
-                  <DietIcon tag={tagId} className="w-4 h-4 text-[#047a65]" />
-                  <span className="sr-only">{label}</span>
-                </span>
-              );
-            })}
-          </div>
-        )}
+        <DietBadges tags={product.dietary_tags} locale={locale} className="mt-1.5" />
         <div className="flex items-center justify-between mt-auto pt-2.5">
           <div className="flex flex-col leading-none">
             <span className={cn('text-[17px] font-black tabular-nums leading-none', outOfStock ? 'text-ink-300 line-through' : 'text-ink-950')}>

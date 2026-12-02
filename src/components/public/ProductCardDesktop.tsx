@@ -7,8 +7,7 @@ import { Plus, Check, UtensilsCrossed, Heart, Ban } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { showsPopularityBadge } from '@/lib/social-proof';
 import { SHOW_FAVORITES } from '@/lib/menu-ui';
-import { DIETARY_TAGS } from '@/lib/dietary-tags';
-import { DietIcon } from './DietIcon';
+import { DietBadges } from './DietBadges';
 import { useFavoritesStore } from '@/store/favoritesStore';
 import { useCartStore } from '@/store/cartStore';
 import { tName, tDesc } from '@/lib/i18n';
@@ -221,20 +220,7 @@ export const ProductCardDesktop = memo(function ProductCardDesktop({
         {displayDesc && (
           <p className="text-sm text-ink-600 line-clamp-2 mt-1.5 leading-relaxed">{displayDesc}</p>
         )}
-        {(product.dietary_tags?.length ?? 0) > 0 && (
-          <div className="flex items-center gap-1.5 mt-2 flex-wrap">
-            {product.dietary_tags!.slice(0, 4).map((tagId) => {
-              const tag = DIETARY_TAGS.find((t) => t.id === tagId);
-              if (!tag) return null;
-              return (
-                <span key={tagId} className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-700 bg-ink-50 px-2 py-0.5 rounded-full">
-                  <DietIcon tag={tagId} className="w-3.5 h-3.5 text-[#047a65]" />
-                  <span>{locale === 'en' ? tag.labelEn : tag.labelEs}</span>
-                </span>
-              );
-            })}
-          </div>
-        )}
+        <DietBadges tags={product.dietary_tags} locale={locale} max={4} className="mt-2" />
         </div>
 
         <div className="flex items-center justify-between mt-auto pt-3 border-t border-ink-100">
