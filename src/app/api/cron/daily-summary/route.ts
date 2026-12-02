@@ -139,14 +139,14 @@ export async function GET(request: NextRequest) {
 
       if (productsWithoutImage > 0) {
         tip = en
-          ? `${productsWithoutImage} of your products don't have photos. Products with photos sell up to 30% more. Add photos in Menu → Products.`
-          : `${productsWithoutImage} de tus productos no tienen foto. Los productos con foto se venden hasta 30% más. Agrégalas en Menú → Productos.`;
+          ? `${productsWithoutImage} of your products don't have photos. A photo shows customers exactly what they're ordering. Add photos in Menu → Products.`
+          : `${productsWithoutImage} de tus productos no tienen foto. Una foto le muestra al cliente exactamente lo que va a pedir. Agrégalas en Menú → Productos.`;
         tipCta = en ? 'Add photos now' : 'Agregar fotos';
         tipCtaUrl = `${appUrl}/app/menu/products`;
       } else if (activePromos === 0) {
         tip = en
-          ? 'You have no active promotions. A well-placed discount code can increase weekly orders by 15-20%. Create one in Promotions.'
-          : 'No tienes promociones activas. Un código de descuento bien puesto puede aumentar los pedidos semanales 15-20%. Crea uno en Promociones.';
+          ? 'You have no active promotions. A discount code is a simple way to bring back customers who already know you. Create one in Promotions.'
+          : 'No tienes promociones activas. Un código de descuento es una forma simple de traer de vuelta a clientes que ya te conocen. Crea uno en Promociones.';
         tipCta = en ? 'Create a promo' : 'Crear promoción';
         tipCtaUrl = `${appUrl}/app/promotions`;
       } else if (atRiskCount > 0) {

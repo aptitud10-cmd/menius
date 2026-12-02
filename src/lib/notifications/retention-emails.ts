@@ -421,9 +421,9 @@ export function buildWeeklyDigestEmail(params: {
 
   const alerts: string[] = [];
   if (pendingOrdersCount > 0) alerts.push(`⚠️ ${pendingOrdersCount} ${en ? 'pending orders need attention' : 'órdenes pendientes sin atender'}`);
-  if (productsWithoutImage > 0) alerts.push(`📸 ${productsWithoutImage} ${en ? 'products without photo — they sell 30% less' : 'productos sin foto — venden 30% menos'}`);
+  if (productsWithoutImage > 0) alerts.push(`📸 ${productsWithoutImage} ${en ? 'products without a photo' : 'productos sin foto'}`);
   if (atRiskCount > 0) alerts.push(`💔 ${atRiskCount} ${en ? 'customers at churn risk (21+ days inactive)' : 'clientes en riesgo de fuga (21+ días sin pedir)'}`);
-  if (activePromos === 0) alerts.push(en ? '🎟️ No active promotions — promos can increase sales 15-20%' : '🎟️ Sin promociones activas — las promos aumentan ventas 15-20%');
+  if (activePromos === 0) alerts.push(en ? '🎟️ No active promotions' : '🎟️ Sin promociones activas');
 
   const alertRows = alerts.map(a => `
     <tr>

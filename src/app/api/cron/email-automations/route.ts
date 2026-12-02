@@ -539,7 +539,7 @@ function buildOnboardingDay3Email(
       <p style="margin:0 0 16px;font-size:16px;color:#f3f4f6;font-weight:600;">${en ? `Tips to maximize ${restaurantName} 💡` : `Tips para maximizar ${restaurantName} 💡`}</p>
       <p style="margin:0 0 16px;font-size:15px;color:#9ca3af;line-height:1.6;">${en ? "You've been on MENIUS for 3 days. These tips will help you get the most out of it:" : "Ya llevas 3 días con MENIUS. Estos tips te ayudarán a sacarle el máximo:"}</p>
       <div style="margin:0 0 12px;padding:14px;background:rgba(124,58,237,0.08);border-radius:10px;border-left:3px solid #7c3aed;">
-        <p style="margin:0;font-size:14px;color:#c4b5fd;"><strong>${en ? "📸 Add photos" : "📸 Agrega fotos"}</strong> — ${en ? "Products with photos sell up to 30% more" : "Los productos con foto venden hasta 30% más"}</p>
+        <p style="margin:0;font-size:14px;color:#c4b5fd;"><strong>${en ? "📸 Add photos" : "📸 Agrega fotos"}</strong> — ${en ? "Customers see exactly what they're ordering" : "El cliente ve exactamente lo que va a pedir"}</p>
       </div>
       <div style="margin:0 0 12px;padding:14px;background:rgba(124,58,237,0.08);border-radius:10px;border-left:3px solid #7c3aed;">
         <p style="margin:0;font-size:14px;color:#c4b5fd;"><strong>${en ? "🤖 Import with AI" : "🤖 Importa con IA"}</strong> — ${en ? "Take a photo of your physical menu and AI digitizes it completely" : "Toma una foto de tu menú físico y la IA lo digitaliza completo"}</p>
@@ -659,7 +659,7 @@ function buildNoOrdersEmail(
       <div style="margin:16px 0;padding:16px;background:rgba(124,58,237,0.08);border-radius:12px;border:1px solid rgba(124,58,237,0.15);">
         <p style="margin:0 0 8px;font-size:14px;color:#c4b5fd;">1. <strong>${en ? "Share your menu" : "Comparte tu menú"}</strong> ${en ? "on social media and WhatsApp" : "en redes sociales y WhatsApp"}</p>
         <p style="margin:0 0 8px;font-size:14px;color:#c4b5fd;">2. <strong>${en ? "Print QR codes" : "Imprime QR codes"}</strong> ${en ? "for your restaurant tables" : "para las mesas de tu restaurante"}</p>
-        <p style="margin:0 0 8px;font-size:14px;color:#c4b5fd;">3. <strong>${en ? "Add photos" : "Agrega fotos"}</strong> ${en ? "to your products — they sell up to 30% more" : "a tus productos — venden hasta 30% más"}</p>
+        <p style="margin:0 0 8px;font-size:14px;color:#c4b5fd;">3. <strong>${en ? "Add photos" : "Agrega fotos"}</strong> ${en ? "to your products so customers see what they're ordering" : "a tus productos para que el cliente vea lo que pide"}</p>
         <p style="margin:0;font-size:14px;color:#c4b5fd;">4. <strong>${en ? "Enable notifications" : "Activa notificaciones"}</strong> ${en ? "so you never miss an order" : "para no perder ningún pedido"}</p>
       </div>
       <p style="margin:0 0 12px;font-size:13px;color:#6b7280;line-height:1.6;">${en ? "Your menu" : "Tu menú"}: <a href="${menuUrl}" style="color:#7c3aed;">${menuUrl}</a></p>

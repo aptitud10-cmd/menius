@@ -232,7 +232,7 @@ Genera exactamente 4-6 insights en formato JSON. Cada insight debe ser:
 2. Accionable (dice exactamente qué hacer)
 3. Con impacto estimado en revenue o conversión
 
-Tipos disponibles: "hidden_gem" (producto popular con margen alto, no destacado), "dead_weight" (sin ventas en 30d), "price_opportunity" (subir precio por alta demanda), "missing_image" (sin foto = -30% conversión), "low_margin" (bajar costo o subir precio), "upsell_gap" (complemento faltante)
+Tipos disponibles: "hidden_gem" (producto popular con margen alto, no destacado), "dead_weight" (sin ventas en 30d), "price_opportunity" (subir precio por alta demanda), "missing_image" (producto sin foto), "low_margin" (bajar costo o subir precio), "upsell_gap" (complemento faltante)
 
 Responde SOLO con JSON válido:
 {
