@@ -1,19 +1,40 @@
 /**
  * Detecta una alergia en las notas del pedido (SPEC impresión §6). Si hay, el
- * ticket imprime un banner invertido "ALLERGY: <fragmento>".
+ * ticket imprime un banner invertido "ALLERGY: <fragmento>" y el Counter y la
+ * pantalla de cocina la pintan en rojo.
+ *
+ * UNA sola lista para el papel, la tablet y la cocina: antes había dos y se
+ * habían separado (el ticket no veía "soya", "sesame" ni "lactose", la tablet
+ * sí). Una alergia que sale en rojo en pantalla y no en el papel es peor que
+ * no detectarla, porque el cocinero lee el papel.
  *
  * Por palabra, no por substring: "nut" no puede dispararse con "donut",
  * "coconut" ni "minute". Se prefiere un falso positivo ("no dairy") a perder
  * una alergia real.
  */
 const KEYWORDS = [
-  'allerg\\p{L}*', 'alergi\\p{L}*', 'al[eé]rgic\\p{L}*',
-  'peanuts?', 'nuts?', 'gluten', 'celiac\\p{L}*', 'cel[ií]ac\\p{L}*',
-  'shellfish', 'dairy', 'man[ií]', 'nuez', 'nueces', 'mariscos?',
+  // La palabra "alergia" en sus formas, y las reacciones graves.
+  'allerg\\p{L}*', 'alerg\\p{L}*', 'al[eé]rgi\\p{L}*', 'intoleran\\p{L}*',
+  'anaphyla\\p{L}*', 'anafila\\p{L}*', 'epi-?pens?',
+  // Gluten / celiaquía.
+  'gluten', 'celiac\\p{L}*', 'coeliac\\p{L}*', 'cel[ií]ac\\p{L}*',
+  // Frutos secos y maní.
+  'peanuts?', 'nuts?', 'nuez', 'nueces', 'man[ií]', 'cacahuat\\p{L}*', 'cacahuet\\p{L}*',
+  // Lácteos.
+  'dairy', 'lactos\\p{L}*', 'l[aá]cteos?',
+  // Mariscos, sésamo, soya, huevo. "soy" suelto NO: en español es "yo soy"
+  // ("soy el de la moto"); "soy allergy" igual entra por "allergy".
+  'shellfish', 'mariscos?', 'sesam\\p{L}*', 's[eé]samo', 'soya', 'soybeans?',
+  '(?:no|without|sin) soy', 'huevos?',
 ];
 
 // \b no entiende tildes: los bordes se arman con \p{L} (cualquier letra).
 const RE = new RegExp(`(?<!\\p{L})(?:${KEYWORDS.join('|')})(?!\\p{L})`, 'iu');
+
+/** ¿La nota menciona una alergia? (Counter, cocina y ticket usan esta misma.) */
+export function isAllergyText(text: string | null | undefined): boolean {
+  return !!text && RE.test(text);
+}
 
 const MAX = 70;
 

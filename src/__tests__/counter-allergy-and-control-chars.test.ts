@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { isAllergyText } from '@/components/orders/counter/ui';
+import { detectAllergy } from '@/lib/printing/allergy';
 import { sanitizeMultiline, sanitizeText, stripControlChars } from '@/lib/sanitize';
 
 describe('isAllergyText (Counter / KDS)', () => {
@@ -15,6 +16,23 @@ describe('isAllergyText (Counter / KDS)', () => {
       'ready in 10 minutes', 'add a donut', 'coconut water', 'many napkins please',
       'mango smoothie', 'manual card', 'extra butter',
     ]) expect(isAllergyText(note), note).toBe(false);
+  });
+
+  it('el ticket impreso ve las mismas alergias que la tablet (una sola lista)', () => {
+    for (const note of [
+      'no soy please', 'soya allergy', 'sesame', 'lactose intolerant', 'sin lácteos',
+      'coeliac', 'carries an EpiPen', 'anaphylaxis risk', 'gluten intolerance',
+    ]) {
+      expect(isAllergyText(note), note).toBe(true);
+      expect(detectAllergy([note]), note).not.toBeNull();
+    }
+  });
+
+  it('"soy" en español (yo soy) no es una alergia', () => {
+    for (const note of ['Soy el de la moto roja', 'soy Ana, llamar al llegar', 'extra soy sauce']) {
+      expect(isAllergyText(note), note).toBe(false);
+      expect(detectAllergy([note]), note).toBeNull();
+    }
   });
 });
 
