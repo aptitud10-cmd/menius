@@ -226,6 +226,8 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
     pending = next;
   }
 
+  mergeSwapWithCook(roots);
+
   const out: ModLine[] = [];
   const walk = (n: Node, depth: number) => {
     out.push({ text: n.text, price: n.price, indent: depth > 0 || n.indent, ...(n.addon ? { addon: true } : {}), ...(n.plate ? { plate: true } : {}), ...(n.choice && depth === 0 ? { choice: n.choice } : {}) });
@@ -236,6 +238,37 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
   for (const t of titles) for (const c of t.children) walk(c, 0);
   for (const r of roots) walk(r, 0);
   return out;
+}
+
+const SWAP_RE = /^(.+?)\s+instead of\s+(?:pork\s+)?(.+)$/i;
+const COOK_RE = /^(.+?) \/ (.+)$/;
+
+/**
+ * "Turkey Bacon instead of pork bacon" + "Bacon / Crispy" → "Turkey Bacon / Crispy".
+ * Por separado la cocina leía "Bacon / Crispy" y no sabía si el crispy era del bacon de
+ * cerdo o del de pavo (Lumberjack, Pedro 2026-12-02). Solo se juntan si el punto es de la
+ * MISMA carne que se cambió; las carnes aparte ('plate') nunca se tocan. Sin punto elegido,
+ * el cambio queda como está.
+ */
+function mergeSwapWithCook(roots: Node[]): void {
+  for (const swap of [...roots]) {
+    if (swap.plate || !roots.includes(swap)) continue;
+    const m = SWAP_RE.exec(swap.text);
+    if (!m) continue;
+    const meat = m[2].trim().toLowerCase();
+    const i = roots.findIndex((c) => {
+      if (c === swap || c.plate) return false;
+      const cm = COOK_RE.exec(c.text);
+      return !!cm && cm[1].trim().toLowerCase() === meat;
+    });
+    if (i < 0) continue;
+    const cook = roots[i];
+    swap.text = `${m[1].trim()} / ${(COOK_RE.exec(cook.text) as RegExpExecArray)[2]}`;
+    swap.price = round2(swap.price + cook.price);
+    if (cook.addon) swap.addon = true;
+    swap.children.push(...cook.children);
+    roots.splice(i, 1);
+  }
 }
 
 /** Líneas de un ítem del carrito (los grupos vienen completos de /api/product-modifiers). */

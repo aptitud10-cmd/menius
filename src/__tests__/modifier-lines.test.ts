@@ -8,6 +8,37 @@ const g = (id: string, sort: number, extra: Partial<LineSelection['group']> = {}
   ({ id, name: id, sort_order: sort, ...extra });
 const o = (id: string, price = 0) => ({ id, name: id, price_delta: price });
 
+describe('buildModLines — cambio a turkey + punto de la carne (Lumberjack)', () => {
+  const swap = g('Prefer turkey instead of pork?', 11);
+  const bacon = g('Bacon: how crispy?', 12, { ticket_label: 'Bacon / {option}' });
+  const sausage = g('Sausage: how cooked?', 13, { ticket_label: 'Sausage / {option}' });
+  const side = g('Add an extra side of meat', 50, { ticket_label: 'Side of {option}', ticket_layout: 'plate' });
+
+  it('"Turkey Bacon instead of pork bacon" + "Bacon / Crispy" → "Turkey Bacon / Crispy"', () => {
+    expect(buildModLines([
+      { group: swap, options: [o('Turkey Bacon instead of pork bacon'), o('Turkey Sausage instead of pork sausage')] },
+      { group: bacon, options: [o('Crispy')] },
+      { group: sausage, options: [o('Split')] },
+    ]).map((l) => l.text)).toEqual(['Turkey Bacon / Crispy', 'Turkey Sausage / Split']);
+  });
+
+  it('solo cambia una carne: la otra queda con su punto, sin juntar', () => {
+    expect(buildModLines([
+      { group: swap, options: [o('Turkey Sausage instead of pork sausage')] },
+      { group: bacon, options: [o('Crispy')] },
+    ]).map((l) => l.text)).toEqual(['Turkey Sausage instead of pork sausage', 'Bacon / Crispy']);
+  });
+
+  it('sin punto elegido el cambio queda tal cual; un side de bacon aparte nunca se junta', () => {
+    const lines = buildModLines([
+      { group: swap, options: [o('Turkey Bacon instead of pork bacon')] },
+      { group: side, options: [o('Bacon', 6.95)] },
+    ]);
+    expect(lines.map((l) => l.text)).toEqual(['Turkey Bacon instead of pork bacon', 'Side of Bacon']);
+    expect(lines[1].plate).toBe(true);
+  });
+});
+
 describe('renderTicketLabel', () => {
   it('reemplaza {option} y sin plantilla deja el nombre', () => {
     expect(renderTicketLabel('with {option} cheese', 'Swiss')).toBe('with Swiss cheese');
