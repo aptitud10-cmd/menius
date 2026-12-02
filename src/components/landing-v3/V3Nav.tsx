@@ -70,7 +70,7 @@ export function V3Nav({ c, locale }: { c: LandingV3Copy; locale: LandingV3Locale
             <a href="#how">{n.how}</a>
             <a href="#funciones">{n.features}</a>
             <a href="#pricing">{n.pricing}</a>
-            <Link href="/the-grill-house">{n.demo}</Link>
+            <Link href="/demo">{n.demo}</Link>
             <a href="#faq">{n.faq}</a>
           </nav>
           <div className="nav-right">
@@ -93,7 +93,7 @@ export function V3Nav({ c, locale }: { c: LandingV3Copy; locale: LandingV3Locale
         <a href="#how" onClick={close}>{n.how}</a>
         <a href="#funciones" onClick={close}>{n.features}</a>
         <a href="#pricing" onClick={close}>{n.pricing}</a>
-        <Link href="/the-grill-house" onClick={close}>{n.demo}</Link>
+        <Link href="/demo" onClick={close}>{n.demo}</Link>
         <a href="#faq" onClick={close}>{n.faq}</a>
         <div className="row2">
           <a href={tel} onClick={close}>{SUPPORT_CONTACT.phoneDisplay}</a>

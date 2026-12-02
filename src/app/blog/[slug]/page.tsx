@@ -9,8 +9,10 @@ import {
 } from "@/lib/blog-data";
 import { V2BlogContent } from "@/components/blog/V2BlogContent";
 import { V2Page } from "@/components/landing-v2/V2Page";
-import { V2Closing } from "@/components/landing-v2/V2Closing";
-import { getLandingV2Copy, resolveLandingV2Locale } from "@/lib/landing-v2-copy";
+import { V3Closing } from "@/components/landing-v3/V3Sections";
+import "@/components/landing-v3/landing-v3.css";
+import { getLandingV3Copy } from "@/lib/landing-v3-copy";
+import { resolveLandingV2Locale } from "@/lib/landing-v2-copy";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -146,8 +148,11 @@ export default async function BlogPostPage(props: PageProps) {
           </section>
         )}
 
-        {/* El cierre de la landing ("The next order is yours." + #022) en lugar de la tarjeta vieja. */}
-        <V2Closing c={getLandingV2Copy(locale)} />
+        {/* El mismo cierre verde de la home nueva (v3). El de la v2 traía un aparato
+            casi cuadrado que no se lee ni como tablet ni como celular. */}
+        <div className="lv3">
+          <V3Closing c={getLandingV3Copy(locale)} />
+        </div>
       </main>
     </V2Page>
   );

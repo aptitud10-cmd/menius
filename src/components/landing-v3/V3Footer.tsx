@@ -31,7 +31,7 @@ export function V3Footer({ c, locale }: { c: LandingV3Copy; locale: LandingV3Loc
               <ul>
                 <li><a href="#how">{f.how}</a></li>
                 <li><a href="#pricing">{f.pricing}</a></li>
-                <li><Link href="/the-grill-house">{f.demo}</Link></li>
+                <li><Link href="/demo">{f.demo}</Link></li>
                 <li><Link href="/setup-profesional">{f.setup}</Link></li>
                 <li><a href="#website">{f.website}</a></li>
               </ul>
