@@ -138,6 +138,9 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
         images: [image],
       },
       alternates: { canonical: url },
+      // Datos de ejemplo (dirección real de NYC, teléfono 555): fuera de Google.
+      // Los links desde /demo siguen funcionando igual.
+      robots: { index: false, follow: true },
     };
   }
 
@@ -154,7 +157,15 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
   // The restaurant's own link: name the action ("Order Online", like its
   // peers) and skip the platform brand — absolute bypasses the root
   // '%s | MENIUS' template. Same string in the tab and the shared card.
-  const fullTitle = `${restaurant.name} — ${isEn ? "Order Online" : "Pide en línea"}`;
+  // "Buccaneer Diner — Order Online · East Elmhurst, NY": la ciudad ayuda en
+  // búsquedas locales ("<nombre> order online"). Solo si la dirección es de
+  // EE. UU. con el formato habitual "…, Ciudad, ST 12345"; si no, sin ciudad.
+  const cityMatch =
+    restaurant.country_code === "US"
+      ? /,\s*([^,]+?),\s*([A-Z]{2})\s+\d{5}(?:-\d{4})?\s*$/.exec(restaurant.address ?? "")
+      : null;
+  const place = cityMatch ? ` · ${cityMatch[1]}, ${cityMatch[2]}` : "";
+  const fullTitle = `${restaurant.name} — ${isEn ? "Order Online" : "Pide en línea"}${place}`;
   const title = { absolute: fullTitle };
 
   // Build a rich description when the restaurant hasn't set one.
@@ -185,16 +196,8 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
   const image = `${url}/opengraph-image?v=${(cardHash >>> 0).toString(36)}`;
   const logoUrl = restaurant.logo_url ?? undefined;
 
-  const availableLocales: string[] = restaurant.available_locales ?? [
-    restaurant.locale ?? "es",
-  ];
-  const multiLang = availableLocales.length > 1;
-  const langAlternates = multiLang
-    ? Object.fromEntries([
-        ...availableLocales.map((lc: string) => [lc, url]),
-        ["x-default", url],
-      ])
-    : undefined;
+  // Sin hreflang: la tienda cambia de idioma en la MISMA URL, y Google pide
+  // una URL distinta por idioma; apuntar todos a la misma es una señal falsa.
 
   return {
     title,
@@ -226,10 +229,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       description,
       images: [image],
     },
-    alternates: {
-      canonical: url,
-      ...(langAlternates ? { languages: langAlternates } : {}),
-    },
+    alternates: { canonical: url },
     robots: getStoreOverrides(restaurant.slug).noindex
       ? { index: false, follow: false }
       : { index: true, follow: true },
@@ -495,13 +495,8 @@ export default async function SlugMenuPage(props: PageProps) {
   if (demoConfig) {
     return (
       <>
-        <JsonLdScript
-          restaurant={demoConfig.restaurant}
-          slug={params.slug}
-          categories={demoConfig.categories}
-          products={demoConfig.products}
-          reviewStats={null}
-        />
+        {/* Sin JSON-LD: la demo tiene dirección y teléfono inventados y no
+            debe aparecer en Google como un restaurante real (va en noindex). */}
         <DeepLinkGuard />
         <MenuShell
           restaurant={demoConfig.restaurant}
@@ -581,7 +576,6 @@ export default async function SlugMenuPage(props: PageProps) {
             slug={params.slug}
             categories={data.categories}
             products={slimProducts}
-            reviewStats={data.reviewStats}
           />
           <HighConversionLayout
             restaurant={data.restaurant}
@@ -603,7 +597,6 @@ export default async function SlugMenuPage(props: PageProps) {
         slug={params.slug}
         categories={data.categories}
         products={slimProducts}
-        reviewStats={data.reviewStats}
       />
       <DeepLinkGuard />
       <MenuShell

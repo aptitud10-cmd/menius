@@ -70,18 +70,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.8,
     },
-    {
-      url: url("la-casa-del-sabor"),
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.8,
-    },
-    {
-      url: url("the-grill-house"),
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.8,
-    },
+    // Las tiendas demo (the-grill-house, la-casa-del-sabor) no van: son datos
+    // de ejemplo y están en noindex. Se llega a ellas desde /demo.
     {
       url: url("start"),
       lastModified: now,
@@ -114,13 +104,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const db = createAdminClient({ isr: true });
     const { data: restaurants } = await db
       .from("restaurants")
-      .select("slug, created_at")
+      .select("slug, created_at, address")
       .eq("is_active", true)
       .order("created_at", { ascending: false })
       .limit(5000);
 
     const restaurantPages: MetadataRoute.Sitemap = (restaurants ?? [])
-      .filter((r) => !getStoreOverrides(r.slug).noindex)
+      // Solo tiendas reales: sin dirección son cuentas de prueba o a medio
+      // armar, y un restaurante sin dirección no le sirve a Google.
+      .filter((r) => !getStoreOverrides(r.slug).noindex && !!r.address?.trim())
       .map((r) => ({
         url: url(r.slug),
         lastModified: new Date(r.created_at),

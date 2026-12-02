@@ -1,14 +1,34 @@
 import { DIETARY_TAGS } from '@/lib/dietary-tags';
 import { SITE_URL as APP_URL } from '@/lib/site-url';
 
+/** Solo URLs absolutas http(s): lo que el dueño escribió a mano puede venir sin esquema o vacío. */
+function absUrl(v: unknown): string | null {
+  const s = typeof v === 'string' ? v.trim() : '';
+  return /^https?:\/\/\S+$/i.test(s) ? s : null;
+}
+
+/**
+ * Rango de precio ($–$$$$) según el plato promedio, en la moneda de la tienda.
+ * Antes los cortes eran los de pesos (≤80 = "$"), así que todo diner en USD
+ * salía "$" aunque su plato promedio fuera de $18.
+ */
+function priceRangeFor(avg: number, currency: string): string {
+  const cuts: Record<string, [number, number, number]> = {
+    USD: [15, 30, 60],
+    MXN: [80, 200, 500],
+    COP: [25000, 60000, 150000],
+  };
+  const [a, b, c] = cuts[currency] ?? cuts.USD;
+  return avg <= a ? '$' : avg <= b ? '$$' : avg <= c ? '$$$' : '$$$$';
+}
+
 export function JsonLdScript({
-  restaurant, slug, categories, products, reviewStats,
+  restaurant, slug, categories, products,
 }: {
   restaurant: any;
   slug: string;
   categories?: any[];
   products?: any[];
-  reviewStats?: { average: number; total: number } | null;
 }) {
   const url = `${APP_URL}/${slug}`;
 
@@ -48,21 +68,34 @@ export function JsonLdScript({
     const prices = products.map((p: any) => p.price).filter((p: number) => p > 0);
     if (prices.length > 0) {
       const avg = prices.reduce((a: number, b: number) => a + b, 0) / prices.length;
-      if (avg <= 80) priceRange = '$';
-      else if (avg <= 200) priceRange = '$$';
-      else if (avg <= 500) priceRange = '$$$';
-      else priceRange = '$$$$';
+      priceRange = priceRangeFor(avg, currency);
     }
   }
+
+  // El perfil de Google, Instagram y el sitio propio: le dicen a Google y a las
+  // IA que esta página y esas fichas son el MISMO restaurante.
+  const sameAs = [restaurant.google_business_url, restaurant.instagram_url, restaurant.website]
+    .map(absUrl)
+    .filter((u): u is string => !!u && u !== url);
+
+  const address = typeof restaurant.address === 'string' ? restaurant.address.trim() : '';
 
   const restaurantLd: any = {
     '@context': 'https://schema.org',
     '@type': 'Restaurant',
+    '@id': `${url}#restaurant`,
     name: restaurant.name,
     description: restaurant.description || undefined,
     url,
-    ...(restaurant.address && {
-      address: { '@type': 'PostalAddress', streetAddress: restaurant.address },
+    // La carta está en la misma página (hasMenu abajo trae los platos).
+    menu: url,
+    ...(address && {
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: address,
+        ...(restaurant.state_code && { addressRegion: restaurant.state_code }),
+        ...(restaurant.country_code && { addressCountry: restaurant.country_code }),
+      },
     }),
     ...(restaurant.latitude && restaurant.longitude && {
       geo: {
@@ -74,6 +107,7 @@ export function JsonLdScript({
     ...(restaurant.phone && { telephone: restaurant.phone }),
     ...(restaurant.cover_image_url && { image: restaurant.cover_image_url }),
     ...(restaurant.logo_url && { logo: restaurant.logo_url }),
+    ...(sameAs.length > 0 && { sameAs }),
     ...(paymentAccepted && paymentAccepted.length > 0 && { paymentAccepted }),
     ...(priceRange && { priceRange }),
     // Use explicit cuisine_type if available; otherwise derive from top categories
@@ -82,18 +116,22 @@ export function JsonLdScript({
       : categories && categories.length > 0
         ? { servesCuisine: categories.slice(0, 3).map((c: any) => c.name).join(', ') }
         : {}),
-    acceptsReservations: false,
+    acceptsReservations: restaurant.reservations_enabled === true,
+    // Pedir en línea: el botón de acción apunta a esta misma página.
+    potentialAction: {
+      '@type': 'OrderAction',
+      target: {
+        '@type': 'EntryPoint',
+        urlTemplate: url,
+        actionPlatform: [
+          'https://schema.org/DesktopWebPlatform',
+          'https://schema.org/MobileWebPlatform',
+        ],
+      },
+    },
   };
-
-  if (reviewStats && reviewStats.total >= 1) {
-    restaurantLd.aggregateRating = {
-      '@type': 'AggregateRating',
-      ratingValue: reviewStats.average,
-      bestRating: 5,
-      worstRating: 1,
-      ratingCount: reviewStats.total,
-    };
-  }
+  // Sin aggregateRating: Google no acepta estrellas de reseñas que junta el
+  // propio negocio (review-snippet guidelines), así que no sumaba nada.
 
   if (restaurant.operating_hours) {
     const fullDayNames: Record<string, string> = {
