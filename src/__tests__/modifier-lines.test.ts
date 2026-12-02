@@ -271,3 +271,52 @@ describe('cocción de la carne elegida', () => {
     expect(withTitle('Cheeseburger', buildModLines([{ group: style, options: [o('Regular')] }])).name).toBe('Cheeseburger Regular');
   });
 });
+
+describe('buildModLines — lo que el plato ya trae no se escribe (ORD-261202-006)', () => {
+  const def = (id: string, price = 0) => ({ ...o(id, price), is_default: true });
+  const style = g('Regular or Deluxe?', 0, { ticket_layout: 'inline' });
+  const fries = g('Comes with French fries. Want to swap?', 1, { depends_on_option_id: 'Deluxe — lettuce, tomato & choice of side' });
+  const cheese = g('Comes with American cheese. Want to swap?', 3, { ticket_label: 'Cheese: {option}' });
+  const meat = g('Comes with bacon. Want to swap?', 4, { ticket_label: 'Meat: {option}' });
+  const cook = g('How do you want it cooked?', 2);
+  const extra = g('Anything extra?', 9, { is_required: false, ticket_label: 'Add {option}' });
+
+  it('Bacon Cheeseburger Deluxe con American y Bacon de siempre: solo el punto y el agregado', () => {
+    const lines = buildModLines([
+      { group: style, options: [o('Deluxe — lettuce, tomato & choice of side', 4)] },
+      { group: cook, options: [o('Medium Well')] },
+      { group: cheese, options: [def('American')], allOptions: ['Cheddar', 'American'] },
+      { group: meat, options: [def('Bacon')], allOptions: ['Bacon', 'Turkey Bacon'] },
+      { group: fries, options: [def('French Fries')] },
+      { group: extra, options: [o('Egg', 1.25)] },
+    ]);
+    expect(lines.map((l) => l.text)).toEqual(['Deluxe', 'Medium Well', 'Add Egg']);
+    expect(linesTotal(lines)).toBe(5.25);
+  });
+
+  it('lo que sí cambió se escribe', () => {
+    expect(buildModLines([
+      { group: cheese, options: [o('Swiss')] },
+      { group: meat, options: [o('Turkey Bacon', 0.7)] },
+      { group: fries, options: [o('Onion Rings', 1.5)] },
+    ]).map((l) => l.text)).toEqual(['Cheese: Swiss', 'Meat: Turkey Bacon', 'Onion Rings']);
+  });
+
+  it('si de la estándar cuelga algo, se escribe para que se entienda', () => {
+    const onFries = g('Cheese on your fries', 5, { depends_on_option_id: 'French Fries', ticket_label: 'with {option} cheese' });
+    const crispy = g('Bacon: how crispy?', 6, { depends_on_option_id: 'Bacon', ticket_layout: 'inline' });
+    expect(buildModLines([
+      { group: style, options: [o('Deluxe — lettuce, tomato & choice of side', 4)] },
+      { group: fries, options: [def('French Fries')] },
+      { group: onFries, options: [o('American', 1.5)] },
+      { group: meat, options: [def('Bacon')] },
+      { group: crispy, options: [o('Crispy')] },
+    ]).map((l) => l.text)).toEqual(['Deluxe', 'French Fries', 'with American cheese', 'Meat: Bacon / Crispy']);
+  });
+
+  it('las preguntas sin estándar ("Which dressing?") siguen escribiendo la elegida', () => {
+    expect(buildModLines([
+      { group: g('Which dressing? It comes on the side', 0, { ticket_label: '{option} dressing' }), options: [def('Italian')] },
+    ]).map((l) => l.text)).toEqual(['Italian dressing']);
+  });
+});

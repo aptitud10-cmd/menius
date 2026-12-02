@@ -642,7 +642,7 @@ export async function POST(request: NextRequest) {
         const o = m.option_id ? modOptionMap.get(m.option_id) : undefined;
         if (!g || !o) continue;
         const sel: LineSelection = byGroup.get(g.id) ?? { group: g as LineGroup, options: [], allOptions: optionNamesByGroup.get(g.id) };
-        sel.options.push({ id: o.id, name: o.name, price_delta: o.price_delta });
+        sel.options.push({ id: o.id, name: o.name, price_delta: o.price_delta, is_default: o.is_default });
         byGroup.set(g.id, sel);
       }
       // Con opciones elegidas se guarda la foto aunque quede vacía: "Side of Turkey Bacon"

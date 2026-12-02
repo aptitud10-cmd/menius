@@ -71,6 +71,7 @@ export interface LineOption {
   id: string;
   name: string;
   price_delta?: number | string | null;
+  is_default?: boolean | null;
 }
 
 export interface LineSelection {
@@ -110,10 +111,24 @@ interface Node {
   rename?: boolean;
   children: Node[];
   choice?: ModLine['choice'];
+  /** Lo que el plato ya trae y no se cambió: no se escribe (salvo que algo cuelgue de ella). */
+  hidden?: boolean;
 }
 
 /** La cocción estándar de una carne ("Regular") no se escribe en la cocina. */
 const isStandardCook = (option: string) => /^regular$/i.test(option.trim());
+
+/**
+ * "Comes with American cheese. Want to swap?" + American (la que ya venía) = no cambió
+ * nada, y en el ticket salía "Cheese: American" / "Meat: Bacon" en la Bacon Cheeseburger
+ * como si fuera un pedido especial (ORD-261202-006). Lo mismo con los acompañamientos
+ * (French Fries del Deluxe, Home Fries y White Toast de los huevos): el ticket muestra solo
+ * lo distinto del plato estándar (Pedro 2026-12-02). Solo en las preguntas "Comes with…",
+ * no en las de elegir sin estándar ("Soup or salad?", "Which dressing?", los huevos).
+ */
+const SWAP_GROUP_RE = /^\s*(comes with|viene con)\b/i;
+const isUnchangedStandard = (group: LineGroup, o: LineOption) =>
+  SWAP_GROUP_RE.test(group.name) && o.is_default === true && !(Number(o.price_delta) > 0);
 
 export function buildModLines(selections: LineSelection[]): ModLine[] {
   // Primero cómo va el plato (lo obligatorio: huevos, pan, papas) y después lo agregado
@@ -175,15 +190,21 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
         // "Side of Bacon", y solo lo distinto ("Side of Bacon / Crispy"). Pedro 2026-11-26.
         // Ojo: el Regular de las burgers es una pregunta del plato (no cuelga de otra
         // opción) y sí se imprime, porque significa sin lettuce & tomato y sin papas.
-        if (!/^regular$/i.test(o.name.trim())) parent.text += ` / ${text}`;
+        if (!/^regular$/i.test(o.name.trim())) {
+          parent.text += ` / ${text}`;
+          parent.hidden = false; // "Bacon / Crispy": ya no es lo estándar sin cambiar
+        }
         parent.price = round2(parent.price + price);
         if (addon && price > 0) parent.addon = true;
         nodeByOption.set(o.id, parent);
         continue;
       }
       const node: Node = { text, price, indent: layout === 'indent', addon, ...(layout === 'plate' ? { plate: true } : {}), children: [] };
+      // Lo estándar sin cambiar queda en el árbol (lo que dependa de ella, "Cheese on
+      // your fries", la sigue encontrando y entonces sí se escribe) pero no se imprime.
+      if (layout !== 'plate' && isUnchangedStandard(sel.group, o)) node.hidden = true;
       // Una sola elección, en una pregunta que no depende de otra, con 2+ alternativas.
-      if (top && sel.options.length === 1 && (sel.allOptions?.length ?? 0) >= 2) {
+      else if (top && sel.options.length === 1 && (sel.allOptions?.length ?? 0) >= 2) {
         node.choice = { option: o.name, of: sel.allOptions as string[] };
       }
       (parent ? parent.children : roots).push(node);
@@ -230,6 +251,7 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
 
   const out: ModLine[] = [];
   const walk = (n: Node, depth: number) => {
+    if (n.hidden && n.children.length === 0 && n.price === 0) return;
     out.push({ text: n.text, price: n.price, indent: depth > 0 || n.indent, ...(n.addon ? { addon: true } : {}), ...(n.plate ? { plate: true } : {}), ...(n.choice && depth === 0 ? { choice: n.choice } : {}) });
     for (const c of n.children) walk(c, depth + 1);
   };
