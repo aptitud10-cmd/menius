@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { LANGUAGE_NAME, type LandingV3Copy, type LandingV3Locale } from '@/lib/landing-v3-copy';
 import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
 import { V3LangLink } from './V3Nav';
-import { blogIndexPath } from '@/lib/blog-slugs';
+import { blogIndexPath, comparePath, pricingPath } from '@/lib/blog-slugs';
 
 /**
  * Pie con "MENIUS gigante" (el de la landing oscura anterior, c0450952^), tal
@@ -31,10 +31,12 @@ export function V3Footer({ c, locale }: { c: LandingV3Copy; locale: LandingV3Loc
               <h4>{f.product}</h4>
               <ul>
                 <li><a href="#how">{f.how}</a></li>
-                <li><a href="#pricing">{f.pricing}</a></li>
+                <li><Link href={pricingPath(locale)}>{f.pricing}</Link></li>
                 <li><Link href="/demo">{f.demo}</Link></li>
                 <li><Link href="/setup-profesional">{f.setup}</Link></li>
                 <li><a href="#website">{f.website}</a></li>
+                <li><Link href={comparePath(locale, 'owner-com')}>MENIUS vs Owner.com</Link></li>
+                <li><Link href={comparePath(locale, 'chownow')}>MENIUS vs ChowNow</Link></li>
               </ul>
             </div>
             <div>

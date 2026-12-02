@@ -1,7 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getVisibleBlogPosts } from "@/lib/blog-data";
 import { url } from "@/lib/site-url";
-import { blogIndexPath, blogPostPath, faqPath } from "@/lib/blog-slugs";
+import { blogIndexPath, blogPostPath, COMPARE_SLUGS, comparePath, faqPath, pricingPath } from "@/lib/blog-slugs";
 import { getStoreOverrides } from "@/lib/store-overrides";
 import type { MetadataRoute } from "next";
 
@@ -39,6 +39,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.7,
         alternates: { languages: { en: url(faqPath("en")), es: url(faqPath("es")), "x-default": url(faqPath("en")) } },
       },
+    ]),
+    // Precios y comparativas (2026-12-02): una URL por idioma.
+    ...(["en", "es"] as const).flatMap((lc) => [
+      {
+        url: url(pricingPath(lc)),
+        lastModified: now,
+        changeFrequency: "monthly" as const,
+        priority: 0.8,
+        alternates: { languages: { en: url(pricingPath("en")), es: url(pricingPath("es")), "x-default": url(pricingPath("en")) } },
+      },
+      ...COMPARE_SLUGS.map((slug) => ({
+        url: url(comparePath(lc, slug)),
+        lastModified: now,
+        changeFrequency: "monthly" as const,
+        priority: 0.7,
+        alternates: { languages: { en: url(comparePath("en", slug)), es: url(comparePath("es", slug)), "x-default": url(comparePath("en", slug)) } },
+      })),
     ]),
     {
       url: url("setup-profesional"),

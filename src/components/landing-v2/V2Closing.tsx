@@ -4,7 +4,7 @@ import { SUPPORT_CONTACT } from '@/lib/support-contact';
 import { Logo } from './V2Header';
 import { LANDING_PATHS } from '@/lib/landing-v2-copy';
 import { V2LocaleSwitch } from './V2LocaleSwitch';
-import { blogIndexPath, faqPath } from '@/lib/blog-slugs';
+import { blogIndexPath, comparePath, faqPath, pricingPath } from '@/lib/blog-slugs';
 
 /** Pie de la landing. `base="/"` en las demás páginas: los anclajes van a la landing. */
 export function V2Footer({ c, locale, base = '', alt }: { c: LandingV2Copy; locale: LandingV2Locale; base?: '' | '/'; alt?: string }) {
@@ -25,8 +25,10 @@ export function V2Footer({ c, locale, base = '', alt }: { c: LandingV2Copy; loca
             <h2 id="lv2-f-product">{f.product}</h2>
             <ul>
               <li>{base ? <Link href={`${LANDING_PATHS[locale]}#how`}>{c.nav.how}</Link> : <a href="#how">{c.nav.how}</a>}</li>
-              <li>{base ? <Link href={`${LANDING_PATHS[locale]}#pricing`}>{c.nav.pricing}</Link> : <a href="#pricing">{c.nav.pricing}</a>}</li>
+              <li><Link href={pricingPath(locale)}>{c.nav.pricing}</Link></li>
               <li><Link href="/demo">{c.nav.demo}</Link></li>
+              <li><Link href={comparePath(locale, 'owner-com')}>MENIUS vs Owner.com</Link></li>
+              <li><Link href={comparePath(locale, 'chownow')}>MENIUS vs ChowNow</Link></li>
               <li><Link href="/login">{c.nav.signIn}</Link></li>
             </ul>
           </nav>

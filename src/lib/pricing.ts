@@ -42,8 +42,11 @@ export const APP_PICKUP_RANGE = [6, 10] as const;
  * año, $229 al mes. Decir "desde $249" sin el anual exagera su precio. `serviceFee`:
  * cargo OPCIONAL al cliente por pedido; lo activa el restaurante y se reparte
  * 50/50 con ChowNow (su FAQ de service charge). No decir que siempre se cobra.
+ * `printerMin/Max`: impresora opcional. `discoveryPct`: su hoja de venta de abril
+ * de 2026 (Sell-Sheet-2026-USF.pdf) cobra 15.5 % por pedido de su "Discovery
+ * Network" (Google, Apple, Yelp…); NO está en su página de precios: citar la hoja.
  */
-export const CHOWNOW_PRICING = { monthlyMin: 249, monthlyMax: 449, annualMonthlyMin: 229, setupMin: 119, setupMax: 499, card: { pct: 2.95, fixedCents: 29 }, serviceFee: 0.99 } as const;
+export const CHOWNOW_PRICING = { monthlyMin: 249, monthlyMax: 449, annualMonthlyMin: 229, setupMin: 119, setupMax: 499, card: { pct: 2.95, fixedCents: 29 }, serviceFee: 0.99, printerMin: 250, printerMax: 420, discoveryPct: 15.5 } as const;
 
 /**
  * Owner.com (owner.com/pricing, dic. 2026): plan Flex $249/mes + 5 % por

@@ -11,8 +11,8 @@
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   // Rutas de la app (src/app y sus grupos)
   'accessibility', 'admin', 'ai-fotos', 'api', 'app', 'auth', 'blog', 'buccaneer-v2', 'changelog',
-  'connect', 'cookies', 'counter', 'demo', 'driver', 'es', 'faq', 'fonts', 'forgot-password', 'kds',
-  'link', 'login', 'offline', 'onboarding', 'preview-counter', 'preview-kds', 'preview-tracker',
+  'compare', 'connect', 'cookies', 'counter', 'demo', 'driver', 'es', 'faq', 'fonts', 'forgot-password', 'kds',
+  'link', 'login', 'offline', 'onboarding', 'preview-counter', 'preview-kds', 'preview-tracker', 'pricing',
   'privacy', 'r', 'reset-password', 'setup-profesional', 'signup', 'start', 'status', 'support', 'terms',
   // Archivos y carpetas especiales en la raíz
   'apple-icon', 'email', 'icon', 'icons', 'images', 'landing', 'manifest', 'monitoring',

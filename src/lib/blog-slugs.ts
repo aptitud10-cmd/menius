@@ -26,6 +26,7 @@ export const BLOG_EN_SLUGS: Readonly<Record<string, string>> = {
   'fotos-comida-celular-restaurante': 'food-photos-with-your-phone',
   'checklist-apertura-restaurante-digital': 'restaurant-opening-checklist',
   'app-repartidor-offline-delivery-restaurante': 'offline-delivery-driver-app',
+  'boton-pedir-perfil-google': 'google-business-profile-order-button',
 };
 
 const ES_BY_EN: Readonly<Record<string, string>> = Object.fromEntries(
@@ -59,13 +60,29 @@ export function faqPath(locale: SiteLocale): string {
   return locale === 'es' ? '/es/faq' : '/faq';
 }
 
+/** Precios: /pricing (inglés) y /es/precios. */
+export function pricingPath(locale: SiteLocale): string {
+  return locale === 'es' ? '/es/precios' : '/pricing';
+}
+
+/** Comparativas (2026-12-02): una por competidor de pedidos directos. */
+export const COMPARE_SLUGS = ['owner-com', 'chownow'] as const;
+export type CompareSlug = (typeof COMPARE_SLUGS)[number];
+
+export function comparePath(locale: SiteLocale, slug: CompareSlug): string {
+  return locale === 'es' ? `/es/comparar/${slug}` : `/compare/${slug}`;
+}
+
 /**
- * La misma página en español para quien eligió español (cookie). Solo FAQ y
- * blog; null si la ruta no es una de esas. Lo usa el proxy.
+ * La misma página en español para quien eligió español (cookie). Solo FAQ,
+ * blog, precios y comparativas; null si la ruta no es una de esas. Lo usa el proxy.
  */
 export function spanishPathFor(pathname: string): string | null {
   if (pathname === '/faq') return '/es/faq';
   if (pathname === '/blog') return '/es/blog';
+  if (pathname === '/pricing') return '/es/precios';
+  const c = /^\/compare\/([^/]+)$/.exec(pathname);
+  if (c && (COMPARE_SLUGS as readonly string[]).includes(c[1])) return `/es/comparar/${c[1]}`;
   const m = /^\/blog\/([^/]+)$/.exec(pathname);
   if (m) return `/es/blog/${esSlugFromEn(m[1]) ?? m[1]}`;
   return null;

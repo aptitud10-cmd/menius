@@ -710,3 +710,12 @@ html:has(.lv2p), body:has(.lv2p) { background-color: #F6F1E7; }
 .lv2.lv2p .tel-fld-wrap input.PhoneInputInput { display: block; width: 100%; min-width: 0; height: 52px; min-height: 52px; padding: 0 16px; font: 400 17px/1.3 var(--sans); font-size: 17px !important; color: var(--ink); background: var(--card); border: 1.5px solid var(--field); border-radius: 12px; }
 .lv2.lv2p .tel-fld-wrap input.PhoneInputInput::placeholder { color: var(--ph); opacity: 1; }
 .lv2.lv2p .tel-fld-wrap input.PhoneInputInput:focus { border-color: var(--ink); outline: 3px solid var(--green); outline-offset: 1px; box-shadow: none; }
+
+/* Precios y comparativas (seo-pages/InfoDoc): la primera columna nombra la fila; en el celular es el título de la ficha. */
+.lv2.lv2p .tbl-rh td:first-child { color: var(--ink); font-weight: 600; }
+.lv2.lv2p .tbl-rh td:first-child .sub { display: block; margin-top: 4px; font-weight: 400; color: var(--ink-2); }
+@media (max-width: 640px) {
+  .lv2.lv2p .tbl-rh td:first-child { display: block; font-size: 16.5px; padding-bottom: 6px; }
+  .lv2.lv2p .tbl-rh td:first-child::before { content: none; }
+  .lv2.lv2p .tbl-rh td:first-child strong { font-weight: 600; }
+}

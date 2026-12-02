@@ -27,7 +27,11 @@ describe('blog — una URL por idioma', () => {
     expect(spanishPathFor('/faq')).toBe('/es/faq');
     expect(spanishPathFor('/blog')).toBe('/es/blog');
     expect(spanishPathFor('/blog/qr-codes-for-restaurants')).toBe('/es/blog/beneficios-codigos-qr-restaurantes');
-    expect(spanishPathFor('/pricing')).toBeNull();
+    expect(spanishPathFor('/pricing')).toBe('/es/precios');
+    expect(spanishPathFor('/compare/chownow')).toBe('/es/comparar/chownow');
+    expect(spanishPathFor('/compare/owner-com')).toBe('/es/comparar/owner-com');
+    expect(spanishPathFor('/compare/otra')).toBeNull();
+    expect(spanishPathFor('/signup')).toBeNull();
     expect(spanishPathFor('/blog/a/b')).toBeNull();
   });
 });

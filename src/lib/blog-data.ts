@@ -3299,6 +3299,142 @@ If the driver opens the app without internet before it's cached, they see a clea
 Delivery happens in the real world, where signal isn't always perfect. The MENIUS driver PWA was built for that world: actions that are never lost, tracking that always arrives, and an interface simple enough for any driver to use on their first day.
     `,
   },
+  {
+    slug: "boton-pedir-perfil-google",
+    title: "Cómo poner tu propio link de pedidos en tu perfil de Google",
+    seoTitle: "Tu link de pedidos en tu perfil de Google",
+    description:
+      "Paso a paso: agrega tu propio link de pedidos en tu perfil de empresa de Google, márcalo como preferido para retiro y entrega, oculta las apps que no quieres mostrar y agrega el link de tu menú.",
+    category: "Marketing",
+    readTime: 5,
+    date: "2026-12-02",
+    author: "MENIUS",
+    content: `
+Cuando alguien encuentra tu restaurante en Google o en Google Maps, el botón para pedir muestra los servicios que tienen tu menú: las apps de delivery y, si la agregas, tu propia página de pedidos. Puedes agregar tu link y marcarlo como tu opción preferida para retiro y para entrega. Así tus clientes de siempre piden directo, y por esos pedidos no pagas comisión.
+
+Todo lo que sigue sale de las páginas de ayuda de Google (los links están al final), revisadas el 2 de diciembre de 2026. Usamos los nombres de los botones en inglés, como salen si tu cuenta de Google está en inglés. Si la tienes en español, los verás traducidos.
+
+## Antes de empezar
+
+- Tu perfil tiene que estar **verificado**: Google no deja agregar links a un perfil sin verificar.
+- Ten a mano el link de tu página de MENIUS: menius.app/tu-restaurante, o tu dominio propio si lo tienes.
+
+## Paso 1: agrega tu link
+
+**En la computadora:** entra con la cuenta de Google que administra tu perfil y busca el nombre de tu restaurante en Google. Elige **Food ordering** (o **Pickup and delivery**) y luego **Add link**. Pega tu link de MENIUS y elige **Save**.
+
+**En el celular, con la app de Google Maps:** toca **Business** abajo a la derecha y luego **Edit profile**. Elige el tipo de link que quieres agregar (pedidos, retiro o entrega), toca **Add link**, pega tu link y guarda.
+
+## Paso 2: márcalo como preferido
+
+En **Food ordering**, elige tu link y luego **Set as preferred**. Activa **Preferred for pickup** y **Preferred for delivery**, y elige **Save**. Así le dices a Google que tu propia página es la opción que prefiere tu negocio.
+
+## Paso 3 (opcional): oculta las apps que no quieres mostrar
+
+Puedes ocultar cualquier app de delivery de tu perfil. Elígela, toca **Show provider to customers** y apaga **Show for pickup**, **Show for delivery** o los dos. Luego elige **Save** y **Confirm**.
+
+Ocultarla no la borra: puedes volver a mostrarla cuando quieras. Si una app solo te sirve para los pedidos a domicilio que quedan lejos, puedes dejarla en entrega y apagarla en retiro.
+
+## Paso 4: agrega el link de tu menú
+
+Elige **Edit profile**, luego **Business information**, luego **Contact** y luego **Menu link**. Pega el mismo link y elige **Save**.
+
+## Lo que Google exige
+
+Según la política de links de Google:
+
+- Tu negocio tiene que estar verificado.
+- El link tiene que llevar a una página de tu negocio donde el cliente pueda completar el pedido, no a una página general.
+- No se aceptan links de redes sociales, de mensajería (como WhatsApp) ni acortadores de links.
+- El robot de Google tiene que poder cargar la página completa, sin CAPTCHA ni inicio de sesión.
+- Un solo link por dominio.
+
+Tu página de MENIUS cumple todo eso: es la página de tu restaurante, el cliente pide ahí mismo y carga sin CAPTCHA ni inicio de sesión.
+
+## Cuánto tarda
+
+- **Ocultar o mostrar una app:** según Google, los cambios suelen publicarse en unas horas.
+- **Cambios en el menú:** de 24 a 48 horas.
+- **Un link nuevo:** se publica cuando tu negocio está verificado y Google aprueba el cambio.
+
+## Revísalo una vez al mes
+
+Mira la lista de pedidos de tu perfil una vez al mes y antes de los días festivos, para confirmar que tu link sigue ahí y sigue marcado como preferido.
+
+## Fuentes
+
+- [Google: Manage online ordering options](https://support.google.com/business/answer/10842217)
+- [Google: Manage your local business links](https://support.google.com/business/answer/6218037)
+- [Google: Edit your Business Profile](https://support.google.com/business/answer/3039617)
+- [Google: About the menu editor](https://support.google.com/business/answer/9455840)
+- [Google: Business links policies & guidelines](https://support.google.com/business/answer/13769188)
+    `,
+    title_en: "How to add your own ordering link to your Google Business Profile",
+    seoTitle_en: "Add your ordering link to your Google profile",
+    description_en:
+      "Step by step: add your own online ordering link to your Google Business Profile, set it as preferred for pickup and delivery, hide the apps you don't want to show, and add your menu link.",
+    category_en: "Marketing",
+    content_en: `
+When people find your restaurant on Google Search or Google Maps, the order button lists the services that carry your menu: the delivery apps and, if you add it, your own ordering page. You can add your link and set it as your preferred option for pickup and delivery. That way your regulars order direct, and you pay no commission on those orders.
+
+Everything below comes from Google's own help pages (linked at the end), checked December 2, 2026.
+
+## Before you start
+
+- Your profile must be **verified**: Google won't let you add links to an unverified profile.
+- Have your MENIUS link ready: menius.app/your-restaurant, or your own domain if you have one.
+
+## Step 1: Add your link
+
+**On a computer:** sign in with the Google account that manages your profile and search for your restaurant's name on Google. Select **Food ordering** (or **Pickup and delivery**), then **Add link**. Paste your MENIUS link and select **Save**.
+
+**On your phone, in the Google Maps app:** tap **Business** at the bottom right, then **Edit profile**. Pick the kind of link you want to add (ordering, pickup or delivery), tap **Add link**, paste your link and save.
+
+## Step 2: Set it as preferred
+
+Under **Food ordering**, choose your link and select **Set as preferred**. Turn on **Preferred for pickup** and **Preferred for delivery**, then select **Save**. This tells Google that your own page is the option your business prefers.
+
+## Step 3 (optional): Hide the apps you don't want to show
+
+You can hide any delivery app from your profile. Choose it, select **Show provider to customers**, and turn off **Show for pickup**, **Show for delivery**, or both. Then select **Save** and **Confirm**.
+
+Hiding an app doesn't delete it: you can show it again anytime. If an app only makes sense for faraway deliveries, you can keep it on for delivery and turn it off for pickup.
+
+## Step 4: Add your menu link
+
+Select **Edit profile**, then **Business information**, then **Contact**, then **Menu link**. Paste the same link and select **Save**.
+
+## What Google requires
+
+Under Google's business links policy:
+
+- Your business must be verified.
+- The link must lead to a page for your business where customers can complete the order, not a general landing page.
+- No social media links, messaging links (like WhatsApp) or link shorteners.
+- Google's crawler must be able to load the full page, with no CAPTCHA or login.
+- One link per domain.
+
+Your MENIUS page meets all of these: it's your restaurant's own page, customers order right there, and it loads with no CAPTCHA or login.
+
+## How long it takes
+
+- **Hiding or showing an app:** Google says updates typically publish within a few hours.
+- **Menu changes:** 24 to 48 hours.
+- **A new link:** it goes live once your business is verified and Google approves the edit.
+
+## Check it once a month
+
+Look at your profile's ordering list once a month and before holidays, to make sure your link is still there and still set as preferred.
+
+## Sources
+
+- [Google: Manage online ordering options](https://support.google.com/business/answer/10842217)
+- [Google: Manage your local business links](https://support.google.com/business/answer/6218037)
+- [Google: Edit your Business Profile](https://support.google.com/business/answer/3039617)
+- [Google: About the menu editor](https://support.google.com/business/answer/9455840)
+- [Google: Business links policies & guidelines](https://support.google.com/business/answer/13769188)
+    `,
+  },
 ];
 
 export function getBlogPost(slug: string): BlogPost | undefined {
