@@ -19,6 +19,9 @@ import { formatPhoneNumber, formatPhoneNumberIntl } from 'react-phone-number-inp
 import { NOT_ACCEPTED_MINS } from '@/lib/orders/order-timeouts';
 import { paymentErrorText } from '@/lib/payments/payment-errors';
 import { trackStoreEvent } from '@/lib/store-traffic';
+import { getStoreOverrides } from '@/lib/store-overrides';
+import { supabaseLoader } from '@/lib/image-loader';
+import { TicketCard, TicketMap, TicketNoGps, TicketWindow, cookingHeadline, ticketFontVars, type TicketStamp } from './TicketTracker';
 
 // Datos "de máquina" (n.º de pedido, horas de los pasos, "Actualizado…") van
 // en Inter con cifras tabulares: la DM Mono con cero tachado se leía como una
@@ -727,7 +730,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   const typeLabel = isPickup ? (en ? 'Pickup' : 'Para recoger') : isDelivery ? (en ? 'Delivery' : 'A domicilio') : (tableName ? (/^\d+$/.test(tableName) ? `${en ? 'Table' : 'Mesa'} ${tableName}` : tableName) : (en ? 'Dine-in' : 'En mesa'));
   const acceptedAt = Number.isFinite(acceptedMs) ? fmtClock(acceptedMs) : null;
   const doorMs = tsMs(o.driver_at_door_at);
-  const [headline, lead] = ((): [string, string] => {
+  const [baseHeadline, lead] = ((): [string, string] => {
     if (notAccepted) return [en ? "It wasn't confirmed in time" : 'No lo confirmaron a tiempo', en
       ? `${R} didn't accept your order within ${NOT_ACCEPTED_MINS} minutes, so we cancelled it.`
       : `${R} no aceptó tu pedido en ${NOT_ACCEPTED_MINS} minutos, así que lo cancelamos.`];
@@ -772,6 +775,31 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     if (isDelivery) return [en ? 'In the kitchen' : 'En la cocina', acc + (en ? "We'll let you know when it leaves." : 'Te avisamos cuando salga.')];
     return [en ? 'In the kitchen' : 'En la cocina', acc + (en ? "We'll let you know when it's at the counter." : 'Te avisamos cuando esté en el mostrador.')];
   })();
+
+  // ── Seguimiento estilo ticket de diner (por tienda, store-overrides) ──
+  // Solo cambia el titular en los estados normales; los avisos (sin aceptar,
+  // atrasado, cancelado, programado) se quedan con su texto de siempre.
+  const ticket = !!getStoreOverrides(restaurantSlug).trackerTicket;
+  const ticketItems = ((o.order_items ?? []) as any[]).map((it) => ({
+    key: String(it.id),
+    name: String(it.display_name ?? it.product_name ?? t.productFallback),
+    qty: Number(it.qty) || 1,
+    total: Number(it.line_total ?? it.unit_price) || 0,
+    img: typeof it.image_url === 'string' && it.image_url ? supabaseLoader({ src: it.image_url, width: 128 }) : null,
+  }));
+  const dinerHeadline = ((): string | null => {
+    if (!ticket || !en || awaitingPayment || isCancelled) return null;
+    if (isComplete) return pickupDone ? 'Enjoy!' : null;
+    if (isPending) return scheduled || waiting ? null : "Your ticket's on the rail";
+    if (atDoor || kitchenLate) return null;
+    if (onTheWay) return driverName ? `Out the door with ${driverName}` : 'Out the door';
+    if (isDelivery && o.status === 'ready') return driverName ? `Bagged and waiting for ${driverName}` : 'Bagged and ready to go';
+    if (pickupReady) return 'Order up!';
+    if (almost) return 'Plating it up';
+    if (['confirmed', 'preparing'].includes(o.status)) return cookingHeadline(ticketItems);
+    return null;
+  })();
+  const headline = dinerHeadline ?? baseHeadline;
 
   // ── Un solo dato gigante ──
   type Anchor = { lbl: string; val: string; suf?: string; ctx?: React.ReactNode; muted?: boolean; words?: boolean } | { code: true; lbl: string; val: string; ctx: string } | null;
@@ -923,6 +951,8 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
           <span className="text-[48px] min-[860px]:text-[56px] leading-[1.02] font-bold tracking-[-0.045em] tabular-nums">{anchor.val}</span>
           {anchor.ctx && <span className="text-[14px] opacity-85">{anchor.ctx}</span>}
         </div>
+      ) : ticket ? (
+        <TicketWindow lbl={anchor.lbl} val={anchor.val} suf={anchor.suf} ctx={anchor.ctx} muted={anchor.muted} words={anchor.words} />
       ) : (
         <div className="mt-5 grid gap-0.5">
           <span className="text-[14px]" style={{ color: K.sub }}>{anchor.lbl}</span>
@@ -938,7 +968,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     </section>
   );
 
-  const stepsBlock = showSteps ? (
+  const plainSteps = showSteps ? (
     <div className={groupCls} style={groupStyle}>
       <ol className="list-none m-0 px-4 pt-4 pb-1 grid" aria-label={en ? 'Order status' : 'Estado del pedido'}>
         {steps.map((s, i) => {
@@ -969,8 +999,92 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     </div>
   ) : null;
 
+  // ── Ticket de diner: reemplaza los pasos y lleva el mapa adentro ──
+  const ticketBlock = (() => {
+    if (!ticket || !showSteps) return null;
+    const placed = Number.isFinite(createdMs) ? fmtClock(createdMs) : '';
+    const meta = [
+      typeLabel,
+      paidOnline ? (en ? 'Paid' : 'Pagado') : cashDue ? (en ? 'Cash' : 'Efectivo') : '',
+      `${itemCount} ${en ? (itemCount === 1 ? 'item' : 'items') : (itemCount === 1 ? 'plato' : 'platos')}`,
+      placed,
+    ].filter(Boolean).join(' · ');
+    const stamp: TicketStamp = (() => {
+      if (isComplete) return { text: isDineIn ? (en ? 'Served' : 'Servido') : isDelivery ? (en ? 'Delivered' : 'Entregado') : (en ? 'Enjoy' : 'Buen provecho'), sub: Number.isFinite(closedMs) ? hm(closedMs) : undefined, variant: 'inkSolid' };
+      if (isPending) return { text: en ? 'On the rail' : 'En el riel', sub: en ? 'WAITING' : 'ESPERANDO', variant: 'wait' };
+      if (atDoor) return { text: en ? 'At your door' : 'En tu puerta', sub: Number.isFinite(doorMs) ? hm(doorMs) : undefined, variant: 'solid' };
+      if (onTheWay) return { text: en ? 'Out the door' : 'Salió', sub: Number.isFinite(pickedMs) ? hm(pickedMs) : undefined, variant: 'ink' };
+      if (o.status === 'ready') {
+        if (isDelivery) return { text: en ? 'Bagged' : 'Embolsado', sub: Number.isFinite(readyAtMs) ? hm(readyAtMs) : undefined, variant: 'red' };
+        return { text: en ? 'Order up' : 'Listo', sub: Number.isFinite(readyAtMs) ? hm(readyAtMs) : undefined, variant: 'solid', big: true };
+      }
+      if (almost) return { text: en ? 'Plating' : 'Emplatando', variant: 'red' };
+      return { text: en ? 'On the line' : 'En la cocina', sub: Number.isFinite(acceptedMs) ? hm(acceptedMs) : undefined, variant: 'red' };
+    })();
+    const label = (key: string, fallback: string): string => {
+      if (!en) return fallback;
+      if (key === 'accepted') return pendingAccept ? (isDineIn ? 'Waiting for the kitchen' : 'Waiting to be accepted') : 'Accepted · on the line';
+      if (key === 'ready' && isPickup) return 'Order up · on the counter';
+      if (key === 'onway') return driverName ? `Out the door with ${driverName}` : 'Out the door';
+      return fallback;
+    };
+    const tSteps = steps.map((st, i) => ({
+      key: st.key,
+      label: label(st.key, st.label),
+      time: (i < stepNow || i === stepNow || stepNow === 99) && Number.isFinite(st.at) && !(st.key === 'accepted' && pendingAccept) ? hm(st.at) : '',
+    }));
+    const driverImg = [...ticketItems].sort((a, b) => b.total - a.total).find((it) => it.img)?.img ?? null;
+    const locStale = (locAgeMin != null && locAgeMin >= 2) || offline;
+    const trip = isDelivery && onTheWay && !atDoor ? (
+      hasDriverGps ? (
+        <TicketMap live={!locStale} liveLabel={locStale ? (en ? `Location from ${fmtClock(Number.isFinite(locMs) ? locMs : now)}` : `Ubicación de las ${fmtClock(Number.isFinite(locMs) ? locMs : now)}`) : (en ? 'LIVE GPS' : 'GPS EN VIVO')}>
+          <DeliveryMap
+            restaurantAddress={restaurantAddress}
+            deliveryAddress={o.delivery_address}
+            restaurantName={restaurantName}
+            driverLat={liveDriverCoords?.lat ?? o.driver_lat ?? null}
+            driverLng={liveDriverCoords?.lng ?? o.driver_lng ?? null}
+            deliveryLat={o.delivery_lat ?? null}
+            deliveryLng={o.delivery_lng ?? null}
+            restaurantLat={restaurantLat}
+            restaurantLng={restaurantLng}
+            locale={locale}
+            onEtaUpdate={onLiveEta}
+            dark
+            driverImageUrl={driverImg}
+          />
+        </TicketMap>
+      ) : (
+        <TicketNoGps initial={R.trim().charAt(0).toUpperCase() || 'R'} text={en ? `${driverName ?? 'Your driver'}'s location shows up here when ${driverName ? 'they share' : 'it is shared'} it.` : 'La ubicación del repartidor aparece aquí cuando la comparte.'} />
+      )
+    ) : null;
+    const qAhead = isPending || ['confirmed', 'preparing'].includes(o.status) ? Math.max(0, Number(o.queue_ahead) || 0) : 0;
+    return (
+      <TicketCard
+        restaurantName={R}
+        orderNum={shortNum}
+        name={customerFirst ?? (en ? 'Your order' : 'Tu pedido')}
+        meta={meta}
+        items={ticketItems}
+        compactItems={onTheWay || atDoor}
+        bagLabel={en ? `Your bag · ${itemCount} ${itemCount === 1 ? 'item' : 'items'}` : `Tu bolsa · ${itemCount} ${itemCount === 1 ? 'plato' : 'platos'}`}
+        steps={tSteps}
+        stepNow={stepNow}
+        done={isComplete}
+        stamp={stamp}
+        hot={pickupReady || (isDelivery && o.status === 'ready' && !onTheWay)}
+        queueAhead={qAhead}
+        queueText={en ? `${qAhead} ${qAhead === 1 ? 'order' : 'orders'} ahead of yours in the kitchen` : `${qAhead} ${qAhead === 1 ? 'pedido' : 'pedidos'} antes del tuyo en la cocina`}
+        trip={trip}
+        stubLabel={isPickup ? (en ? 'Pickup number' : 'Número para recoger') : (en ? 'Order number' : 'Número de pedido')}
+        paidLabel={paidOnline ? (en ? 'PAID ✓' : 'PAGADO ✓') : cashDue ? (en ? 'CASH' : 'EFECTIVO') : null}
+      />
+    );
+  })();
+  const stepsBlock = ticketBlock ?? plainSteps;
+
   // At the door the map adds nothing (the driver pin sat on the house pin).
-  const mapBlock = isDelivery && onTheWay && !atDoor && hasDriverGps ? (
+  const mapBlock = ticket ? null : isDelivery && onTheWay && !atDoor && hasDriverGps ? (
     <section className={`relative ${groupCls}`} style={{ ...groupStyle, ['--map-h' as string]: isDesktop ? '260px' : '176px' }}>
       <DeliveryMap
         restaurantAddress={restaurantAddress}
@@ -1237,7 +1351,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   const rootVars = { '--brand': brand.brand, '--brand-ink': brand.ink, '--brand-soft': brand.soft, background: K.surface, color: K.ink } as React.CSSProperties;
 
   return (
-    <div className={`mt-root min-h-dvh flex flex-col font-sans antialiased`} style={rootVars}>
+    <div className={`mt-root min-h-dvh flex flex-col font-sans antialiased${ticket ? ` ${ticketFontVars}` : ''}`} style={rootVars}>
       <style>{TRACKER_CSS}</style>
       <div className="sr-only" aria-live="polite" aria-atomic="true">{headline}</div>
 

@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 
 import { liveLocationTopic } from '@/lib/realtime/live-topic';
+import { fetchKitchenQueueAhead } from '@/lib/orders/kitchen-queue';
 import { fetchStopsAhead } from '@/lib/orders/driver-route';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { redirect } from 'next/navigation';
@@ -71,7 +72,7 @@ export default async function OrderTrackingPage(props: PageProps) {
           table:table_id(name),
           order_items(
             id, qty, unit_price, line_total, notes, modifier_lines, product_id, variant_id,
-            product:product_id(name),
+            product:product_id(name, image_url, hide_image),
             variant:variant_id(name, price_delta),
             order_item_modifiers(group_name, option_name, price_delta)
           )
@@ -99,6 +100,7 @@ export default async function OrderTrackingPage(props: PageProps) {
           ...safeOrder
         } = orderData as any;
         const stopsAheadN = authorized ? await fetchStopsAhead(adminDb, orderData as any) : 0;
+        const queueAheadN = await fetchKitchenQueueAhead(adminDb, { id: orderData.id, restaurant_id: restaurantData.id, status: orderData.status, created_at: orderData.created_at });
         // select('*') trae también coordenadas de la casa del cliente, GPS del
         // repartidor, foto de la puerta, notas e ids internos: sin token, fuera.
         if (!authorized) {
@@ -113,6 +115,7 @@ export default async function OrderTrackingPage(props: PageProps) {
         initialOrder = {
           ...safeOrder,
           stops_ahead: stopsAheadN,
+          queue_ahead: queueAheadN,
           customer_name: authorized ? safeOrder.customer_name : null,
           customer_phone: authorized ? safeOrder.customer_phone : null,
           customer_email: authorized ? safeOrder.customer_email : null,
@@ -132,6 +135,8 @@ export default async function OrderTrackingPage(props: PageProps) {
             line_total: item.line_total,
             notes: authorized ? item.notes : null,
             product_name: item.product?.name ?? null,
+        // Foto del plato para el seguimiento (la que el menú oculta, tampoco).
+        image_url: item.product && !item.product.hide_image && item.product.image_url ? item.product.image_url : null,
             variant_name: item.variant?.name ?? null,
         // Para "Pedir lo mismo" (ids del menú, no son datos privados).
         product_id: item.product_id ?? null,

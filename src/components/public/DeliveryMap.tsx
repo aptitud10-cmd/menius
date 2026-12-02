@@ -37,6 +37,10 @@ export interface DeliveryMapProps {
   restaurantLng?: number | null;
   locale?: string;
   onEtaUpdate?: (minutes: number | null) => void;
+  /** Mapa oscuro (seguimiento estilo ticket de Buccaneer). */
+  dark?: boolean;
+  /** El repartidor se dibuja como la foto del plato principal (no gira). */
+  driverImageUrl?: string | null;
 }
 
 // ── Directions — proxied through backend to protect Mapbox quota + Redis cache ─
@@ -177,12 +181,14 @@ interface LiveMapProps {
   onEtaUpdate?: (minutes: number | null) => void;
   /** Mapbox no pudo dibujar (llave, estilo, WebGL): se pasa al mapa de Google. */
   onFail: (reason: string) => void;
+  dark?: boolean;
+  driverImageUrl?: string | null;
 }
 
 /** Si el estilo no cargó en este tiempo, el mapa quedó negro: se pasa al de reserva. */
 const MAP_LOAD_TIMEOUT_MS = 12_000;
 
-function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoords, t, onEtaUpdate, onFail }: LiveMapProps) {
+function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoords, t, onEtaUpdate, onFail, dark, driverImageUrl }: LiveMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const driverMarkerRef = useRef<any>(null);
@@ -206,7 +212,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
     // para posicionarlo y lo pisaba.
     const dLat = target.lat - start.lat;
     const dLng = target.lng - start.lng;
-    if (Math.abs(dLat) > 0.00005 || Math.abs(dLng) > 0.00005) {
+    if (!driverImageUrl && (Math.abs(dLat) > 0.00005 || Math.abs(dLng) > 0.00005)) {
       driverMarkerRef.current.setRotation(bearingDeg(start, target));
     }
 
@@ -231,7 +237,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
     };
 
     animFrameRef.current = requestAnimationFrame(step);
-  }, []);
+  }, [driverImageUrl]);
 
   // Initialize map
   useEffect(() => {
@@ -267,7 +273,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
       map = new mapboxgl.Map({
         container: containerRef.current,
         // Mapa sobrio (gris) para que el color lo pongan los puntos y la ruta.
-        style: 'mapbox://styles/mapbox/light-v11',
+        style: dark ? 'mapbox://styles/mapbox/dark-v11' : 'mapbox://styles/mapbox/light-v11',
         center: driverCoords
           ? [driverCoords.lng, driverCoords.lat]
           : deliveryCoords
@@ -368,8 +374,18 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
 
       // Repartidor: círculo con flecha — always created, hidden if no coords yet
       const driverEl = document.createElement('div');
-      driverEl.style.cssText = 'width:40px;height:40px;border-radius:50%;background:var(--brand,#111114);border:3px solid var(--tk-card,#fff);box-shadow:0 3px 12px rgba(0,0,0,.3);display:grid;place-items:center;transition:opacity 0.3s ease;';
-      driverEl.innerHTML = DRIVER_PIN;
+      if (driverImageUrl) {
+        // Foto del plato: "tu burger viene en camino". Sin flecha, así que no gira.
+        driverEl.style.cssText = 'width:46px;height:46px;border-radius:50%;background:#fff;padding:3px;box-shadow:0 0 0 6px rgba(5,200,167,.28),0 4px 14px rgba(0,0,0,.45);transition:opacity 0.3s ease;';
+        const img = document.createElement('img');
+        img.src = driverImageUrl;
+        img.alt = '';
+        img.style.cssText = 'width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;';
+        driverEl.appendChild(img);
+      } else {
+        driverEl.style.cssText = 'width:40px;height:40px;border-radius:50%;background:var(--brand,#111114);border:3px solid var(--tk-card,#fff);box-shadow:0 3px 12px rgba(0,0,0,.3);display:grid;place-items:center;transition:opacity 0.3s ease;';
+        driverEl.innerHTML = DRIVER_PIN;
+      }
       driverElRef.current = driverEl;
 
       const initPos: [number, number] = driverCoords
@@ -384,7 +400,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
 
       driverMarkerRef.current = driverMarker;
       // Antes del primer movimiento, la flecha mira hacia la casa del cliente.
-      if (driverCoords && deliveryCoords) driverMarker.setRotation(bearingDeg(driverCoords, deliveryCoords));
+      if (driverCoords && deliveryCoords && !driverImageUrl) driverMarker.setRotation(bearingDeg(driverCoords, deliveryCoords));
       if (driverCoords) currentDriverPos.current = driverCoords;
 
       mapRef.current = map;
@@ -474,7 +490,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
 
 // ── Main export ───────────────────────────────────────────────────────────────
 
-export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName, driverLat, driverLng, deliveryLat, deliveryLng, restaurantLat, restaurantLng, locale, onEtaUpdate }: DeliveryMapProps) {
+export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName, driverLat, driverLng, deliveryLat, deliveryLng, restaurantLat, restaurantLng, locale, onEtaUpdate, dark, driverImageUrl }: DeliveryMapProps) {
   const t = getTranslations(locale ?? 'es');
   const [restaurantCoords, setRestaurantCoords] = useState<Coords | null>(null);
   const [deliveryCoords, setDeliveryCoords] = useState<Coords | null>(null);
@@ -543,6 +559,8 @@ export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName
         t={t}
         onEtaUpdate={onEtaUpdate}
         onFail={handleMapFail}
+        dark={dark}
+        driverImageUrl={driverImageUrl}
       />
       <OpenInMapsLink address={deliveryAddress ?? restaurantAddress ?? ''} label={t.mapOpenInMaps} />
     </div>

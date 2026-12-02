@@ -83,6 +83,8 @@ export interface StoreOverrides {
   /** Las opciones cortas (chips) de TODOS los platos van en grilla de 2
    *  columnas del mismo ancho, con el precio debajo, en vez de píldoras sueltas. */
   chipsGrid?: boolean;
+  /** Seguimiento del pedido como ticket de diner (nombre, sellos, mapa oscuro). */
+  trackerTicket?: boolean;
 
   /** Botón "Sides" en la ficha: los platos de las categorías de sides del menú,
    *  en cuadritos con foto. Sale solo en los platos de `rules`; `first` son los
@@ -204,6 +206,7 @@ const OVERRIDES: Record<string, StoreOverrides> = {
     noteChips: BUCCANEER_NOTE_CHIPS,
     /** Pedro 2026-12-01: le gustaron los cuadritos del piloto → todos los platos. */
     chipsGrid: true,
+    trackerTicket: true,
     /** Prueba de Pedro 2026-12-01 con un solo plato antes de pasarlo al resto. */
     extrasVisibleProductIds: ['565a2d35-5bea-4b9b-a990-710e9bab7169'], // Ham & Cheese Omelette
     /** Pedro 2026-12-01: extras a la vista en los sándwiches (18–26 escondidos

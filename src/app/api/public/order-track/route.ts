@@ -5,6 +5,7 @@ import { UUID_RE } from '@/lib/constants';
 import { log } from '@/lib/logger';
 import { liveLocationTopic } from '@/lib/realtime/live-topic';
 import { fetchStopsAhead } from '@/lib/orders/driver-route';
+import { fetchKitchenQueueAhead } from '@/lib/orders/kitchen-queue';
 import { customerItemLines } from '@/lib/modifier-lines';
 
 export const dynamic = 'force-dynamic';
@@ -57,7 +58,7 @@ export async function GET(req: NextRequest) {
         table:table_id(name),
         order_items(
           id, qty, unit_price, line_total, notes, modifier_lines, product_id, variant_id,
-          product:product_id(name),
+          product:product_id(name, image_url, hide_image),
           variant:variant_id(name, price_delta),
           order_item_modifiers(group_name, option_name, price_delta)
         )
@@ -95,9 +96,11 @@ export async function GET(req: NextRequest) {
     // La ruta (batch) nunca sale: solo el número de paradas antes de la suya.
     const { driver_tracking_token: _omit, customer_token: _omit2, cancellation_reason: reason, batch_id: _b, batch_seq: _s, ...safeOrder } = order as any;
     const stops_ahead = authorized ? await fetchStopsAhead(db, order) : 0;
+    const queue_ahead = await fetchKitchenQueueAhead(db, { id: order.id, restaurant_id: restaurantId, status: order.status, created_at: order.created_at });
 
     const shaped = {
       stops_ahead,
+      queue_ahead,
       ...safeOrder,
       // PII is returned only to a caller holding the token. Otherwise null it out —
       // status, items, totals and ETA stay visible so the tracker still works.
@@ -131,6 +134,8 @@ export async function GET(req: NextRequest) {
         line_total: item.line_total,
         notes: authorized ? item.notes : null,
         product_name: item.product?.name ?? null,
+        // Foto del plato para el seguimiento (la que el menú oculta, tampoco).
+        image_url: item.product && !item.product.hide_image && item.product.image_url ? item.product.image_url : null,
         variant_name: item.variant?.name ?? null,
         // Para "Pedir lo mismo" (ids del menú, no son datos privados).
         product_id: item.product_id ?? null,
