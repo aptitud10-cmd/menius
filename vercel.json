@@ -58,6 +58,10 @@
       "schedule": "0 14 * * 1"
     },
     {
+      "path": "/api/cron/morning-report",
+      "schedule": "5 * * * *"
+    },
+    {
       "path": "/api/cron/daily-summary",
       "schedule": "0 13 * * 1"
     },

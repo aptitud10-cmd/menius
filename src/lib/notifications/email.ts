@@ -37,6 +37,11 @@ interface EmailMessage {
   headers?: Record<string, string>;
   /** Etiquetas de Resend (categoría, restaurante) para filtrar en su panel. */
   tags?: { name: string; value: string }[];
+  /**
+   * Llave de idempotencia de Resend (header Idempotency-Key, dura 24 h): la
+   * misma llave no manda el email dos veces aunque el cron se reintente.
+   */
+  idempotencyKey?: string;
 }
 
 // ---------- HTML escaping ----------
@@ -79,6 +84,7 @@ export async function sendEmail({
   html,
   headers,
   tags,
+  idempotencyKey,
 }: EmailMessage): Promise<boolean> {
   const apiKey = (process.env.RESEND_API_KEY ?? "").trim();
   if (!apiKey) {
@@ -114,6 +120,7 @@ export async function sendEmail({
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey.slice(0, 256) } : {}),
       },
       body: JSON.stringify(payload),
       // Sin tope, un Resend colgado dejaba colgada la función que lo esperaba.
@@ -125,6 +132,13 @@ export async function sendEmail({
       // direcciones y datos del email.
       const errBody = await res.text();
       const reason = resendErrorSummary(errBody);
+      // 409 con llave de idempotencia = ese email ya salió (o está saliendo) en
+      // las últimas 24 h; el reintento traía otro contenido (p. ej. otra nota
+      // de la IA). No es un error: no se manda dos veces y no se avisa a Sentry.
+      if (idempotencyKey && res.status === 409) {
+        logger.info("Email already sent (idempotency key)", { category: emailCategory(tags), reason });
+        return true;
+      }
       logger.error("Resend HTTP error", {
         status: res.status,
         to: maskedTo,

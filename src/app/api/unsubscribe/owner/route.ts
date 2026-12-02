@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createLogger } from '@/lib/logger';
-import { OWNER_MARKETING_OFF_TAG, verifyOwnerSig } from '@/lib/marketing/owner-marketing';
+import { MORNING_REPORT_OFF_TAG, OWNER_MARKETING_OFF_TAG, verifyOwnerSig, type OwnerUnsubKind } from '@/lib/marketing/owner-marketing';
 
 const logger = createLogger('unsubscribe-owner');
 
@@ -13,11 +13,16 @@ const logger = createLogger('unsubscribe-owner');
  *  GET  ?r=<restaurant>&s=<signature> → page with a button. Mail scanners open
  *       links by themselves, so a GET never unsubscribes.
  *  POST same URL → unsubscribes. Also the RFC 8058 one-click from Gmail/Yahoo.
+ *  &k=morning → only the morning report ("Yesterday at…"), not tips and offers.
  */
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type State = 'confirm' | 'done' | 'invalid' | 'error';
+
+function kindOf(url: URL): OwnerUnsubKind {
+  return url.searchParams.get('k') === 'morning' ? 'morning' : 'marketing';
+}
 
 function target(url: URL): string | null {
   const r = url.searchParams.get('r');
@@ -51,11 +56,13 @@ export async function POST(request: NextRequest) {
   try {
     const { db, restaurant } = await loadRestaurant(id);
     if (!restaurant) return page('invalid', null, url, 404);
+    const kind = kindOf(url);
+    const tag = kind === 'morning' ? MORNING_REPORT_OFF_TAG : OWNER_MARKETING_OFF_TAG;
     const tags = Array.isArray(restaurant.tags) ? (restaurant.tags as string[]) : [];
-    if (!tags.includes(OWNER_MARKETING_OFF_TAG)) {
-      const { error } = await db.rpc('append_restaurant_tag', { p_restaurant_id: id, p_tag: OWNER_MARKETING_OFF_TAG });
+    if (!tags.includes(tag)) {
+      const { error } = await db.rpc('append_restaurant_tag', { p_restaurant_id: id, p_tag: tag });
       if (error) throw new Error(error.message);
-      logger.info('Owner unsubscribed from MENIUS marketing', { restaurantId: id });
+      logger.info('Owner unsubscribed', { restaurantId: id, kind });
     }
     return page('done', restaurant, url);
   } catch (err) {
@@ -81,6 +88,10 @@ const COPY = {
     error: 'Something went wrong',
     errorBody: 'Please try again in a moment.',
     retry: 'Try again',
+    morningConfirm: (r: string) => `Stop the morning report for ${r}?`,
+    morningConfirmBody: 'You won’t get “Yesterday at…” anymore. Order alerts, billing and account emails keep arriving.',
+    morningDone: 'Morning report turned off',
+    morningDoneBody: 'You won’t get “Yesterday at…” anymore. Your numbers are still in the dashboard.',
   },
   es: {
     title: 'Preferencias de email',
@@ -94,6 +105,10 @@ const COPY = {
     error: 'Algo salió mal',
     errorBody: 'Inténtalo de nuevo en un momento.',
     retry: 'Intentar de nuevo',
+    morningConfirm: (r: string) => `¿Dejar de recibir el resumen de la mañana de ${r}?`,
+    morningConfirmBody: 'Ya no te llegará “Ayer en…”. Los avisos de pedidos, de facturación y de tu cuenta siguen llegando.',
+    morningDone: 'Resumen de la mañana apagado',
+    morningDoneBody: 'Ya no te llegará “Ayer en…”. Tus números siguen en el panel.',
   },
 };
 
@@ -107,9 +122,12 @@ function page(
   const t = en ? COPY.en : COPY.es;
   const name = esc(restaurant?.name || 'MENIUS');
   const postUrl = esc(`${url.pathname}?${url.searchParams.toString()}`);
+  const morning = kindOf(url) === 'morning';
+  const confirmTitle = morning ? t.morningConfirm(name) : t.confirm(name);
+  const confirmBody = morning ? t.morningConfirmBody : t.confirmBody;
   const views: Record<State, string> = {
-    confirm: `<h1>${t.confirm(name)}</h1><p>${t.confirmBody}</p><form method="post" action="${postUrl}"><button type="submit">${t.button}</button></form>`,
-    done: `<h1>${t.done}</h1><p>${t.doneBody}</p>`,
+    confirm: `<h1>${confirmTitle}</h1><p>${confirmBody}</p><form method="post" action="${postUrl}"><button type="submit">${t.button}</button></form>`,
+    done: morning ? `<h1>${t.morningDone}</h1><p>${t.morningDoneBody}</p>` : `<h1>${t.done}</h1><p>${t.doneBody}</p>`,
     invalid: `<h1>${t.invalid}</h1><p>${t.invalidBody}</p>`,
     error: `<h1>${t.error}</h1><p>${t.errorBody}</p><form method="post" action="${postUrl}"><button type="submit">${t.retry}</button></form>`,
   };

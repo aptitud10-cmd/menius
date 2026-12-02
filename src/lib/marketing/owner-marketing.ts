@@ -12,6 +12,16 @@ import { createHmac, timingSafeEqual } from 'crypto';
 
 export const OWNER_MARKETING_OFF_TAG = 'menius_marketing_off';
 
+/**
+ * Baja SOLO del resumen de la mañana ("Así fue ayer"). Va aparte del
+ * interruptor general de notificaciones: apagar el resumen no puede apagar
+ * también el aviso de "el Counter se desconectó".
+ */
+export const MORNING_REPORT_OFF_TAG = 'morning_report_off';
+
+/** Qué lista deja el dueño: consejos y ofertas, o el resumen de la mañana. */
+export type OwnerUnsubKind = 'marketing' | 'morning';
+
 /** MENIUS LLC's address, as published in the terms (src/app/terms/page.tsx). */
 export const MENIUS_POSTAL_ADDRESS = 'MENIUS LLC · 8401 Mayland Dr, Ste S, Henrico, VA 23294, USA';
 
@@ -32,14 +42,19 @@ export function verifyOwnerSig(restaurantId: string, sig: string | null | undefi
   return timingSafeEqual(Buffer.from(expected), Buffer.from(sig));
 }
 
-export function ownerUnsubscribeUrl(appUrl: string, restaurantId: string): string {
-  return `${appUrl}/api/unsubscribe/owner?r=${encodeURIComponent(restaurantId)}&s=${encodeURIComponent(signOwner(restaurantId))}`;
+export function ownerUnsubscribeUrl(appUrl: string, restaurantId: string, kind: OwnerUnsubKind = 'marketing'): string {
+  const k = kind === 'morning' ? '&k=morning' : '';
+  return `${appUrl}/api/unsubscribe/owner?r=${encodeURIComponent(restaurantId)}&s=${encodeURIComponent(signOwner(restaurantId))}${k}`;
 }
 
 /** RFC 8058 headers: Gmail/Yahoo show their own "Unsubscribe" button. */
-export function ownerListUnsubscribeHeaders(appUrl: string, restaurantId: string): Record<string, string> {
+export function ownerListUnsubscribeHeaders(
+  appUrl: string,
+  restaurantId: string,
+  kind: OwnerUnsubKind = 'marketing',
+): Record<string, string> {
   return {
-    'List-Unsubscribe': `<${ownerUnsubscribeUrl(appUrl, restaurantId)}>`,
+    'List-Unsubscribe': `<${ownerUnsubscribeUrl(appUrl, restaurantId, kind)}>`,
     'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
   };
 }
