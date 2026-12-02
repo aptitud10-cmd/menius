@@ -156,10 +156,13 @@ export default async function RootLayout({
 }) {
   // No cookies() here: reading a request header in the ROOT layout opts every
   // route into dynamic rendering, which silently disabled the menu's ISR
-  // (revalidate=300) — each visit re-rendered 400 products, ~1 s TTFB. The
-  // <html lang> is corrected from the menius_locale cookie by the inline
-  // script below, before first paint.
-  const locale = "es";
+  // (revalidate=300) — each visit re-rendered 400 products, ~1 s TTFB.
+  // Default "en": it is the language of /, /faq, /blog and the US stores, and
+  // what a reader without JavaScript gets (it used to be "es" on every page).
+  // The /es pages also mark their content with lang="es" on their wrapper.
+  // The inline script below switches to "es" on /es/* or with the cookie,
+  // before first paint; the store menu then sets its own language.
+  const locale = "en";
 
   const orgSchema = {
     "@context": "https://schema.org",
@@ -198,7 +201,7 @@ export default async function RootLayout({
       <body className="bg-white text-gray-900 antialiased font-sans">
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{if(/(?:^|; )menius_locale=en(?:;|$)/.test(document.cookie))document.documentElement.lang='en'}catch(e){}`,
+            __html: `try{var p=location.pathname;if(p==='/es'||p.indexOf('/es/')===0||/(?:^|; )menius_locale=es(?:;|$)/.test(document.cookie))document.documentElement.lang='es'}catch(e){}`,
           }}
         />
         <a

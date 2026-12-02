@@ -11,6 +11,7 @@ import {
   grillHouseProducts,
 } from "@/lib/demo-data-en";
 import { JsonLdScript } from "@/components/public/JsonLdScript";
+import { MenuNoscript, isLargeCatalog } from "@/components/public/MenuNoscript";
 import { compactMenuProducts } from "@/lib/menu-product-wire";
 import { getStoreOverrides } from "@/lib/store-overrides"; // Nuevo import
 import { Product } from "@/types";
@@ -598,6 +599,19 @@ export default async function SlugMenuPage(props: PageProps) {
         categories={data.categories}
         products={slimProducts}
       />
+      {/* Catálogo grande: el menú abre en "Popular". Para quien lee sin
+          JavaScript va la carta entera en texto. Solo si la tienda está en
+          Google: en noindex sería peso sin nadie que lo lea. */}
+      {isLargeCatalog(slimProducts.length, data.categories.length) &&
+        !getStoreOverrides(params.slug).noindex && (
+          <MenuNoscript
+            restaurantName={data.restaurant.name}
+            currency={data.restaurant.currency || "USD"}
+            locale={data.locale}
+            categories={data.categories}
+            products={slimProducts}
+          />
+        )}
       <DeepLinkGuard />
       <MenuShell
         restaurant={data.restaurant}
