@@ -37,14 +37,16 @@ export const APP_COMMISSION_RANGE = [15, 30] as const;
 export const APP_PICKUP_RANGE = [6, 10] as const;
 
 /**
- * ChowNow (get.chownow.com/pricing, dic. 2026; pago mensual). `serviceFee`:
+ * ChowNow (get.chownow.com/pricing, dic. 2026). `monthlyMin`/`monthlyMax`: pago
+ * mes a mes (Launch $249 … Elevate $449); `annualMonthlyMin`: Launch pagando el
+ * año, $229 al mes. Decir "desde $249" sin el anual exagera su precio. `serviceFee`:
  * cargo OPCIONAL al cliente por pedido; lo activa el restaurante y se reparte
  * 50/50 con ChowNow (su FAQ de service charge). No decir que siempre se cobra.
  */
-export const CHOWNOW_PRICING = { monthlyMin: 249, monthlyMax: 449, setupMin: 119, setupMax: 499, card: { pct: 2.95, fixedCents: 29 }, serviceFee: 0.99 } as const;
+export const CHOWNOW_PRICING = { monthlyMin: 249, monthlyMax: 449, annualMonthlyMin: 229, setupMin: 119, setupMax: 499, card: { pct: 2.95, fixedCents: 29 }, serviceFee: 0.99 } as const;
 
 /**
- * Owner.com (owner.com/pricing, dic. 2026): plan Flexible $249/mes + 5 % por
+ * Owner.com (owner.com/pricing, dic. 2026): plan Flex $249/mes + 5 % por
  * pedido al restaurante, o Flat Rate $499/mes. "On both plans, guests pay a 5%
  * order support fee". No decir quién se lo queda ni que no se puede quitar.
  */

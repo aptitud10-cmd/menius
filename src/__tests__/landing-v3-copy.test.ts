@@ -97,6 +97,7 @@ describe('landing v3 — números desde pricing.ts', () => {
     ...SETUP_TIERS,
     WEBSITE_ADDON,
     CHOWNOW_PRICING.monthlyMin,
+    CHOWNOW_PRICING.annualMonthlyMin,
     CHOWNOW_PRICING.monthlyMax,
     CHOWNOW_PRICING.serviceFee,
     CHOWNOW_PRICING.setupMin,

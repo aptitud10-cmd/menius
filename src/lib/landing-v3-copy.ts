@@ -568,7 +568,7 @@ const en: LandingV3Copy = {
     caption: 'MENIUS Pro compared with Owner.com and ChowNow',
     head: ['MENIUS Pro', 'Owner.com', 'ChowNow'],
     rows: [
-      { label: 'What you pay', us: `${pro} a month, flat`, owner: `${ownerFlex} a month + ${OWNER_PRICING.flexPct}% of each order, or ${ownerFlat} a month`, chownow: `From ${usd(CHOWNOW_PRICING.monthlyMin)} a month, plus ${chownowSetup} setup` },
+      { label: 'What you pay', us: `${pro} a month, flat`, owner: `${ownerFlex} a month + ${OWNER_PRICING.flexPct}% of each order, or ${ownerFlat} a month`, chownow: `From ${usd(CHOWNOW_PRICING.annualMonthlyMin)} a month billed yearly (${usd(CHOWNOW_PRICING.monthlyMin)} month‑to‑month), plus ${chownowSetup} setup` },
       { label: 'Extra fee for your customer', us: 'None', owner: `Yes: ${OWNER_PRICING.dinerFeePct}% of each order, on both plans`, chownow: `Optional: ${chownowFee} per order, if you turn it on` },
       { label: 'Contract', us: 'Month-to-month', owner: 'Month-to-month', chownow: 'Renews automatically; canceling takes 30 days' },
     ],
@@ -930,7 +930,7 @@ const es: LandingV3Copy = {
     caption: 'MENIUS Pro comparado con Owner.com y ChowNow',
     head: ['MENIUS Pro', 'Owner.com', 'ChowNow'],
     rows: [
-      { label: 'Lo que pagas', us: `${pro} al mes, fijo`, owner: `${ownerFlex} al mes + ${OWNER_PRICING.flexPct}% de cada pedido, o ${ownerFlat} al mes`, chownow: `Desde ${usd(CHOWNOW_PRICING.monthlyMin)} al mes, más ${chownowSetup} de instalación` },
+      { label: 'Lo que pagas', us: `${pro} al mes, fijo`, owner: `${ownerFlex} al mes + ${OWNER_PRICING.flexPct}% de cada pedido, o ${ownerFlat} al mes`, chownow: `Desde ${usd(CHOWNOW_PRICING.annualMonthlyMin)} al mes pagando el año (${usd(CHOWNOW_PRICING.monthlyMin)} mes a mes), más ${chownowSetup} de instalación` },
       { label: 'Cargo extra a tu cliente', us: 'Ninguno', owner: `Sí: ${OWNER_PRICING.dinerFeePct}% de cada pedido, en los dos planes`, chownow: `Opcional: ${chownowFee} por pedido, si lo activas` },
       { label: 'Contrato', us: 'Mes a mes', owner: 'Mes a mes', chownow: 'Se renueva solo; la baja tarda 30 días' },
     ],
