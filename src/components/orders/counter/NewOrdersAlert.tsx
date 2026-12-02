@@ -44,6 +44,17 @@ export function NewOrdersAlert({
     if (queue.length > prevLen.current) setFlash((f) => ({ key: f.key + 1, on: true }));
     prevLen.current = queue.length;
   }, [queue.length]);
+
+  // Nadie la atiende: el fondo vuelve a destellar REFLASH_AFTER_MS después de
+  // abrirse y luego cada REFLASH_EVERY_MS, hasta aceptar o rechazar todo (la
+  // alerta se desmonta). En un diner con ruido el sonido se pierde; el destello
+  // se ve desde lejos. Independiente del sonido urgente (urgent_after_seconds).
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const reflash = () => setFlash((f) => ({ key: f.key + 1, on: true }));
+    const timeout = setTimeout(() => { reflash(); interval = setInterval(reflash, REFLASH_EVERY_MS); }, REFLASH_AFTER_MS);
+    return () => { clearTimeout(timeout); if (interval) clearInterval(interval); };
+  }, []);
   useEffect(() => {
     if (!flash.on) return;
     const id = setTimeout(() => setFlash((f) => ({ ...f, on: false })), FLASH_MS);
@@ -85,6 +96,10 @@ export function NewOrdersAlert({
 
 /** Cuánto dura el fondo de color al entrar un pedido (después se desvanece en 400 ms). */
 const FLASH_MS = 2000;
+/** Sin atender: el primer destello extra (Pedro 2026-12-02: a los 5 s)… */
+const REFLASH_AFTER_MS = 5000;
+/** …y después cada cuánto vuelve (2 s de color, 6 s sobrio). */
+const REFLASH_EVERY_MS = 8000;
 
 function AlertBody({
   order, index, total, T, currency, initialMins, autoAcceptSecs, paused, onAccept, onReject, onSeeAll, flashing,
