@@ -107,6 +107,14 @@ const SANDWICHES = [
   'c1000001-0000-0000-0000-000000000024', // Classic Cheese
   'c1000001-0000-0000-0000-000000000025', // Signature
 ];
+const EGG_SANDWICHES = 'c1000001-0000-0000-0000-000000000018';
+/** Sándwiches cuya descripción dice "with coleslaw" (Signature: todos menos Monte Cristo). */
+const SANDWICHES_WITH_COLESLAW = [
+  'c1000001-0000-0000-0000-000000000016', // Carving Board
+  'c1000001-0000-0000-0000-000000000019', // Triple Decker Clubs
+  'c1000001-0000-0000-0000-000000000022', // Chicken Breast
+  'c1000001-0000-0000-0000-000000000025', // Signature
+];
 const EGGS = [
   'c1000001-0000-0000-0000-000000000003', // Farm Fresh Eggs
   'c1000001-0000-0000-0000-000000000004', // Egg Omelettes
@@ -219,9 +227,25 @@ const OVERRIDES: Record<string, StoreOverrides> = {
           categoryIds: BREAKFAST,
           first: ['Home Fries', 'Side of Bacon', 'Side of Sausage', 'Side of Turkey Bacon', 'Side of Turkey Sausage', 'Side of Canadian Bacon', 'Side of Ham', 'Corned Beef Hash', 'Side of Toast', 'Side of 7 Grain Toast', 'Side of Grits', 'Sliced Avocado'],
         },
+        // Pedro 2026-12-02: los egg sandwiches son de desayuno → sides de desayuno.
         {
-          categoryIds: [...BURGERS, ...SANDWICHES, ...WRAPS, 'c1000001-0000-0000-0000-000000000027' /* Hot Open */],
+          categoryIds: [EGG_SANDWICHES],
+          first: ['Home Fries', 'Side of Bacon', 'Side of Sausage', 'Side of Turkey Bacon', 'Side of Turkey Sausage', 'Side of Canadian Bacon', 'Side of Ham', 'Corned Beef Hash', 'Sliced Avocado'],
+        },
+        // Los que ya vienen con coleslaw: se puede pedir más.
+        {
+          categoryIds: [...BURGERS, ...SANDWICHES_WITH_COLESLAW],
           first: ['French Fries', 'Waffle Fries', 'Sweet Potato Fries', 'Loaded French Fries', 'Onion Rings', 'Fried Plantains (Tostones)', 'Coleslaw', 'Potato Salad', 'Lettuce & Tomato Salad', 'Tossed Salad', 'Side of Bacon'],
+        },
+        // Pedro 2026-12-02: donde el plato no trae coleslaw, no se sugiere arriba
+        // (sigue en "See all sides").
+        {
+          categoryIds: [
+            ...SANDWICHES.filter((id) => id !== EGG_SANDWICHES && !SANDWICHES_WITH_COLESLAW.includes(id)),
+            ...WRAPS,
+            'c1000001-0000-0000-0000-000000000027' /* Hot Open */,
+          ],
+          first: ['French Fries', 'Waffle Fries', 'Sweet Potato Fries', 'Loaded French Fries', 'Onion Rings', 'Fried Plantains (Tostones)', 'Potato Salad', 'Lettuce & Tomato Salad', 'Tossed Salad', 'Side of Bacon'],
         },
         {
           categoryIds: DINNER,
