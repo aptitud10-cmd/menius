@@ -4,7 +4,8 @@
  *
  * - Secreto inválido → 404 vacío, sin tocar pedidos. Sin rate limit: el
  *   secreto es de 256 bits (API §1).
- * - Nunca se loguea el path: contiene el secreto.
+ * - Nunca se loguea el path: contiene el secreto. OJO: Vercel pega el path a
+ *   CUALQUIER log de la request, así que el camino feliz no loguea nada.
  * - El middleware de auth ya excluye /api (middleware.ts).
  */
 import { NextResponse, type NextRequest } from 'next/server';
@@ -147,14 +148,15 @@ export async function GET(req: NextRequest, props: Ctx) {
     return notFound();
   }
   try {
-    const t0 = Date.now();
     const png = await renderJob(job);
     if (!png) {
       logger.error('ticket data missing', { jobId: job.id });
       return new NextResponse(null, { status: 500 });
     }
+    // Sin log de éxito a propósito: Vercel adjunta el path de la request (que
+    // contiene el secreto de la impresora) a cada línea de log. Medir con
+    // print_jobs.sent_at/printed_at. (2026-12-02: render+StarPRNT = 160 ms en frío.)
     const body = mediaType === STARPRNT_MEDIA_TYPE ? await pngToStarPrnt(png) : png;
-    logger.info('job served', { jobId: job.id, mediaType, ms: Date.now() - t0, bytes: body.length });
     return new NextResponse(new Uint8Array(body), {
       headers: { 'Content-Type': mediaType, 'Cache-Control': 'no-store' },
     });
