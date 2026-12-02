@@ -7,8 +7,8 @@ import type { ModifierGroup } from '@/types';
  *
  * - `chips`: short options that flow and wrap (cooking temperature, cheeses,
  *   "No pickle", sauces). Two chips fit where one grid card did.
- * - `list`:  add-ons with a price, one row each with a checkbox and the price
- *   aligned right — the price is what the diner compares.
+ * - `list`:  a lone optional add-on (one row with a checkbox and its price), the
+ *   lone add-ons right after it, or a group the dashboard set to list.
  * - `toggle`: a required either/or between the plain dish and a paid
  *   upgrade (Regular | Deluxe +$4.00) — one 52px segmented control with the
  *   upgrade's description on a line underneath, instead of two ~114px cards.
@@ -37,9 +37,6 @@ export function isUpgradeToggle(g: ModifierGroup): boolean {
   return options.every((o) => splitOptionName(o.name).title.length <= TOGGLE_MAX_LABEL);
 }
 
-/** Multi-select groups with this many priced options or fewer read as a list. */
-export const LIST_MAX_OPTIONS = 4;
-
 const hasDescription = (name: string) => name.includes(' — ');
 
 export function groupFormat(g: ModifierGroup): GroupFormat {
@@ -47,8 +44,10 @@ export function groupFormat(g: ModifierGroup): GroupFormat {
   if (isUpgradeToggle(g)) return 'toggle';
   if (options.some((o) => hasDescription(o.name))) return 'cards';
   if (g.display_type === 'list') return 'list';
-  const allPriced = options.length > 0 && options.every((o) => Number(o.price_delta) !== 0);
-  if (g.selection_type === 'multi' && allPriced && options.length <= LIST_MAX_OPTIONS) return 'list';
+  // Priced add-ons are chips too, however few (Pedro 2026-12-02). A rule that
+  // drew 4 or fewer as a checkbox list made the same "Add meat to your burger"
+  // a list on the Reuben (4 meats) and a grid on the Beef Burger (5): one
+  // question, two looks, depending only on how many options it happens to have.
   // A lone optional add-on ("Extra cheese? +$1.50") is a checkbox, not a chip.
   if (isLoneAddOn(g)) return 'list';
   return 'chips';

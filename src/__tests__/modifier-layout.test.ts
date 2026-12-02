@@ -63,11 +63,10 @@ describe('groupFormat', () => {
     expect(groupFormat(fries)).toBe('chips');
     expect(groupFormat(removed)).toBe('chips');
   });
-  it('list for a few priced add-ons', () => {
-    expect(groupFormat(add)).toBe('list');
-  });
-  it('chips once priced add-ons are many', () => {
+  it('chips for priced add-ons, few or many (same question, same look)', () => {
+    expect(groupFormat(add)).toBe('chips');
     expect(groupFormat(sauce)).toBe('chips');
+    expect(groupFormat(group('Anything extra?', [['Avocado', 1.5], ['Egg', 1.25]], { ...optional, max_select: 2 }))).toBe('chips');
   });
   it('list for a lone optional add-on', () => {
     expect(groupFormat(cheese)).toBe('list');
@@ -78,11 +77,16 @@ describe('groupFormat', () => {
 });
 
 describe('planGroupLayout', () => {
-  it('folds the lone add-ons after the add-on list into it', () => {
+  it('consecutive lone add-ons share one list after the add-on chips', () => {
     const plan = planGroupLayout([style, cooked, fries, removed, add, lettuce, cheese, cheeseFries, sauce]);
-    expect(plan.guests.get(add.id)?.map((g) => g.id)).toEqual([lettuce.id, cheese.id, cheeseFries.id]);
-    expect(Array.from(plan.absorbed)).toEqual([lettuce.id, cheese.id, cheeseFries.id]);
+    expect(plan.format.get(add.id)).toBe('chips');
+    expect(plan.guests.get(lettuce.id)?.map((g) => g.id)).toEqual([cheese.id, cheeseFries.id]);
+    expect(Array.from(plan.absorbed)).toEqual([cheese.id, cheeseFries.id]);
     expect(plan.absorbed.has(sauce.id)).toBe(false);
+  });
+  it('folds lone add-ons into an explicit list', () => {
+    const plan = planGroupLayout([{ ...add, display_type: 'list' }, lettuce]);
+    expect(plan.guests.get(add.id)?.map((g) => g.id)).toEqual([lettuce.id]);
   });
   it('a lone add-on with no list before it stands on its own', () => {
     const plan = planGroupLayout([cooked, cheese]);

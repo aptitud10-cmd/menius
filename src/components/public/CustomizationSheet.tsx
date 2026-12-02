@@ -1275,8 +1275,10 @@ export function CustomizationSheet({
           // would be nonsense.
           const defaults = group.options.filter((o) => o.is_default);
           const groupTitle = tName(group, locale, defaultLocale);
+          // Only the label before " — ": "Regular — coleslaw & pickle" is still
+          // the "Regular" the title "Regular or Deluxe?" already names.
           const defaultName =
-            defaults.length === 1 ? tName(defaults[0], locale, defaultLocale) : "";
+            defaults.length === 1 ? splitOptionName(tName(defaults[0], locale, defaultLocale)).title : "";
           // A title written as a question that already names the standard
           // ("Comes with Home Fries. Want to swap?") would only be repeated by
           // the hint underneath.
