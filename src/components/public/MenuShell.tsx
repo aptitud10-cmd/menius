@@ -176,7 +176,7 @@ export function MenuShell({
   today = null,
 }: MenuShellProps) {
   const router = useRouter();
-  const allProducts = useMemo(
+  const products = useMemo(
     () => expandMenuProducts(wireProducts, restaurant.id),
     [wireProducts, restaurant.id],
   );
@@ -240,17 +240,6 @@ export function MenuShell({
   const cartDragControls = useDragControls();
 
   const [hasMounted, setHasMounted] = useState(false);
-  // Como Uber Eats: lo que no se puede pedir para llevar (el bar de Buccaneer)
-  // no se muestra en pickup/delivery. Aparece con el QR de la mesa o al elegir
-  // "Dine in". Hasta montar se esconde, igual que en el HTML del servidor (la
-  // mesa y el tipo de pedido viven en el carrito del teléfono).
-  const storeTableName = useCartStore((s) => s.tableName);
-  const storeOrderType = useCartStore((s) => s.selectedOrderType);
-  const showDineInOnly = hasMounted && (storeTableName != null || storeOrderType === "dine_in");
-  const products = useMemo(
-    () => (showDineInOnly ? allProducts : allProducts.filter((p) => p.dine_in_only !== true)),
-    [allProducts, showDineInOnly],
-  );
   const [visitCount, setVisitCount] = useState(0);
   const [reorderDismissed, setReorderDismissed] = useState(false);
   // Pedido en curso en este teléfono: la píldora "Your order" ocupa el lugar
