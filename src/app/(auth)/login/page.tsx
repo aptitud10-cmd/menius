@@ -30,8 +30,16 @@ export default function LoginPage() {
   const [next, setNext] = useState<string | undefined>(undefined);
   useEffect(() => {
     setInCounterApp(navigator.userAgent.includes('MeniusCounterApp'));
-    setNext(new URLSearchParams(window.location.search).get('next') ?? undefined);
-  }, []);
+    const qs = new URLSearchParams(window.location.search);
+    setNext(qs.get('next') ?? undefined);
+    // Vuelve del callback con ?error=auth (link de correo ya usado o vencido):
+    // antes la página quedaba muda y parecía que no pasaba nada.
+    if (qs.get('error') === 'auth') {
+      setError(locale === 'es'
+        ? 'Ese link ya se usó o venció. Pide uno nuevo y ábrelo una sola vez.'
+        : 'That link was already used or has expired. Request a new one and open it only once.');
+    }
+  }, [locale]);
   const requiresTurnstile = TURNSTILE_SITE_KEY.length > 0 && !IS_VERCEL_PREVIEW;
 
   useEffect(() => {

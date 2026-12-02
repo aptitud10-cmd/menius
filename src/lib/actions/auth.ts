@@ -1,5 +1,6 @@
 'use server';
 
+import { url } from '@/lib/site-url';
 import { redirect } from 'next/navigation';
 import { headers, cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -110,11 +111,13 @@ export async function requestPasswordReset(email: string, turnstileToken?: strin
   if (!humanVerified) return { error: (await authText()).captchaFailed };
 
   const supabase = await createClient();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app';
 
   // Always succeed — never reveal whether an email is registered.
+  // `type=recovery` va en el redirect porque con PKCE Supabase vuelve al
+  // callback solo con ?code= (sin type): sin esto el callback no ponía la
+  // cookie menius_pwd_recovery y updatePassword() rechazaba el cambio.
   await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${appUrl}/auth/callback?next=/reset-password`,
+    redirectTo: url('/auth/callback?next=/reset-password&type=recovery'),
   });
 
   return { success: true };
