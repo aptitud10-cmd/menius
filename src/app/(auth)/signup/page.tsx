@@ -74,7 +74,7 @@ function pitchText(locale: string) {
     h1: `Prueba Pro gratis por ${TRIAL_DAYS} días,`,
     voice: 'sin tarjeta.',
     points: ['0% de comisión por pedido', 'Mes a mes, cancela cuando quieras', 'Lo configuramos contigo'],
-    shotAlt: 'La tablet Counter con un pedido nuevo para recoger, esperando que lo acepten',
+    shotAlt: 'Una tablet en su soporte sobre el mostrador de un restaurante, con un pedido nuevo en el Counter de MENIUS, junto a la impresora que saca el ticket',
     emailPlaceholder: 'tu@email.com',
     viewDemo: 'Ver demo del menú →',
     tsFail: 'No se pudo cargar la verificación anti-bot. Desactiva el bloqueador de anuncios o los escudos de Brave y recarga la página.',
@@ -91,7 +91,7 @@ function pitchText(locale: string) {
     h1: `Try Pro free for ${TRIAL_DAYS} days,`,
     voice: 'no card required.',
     points: ['0% commission per order', 'Month-to-month, cancel anytime', 'We set it up with you'],
-    shotAlt: 'The Counter tablet with a new pickup order waiting to be accepted',
+    shotAlt: 'A tablet on a stand at a restaurant counter showing a new order in the MENIUS Counter, next to the printer printing the ticket',
     emailPlaceholder: 'you@email.com',
     viewDemo: 'View menu demo →',
     tsFail: 'Could not load anti-bot verification. Disable ad blockers/Brave shields and reload the page.',
@@ -196,12 +196,10 @@ export default function SignupPage() {
                 <li key={pt}><CheckDot />{pt}</li>
               ))}
             </ul>
+            {/* La misma foto del hero de la home nueva (tablet + impresora reales), no la
+                maqueta casi cuadrada de la v2 que no se leía ni como tablet ni como celular. */}
             <div className="auth-shot">
-              <div className="tablet">
-                <div className="scr">
-                  <Image src="/landing/v2/counter-next-v1.webp" alt={p.shotAlt} width={1120} height={1380} quality={80} sizes="320px" />
-                </div>
-              </div>
+              <Image src={`/landing/v3/foto-producto-celular-${locale === 'es' ? 'es' : 'en'}.webp`} alt={p.shotAlt} width={1800} height={1642} quality={80} sizes="460px" />
             </div>
           </div>
 

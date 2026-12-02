@@ -119,8 +119,8 @@ html:has(.lv2p), body:has(.lv2p) { background-color: #F6F1E7; }
 .lv2.lv2p .auth-points { list-style: none; margin-top: 36px; border-top: 1px solid var(--line); max-width: 480px; }
 .lv2.lv2p .auth-points li { display: flex; align-items: center; gap: 14px; padding: 15px 0; border-bottom: 1px solid var(--line); font-size: 17px; color: var(--ink); }
 .lv2.lv2p .auth-points svg { flex: none; }
-.lv2.lv2p .auth-shot { margin-top: 48px; width: 340px; }
-.lv2.lv2p .auth-shot .tablet { padding: 10px; border-radius: 24px; }
+.lv2.lv2p .auth-shot { margin-top: 48px; width: 460px; max-width: 100%; }
+.lv2.lv2p .auth-shot img { display: block; width: 100%; height: auto; border-radius: 16px; }
 .lv2.lv2p .auth-shot .cap { margin-top: 12px; font-size: 14px; color: var(--ink-3); }
 .lv2.lv2p .auth-card { background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 36px; box-shadow: var(--shadow-soft); }
 .lv2.lv2p .auth-card .form { gap: 20px; }
