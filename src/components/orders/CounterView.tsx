@@ -803,7 +803,7 @@ export function CounterView({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restaurantName, currency, locale, taxLabel, taxIncluded, t.newOrder, t.newScheduledOrder]);
 
-  const { orders, updateOrderLocally, rtStatus, lastSyncAt } = useRealtimeOrders({ restaurantId, initialOrders, onNewOrder: handleNewOrder, pruneClosedOlderThanMs: CLOSED_KEEP_MS });
+  const { orders, updateOrderLocally, rtStatus, lastSyncAt, authLost } = useRealtimeOrders({ restaurantId, initialOrders, onNewOrder: handleNewOrder, pruneClosedOlderThanMs: CLOSED_KEEP_MS });
 
   // The server refused because the order had already moved (another tablet
   // accepted it, the 15-min timeout cancelled it): show where it really is
@@ -1583,6 +1583,20 @@ export function CounterView({
       .filter(o => o.status === 'pending'),
     [splashQueue, ordersView],
   );
+  // Sesión muerta (contraseña cambiada, tablet desconectada desde el panel): la
+  // pantalla se recarga sola. Sin sesión el servidor manda la app a /connect (el
+  // código para volver a conectarla) y el navegador al login, en vez de dejar un
+  // tablero que parece vivo y no recibe pedidos. Como mucho una vez cada 2 min:
+  // si el servidor todavía la ve conectada, queda la franja roja (no un bucle).
+  useEffect(() => {
+    if (!authLost || !settingsLive) return;
+    const KEY = 'menius-counter-auth-reload';
+    let last = 0;
+    try { last = Number(sessionStorage.getItem(KEY) ?? 0); } catch { /* sin storage: recarga igual */ }
+    if (Date.now() - last < 120_000) return;
+    try { sessionStorage.setItem(KEY, String(Date.now())); } catch { /* idem */ }
+    window.location.reload();
+  }, [authLost, settingsLive]);
   // Deploy nuevo → recarga sola en un momento tranquilo (solo en la app: ver el hook).
   useDeployReload(inApp, () =>
     newOrders.length > 0 || alertQueue.length > 0 || sheetId !== null || Object.keys(pendingStatus).length > 0);
@@ -1631,7 +1645,12 @@ export function CounterView({
   // vivo caído Y el sondeo de 10 s sin responder hace más de 35 s. Antes bastaba
   // con que el canal en vivo parpadeara (pantalla apagada, app en segundo plano,
   // renovación de sesión) para pintar la franja roja aunque todo funcionara.
-  const offline = !isOnline || (rtStatus !== 'connected' && Date.now() - lastSyncAt > 35_000);
+  // Además: el sondeo lleva 75 s sin traer nada aunque el canal diga "conectado"
+  // (con el canal arriba se sondea cada 30 s: son dos fallos seguidos). Pasó el
+  // 2026-12-02: sesión muerta, canal abierto, todo rechazado y sin franja roja.
+  const offline = !isOnline || authLost
+    || Date.now() - lastSyncAt > 75_000
+    || (rtStatus !== 'connected' && Date.now() - lastSyncAt > 35_000);
   const storeState: StoreState =
     offline ? { kind: 'offline' }
       : isPaused ? { kind: 'paused', minsLeft: pauseLeftMins }

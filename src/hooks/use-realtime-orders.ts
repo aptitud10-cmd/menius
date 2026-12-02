@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
 import type { Order } from '@/types';
 import { isAwaitingOnlinePayment, OPEN_ORDER_STATUSES, olderOpenOrdersFilter } from '@/lib/order-state';
-import type { RealtimePostgresChangesPayload, REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
+import type { AuthChangeEvent, RealtimePostgresChangesPayload, REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
 import { uniqueTopic } from '@/lib/supabase/realtime-topic';
 
 interface UseRealtimeOrdersOptions {
@@ -64,6 +64,11 @@ export function useRealtimeOrders({
   // pero el sondeo sigue respondiendo, los pedidos siguen llegando: no hay que
   // alarmar al operador con "sin conexión".
   const [lastSyncAt, setLastSyncAt] = useState<number>(() => Date.now());
+  // La sesión de esta pantalla murió (contraseña cambiada, tablet desconectada
+  // desde el panel): la base rechaza todo con 401 y nada llega, pero el tablero
+  // seguía pareciendo vivo (Pedro 2026-12-02: pedido #005 nunca llegó a la tablet).
+  const [authLost, setAuthLost] = useState(false);
+  const authFailsRef = useRef(0);
   // Última vez que esta pantalla cambió cada pedido (updateOrderLocally).
   const touchedRef = useRef<Map<string, number>>(new Map());
   /** Ids que trajo la última consulta de la ventana de 6 h (para notar los borrados). */
@@ -118,7 +123,7 @@ export function useRealtimeOrders({
     const startedAt = Date.now();
     const supabase = getSupabaseBrowser();
     const since = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
-    const [{ data }, { data: scheduled }] = await Promise.all([
+    const [{ data, error, status }, { data: scheduled }] = await Promise.all([
       supabase
         .from('orders')
         .select(ORDER_SELECT)
@@ -139,7 +144,16 @@ export function useRealtimeOrders({
         .limit(50),
     ]);
 
-    if (!data) return;
+    if (!data) {
+      // 401 / JWT inválido dos veces seguidas = sesión muerta (una sola puede ser
+      // un token vencido justo mientras se renueva).
+      if (status === 401 || (error && /jwt/i.test(error.message ?? ''))) {
+        authFailsRef.current += 1;
+        if (authFailsRef.current >= 2) setAuthLost(true);
+      }
+      return;
+    }
+    authFailsRef.current = 0;
     setLastSyncAt(Date.now());
 
     const fetched: Order[] = [...data, ...(scheduled ?? [])]
@@ -317,6 +331,14 @@ export function useRealtimeOrders({
     };
   }, [restaurantId, fetchFullOrder]);
 
+  // Supabase avisa cuando no pudo renovar la sesión (refresh token borrado).
+  useEffect(() => {
+    const { data: { subscription } } = getSupabaseBrowser().auth.onAuthStateChange((event: AuthChangeEvent) => {
+      if (event === 'SIGNED_OUT') setAuthLost(true);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
   // ── Polling interval (runs regardless of WebSocket state) ─────────────────
 
   // Con el canal en vivo conectado los cambios ya llegan por realtime: el sondeo
@@ -347,7 +369,7 @@ export function useRealtimeOrders({
     );
   }, []);
 
-  return { orders, updateOrderLocally, rtStatus, lastSyncAt, refetch: pollOrders };
+  return { orders, updateOrderLocally, rtStatus, lastSyncAt, authLost, refetch: pollOrders };
 }
 
 /** Campos que cambian con cada ping de GPS (trigger de order_location_latest). */
