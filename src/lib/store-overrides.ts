@@ -186,7 +186,7 @@ const BUCCANEER_NOTE_CHIPS: NoteChipRule[] = [
     chips: [
       { en: 'Chopped', es: 'Picada' },
       // La Caesar ya lo pregunta; BBQ Ranch y Buffalo vienen mezcladas.
-      { en: 'Dressing in the salad', es: 'Aderezo mezclado', hideIfGroups: ['in the salad or on the side', 'dressing on the side'] },
+      { en: 'Dressing in the salad', es: 'Aderezo mezclado', hideIfGroups: ['in the salad or on the side', 'dressing on the side', 'dressing in the salad'] },
     ],
   },
   // Pancakes/waffles/French toast no tienen: syrup y mantequilla ya van aparte siempre.
