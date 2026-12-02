@@ -18,7 +18,7 @@ export function V3Footer({ c, locale }: { c: LandingV3Copy; locale: LandingV3Loc
       <div className="foot-panel">
         <div className="wrap">
           <div className="foot-grid">
-            <div>
+            <div className="foot-contact">
               <p className="talk">{f.talk}</p>
               <a className="phone-big" href={`tel:${SUPPORT_CONTACT.phoneE164}`}>{SUPPORT_CONTACT.phoneDisplay}</a>
               <div className="contact">
@@ -45,7 +45,7 @@ export function V3Footer({ c, locale }: { c: LandingV3Copy; locale: LandingV3Loc
                 <li><Link href="/login">{f.signIn}</Link></li>
               </ul>
             </div>
-            <div>
+            <div className="foot-legal">
               <h4>{f.legal}</h4>
               <ul>
                 <li><Link href="/terms">{f.terms}</Link></li>

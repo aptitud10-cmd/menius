@@ -1,6 +1,5 @@
 import { DIETARY_TAGS } from '@/lib/dietary-tags';
-
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app';
+import { SITE_URL as APP_URL } from '@/lib/site-url';
 
 export function JsonLdScript({
   restaurant, slug, categories, products, reviewStats,

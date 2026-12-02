@@ -10,6 +10,7 @@ import {
 import { V2BlogContent } from "@/components/blog/V2BlogContent";
 import { V2Page } from "@/components/landing-v2/V2Page";
 import { V3Closing } from "@/components/landing-v3/V3Sections";
+import { SITE_URL as APP_URL } from "@/lib/site-url";
 import "@/components/landing-v3/landing-v3.css";
 import { getLandingV3Copy } from "@/lib/landing-v3-copy";
 import { resolveLandingV2Locale } from "@/lib/landing-v2-copy";
@@ -30,7 +31,6 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
   const post = getLocalizedBlogPost(params.slug, locale);
   if (!post) return { title: "Artículo no encontrado" };
 
-  const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://menius.app";
   const url = `/blog/${post.slug}`;
   const ogImage = `${APP_URL}/blog/${post.slug}/opengraph-image`;
 
@@ -82,7 +82,6 @@ export default async function BlogPostPage(props: PageProps) {
   const related = getLocalizedRelatedPosts(params.slug, locale, 3);
   const ui = getUiText(locale);
 
-  const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://menius.app";
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "BlogPosting",

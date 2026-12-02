@@ -25,6 +25,12 @@ import {
   EQUIPMENT_ESTIMATE,
   FREE_PLAN_MAX_DISHES,
   NYC_DELIVERY_CAP_PCT,
+  NYC_SERVICE_CAP_PCT,
+  NYC_ENHANCED_SERVICE_CAP_PCT,
+  NYC_CARD_CAP_PCT,
+  APP_PICKUP_RANGE,
+  SQUARE_KDS_MONTHLY,
+  OWNER_PRICING,
   PRINTER_ESTIMATE,
   PRO_ANNUAL,
   PRO_MONTHLY,
@@ -71,8 +77,10 @@ export const V3_SOURCES = {
   chownow: 'https://get.chownow.com/pricing/',
   chownowFee: 'https://get.chownow.com/restaurant-support/service-charge-frequently-asked-questions/',
   square: 'https://squareup.com/help/us/en/article/6415-square-for-restaurants-pricing',
-  toast: 'https://pos.toasttab.com/pricing',
+  nyc: 'https://www.nyc.gov/site/dca/businesses/Restaurants-Using-Delivery-Apps.page',
   owner: 'https://help.owner.com/en/articles/18179570-can-guests-track-a-delivery-order',
+  ownerPricing: 'https://www.owner.com/pricing',
+  chownowTerms: 'https://get.chownow.com/?p=15415',
 } as const;
 
 export interface LandingV3Copy {
@@ -231,7 +239,7 @@ export interface LandingV3Copy {
     p: string;
     caption: string;
     head: [string, string, string];
-    rows: { label: string; us: string; apps: string; chownow: string }[];
+    rows: { label: string; us: string; owner: string; chownow: string }[];
     sources: Rich;
     also: Rich[];
   };
@@ -286,9 +294,13 @@ const [setupS, setupM, setupL] = SETUP_TIERS;
 const [dishesS, dishesM] = SETUP_TIER_MAX_DISHES;
 const setupRange = `${usd(setupS)}–${usd(setupL)}`;
 const equipment = usd(EQUIPMENT_ESTIMATE);
-const chownowMonthly = `${usd(CHOWNOW_PRICING.monthlyMin)}–${usd(CHOWNOW_PRICING.monthlyMax)}`;
 const chownowCard = cardFeeLabel(CHOWNOW_PRICING.card);
 const chownowFee = usdCents(CHOWNOW_PRICING.serviceFee);
+const chownowSetup = `${usd(CHOWNOW_PRICING.setupMin)}–${usd(CHOWNOW_PRICING.setupMax)}`;
+const pickupRange = pctRange(APP_PICKUP_RANGE);
+const ownerFlex = usd(OWNER_PRICING.flexMonthly);
+const ownerFlat = usd(OWNER_PRICING.flatMonthly);
+const squareKds = `${usd(SQUARE_KDS_MONTHLY[0])}–${usd(SQUARE_KDS_MONTHLY[1])}`;
 const site = usd(WEBSITE_ADDON);
 const avgOrder = usd(CALC_AVG_ORDER);
 const totalMonthly = `~${usd(PRO_MONTHLY + setupS + EQUIPMENT_ESTIMATE)}`;
@@ -378,17 +390,19 @@ const en: LandingV3Copy = {
     sliderLabel: 'Your monthly sales on delivery apps',
     shareQ: 'How many of those orders would move to your page?',
     shares: ['1 in 5', '1 in 3', '1 in 2'],
-    hint: 'They move when they see your link: the QR on the bag and the receipt, your Google profile, your Instagram.',
+    hint: 'These are your neighbors: the people a couple of miles away that your own driver already delivers to. They switch when they see your link: the QR on the bag and the receipt, your Google profile, your Instagram.',
     assume: [
       { b: 'Assumptions, in plain sight:' },
       ` a ${avgOrder} average order, and every direct order paid by card (cash pays no card fee, so the real number would be a little higher). It doesn’t count your drivers or the one-time setup.`,
     ],
     sources: [
-      `App commissions run ${appRange} depending on the plan (`,
+      `The apps charge ${appRange} of each delivery order, depending on the app and the plan (`,
       { a: 'DoorDash', href: V3_SOURCES.doordash },
       ', ',
       { a: 'Uber Eats', href: V3_SOURCES.uber },
-      `, Nov 2026). In New York City, the law caps delivery fees at ${NYC_DELIVERY_CAP_PCT}%. Card: Stripe’s standard U.S. rate (`,
+      `, Dec 2026). In New York City, the law caps what they can charge you: ${NYC_DELIVERY_CAP_PCT}% for delivery, ${NYC_CARD_CAP_PCT}% for card processing, and ${NYC_SERVICE_CAP_PCT}% for other services, or up to ${NYC_ENHANCED_SERVICE_CAP_PCT}% if you choose a plan with extra services (`,
+      { a: 'NYC', href: V3_SOURCES.nyc },
+      '). Card: Stripe’s standard U.S. rate (',
       { a: 'stripe.com/pricing', href: V3_SOURCES.stripe },
       ').',
     ],
@@ -550,35 +564,30 @@ const en: LandingV3Copy = {
   },
   vs: {
     h2: 'Your own ordering channel, alongside the apps.',
-    p: 'Keep the apps for discovery. Move your regulars to direct.',
-    caption: 'MENIUS Pro compared with Uber Eats, DoorDash and ChowNow',
-    head: ['MENIUS Pro', 'Uber Eats / DoorDash', 'ChowNow'],
+    p: 'The apps keep bringing you new customers. For your direct channel, here’s how MENIUS compares with other systems.',
+    caption: 'MENIUS Pro compared with Owner.com and ChowNow',
+    head: ['MENIUS Pro', 'Owner.com', 'ChowNow'],
     rows: [
-      { label: 'What you pay', us: `${pro} a month, flat`, apps: `${appRange} of each order`, chownow: `${chownowMonthly} a month + setup` },
-      { label: 'Card processing', us: `~${cardFee} (Stripe)`, apps: 'Part of the commission', chownow: chownowCard },
-      { label: 'Fee charged to your customer', us: 'None', apps: 'Service fee, set by the app', chownow: `${chownowFee} per order` },
-      { label: 'Your customers', us: 'Yours', apps: 'The app keeps the relationship', chownow: 'Yours' },
-      { label: 'Your brand', us: 'Your page, your domain', apps: 'Inside the app’s marketplace', chownow: 'Branded site and app' },
-      { label: 'Contract', us: 'Month-to-month', apps: 'None', chownow: 'Monthly or annual, 30-day notice' },
+      { label: 'What you pay', us: `${pro} a month, flat`, owner: `${ownerFlex} a month + ${OWNER_PRICING.flexPct}% of each order, or ${ownerFlat} a month`, chownow: `From ${usd(CHOWNOW_PRICING.monthlyMin)} a month, plus ${chownowSetup} setup` },
+      { label: 'Extra fee for your customer', us: 'None', owner: `Yes: ${OWNER_PRICING.dinerFeePct}% of each order, on both plans`, chownow: `Optional: ${chownowFee} per order, if you turn it on` },
+      { label: 'Contract', us: 'Month-to-month', owner: 'Month-to-month', chownow: 'Renews automatically; canceling takes 30 days' },
     ],
     sources: [
       'Sources: ',
-      { a: 'Uber Eats', href: V3_SOURCES.uber },
+      { a: 'Owner.com pricing', href: V3_SOURCES.ownerPricing },
       ' · ',
-      { a: 'DoorDash', href: V3_SOURCES.doordash },
-      ' · ',
-      { a: 'ChowNow', href: V3_SOURCES.chownow },
+      { a: 'ChowNow pricing', href: V3_SOURCES.chownow },
       ' · ',
       { a: 'ChowNow service charge', href: V3_SOURCES.chownowFee },
-      ', checked Dec 2026.',
+      ' · ',
+      { a: 'ChowNow agreement', href: V3_SOURCES.chownowTerms },
+      '. Prices as published by each company, checked Dec 2026; they can change. Uber Eats, DoorDash, Owner.com, ChowNow and Square are trademarks of their respective owners; MENIUS is not affiliated with them.',
     ],
     also: [
       [
         { b: 'Kitchen screen included.' },
-        ' With Square and Toast it is an extra monthly fee per screen (',
+        ` On Square’s Plus and Premium plans, the kitchen display app is ${squareKds} a month per screen (`,
         { a: 'Square', href: V3_SOURCES.square },
-        ', ',
-        { a: 'Toast', href: V3_SOURCES.toast },
         ').',
       ],
       [
@@ -743,17 +752,19 @@ const es: LandingV3Copy = {
     sliderLabel: 'Tus ventas al mes por apps de delivery',
     shareQ: '¿Cuántos de esos pedidos pasarían a tu página?',
     shares: ['1 de 5', '1 de 3', '1 de 2'],
-    hint: 'Pasan cuando ven tu link: el QR en la bolsa y en el recibo, tu perfil de Google, tu Instagram.',
+    hint: 'Son tus vecinos: la gente que vive a un par de millas y a la que tu repartidor ya le lleva la comida. Pasan a tu página cuando ven tu link: el QR en la bolsa y en el recibo, tu perfil de Google, tu Instagram.',
     assume: [
       { b: 'Supuestos, a la vista:' },
       ` pedido promedio de ${avgOrder} y todos los pedidos directos pagados con tarjeta (el efectivo no paga tarjeta, así que el número real sería un poco más alto). No cuenta tus repartidores ni la instalación, que se paga una vez.`,
     ],
     sources: [
-      `Las apps cobran entre el ${appLo} y el ${appHi}% según el plan (`,
+      `Las apps cobran entre el ${appLo} y el ${appHi}% de cada pedido con delivery, según la app y el plan (`,
       { a: 'DoorDash', href: V3_SOURCES.doordash },
       ', ',
       { a: 'Uber Eats', href: V3_SOURCES.uber },
-      `, nov. 2026). En la ciudad de Nueva York, la ley pone un tope del ${NYC_DELIVERY_CAP_PCT}% a la comisión de delivery. Tarjeta: tarifa estándar de Stripe en EE. UU. (`,
+      `, dic. 2026). En la ciudad de Nueva York, la ley limita lo que te pueden cobrar: ${NYC_DELIVERY_CAP_PCT}% por el delivery, ${NYC_CARD_CAP_PCT}% por el pago con tarjeta y ${NYC_SERVICE_CAP_PCT}% por otros servicios, o hasta ${NYC_ENHANCED_SERVICE_CAP_PCT}% si eliges un plan con servicios extra (`,
+      { a: 'NYC', href: V3_SOURCES.nyc },
+      '). Tarjeta: tarifa estándar de Stripe en EE. UU. (',
       { a: 'stripe.com/pricing', href: V3_SOURCES.stripe },
       ').',
     ],
@@ -915,35 +926,30 @@ const es: LandingV3Copy = {
   },
   vs: {
     h2: 'Tu propio canal de pedidos, junto a las apps.',
-    p: 'Usa las apps para que te descubran. Lleva a tus clientes de siempre al pedido directo.',
-    caption: 'MENIUS Pro comparado con Uber Eats, DoorDash y ChowNow',
-    head: ['MENIUS Pro', 'Uber Eats / DoorDash', 'ChowNow'],
+    p: 'Las apps te siguen trayendo clientes nuevos. Para tu canal directo, así se compara MENIUS con otros sistemas.',
+    caption: 'MENIUS Pro comparado con Owner.com y ChowNow',
+    head: ['MENIUS Pro', 'Owner.com', 'ChowNow'],
     rows: [
-      { label: 'Lo que pagas', us: `${pro} al mes, fijo`, apps: `${appRange} de cada pedido`, chownow: `${chownowMonthly} al mes + instalación` },
-      { label: 'Procesamiento de tarjeta', us: `~${cardFee} (Stripe)`, apps: 'Incluido en la comisión', chownow: chownowCard },
-      { label: 'Cargo extra a tu cliente', us: 'Ninguno', apps: 'Tarifa de servicio que pone la app', chownow: `${chownowFee} por pedido` },
-      { label: 'Tus clientes', us: 'Tuyos', apps: 'La relación es de la app', chownow: 'Tuyos' },
-      { label: 'Tu marca', us: 'Tu página, tu dominio', apps: 'Dentro del catálogo de la app', chownow: 'Sitio y app con tu marca' },
-      { label: 'Contrato', us: 'Mes a mes', apps: 'Ninguno', chownow: 'Mensual o anual, aviso de 30 días' },
+      { label: 'Lo que pagas', us: `${pro} al mes, fijo`, owner: `${ownerFlex} al mes + ${OWNER_PRICING.flexPct}% de cada pedido, o ${ownerFlat} al mes`, chownow: `Desde ${usd(CHOWNOW_PRICING.monthlyMin)} al mes, más ${chownowSetup} de instalación` },
+      { label: 'Cargo extra a tu cliente', us: 'Ninguno', owner: `Sí: ${OWNER_PRICING.dinerFeePct}% de cada pedido, en los dos planes`, chownow: `Opcional: ${chownowFee} por pedido, si lo activas` },
+      { label: 'Contrato', us: 'Mes a mes', owner: 'Mes a mes', chownow: 'Se renueva solo; la baja tarda 30 días' },
     ],
     sources: [
       'Fuentes: ',
-      { a: 'Uber Eats', href: V3_SOURCES.uber },
+      { a: 'precios de Owner.com', href: V3_SOURCES.ownerPricing },
       ' · ',
-      { a: 'DoorDash', href: V3_SOURCES.doordash },
-      ' · ',
-      { a: 'ChowNow', href: V3_SOURCES.chownow },
+      { a: 'precios de ChowNow', href: V3_SOURCES.chownow },
       ' · ',
       { a: 'cargo de ChowNow', href: V3_SOURCES.chownowFee },
-      ', consultadas en dic. 2026.',
+      ' · ',
+      { a: 'contrato de ChowNow', href: V3_SOURCES.chownowTerms },
+      '. Precios publicados por cada empresa, consultados en dic. 2026; pueden cambiar. Uber Eats, DoorDash, Owner.com, ChowNow y Square son marcas de sus respectivos dueños; MENIUS no está afiliado con ellos.',
     ],
     also: [
       [
         { b: 'Pantalla de cocina incluida.' },
-        ' En Square y Toast es un cargo mensual aparte por pantalla (',
+        ` En los planes Plus y Premium de Square, la app de cocina cuesta ${squareKds} al mes por pantalla (`,
         { a: 'Square', href: V3_SOURCES.square },
-        ', ',
-        { a: 'Toast', href: V3_SOURCES.toast },
         ').',
       ],
       [

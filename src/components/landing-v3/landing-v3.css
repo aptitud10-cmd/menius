@@ -518,3 +518,38 @@ html:has(.lv3), body:has(.lv3) { background-color: #F6F1E7; }
   .lv3 .hero-cta .tlink{font-size:18px}
   .lv3 .hero-fine{font-size:16px;max-width:620px}
 }
+
+/* — Pie, revisión 2026-12-02 (Pedro: "no se ven bien, especialmente mobile").
+   La palabra MENIUS se ve entera (antes el panel la tapaba por la mitad y
+   parecía un error), en todos los tamaños. Tablet: el contacto arriba a lo
+   ancho y tres columnas debajo (en 768 el teléfono chocaba con "Precios").
+   Celular: Producto | Empresa en dos columnas y Legal en una fila; sin el
+   margen extra entre enlaces (ya miden 44 px de alto). */
+.lv3 .giant-wrap{padding-top:56px}
+.lv3 .giant{line-height:.78;color:rgba(255,255,255,.07)}
+.lv3 .foot-panel,.lv3 .foot-panel{margin-top:0;padding-top:48px}
+@media (max-width:1100px){
+  .lv3 .foot-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 32px}
+  .lv3 .foot-contact{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 32px;padding-bottom:32px;border-bottom:1px solid #26231f}
+  .lv3 .foot-contact .talk{flex-basis:100%;margin:0}
+  .lv3 .foot-contact .contact{margin-top:0}
+}
+@media (max-width:768px){
+  .lv3 .giant-wrap{display:flex;padding-top:40px}
+}
+@media (max-width:640px){
+  .lv3 .giant-wrap{padding-top:32px}
+  .lv3 .foot-panel{padding-top:32px}
+  .lv3 .foot-grid{grid-template-columns:1fr 1fr;gap:28px 20px}
+  .lv3 .foot-contact{display:block;padding-bottom:28px}
+  .lv3 .foot-contact .talk{margin-bottom:10px}
+  .lv3 .foot-contact .contact{margin-top:10px}
+  .lv3 .foot li{margin:0}
+  .lv3 .foot h4{margin-bottom:6px}
+  .lv3 .foot-legal{grid-column:1 / -1}
+  .lv3 .foot-legal ul{display:flex;flex-wrap:wrap;gap:0 22px}
+  .lv3 .foot-bottom{margin-top:28px;flex-direction:column;align-items:flex-start;gap:4px}
+}
+@media (pointer:coarse){.lv3 .foot li{margin:0}}
+/* Tabla vs (Owner.com/ChowNow, 2026-12-02): la columna de MENIUS no se aprieta en escritorio */
+@media (min-width:641px){.lv3 .tbl td.us,.lv3 .tbl thead th.us{width:22%}}

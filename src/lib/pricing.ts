@@ -26,14 +26,29 @@ export const STRIPE_CARD_FEE = { pct: 2.9, fixedCents: 30 } as const;
 /** La calculadora aproxima la tarifa de tarjeta con un % plano. */
 export const CALC_CARD_APPROX_PCT = 3;
 
-/** Comisión de Uber Eats / DoorDash según el plan del comercio. */
+/**
+ * Comisión por pedido con delivery de Uber Eats / DoorDash según el plan
+ * (dic. 2026): DoorDash 15/25/30 %, Uber Eats 20/25/30 % (15 % solo con
+ * reparto propio o en algunas ciudades). Incluye el procesamiento de tarjeta.
+ */
 export const APP_COMMISSION_RANGE = [15, 30] as const;
 
+/** Para llevar (pickup): DoorDash 6 %, Uber Eats 7 % (10 % sin precios validados). */
+export const APP_PICKUP_RANGE = [6, 10] as const;
+
 /**
- * ChowNow (get.chownow.com/pricing, nov. 2026). `serviceFee`: lo que ChowNow le
- * cobra al cliente por pedido (su FAQ de service charge, dic. 2026).
+ * ChowNow (get.chownow.com/pricing, dic. 2026; pago mensual). `serviceFee`:
+ * cargo OPCIONAL al cliente por pedido; lo activa el restaurante y se reparte
+ * 50/50 con ChowNow (su FAQ de service charge). No decir que siempre se cobra.
  */
-export const CHOWNOW_PRICING = { monthlyMin: 249, monthlyMax: 449, card: { pct: 2.95, fixedCents: 29 }, serviceFee: 0.99 } as const;
+export const CHOWNOW_PRICING = { monthlyMin: 249, monthlyMax: 449, setupMin: 119, setupMax: 499, card: { pct: 2.95, fixedCents: 29 }, serviceFee: 0.99 } as const;
+
+/**
+ * Owner.com (owner.com/pricing, dic. 2026): plan Flexible $249/mes + 5 % por
+ * pedido al restaurante, o Flat Rate $499/mes. "On both plans, guests pay a 5%
+ * order support fee". No decir quién se lo queda ni que no se puede quitar.
+ */
+export const OWNER_PRICING = { flexMonthly: 249, flexPct: 5, flatMonthly: 499, dinerFeePct: 5 } as const;
 
 /** Platos del plan Free. */
 export const FREE_PLAN_MAX_DISHES = PLANS.free.limits.maxProducts;
@@ -47,8 +62,19 @@ export const EQUIPMENT_ESTIMATE = 700;
 /** Solo la impresora, para quien ya tiene una tablet Android. */
 export const PRINTER_ESTIMATE = 400;
 
-/** Ciudad de Nueva York: tope legal de la comisión de las apps de delivery (%). */
+/**
+ * Ciudad de Nueva York (DCWP, nyc.gov, 2026): topes a lo que las apps le cobran
+ * al restaurante: 15 % por el delivery, 5 % por otros servicios y 3 % por el
+ * pago con tarjeta.
+ */
+/** Square: app de cocina (KDS) por pantalla al mes en sus planes Premium y Plus (squareup.com, dic. 2026). */
+export const SQUARE_KDS_MONTHLY = [20, 30] as const;
+
 export const NYC_DELIVERY_CAP_PCT = 15;
+export const NYC_SERVICE_CAP_PCT = 5;
+/** Servicio "mejorado" opcional (Local Law 79 de 2025): hasta 20 %, solo si la app ofrece también el básico al 5 %. */
+export const NYC_ENHANCED_SERVICE_CAP_PCT = 20;
+export const NYC_CARD_CAP_PCT = 3;
 
 /**
  * Calculadora de la landing v3 (`/`): pedido promedio supuesto, el pedido de

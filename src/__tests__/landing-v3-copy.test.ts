@@ -6,6 +6,8 @@ import {
   CALC_AVG_ORDER,
   CALC_EXAMPLE_ORDER,
   CHOWNOW_PRICING,
+  SQUARE_KDS_MONTHLY,
+  OWNER_PRICING,
   EQUIPMENT_ESTIMATE,
   FREE_PLAN_MAX_DISHES,
   PRINTER_ESTIMATE,
@@ -46,7 +48,7 @@ describe('landing v3 — diccionario', () => {
     expect(`${es.closing.h2} ${es.closing.h2Em}`).toBe('El próximo pedido es tuyo.');
     expect(en.faq.items).toHaveLength(8);
     expect(en.more.extras).toHaveLength(12);
-    expect(en.vs.rows).toHaveLength(6);
+    expect(en.vs.rows).toHaveLength(3);
   });
 
   it('el español usa tuteo, no voseo', () => {
@@ -77,12 +79,12 @@ describe('landing v3 — números desde pricing.ts', () => {
   it('una sola tarifa de tarjeta y un solo rango de comisión de apps', () => {
     for (const c of [en, es]) {
       expect(c.zero.slip.cardFee).toBe(cardFeeLabel());
-      expect(c.vs.rows[1].us).toContain(cardFeeLabel());
-      expect(c.vs.rows[1].chownow).toBe(cardFeeLabel(CHOWNOW_PRICING.card));
+      expect(c.vs.rows[0].owner).toContain(usd(OWNER_PRICING.flexMonthly));
+      expect(c.vs.rows[1].owner).toContain(`${OWNER_PRICING.dinerFeePct}%`);
       expect(c.faq.items[2].a).toContain(cardFeeLabel());
       expect(text(c)).not.toMatch(/up to 30%|hasta el 30%/i);
     }
-    expect(en.vs.rows[0].apps).toContain(pctRange(APP_COMMISSION_RANGE));
+    expect(JSON.stringify(en.calc.sources)).toContain(pctRange(APP_COMMISSION_RANGE));
   });
 
   // Todo monto en dólares del copy tiene que salir de pricing.ts. Los únicos
@@ -97,6 +99,11 @@ describe('landing v3 — números desde pricing.ts', () => {
     CHOWNOW_PRICING.monthlyMin,
     CHOWNOW_PRICING.monthlyMax,
     CHOWNOW_PRICING.serviceFee,
+    CHOWNOW_PRICING.setupMin,
+    CHOWNOW_PRICING.setupMax,
+    ...SQUARE_KDS_MONTHLY,
+    OWNER_PRICING.flexMonthly,
+    OWNER_PRICING.flatMonthly,
     EQUIPMENT_ESTIMATE,
     PRINTER_ESTIMATE,
     PRO_MONTHLY + SETUP_TIERS[0] + EQUIPMENT_ESTIMATE,

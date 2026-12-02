@@ -321,7 +321,7 @@ export function V3Site({ c }: { c: LandingV3Copy }) {
 /* ── 6 · Comparación ── */
 export function V3Vs({ c }: { c: LandingV3Copy }) {
   const v = c.vs;
-  const [us, apps, chownow] = v.head;
+  const [us, owner, chownow] = v.head;
   return (
     <section className="vs" id="comparar">
       <div className="wrap">
@@ -335,7 +335,7 @@ export function V3Vs({ c }: { c: LandingV3Copy }) {
             <tr>
               <th scope="col"><span className="sr">—</span></th>
               <th scope="col" className="us">{us}</th>
-              <th scope="col">{apps}</th>
+              <th scope="col">{owner}</th>
               <th scope="col">{chownow}</th>
             </tr>
           </thead>
@@ -344,7 +344,7 @@ export function V3Vs({ c }: { c: LandingV3Copy }) {
               <tr key={r.label}>
                 <th scope="row">{r.label}</th>
                 <td className="us" data-h={us}>{r.us}</td>
-                <td data-h={apps}>{r.apps}</td>
+                <td data-h={owner}>{r.owner}</td>
                 <td data-h={chownow}>{r.chownow}</td>
               </tr>
             ))}
