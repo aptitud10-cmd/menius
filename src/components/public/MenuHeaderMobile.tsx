@@ -7,7 +7,7 @@
 
 import { memo, useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Search, ArrowLeft, LayoutDashboard } from 'lucide-react';
+import { Search, ArrowLeft, LayoutDashboard, ReceiptText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { loadSupabaseBrowser } from '@/lib/supabase/browser-lazy';
 import { getTranslations } from '@/lib/translations';
@@ -96,7 +96,7 @@ export const MenuHeaderMobile = memo(function MenuHeaderMobile({
             Sans extrabold con tracking apretado (Opción C): más carácter que el
             bold plano sin perder legibilidad en mobile — el patrón de Uber Eats. */}
         <span className={cn(
-          'absolute left-0 right-0 text-center font-extrabold text-[20px] tracking-[-0.03em] px-16 md:px-56 truncate pointer-events-none',
+          'absolute left-0 right-0 text-center font-extrabold text-[20px] tracking-[-0.03em] px-24 md:px-56 truncate pointer-events-none',
           !showName && 'invisible',
           isTransparent ? 'text-white drop-shadow-sm' : 'text-gray-900'
         )}>
@@ -139,6 +139,18 @@ export const MenuHeaderMobile = memo(function MenuHeaderMobile({
               tone={isTransparent ? 'overlay' : 'light'}
             />
           )}
+          {/* Tus pedidos: historial + buscar por teléfono. Quien cerró el
+              navegador de la app de Google/Instagram vuelve por acá. */}
+          <Link
+            href={`/${restaurant.slug}/mis-pedidos`}
+            className={cn(
+              'w-10 h-10 flex items-center justify-center rounded-full transition-colors',
+              isTransparent ? 'bg-black/30 backdrop-blur-xs active:bg-black/50' : 'active:bg-gray-100'
+            )}
+            aria-label={t.myOrders}
+          >
+            <ReceiptText className={cn('w-5 h-5', isTransparent ? 'text-white' : 'text-gray-700')} />
+          </Link>
           <button
             onClick={onToggleSearch}
             className={cn(

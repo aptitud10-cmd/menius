@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ChevronRight, RotateCcw, Check } from 'lucide-react';
+import { ArrowLeft, ChevronRight, RotateCcw, Check, Search } from 'lucide-react';
 import { useCartStore } from '@/store/cartStore';
 import { formatPrice } from '@/lib/utils';
 import { getTranslations } from '@/lib/translations';
@@ -236,30 +236,187 @@ export function OrderHistoryClient({ restaurantId, restaurantName, restaurantSlu
       </ul>
     );
   } else {
-    body = (
-      <div className="pt-10 text-center">
-        <h2 className="font-menu text-[30px] leading-tight text-gray-900">
-          {en ? 'No orders on this phone yet' : 'Todavía no hay pedidos en este teléfono'}
-        </h2>
-        <p className="mt-3 text-[15px] leading-relaxed text-gray-600 max-w-xs mx-auto">
-          {en
-            ? 'Orders you place here will show up on this page. Ordered on another device? Open the link in your confirmation email.'
-            : 'Los pedidos que hagas aquí van a aparecer en esta página. ¿Pediste desde otro dispositivo? Abre el enlace de tu email de confirmación.'}
-        </p>
-        <Link
-          href={`/${restaurantSlug}`}
-          className="mt-7 inline-flex h-12 items-center rounded-full bg-brand-500 px-6 text-[15px] font-semibold text-[#04241E] hover:bg-[#04b096] transition-colors"
-        >
-          {en ? 'Browse the menu' : 'Ver el menú'}
-        </Link>
-      </div>
-    );
+    body = null;
   }
+
+  // Nothing on this phone: the phone search IS the page (the customer who
+  // closed the in-app browser lands here from a fresh Safari).
+  const empty = !loading && !(orders && orders.length > 0) && localOrders.length === 0;
 
   return (
     <div lang={en ? 'en' : 'es'} className="min-h-dvh bg-[#f5f5f3]">
       {header}
-      <main className="max-w-lg mx-auto px-4 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">{body}</main>
+      <main className="max-w-lg mx-auto px-4 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        {body}
+        {!loading && (
+          <TrackByPhone
+            restaurantId={restaurantId}
+            restaurantSlug={restaurantSlug}
+            en={en}
+            primary={empty}
+            statusLabel={(st) => STATUS[st] ?? st}
+          />
+        )}
+        {empty && (
+          <p className="mt-6 text-center">
+            <Link
+              href={`/${restaurantSlug}`}
+              className="inline-flex h-11 items-center px-4 text-[15px] font-semibold text-gray-700 underline underline-offset-4 decoration-gray-300 hover:text-gray-900"
+            >
+              {en ? 'Browse the menu' : 'Ver el menú'}
+            </Link>
+          </p>
+        )}
+      </main>
     </div>
+  );
+}
+
+type FoundOrder = {
+  order_number: string;
+  status: string;
+  order_type: string | null;
+  created_at: string;
+  scheduled_for: string | null;
+};
+
+/**
+ * Domino's-style "Tracker": type the phone from checkout, get today's open
+ * orders. The link carries no token on purpose (see /api/public/order-lookup):
+ * status and items yes; name, address and driver location no.
+ */
+function TrackByPhone({
+  restaurantId,
+  restaurantSlug,
+  en,
+  primary,
+  statusLabel,
+}: {
+  restaurantId: string;
+  restaurantSlug: string;
+  en: boolean;
+  primary: boolean;
+  statusLabel: (status: string) => string;
+}) {
+  const [phone, setPhone] = useState('');
+  const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error' | 'limited' | 'invalid'>('idle');
+  const [found, setFound] = useState<FoundOrder[]>([]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (phone.replace(/\D/g, '').length < 7) {
+      setState('invalid');
+      return;
+    }
+    setState('loading');
+    try {
+      const res = await fetch('/api/public/order-lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ restaurant_id: restaurantId, phone }),
+      });
+      if (res.status === 429) return setState('limited');
+      if (res.status === 400) return setState('invalid');
+      if (!res.ok) return setState('error');
+      const data = (await res.json()) as { orders?: FoundOrder[] };
+      setFound(data.orders ?? []);
+      setState('done');
+    } catch {
+      setState('error');
+    }
+  };
+
+  const typeLabel = (type: string | null) =>
+    type === 'delivery'
+      ? en ? 'Delivery' : 'A domicilio'
+      : type === 'dine_in'
+        ? en ? 'Dine-in' : 'En mesa'
+        : en ? 'Pickup' : 'Para recoger';
+  const time = (iso: string) =>
+    new Date(iso).toLocaleTimeString(en ? 'en-US' : 'es-MX', { hour: 'numeric', minute: '2-digit' });
+  const shortNum = (n: string) => n.split('-').pop() ?? n;
+
+  const message =
+    state === 'invalid'
+      ? en ? 'Type the full phone number, area code included.' : 'Escribe el número completo, con código de área.'
+      : state === 'limited'
+        ? en ? 'Too many searches. Wait a few minutes and try again.' : 'Demasiadas búsquedas. Espera unos minutos y vuelve a intentar.'
+        : state === 'error'
+          ? en ? "We couldn't search right now. Try again." : 'No pudimos buscar ahora. Intenta de nuevo.'
+          : state === 'done' && found.length === 0
+            ? en
+              ? 'No open orders with that number today. Check the number, or call the restaurant.'
+              : 'No hay pedidos abiertos hoy con ese número. Revisa el número o llama al restaurante.'
+            : null;
+
+  return (
+    <section className={primary ? 'pt-6' : 'mt-8'} aria-labelledby="track-by-phone-title">
+      <h2
+        id="track-by-phone-title"
+        className={primary ? 'font-menu text-[30px] leading-tight text-gray-900' : 'text-[17px] font-semibold text-gray-900'}
+      >
+        {primary ? (en ? 'Find your order' : 'Encuentra tu pedido') : en ? "Don't see your order?" : '¿No ves tu pedido?'}
+      </h2>
+      <p className="mt-2 text-[15px] leading-relaxed text-gray-600">
+        {en ? 'Enter the phone number you used when you ordered.' : 'Escribe el teléfono que usaste al hacer el pedido.'}
+      </p>
+      <form onSubmit={submit} className="mt-4 flex gap-2">
+        <label htmlFor="track-phone" className="sr-only">
+          {en ? 'Phone number' : 'Teléfono'}
+        </label>
+        <input
+          id="track-phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          value={phone}
+          onChange={(e) => {
+            setPhone(e.target.value);
+            if (state !== 'loading') setState('idle');
+          }}
+          placeholder={en ? 'Phone number' : 'Teléfono'}
+          maxLength={30}
+          className="min-w-0 flex-1 h-12 rounded-xl bg-white px-4 text-[16px] text-gray-900 placeholder:text-gray-500 shadow-[0_0_0_1px_rgba(0,0,0,0.12)] focus:outline-hidden focus:shadow-[0_0_0_2px_#05c8a7]"
+        />
+        <button
+          type="submit"
+          disabled={state === 'loading'}
+          aria-busy={state === 'loading' || undefined}
+          className="shrink-0 inline-flex h-12 items-center gap-2 rounded-xl bg-gray-950 px-5 text-[15px] font-semibold text-white active:scale-[0.97] transition disabled:opacity-60"
+        >
+          <Search className="w-4 h-4" aria-hidden="true" />
+          {en ? 'Find' : 'Buscar'}
+        </button>
+      </form>
+
+      <div aria-live="polite">
+        {message && <p className="mt-3 text-[14px] leading-relaxed text-gray-700">{message}</p>}
+        {state === 'done' && found.length > 0 && (
+          <ul className="mt-4 space-y-3">
+            {found.map((o) => (
+              <li key={o.order_number}>
+                <Link
+                  href={`/${restaurantSlug}/orden/${encodeURIComponent(o.order_number)}`}
+                  className="flex items-center gap-3 rounded-2xl bg-gray-950 pl-4 pr-3 py-3.5 text-white active:scale-[0.99] transition-transform"
+                >
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[16px] font-bold">
+                      #{shortNum(o.order_number)} · {statusLabel(o.status)}
+                    </span>
+                    <span className="block mt-0.5 text-[13px] text-white/70">
+                      {typeLabel(o.order_type)} · {en ? 'ordered at' : 'pedido a las'} {time(o.created_at)}
+                    </span>
+                  </span>
+                  <span className="shrink-0 inline-flex items-center gap-0.5 text-[14px] font-bold text-brand-500">
+                    {en ? 'Track' : 'Ver'}
+                    <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
   );
 }
