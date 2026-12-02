@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { getSupabaseBrowser } from '@/lib/supabase/browser';
+import { getSupabaseBrowser, authRealtime } from '@/lib/supabase/browser';
 import type { Order } from '@/types';
 import { isAwaitingOnlinePayment, OPEN_ORDER_STATUSES, olderOpenOrdersFilter } from '@/lib/order-state';
-import type { AuthChangeEvent, RealtimePostgresChangesPayload, REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
+import type { AuthChangeEvent, RealtimeChannel, RealtimePostgresChangesPayload, REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
 import { uniqueTopic } from '@/lib/supabase/realtime-topic';
 
 interface UseRealtimeOrdersOptions {
@@ -237,8 +237,14 @@ export function useRealtimeOrders({
 
   useEffect(() => {
     const supabase = getSupabaseBrowser();
+    let alive = true;
+    let channel: RealtimeChannel | null = null;
 
-    const channel = supabase
+    // Primero la sesión, después el canal: si no, la suscripción nace como anon
+    // y no entrega ningún pedido (ver authRealtime).
+    void authRealtime(supabase).then(() => {
+      if (!alive) return;
+      channel = supabase
       .channel(uniqueTopic(`orders:${restaurantId}`))
       .on(
         'postgres_changes',
@@ -325,9 +331,11 @@ export function useRealtimeOrders({
           setRtStatus('reconnecting');
         }
       });
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      alive = false;
+      if (channel) void supabase.removeChannel(channel);
     };
   }, [restaurantId, fetchFullOrder]);
 

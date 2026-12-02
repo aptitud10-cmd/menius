@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Bell, X, ShoppingBag } from 'lucide-react';
-import { getSupabaseBrowser } from '@/lib/supabase/browser';
-import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
+import { getSupabaseBrowser, authRealtime } from '@/lib/supabase/browser';
+import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 import { useNotifications } from '@/hooks/use-notifications';
 import { formatPrice } from '@/lib/utils';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
@@ -147,8 +147,13 @@ function OrderNotifierInner({ restaurantId, currency }: OrderNotifierProps) {
 
   useEffect(() => {
     const supabase = getSupabaseBrowser();
+    let alive = true;
+    let channel: RealtimeChannel | null = null;
 
-    const channel = supabase
+    // Primero la sesión, después el canal (si no, nace como anon: ver authRealtime).
+    void authRealtime(supabase).then(() => {
+      if (!alive) return;
+      channel = supabase
       .channel(uniqueTopic(`global-orders:${restaurantId}`))
       .on(
         'postgres_changes',
@@ -191,9 +196,11 @@ function OrderNotifierInner({ restaurantId, currency }: OrderNotifierProps) {
           setTimeout(() => pollNowRef.current?.(), 2000);
         }
       });
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      alive = false;
+      if (channel) void supabase.removeChannel(channel);
     };
   }, [restaurantId, handleNewOrder]);
 

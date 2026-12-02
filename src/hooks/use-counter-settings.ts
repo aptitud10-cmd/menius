@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getSupabaseBrowser } from '@/lib/supabase/browser';
+import { getSupabaseBrowser, authRealtime } from '@/lib/supabase/browser';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import {
   rowToSettings, COUNTER_SETTINGS_COLUMNS,
   type CounterSettings, type CounterSettingsPatch, type CounterSettingsRow,
@@ -27,22 +28,29 @@ export function useCounterSettings(restaurantId: string, initial: CounterSetting
       supabase.from('counter_settings').select(COUNTER_SETTINGS_COLUMNS).eq('restaurant_id', restaurantId).maybeSingle()
         .then(({ data, error }: { data: unknown; error: unknown }) => { if (!error) setSettings(rowToSettings(data as CounterSettingsRow | null)); });
     };
-    const channel = supabase
-      .channel(uniqueTopic(`counter-settings:${restaurantId}`))
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'counter_settings', filter: `restaurant_id=eq.${restaurantId}` },
-        (payload: { new: unknown }) => {
-          const row = payload.new as CounterSettingsRow | null;
-          if (row && row.restaurant_id) setSettings(rowToSettings(row));
-        },
-      )
-      .subscribe();
+    let alive = true;
+    let channel: RealtimeChannel | null = null;
+    // Primero la sesión, después el canal (si no, nace como anon: ver authRealtime).
+    void authRealtime(supabase).then(() => {
+      if (!alive) return;
+      channel = supabase
+        .channel(uniqueTopic(`counter-settings:${restaurantId}`))
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'counter_settings', filter: `restaurant_id=eq.${restaurantId}` },
+          (payload: { new: unknown }) => {
+            const row = payload.new as CounterSettingsRow | null;
+            if (row && row.restaurant_id) setSettings(rowToSettings(row));
+          },
+        )
+        .subscribe();
+    });
     const onVisible = () => { if (document.visibilityState === 'visible') refetch(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
-      void supabase.removeChannel(channel);
+      alive = false;
+      if (channel) void supabase.removeChannel(channel);
     };
   }, [restaurantId, live]);
 
