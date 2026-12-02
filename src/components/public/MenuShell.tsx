@@ -1747,11 +1747,16 @@ export function MenuShell({
     // with it (drink, side, dessert), never another main. Co-occurrence from
     // a few (test) orders put pancakes, an omelette and a $45.95 platter
     // under a burger, and it outranks the rule-based fallback.
-    const mainIsMain =
-      classifyProduct(
-        categories.find((c) => c.id === mainProduct.category_id)?.name ?? "",
-        mainProduct.name,
-      ) === "main";
+    const mainCatName =
+      categories.find((c) => c.id === mainProduct.category_id)?.name ?? "";
+    // A dessert ends the meal: coffee, tea or milk with it, never a main or a
+    // side. The old ["drink", "main"] dealt juice / Chorizo & Eggs / juice under
+    // a $60 whole cheesecake. Decided by CATEGORY only: by name "Crab Cakes
+    // Benedict" reads as cake, and it would lose its sides.
+    const mainIsDessert = classifyProduct(mainCatName, "") === "dessert";
+    const nameType = classifyProduct(mainCatName, mainProduct.name);
+    const mainType = mainIsDessert ? "dessert" : nameType === "dessert" ? "main" : nameType;
+    const mainIsMain = mainType === "main";
     // The "Pair it with" carousel is a row of photo cards: a product without a
     // visible photo renders as an empty grey square. Buccaneer has ~90 drinks
     // without photos and drinks rank first for mains, so the row was mostly
@@ -1761,7 +1766,8 @@ export function MenuShell({
       p.in_stock !== false &&
       !cartProductIds.has(p.id) &&
       !showsAsRow(p) &&
-      !(mainIsMain && typeOf(p) === "main");
+      !(mainIsMain && typeOf(p) === "main") &&
+      !(mainIsDessert && (typeOf(p) === "main" || typeOf(p) === "side"));
 
     // Time-of-day context: filter alcohol before noon
     const hour = inTimeZone(new Date(), restaurant.timezone || "UTC").getHours();
@@ -1788,17 +1794,11 @@ export function MenuShell({
 
     // 2. Regex fallback to pad remaining slots
     const seen = new Set(dataProducts.map((p) => p.id));
-    const mainType = mainIsMain
-      ? "main"
-      : classifyProduct(
-          categories.find((c) => c.id === mainProduct.category_id)?.name ?? "",
-          mainProduct.name,
-        );
 
     const wantOrder: Array<"drink" | "dessert" | "side" | "main"> = (() => {
       if (mainType === "main") return ["drink", "side", "dessert"];
       if (mainType === "side") return ["drink", "main", "dessert"];
-      if (mainType === "dessert") return ["drink", "main"];
+      if (mainType === "dessert") return ["drink"];
       // drink → suggest food
       return ["main", "side", "dessert"];
     })();
@@ -1814,7 +1814,12 @@ export function MenuShell({
         !seen.has(p.id) &&
         !(isBreakfastHour && isAlcohol(p)),
     );
+    // With a dessert, hot drinks and milk go first (then featured).
+    const withDessert = /(?:^|[^a-z])(?:coffee|caf[eé]|espresso|cappuccino|latte|mocha|mochaccino|tea|t[eé]|hot chocolate|chocolate caliente|milk|leche)s?(?![a-z])/i;
+    const dessertRank = (p: Product) =>
+      mainIsDessert && withDessert.test(p.name) && !/iced|frapp|shake/i.test(p.name) ? 1 : 0;
     const byFeatured = (a: Product, b: Product) =>
+      dessertRank(b) - dessertRank(a) ||
       Number(!!b.is_featured) - Number(!!a.is_featured);
     const queues = wantOrder.map((type) =>
       candidates.filter((p) => typeOf(p) === type).sort(byFeatured),
