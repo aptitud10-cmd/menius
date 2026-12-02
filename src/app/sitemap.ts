@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getVisibleBlogPosts } from "@/lib/blog-data";
 import { url } from "@/lib/site-url";
+import { blogIndexPath, blogPostPath, faqPath } from "@/lib/blog-slugs";
 import { getStoreOverrides } from "@/lib/store-overrides";
 import type { MetadataRoute } from "next";
 
@@ -22,18 +23,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "monthly",
       priority: 0.8,
     },
-    {
-      url: url("blog"),
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.8,
-    },
-    {
-      url: url("faq"),
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.7,
-    },
+    // Blog y preguntas frecuentes: una URL por idioma (lib/blog-slugs.ts).
+    ...(["en", "es"] as const).flatMap((lc) => [
+      {
+        url: url(blogIndexPath(lc)),
+        lastModified: now,
+        changeFrequency: "weekly" as const,
+        priority: 0.8,
+        alternates: { languages: { en: url(blogIndexPath("en")), es: url(blogIndexPath("es")), "x-default": url(blogIndexPath("en")) } },
+      },
+      {
+        url: url(faqPath(lc)),
+        lastModified: now,
+        changeFrequency: "monthly" as const,
+        priority: 0.7,
+        alternates: { languages: { en: url(faqPath("en")), es: url(faqPath("es")), "x-default": url(faqPath("en")) } },
+      },
+    ]),
     {
       url: url("setup-profesional"),
       lastModified: now,
@@ -93,12 +99,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   // Los posts ocultos (recorte EE.UU.) no van al sitemap: su URL da 404.
-  const blogPages: MetadataRoute.Sitemap = getVisibleBlogPosts().map((post) => ({
-    url: url(`blog/${post.slug}`),
-    lastModified: new Date(post.date),
-    changeFrequency: "monthly" as const,
-    priority: 0.7,
-  }));
+  const blogPages: MetadataRoute.Sitemap = getVisibleBlogPosts().flatMap((post) =>
+    (["en", "es"] as const).map((lc) => ({
+      url: url(blogPostPath(lc, post.slug)),
+      lastModified: new Date(post.date),
+      changeFrequency: "monthly" as const,
+      priority: 0.7,
+      alternates: {
+        languages: {
+          en: url(blogPostPath("en", post.slug)),
+          es: url(blogPostPath("es", post.slug)),
+          "x-default": url(blogPostPath("en", post.slug)),
+        },
+      },
+    })),
+  );
 
   try {
     const db = createAdminClient({ isr: true });

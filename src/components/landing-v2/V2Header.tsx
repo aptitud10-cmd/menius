@@ -25,11 +25,14 @@ export function V2Nav({
   locale,
   base = '',
   ctaSlot,
+  alt,
 }: {
   c: LandingV2Copy;
   locale: LandingV2Locale;
   base?: '' | '/';
   ctaSlot?: ReactNode;
+  /** La misma página en el otro idioma, si tiene URL propia. */
+  alt?: string;
 }) {
   // En otras páginas (base="/") los anclajes van a la landing del mismo idioma.
   const home = base ? LANDING_PATHS[locale] : '';
@@ -45,7 +48,7 @@ export function V2Nav({
           <Link href="/demo">{c.nav.demo}</Link>
         </nav>
         <div className="nav-right">
-          <V2NavLang locale={locale} landing={!base} />
+          <V2NavLang locale={locale} href={alt} />
           <a className="nav-phone" href={TEL}>{SUPPORT_CONTACT.phoneDisplay}</a>
           {ctaSlot ?? <Link className="btn btn-primary btn-sm" href="/signup">{c.nav.tryPro}</Link>}
           <V2MobileMenu
@@ -53,7 +56,7 @@ export function V2Nav({
             openLabel={c.nav.openMenu}
             closeLabel={c.nav.closeMenu}
             languageLabel={c.footer.language}
-            landing={!base}
+            langHref={alt}
             links={[
               { href: how, label: c.nav.how },
               { href: pricing, label: c.nav.pricing },

@@ -14,16 +14,19 @@ const COOKIE_KEY = 'menius-cookie-consent';
 const MARKETING_PATHS = new Set([
   '/', '/blog', '/demo', '/faq', '/changelog', '/cookies', '/accessibility',
   '/privacy', '/terms', '/status', '/support', '/setup-profesional', '/ai-fotos',
+  '/es', '/es/faq', '/es/blog',
 ]);
 
 function isMarketingPath(pathname: string): boolean {
   if (MARKETING_PATHS.has(pathname)) return true;
   // Subrutas de marketing (ej. /blog/algun-post)
-  return pathname.startsWith('/blog/');
+  return pathname.startsWith('/blog/') || pathname.startsWith('/es/blog/');
 }
 
-// Mismo criterio que el middleware y la landing: inglés salvo que la cookie diga es.
-function getLocale(): 'es' | 'en' {
+// Las páginas /es/... están en español por URL; en las demás, el criterio del
+// middleware: inglés salvo que la cookie diga es.
+function getLocale(pathname: string): 'es' | 'en' {
+  if (pathname === '/es' || pathname.startsWith('/es/')) return 'es';
   if (typeof document === 'undefined') return 'en';
   const match = document.cookie.match(/menius_locale=(\w+)/);
   return match?.[1] === 'es' ? 'es' : 'en';
@@ -49,7 +52,7 @@ export default function CookieConsent() {
 
   useEffect(() => {
     if (!isMarketingPath(pathname)) return;
-    setLocale(getLocale());
+    setLocale(getLocale(pathname));
     const consent = localStorage.getItem(COOKIE_KEY);
     if (!consent) {
       const timer = setTimeout(() => setVisible(true), 1500);

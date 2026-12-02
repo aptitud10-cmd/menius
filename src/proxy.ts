@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createLogger } from '@/lib/logger';
 import { safeNextPath, isCounterAppUserAgent } from '@/lib/safe-next';
 import { getDeviceSession } from '@/lib/auth/device-session';
+import { spanishPathFor } from '@/lib/blog-slugs';
 
 const logger = createLogger('middleware');
 
@@ -35,9 +36,14 @@ export async function proxy(request: NextRequest) {
   // en español —o la pide su navegador en la primera visita— va a /es. Los bots
   // sin Accept-Language: es reciben inglés y no se redirigen. SOLO en el dominio
   // principal: en el dominio propio de un restaurante, `/` es su menú.
-  if (isMainDomain && request.nextUrl.pathname === '/' && request.method === 'GET' && request.cookies.get('menius_locale')?.value === 'es') {
+  // Lo mismo para /faq y /blog (2026-12-02): cada idioma tiene su URL.
+  const esPath =
+    isMainDomain && request.method === 'GET' && request.cookies.get('menius_locale')?.value === 'es'
+      ? request.nextUrl.pathname === '/' ? '/es' : spanishPathFor(request.nextUrl.pathname)
+      : null;
+  if (esPath) {
     const esUrl = request.nextUrl.clone();
-    esUrl.pathname = '/es';
+    esUrl.pathname = esPath;
     const redirect = NextResponse.redirect(esUrl, 307);
     // Depende de la cookie: nunca en caché (next.config pone public, s-maxage en `/`).
     redirect.headers.set('Cache-Control', 'private, no-store');

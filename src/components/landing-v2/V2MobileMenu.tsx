@@ -41,7 +41,7 @@ export function V2MobileMenu({
   openLabel,
   closeLabel,
   languageLabel,
-  landing = false,
+  langHref,
 }: {
   locale: LandingV2Locale;
   links: MenuLink[];
@@ -51,8 +51,8 @@ export function V2MobileMenu({
   openLabel: string;
   closeLabel: string;
   languageLabel: string;
-  /** En la landing el idioma es un link a / o /es. */
-  landing?: boolean;
+  /** La misma página en el otro idioma, si tiene URL propia (/faq ↔ /es/faq). */
+  langHref?: string;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -149,7 +149,7 @@ export function V2MobileMenu({
           )}
           <div className="menu-lang">
             <span>{languageLabel}</span>
-            <V2LocaleSwitch locale={locale} label={languageLabel} landing={landing} />
+            <V2LocaleSwitch locale={locale} label={languageLabel} href={langHref} />
           </div>
         </div>
       </div>

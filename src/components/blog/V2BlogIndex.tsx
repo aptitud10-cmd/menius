@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import type { BlogPost } from '@/lib/blog-data';
+import { blogPostPath } from '@/lib/blog-slugs';
 
 /**
  * Índice del blog (fase 2): sin fotos, un índice tipográfico. El primero de la
@@ -54,7 +55,7 @@ export function V2BlogIndex({ posts, categories, locale }: { posts: BlogPost[]; 
         </div>
 
         {featured && (
-          <Link className="feat" href={`/blog/${featured.slug}`}>
+          <Link className="feat" href={blogPostPath(locale, featured.slug)}>
             <div>
               <p className="kicker">
                 <b>{featured.category}</b>
@@ -76,7 +77,7 @@ export function V2BlogIndex({ posts, categories, locale }: { posts: BlogPost[]; 
           <ul className="posts">
             {rest.map((post) => (
               <li key={post.slug}>
-                <Link href={`/blog/${post.slug}`}>
+                <Link href={blogPostPath(locale, post.slug)}>
                   <p className="kicker"><b>{post.category}</b></p>
                   <h3>{post.title}</h3>
                   <p>{post.description}</p>

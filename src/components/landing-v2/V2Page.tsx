@@ -22,12 +22,15 @@ export function V2Page({
   ctaSlot,
   inApp = false,
   footer = true,
+  alt,
 }: {
   locale: LandingV2Locale;
   children: ReactNode;
   ctaSlot?: ReactNode;
   inApp?: boolean;
   footer?: boolean;
+  /** La misma página en el otro idioma (/faq ↔ /es/faq): el botón de idioma va ahí. */
+  alt?: string;
 }) {
   const c = getLandingV2Copy(locale);
   return (
@@ -35,9 +38,9 @@ export function V2Page({
       className={`lv2 lv2p root-scroll ${lv2SerifItalic.variable} ${lv2Stamp.variable}${inApp ? ' in-app' : ''}`}
       lang={locale}
     >
-      <V2Nav c={c} locale={locale} base="/" ctaSlot={ctaSlot} />
+      <V2Nav c={c} locale={locale} base="/" ctaSlot={ctaSlot} alt={alt} />
       {children}
-      {footer && <V2Footer c={c} locale={locale} base="/" />}
+      {footer && <V2Footer c={c} locale={locale} base="/" alt={alt} />}
     </div>
   );
 }

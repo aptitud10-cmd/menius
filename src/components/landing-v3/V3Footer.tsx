@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { LANGUAGE_NAME, type LandingV3Copy, type LandingV3Locale } from '@/lib/landing-v3-copy';
 import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
 import { V3LangLink } from './V3Nav';
+import { blogIndexPath } from '@/lib/blog-slugs';
 
 /**
  * Pie con "MENIUS gigante" (el de la landing oscura anterior, c0450952^), tal
@@ -40,7 +41,7 @@ export function V3Footer({ c, locale }: { c: LandingV3Copy; locale: LandingV3Loc
               <h4>{f.company}</h4>
               <ul>
                 <li><a href="#faq">{f.faq}</a></li>
-                <li><Link href="/blog">{f.blog}</Link></li>
+                <li><Link href={blogIndexPath(locale)}>{f.blog}</Link></li>
                 <li><Link href="/status">{f.status}</Link></li>
                 <li><Link href="/login">{f.signIn}</Link></li>
               </ul>

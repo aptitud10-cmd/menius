@@ -4,9 +4,10 @@ import { SUPPORT_CONTACT } from '@/lib/support-contact';
 import { Logo } from './V2Header';
 import { LANDING_PATHS } from '@/lib/landing-v2-copy';
 import { V2LocaleSwitch } from './V2LocaleSwitch';
+import { blogIndexPath, faqPath } from '@/lib/blog-slugs';
 
 /** Pie de la landing. `base="/"` en las demás páginas: los anclajes van a la landing. */
-export function V2Footer({ c, locale, base = '' }: { c: LandingV2Copy; locale: LandingV2Locale; base?: '' | '/' }) {
+export function V2Footer({ c, locale, base = '', alt }: { c: LandingV2Copy; locale: LandingV2Locale; base?: '' | '/'; alt?: string }) {
   const f = c.footer;
   const year = new Date().getFullYear();
   return (
@@ -32,8 +33,8 @@ export function V2Footer({ c, locale, base = '' }: { c: LandingV2Copy; locale: L
           <nav aria-labelledby="lv2-f-company">
             <h2 id="lv2-f-company">{f.company}</h2>
             <ul>
-              <li><Link href="/faq">{f.faq}</Link></li>
-              <li><Link href="/blog">{f.blog}</Link></li>
+              <li><Link href={faqPath(locale)}>{f.faq}</Link></li>
+              <li><Link href={blogIndexPath(locale)}>{f.blog}</Link></li>
               <li><Link href="/setup-profesional">{f.setup}</Link></li>
               <li><Link href="/status">{f.status}</Link></li>
               <li><Link href="/support">{f.contact}</Link></li>
@@ -51,7 +52,7 @@ export function V2Footer({ c, locale, base = '' }: { c: LandingV2Copy; locale: L
         </div>
         <div className="foot-bottom">
           <span>© {year} MENIUS LLC</span>
-          <V2LocaleSwitch locale={locale} label={f.language} landing={!base} />
+          <V2LocaleSwitch locale={locale} label={f.language} href={alt} />
         </div>
       </div>
     </footer>
