@@ -13,7 +13,20 @@
  */
 import { createHash } from 'node:crypto';
 
-export const CLOUDPRNT_MEDIA_TYPE = 'image/png';
+export const STARPRNT_MEDIA_TYPE = 'application/vnd.star.starprnt';
+export const PNG_MEDIA_TYPE = 'image/png';
+/**
+ * Lo que el server ofrece, en orden de preferencia: la impresora elige uno que
+ * soporte y lo pide en el GET (`type`). StarPRNT primero: la mC-Print3 tarda
+ * ~25-30 s en procesar un PNG largo y 1-2 s con StarPRNT (CA-9, 2026-12-02).
+ * PNG queda de respaldo para impresoras que no hablen StarPRNT.
+ */
+export const CLOUDPRNT_MEDIA_TYPES = [STARPRNT_MEDIA_TYPE, PNG_MEDIA_TYPE] as const;
+export type CloudPrntMediaType = (typeof CLOUDPRNT_MEDIA_TYPES)[number];
+
+function isOfferedMediaType(t: string): t is CloudPrntMediaType {
+  return (CLOUDPRNT_MEDIA_TYPES as readonly string[]).includes(t);
+}
 
 /** Ver API §1.0: respuesta para que una impresora con firmware MQTT quede en HTTP. */
 export const SERVER_SETTING_RESPONSE = {
@@ -131,7 +144,7 @@ export async function handlePoll(printer: PrinterRow, rawBody: unknown, store: C
   const jobId = await store.nextQueuedJobId(printer.id);
   if (jobId) {
     res.jobReady = true;
-    res.mediaTypes = [CLOUDPRNT_MEDIA_TYPE];
+    res.mediaTypes = [...CLOUDPRNT_MEDIA_TYPES];
     res.jobToken = jobId;
   }
   return res;
@@ -141,7 +154,7 @@ export async function handlePoll(printer: PrinterRow, rawBody: unknown, store: C
 
 export type GetResult =
   | { kind: 'setting' }
-  | { kind: 'job'; job: ClaimedJob }
+  | { kind: 'job'; job: ClaimedJob; mediaType: CloudPrntMediaType }
   | { kind: 'unsupported_media' }
   | { kind: 'not_found' };
 
@@ -155,13 +168,13 @@ export async function handleGet(
   const type = query.get('type');
   // Sin `type` no es un pedido de job: es la consulta de configuración del server.
   if (!type) return { kind: 'setting' };
-  if (type !== CLOUDPRNT_MEDIA_TYPE) return { kind: 'unsupported_media' };
+  if (!isOfferedMediaType(type)) return { kind: 'unsupported_media' };
 
   const jobId = pickJobToken(query.get('token'), headerToken) ?? (await store.nextQueuedJobId(printer.id));
   if (!jobId) return { kind: 'not_found' };
 
   const job = await store.claimJob(jobId, printer.id, type);
-  return job ? { kind: 'job', job } : { kind: 'not_found' };
+  return job ? { kind: 'job', job, mediaType: type } : { kind: 'not_found' };
 }
 
 // ── DELETE (confirmación) ──────────────────────────────────────────────────────

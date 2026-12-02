@@ -53,9 +53,11 @@ describe('POST (poll)', () => {
     expect(await handlePoll(printer(), { status: 'ASB-OK', printerMAC: '00:11:62:AA:BB:CC' }, store, NOW)).toEqual({ jobReady: false });
   });
 
-  it('con un job en cola → jobReady + image/png + jobToken', async () => {
+  it('con un job en cola → jobReady + StarPRNT primero, PNG de respaldo + jobToken', async () => {
     const { store } = fakeStore({ queued: [JOB] });
-    expect(await handlePoll(printer(), {}, store, NOW)).toEqual({ jobReady: true, mediaTypes: ['image/png'], jobToken: JOB });
+    expect(await handlePoll(printer(), {}, store, NOW)).toEqual({
+      jobReady: true, mediaTypes: ['application/vnd.star.starprnt', 'image/png'], jobToken: JOB,
+    });
   });
 
   it('imprimiendo → no ofrece otro job', async () => {
@@ -115,8 +117,15 @@ describe('GET', () => {
   it('con token → reclama ESE job', async () => {
     const { store, calls } = fakeStore({ queued: [JOB2], claimable: [JOB] });
     const r = await handleGet(printer(), new URLSearchParams(`mac=x&type=image/png&token=${JOB}`), null, store);
-    expect(r.kind).toBe('job');
+    expect(r).toMatchObject({ kind: 'job', mediaType: 'image/png' });
     expect(calls.claims).toEqual([[JOB, 'p1', 'image/png']]);
+  });
+
+  it('pide StarPRNT → reclama con ese media type y lo devuelve', async () => {
+    const { store, calls } = fakeStore({ claimable: [JOB] });
+    const r = await handleGet(printer(), new URLSearchParams(`type=application%2Fvnd.star.starprnt&token=${JOB}`), null, store);
+    expect(r).toMatchObject({ kind: 'job', mediaType: 'application/vnd.star.starprnt' });
+    expect(calls.claims).toEqual([[JOB, 'p1', 'application/vnd.star.starprnt']]);
   });
 
   it('token por header X-Star-Token', async () => {

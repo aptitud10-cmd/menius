@@ -13,10 +13,11 @@ import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
 import {
   handlePoll, handleGet, handleDelete, hashPrinterToken, isPlausiblePrinterToken,
-  SERVER_SETTING_RESPONSE, type CloudPrntStore, type PrinterRow, type ClaimedJob,
+  SERVER_SETTING_RESPONSE, STARPRNT_MEDIA_TYPE, type CloudPrntStore, type PrinterRow, type ClaimedJob,
 } from '@/lib/printing/cloudprnt';
 import { loadTicketData, loadTestTicketData } from '@/lib/printing/load-ticket';
 import { renderTicketPng, renderTestTicketPng } from '@/lib/printing/render-ticket';
+import { pngToStarPrnt } from '@/lib/printing/starprnt';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -134,7 +135,7 @@ export async function GET(req: NextRequest, props: Ctx) {
   if (result.kind === 'unsupported_media') return new NextResponse(null, { status: 415 });
   if (result.kind === 'not_found') return notFound();
 
-  const { job } = result;
+  const { job, mediaType } = result;
   if (job.restaurant_id !== printer.restaurant_id) {
     // Imposible por las FKs compuestas; si pasa, no se imprime nada ajeno.
     logger.error('job/printer restaurant mismatch', { jobId: job.id, printerId: printer.id });
@@ -146,8 +147,9 @@ export async function GET(req: NextRequest, props: Ctx) {
       logger.error('ticket data missing', { jobId: job.id });
       return new NextResponse(null, { status: 500 });
     }
-    return new NextResponse(new Uint8Array(png), {
-      headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' },
+    const body = mediaType === STARPRNT_MEDIA_TYPE ? await pngToStarPrnt(png) : png;
+    return new NextResponse(new Uint8Array(body), {
+      headers: { 'Content-Type': mediaType, 'Cache-Control': 'no-store' },
     });
   } catch (err: unknown) {
     // El job queda 'sent': el cron lo reintenta a los 120 s (o lo da por fallido).
