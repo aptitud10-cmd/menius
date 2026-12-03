@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
     .from('orders')
     .select(`
       id, restaurant_id, status, order_type, delivery_address, customer_name, customer_phone, order_number,
-      total, payment_method, payment_status, notes, delivery_lat, delivery_lng, delivery_photo_url,
+      total, tip_amount, payment_method, payment_status, notes, delivery_lat, delivery_lng, delivery_photo_url,
       driver_token_expires_at, driver_picked_up_at, driver_at_door_at, driver_delivered_at,
       restaurants(name, phone, currency, locale, latitude, longitude),
       order_items(qty, notes, product:product_id(name), variant:variant_id(name))
@@ -54,6 +54,8 @@ export async function GET(req: NextRequest) {
     // 100% de los deliveries en efectivo), las notas del cliente (apto,
     // timbre), qué lleva la bolsa y a quién llamar si hay un problema.
     total: Number((data as any).total ?? 0),
+    // Va DENTRO de total. En efectivo es del repartidor: no se entrega en caja.
+    tip: Number((data as any).tip_amount ?? 0),
     paymentMethod: (data as any).payment_method ?? null,
     paymentStatus: (data as any).payment_status ?? null,
     notes: ((data as any).notes as string | null)?.trim() || null,

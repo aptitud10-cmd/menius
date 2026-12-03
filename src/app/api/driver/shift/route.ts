@@ -56,7 +56,7 @@ export async function GET(req: NextRequest) {
 
   const { data: orders, error: ordersError } = await admin
     .from('orders')
-    .select('order_number, total, tip_amount, payment_method, driver_delivered_at, delivery_address')
+    .select('order_number, customer_name, total, tip_amount, payment_method, driver_delivered_at, delivery_address')
     .eq('driver_id', driver.id)
     .eq('restaurant_id', driver.restaurant_id)
     .eq('status', 'delivered')
@@ -83,6 +83,7 @@ export async function GET(req: NextRequest) {
     }
     return {
       orderNumber: o.order_number as string,
+      customerName: (o.customer_name as string | null) ?? null,
       deliveredAt: o.driver_delivered_at as string,
       address: (o.delivery_address as string | null) ?? null,
       payment: isCash ? 'cash' : 'card',
