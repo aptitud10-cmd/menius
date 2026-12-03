@@ -20,6 +20,7 @@ import { broadcastOrderUpdate } from "@/lib/realtime/broadcast-order";
 import { evictTokenCache } from "@/lib/tracking/token-cache";
 import { UUID_RE } from "@/lib/constants";
 import { pickupDriverFields } from "@/lib/orders/driver-route";
+import { driverActionTime } from "@/lib/orders/driver-action-time";
 
 const logger = createLogger("driver-status");
 
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const { token, action, driver } = body as { token?: string; action?: DriverAction; driver?: { id?: unknown; name?: unknown } };
+  const { token, action, driver, at } = body as { token?: string; action?: DriverAction; driver?: { id?: unknown; name?: unknown }; at?: unknown };
   // Quién lo lleva (lo eligió en "¿Quién eres?" en su teléfono). Solo se usa en picked_up.
   const driverName = typeof driver?.name === "string" ? driver.name.trim().slice(0, 60) : "";
   const driverPoolId = typeof driver?.id === "string" && UUID_RE.test(driver.id) ? driver.id : null;
@@ -124,6 +125,9 @@ export async function POST(req: NextRequest) {
     : rawRest;
 
   const now = new Date().toISOString();
+  // Hora del toque: un toque guardado sin señal llega minutos después; el
+  // registro tiene que decir cuándo pasó, no cuándo volvió la señal.
+  const when = driverActionTime(at, Date.now());
   let updateData: Record<string, unknown> = {};
 
   // "Recogido" una sola vez. Repetirlo con un ticket abierto (el cliente ya
@@ -151,7 +155,7 @@ export async function POST(req: NextRequest) {
       });
     }
     updateData = {
-      driver_picked_up_at: now,
+      driver_picked_up_at: when,
       updated_at: now,
       ...(advanceToOutForDelivery ? { status: "out_for_delivery" } : {}),
     };
@@ -183,7 +187,7 @@ export async function POST(req: NextRequest) {
   // repartidor marcara "recogí": el pedido ya salió, así que se completa la hora
   // de recogida en vez de bloquearlo con 409.
   const alreadyOut = order.status === "out_for_delivery";
-  const pickedUpFill = !(order as any).driver_picked_up_at && alreadyOut ? { driver_picked_up_at: now } : {};
+  const pickedUpFill = !(order as any).driver_picked_up_at && alreadyOut ? { driver_picked_up_at: when } : {};
 
   if (action === "at_door") {
     if (!(order as any).driver_picked_up_at && !alreadyOut) {
@@ -192,7 +196,7 @@ export async function POST(req: NextRequest) {
         { status: 409 },
       );
     }
-    updateData = { driver_at_door_at: now, updated_at: now, ...pickedUpFill };
+    updateData = { driver_at_door_at: when, updated_at: now, ...pickedUpFill };
   }
 
   if (action === "notify_outside") {
@@ -225,7 +229,7 @@ export async function POST(req: NextRequest) {
     // Double-filter by token + id — prevents a guessed id from updating a different order
     const { error: statusErr } = await supabase
       .from("orders")
-      .update({ status: "delivered", driver_delivered_at: now, updated_at: now, ...pickedUpFill })
+      .update({ status: "delivered", driver_delivered_at: when, updated_at: now, ...pickedUpFill })
       .eq("driver_tracking_token", token)
       .eq("id", order.id);
 

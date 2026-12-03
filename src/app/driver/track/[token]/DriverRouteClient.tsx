@@ -371,7 +371,7 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
         });
       } catch {
         // Sin red: queda en cola y se manda solo al volver la señal.
-        await queueStatusAction(t, 'picked_up');
+        await queueStatusAction(t, 'picked_up', me);
         queued.push(t);
       }
     }

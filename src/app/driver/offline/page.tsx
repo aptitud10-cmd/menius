@@ -33,19 +33,19 @@ export default function DriverOfflinePage() {
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
             <span className="text-xs text-gray-300">
-              {en ? 'GPS continues to work offline' : 'El GPS continúa funcionando sin conexión'}
+              {en ? 'This page can’t load without signal' : 'Esta página no carga sin señal'}
             </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
             <span className="text-xs text-gray-300">
-              {en ? 'Status updates queued for sync' : 'Actualizaciones guardadas para sincronizar'}
+              {en ? 'What you already tapped is saved and sent when the signal returns' : 'Lo que ya tocaste quedó guardado y se envía al volver la señal'}
             </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
             <span className="text-xs text-gray-300">
-              {en ? 'No deliveries will be lost' : 'Ninguna entrega se perderá'}
+              {en ? 'When you have signal, tap Try again' : 'Cuando tengas señal, toca Intentar de nuevo'}
             </span>
           </div>
         </div>

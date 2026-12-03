@@ -144,7 +144,13 @@ async function replayStatusQueue() {
       const res = await fetch('/api/driver/status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: item.token, action: item.action }),
+        // `at` = hora del toque (no la del reenvío); `driver` = quién lo lleva.
+        body: JSON.stringify({
+          token: item.token,
+          action: item.action,
+          ...(typeof item.ts === 'number' ? { at: item.ts } : {}),
+          ...(item.driver ? { driver: item.driver } : {}),
+        }),
       });
       // Remove on success or permanent client error (4xx) — not on 5xx/network error
       if (res.ok || (res.status >= 400 && res.status < 500)) {

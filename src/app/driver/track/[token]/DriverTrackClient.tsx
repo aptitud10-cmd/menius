@@ -10,7 +10,6 @@ import { DRIVER_C as C, money } from '@/components/orders/counter/ui';
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
 import { haversineKm } from '@/lib/orders/eta';
 import { shortOrderNumber } from '@/lib/orders/short-number';
-import { usePWAInstall } from '@/hooks/use-pwa-install';
 
 type GpsStatus = 'idle' | 'sharing' | 'error' | 'unsupported';
 type DeliveryStep = 'start' | 'picked_up' | 'at_door' | 'delivered';
@@ -66,8 +65,6 @@ function getT(lang: string) {
     errSend:     en ? 'Error — try again'           : 'Error, intenta de nuevo',
     pocketHint:  en ? 'Black screen, GPS keeps working. Pocket the phone without locking it.' : 'Pantalla negra, el GPS sigue. Guarda el celular sin bloquearlo.',
     pocketHold:  en ? 'Press and hold to go back'   : 'Mantén presionado para volver',
-    install:     en ? 'Install' : 'Instalar',
-    installTitle: en ? 'Add to home screen'         : 'Agregar a la pantalla de inicio',
   };
 }
 
@@ -88,6 +85,11 @@ const STEPS: DeliveryStep[] = ['start', 'picked_up', 'at_door', 'delivered'];
 // bar — keep both in sync via this constant.
 const POCKET_HOLD_MS = 1500;
 
+type OfflinePoint = { lat: number; lng: number; accuracy: number | null; ts: number };
+/** Sin señal: un punto cada 10 s, hasta 120 (20 min de recorrido). */
+const OFFLINE_POINT_EVERY_MS = 10_000;
+const OFFLINE_POINTS_MAX = 120;
+
 // ── IndexedDB helpers for offline status queue ────────────────────────────────
 
 function openDriverDB(): Promise<IDBDatabase> {
@@ -101,12 +103,22 @@ function openDriverDB(): Promise<IDBDatabase> {
   });
 }
 
-export async function queueStatusAction(token: string, action: string): Promise<void> {
+type QueuedDriver = { id: string | null; name: string } | null | undefined;
+
+/**
+ * Guarda un toque sin señal. Lleva quién lo lleva (si no, el pedido salía sin
+ * repartidor) y la hora del toque (`ts`), que viaja como `at` al reenviarse para
+ * que la hora de entrega no sea la de cuando volvió la señal.
+ */
+export async function queueStatusAction(token: string, action: string, driver?: QueuedDriver): Promise<void> {
   try {
     const db = await openDriverDB();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction('status_queue', 'readwrite');
-      tx.objectStore('status_queue').add({ token, action, ts: Date.now() });
+      tx.objectStore('status_queue').add({
+        token, action, ts: Date.now(),
+        ...(action === 'picked_up' && driver?.name ? { driver: { id: driver.id, name: driver.name } } : {}),
+      });
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -118,13 +130,20 @@ export async function queueStatusAction(token: string, action: string): Promise<
   } catch { /* silent — action error shown to user on non-network failures */ }
 }
 
+type QueuedItem = { id: number; token: string; action: string; ts?: number; driver?: { id: string | null; name: string } };
+
+let replaying = false;
+
+/** Reenvía la cola. Se llama al montar la página y al volver la señal. */
 async function replayQueuedActions(): Promise<void> {
+  if (replaying || typeof indexedDB === 'undefined') return;
+  replaying = true;
   try {
     const db = await openDriverDB();
-    const items: Array<{ id: number; token: string; action: string }> = await new Promise((resolve, reject) => {
+    const items: QueuedItem[] = await new Promise((resolve, reject) => {
       const tx = db.transaction('status_queue', 'readonly');
       const req = tx.objectStore('status_queue').getAll();
-      req.onsuccess = () => resolve(req.result as Array<{ id: number; token: string; action: string }>);
+      req.onsuccess = () => resolve(req.result as QueuedItem[]);
       req.onerror = () => reject(req.error);
     });
     for (const item of items) {
@@ -132,7 +151,11 @@ async function replayQueuedActions(): Promise<void> {
         const res = await fetch('/api/driver/status', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: item.token, action: item.action }),
+          body: JSON.stringify({
+            token: item.token, action: item.action,
+            ...(typeof item.ts === 'number' ? { at: item.ts } : {}),
+            ...(item.driver ? { driver: item.driver } : {}),
+          }),
         });
         if (res.ok || (res.status >= 400 && res.status < 500)) {
           await new Promise<void>((resolve, reject) => {
@@ -144,7 +167,81 @@ async function replayQueuedActions(): Promise<void> {
         }
       } catch { break; }
     }
-  } catch { /* silent */ }
+  } catch { /* silent */ } finally {
+    replaying = false;
+  }
+}
+
+// ── Aviso sonoro ──────────────────────────────────────────────────────────────
+// En iPhone no existe navigator.vibrate: sin esto un pedido cancelado en el
+// modo bolsillo no avisaba de ninguna forma. Web Audio necesita un toque previo
+// para sonar; el primer toque en la página lo desbloquea. (Con el iPhone en
+// silencio no suena: queda el banner rojo.)
+
+let audioCtx: AudioContext | null = null;
+
+function unlockAudio() {
+  try {
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    if (!audioCtx) audioCtx = new Ctor();
+    if (audioCtx.state === 'suspended') void audioCtx.resume();
+  } catch { /* sin audio */ }
+}
+
+/** Tres pitidos cortos + vibración (Android). */
+function alertCancelled() {
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
+  const ctx = audioCtx;
+  if (!ctx || ctx.state !== 'running') return;
+  try {
+    const t0 = ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.value = 880;
+      const start = t0 + i * 0.28;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.25, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.18);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.2);
+    }
+  } catch { /* sin audio */ }
+}
+
+// ── Foto más liviana ──────────────────────────────────────────────────────────
+// La cámara da 3-10 MB; en la puerta con 4G eso tardaba. Se achica a 1600 px
+// (sobra para ver la puerta y la bolsa). Si el navegador no puede, va la original.
+
+const PHOTO_MAX_SIDE = 1600;
+
+async function shrinkPhoto(file: File): Promise<File> {
+  if (file.size < 600 * 1024 || typeof createImageBitmap === 'undefined') return file;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close?.();
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.82));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], 'delivery.jpg', { type: 'image/jpeg' });
+  } catch {
+    return file;
+  }
+}
+
+/** iPhone/iPad (los iPad nuevos dicen "Mac" pero tienen pantalla táctil). */
+function isAppleMobile(): boolean {
+  const ua = navigator.userAgent;
+  return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -174,7 +271,6 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
   driver?: { id: string | null; name: string } | null;
 }) {
   const t = getT(lang);
-  const { canInstall, install } = usePWAInstall();
   // El callback de watchPosition queda con el primer render: los tokens de la
   // ruta se leen de una ref para no mandar GPS a paradas ya entregadas.
   const gpsTokensRef = useRef<string[] | null>(route?.gpsTokens ?? null);
@@ -219,8 +315,10 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
   const [isOnline, setIsOnline] = useState(true);
   const [offlineBannerDismissed, setOfflineBannerDismissed] = useState(false);
   const [restaurantName, setRestaurantName] = useState<string | null>(null);
-  const [installDismissed, setInstallDismissed] = useState(false);
-  const pendingLocationRef = useRef<{ lat: number; lng: number } | null>(null);
+  /** Puntos de GPS que no salieron por falta de señal (se mandan juntos al volver). */
+  const offlinePointsRef = useRef<OfflinePoint[]>([]);
+  const [appleMobile, setAppleMobile] = useState(false);
+  useEffect(() => { setAppleMobile(isAppleMobile()); }, []);
 
   const fetchOrderInfo = useCallback(async () => {
     try {
@@ -268,6 +366,12 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
 
   useEffect(() => { fetchOrderInfo(); }, [fetchOrderInfo]);
 
+  // El audio solo arranca después de un toque (iOS): cualquier toque lo habilita.
+  useEffect(() => {
+    document.addEventListener('pointerdown', unlockAudio, { passive: true });
+    return () => document.removeEventListener('pointerdown', unlockAudio);
+  }, []);
+
   // Realtime subscription — notifies the driver immediately if the restaurant cancels the order
   useEffect(() => {
     if (!orderId) return;
@@ -279,6 +383,7 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
         if (status === 'cancelled') {
           setOrderCancelled(true);
           stopGps();
+          alertCancelled();
         } else if (status === 'out_for_delivery') {
           // Solo AVANZA desde "recoger" (el mostrador tocó "Salió"). El servidor
           // también emite out_for_delivery al marcar "Llegué a la puerta" (el
@@ -305,16 +410,10 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
   useEffect(() => {
     const handleOnline = async () => {
       setIsOnline(true);
-      // Flush pending GPS location
-      if (pendingLocationRef.current && gpsStatus === 'sharing') {
-        const { lat, lng } = pendingLocationRef.current;
-        pendingLocationRef.current = null;
-        await sendLocation(lat, lng);
-      }
-      // iOS manual replay (SyncManager not available on Safari)
-      if (!('SyncManager' in window)) {
-        await replayQueuedActions();
-      }
+      // También en Android: el Background Sync del SW puede tardar o no
+      // dispararse; el servidor tolera el reenvío doble.
+      await replayQueuedActions();
+      await flushOfflinePoints();
     };
     const handleOffline = () => {
       setIsOnline(false);
@@ -331,7 +430,32 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gpsStatus, token]);
 
-  const sendLocation = async (lat: number, lng: number) => {
+  // iOS recarga la pestaña al volver de Maps: si ya hay señal no llega ningún
+  // evento "online" y lo que quedó en cola nunca salía. Se reenvía al montar.
+  useEffect(() => {
+    if (navigator.onLine) void replayQueuedActions();
+  }, []);
+
+  /** Manda los puntos guardados sin señal al endpoint por lotes (historial). */
+  const flushOfflinePoints = async () => {
+    const pts = offlinePointsRef.current;
+    if (pts.length === 0) return;
+    const many = gpsTokensRef.current;
+    try {
+      const res = await fetch('/api/driver/locations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tokens: many && many.length > 0 ? many : [token],
+          location: pts.map((p) => ({ coords: { latitude: p.lat, longitude: p.lng, accuracy: p.accuracy }, timestamp: p.ts })),
+        }),
+      });
+      // 429/500: se reintenta en el próximo envío que salga bien.
+      if (res.ok) offlinePointsRef.current = offlinePointsRef.current.slice(pts.length);
+    } catch { /* sigue sin señal */ }
+  };
+
+  const sendLocation = async (lat: number, lng: number, accuracy: number | null = null, ts: number = Date.now()) => {
     const now = Date.now();
     const last = lastSendRef.current;
     if (last) {
@@ -357,9 +481,16 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
         lastSendRef.current = { lat, lng, ts: now };
       }
       if (res.status === 410) stopGps();
+      else if (res.ok && offlinePointsRef.current.length > 0) void flushOfflinePoints();
     } catch {
-      // Network error — store for flush on reconnect
-      pendingLocationRef.current = { lat, lng };
+      // Sin señal: se guarda el recorrido (un punto cada 10 s como mucho) y se
+      // manda entero al volver. Antes quedaba solo el último punto.
+      const buf = offlinePointsRef.current;
+      const prev = buf[buf.length - 1];
+      if (!prev || ts - prev.ts >= OFFLINE_POINT_EVERY_MS) {
+        buf.push({ lat, lng, accuracy, ts });
+        if (buf.length > OFFLINE_POINTS_MAX) buf.splice(0, buf.length - OFFLINE_POINTS_MAX);
+      }
     }
   };
 
@@ -400,7 +531,7 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
       pos => {
         setGpsStatus('sharing');
         setGpsError('');
-        sendLocation(pos.coords.latitude, pos.coords.longitude);
+        sendLocation(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy ?? null, pos.timestamp || Date.now());
       },
       err => {
         setGpsError(err.message);
@@ -453,7 +584,6 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
       cancelPocketHold();
       setPocketMode(false);
       if (orderCancelled) {
-        if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]);
         window.scrollTo({ top: 0 }); // the red cancellation banner lives at the top
       }
     }
@@ -522,7 +652,7 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
       return false;
     } catch {
       // Network error — queue in IndexedDB for background sync replay
-      await queueStatusAction(token, action);
+      await queueStatusAction(token, action, driver);
       if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
       return true; // optimistically advance UI — IndexedDB guarantees delivery
     } finally {
@@ -564,7 +694,7 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
     try {
       const form = new FormData();
       form.append('token', token);
-      form.append('photo', file);
+      form.append('photo', await shrinkPhoto(file));
       const res = await fetch('/api/driver/photo', { method: 'POST', body: form });
       const data = await res.json();
       if (res.ok) setPhotoUrl(data.url);
@@ -645,12 +775,6 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
             </div>
           )}
           <p className="text-[13px] mt-4 max-w-xs" style={{ color: C.faint }}>{t.doneSub}</p>
-          {canInstall && !installDismissed && (
-            <button type="button" onClick={async () => { await install(); setInstallDismissed(true); }}
-              className="mt-2 text-sm font-semibold underline underline-offset-4" style={{ color: C.sub }}>
-              {t.installTitle}
-            </button>
-          )}
         </main>
       </div>
     );
@@ -762,7 +886,9 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
               {phoneLine}
               {notesBlock}
             </section>
-            <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(deliveryAddress)}&travelmode=driving`}
+            {/* Sin travelmode: Maps usa el modo que el repartidor usó la última vez
+                (bici, moto o auto). Antes forzaba auto aunque fuera en bici. */}
+            <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(deliveryAddress)}&dir_action=navigate`}
               target="_blank" rel="noopener noreferrer"
               className="h-14 rounded-2xl flex items-center justify-center gap-2 text-white text-[17px] font-extrabold active:scale-[0.98] transition-transform"
               style={{ background: C.blue }}>
@@ -786,8 +912,17 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
                 <Smartphone className="w-[18px] h-[18px]" aria-hidden /> {t.pocketBtn}
               </button>
             )}
-            <p className="text-center text-[13px] font-semibold" style={{ color: C.sub }}>
-              <a href={`https://waze.com/ul?q=${encodeURIComponent(deliveryAddress)}&navigate=yes`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">Waze</a>
+            <p className="flex justify-center gap-5 text-center text-[13px] font-semibold" style={{ color: C.sub }}>
+              {/* Waze busca mal direcciones en texto: con las coordenadas va justo. */}
+              <a href={destCoords
+                  ? `https://waze.com/ul?ll=${destCoords.lat},${destCoords.lng}&navigate=yes`
+                  : `https://waze.com/ul?q=${encodeURIComponent(deliveryAddress)}&navigate=yes`}
+                target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 py-2">Waze</a>
+              {/* Muchos iPhone no tienen Google Maps instalado. */}
+              {appleMobile && (
+                <a href={`https://maps.apple.com/?daddr=${encodeURIComponent(deliveryAddress)}`}
+                  target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 py-2">Apple Maps</a>
+              )}
             </p>
             <p className="text-center text-[12px]" style={{ color: C.faint }}>{t.mapsHint}</p>
             {/* Lo que sigue. Si va a otra primero (la más cercana, la que conoce),
