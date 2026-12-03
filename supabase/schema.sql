@@ -421,6 +421,16 @@ CREATE TABLE public.order_location_latest (
   updated_at timestamp with time zone NOT NULL DEFAULT now()
 );
 
+CREATE TABLE public.order_location_points (
+  id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+  order_id uuid NOT NULL,
+  lat double precision NOT NULL,
+  lng double precision NOT NULL,
+  accuracy double precision,
+  recorded_at timestamp with time zone NOT NULL,
+  received_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
 CREATE TABLE public.order_notification_log (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   order_id uuid NOT NULL,

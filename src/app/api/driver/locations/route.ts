@@ -20,7 +20,7 @@ import { checkRateLimitAsync } from '@/lib/rate-limit';
 import { broadcastDriverLocation } from '@/lib/realtime/broadcast-order';
 import { MAX_ROUTE_ORDERS, parseRouteTokens } from '@/lib/orders/driver-route';
 import { resolveDriverToken } from '@/lib/tracking/resolve-driver-token';
-import { latestFix } from '@/lib/tracking/native-locations';
+import { allFixes, latestFix } from '@/lib/tracking/native-locations';
 import { createLogger } from '@/lib/logger';
 
 const logger = createLogger('driver-locations');
@@ -47,6 +47,19 @@ export async function POST(req: NextRequest) {
 
   const fix = latestFix(body.location);
   if (!fix || ids.length === 0) return NextResponse.json({ ok: true, rejected });
+
+  // Historial: TODOS los puntos del lote (también los que llegan tarde de la cola
+  // offline). Si falla no se corta el request: el pin del cliente importa más.
+  const points = allFixes(body.location);
+  const { error: histErr } = await supabase
+    .from('order_location_points')
+    .upsert(
+      ids.flatMap((order_id) => points.map((p) => ({
+        order_id, lat: p.lat, lng: p.lng, accuracy: p.accuracy, recorded_at: p.recordedAt,
+      }))),
+      { onConflict: 'order_id,recorded_at', ignoreDuplicates: true },
+    );
+  if (histErr) logger.error('driver/locations history insert failed', { error: histErr.message });
 
   // Lotes que llegan tarde (cola offline) no pisan un punto más nuevo.
   const { data: current, error: readErr } = await supabase

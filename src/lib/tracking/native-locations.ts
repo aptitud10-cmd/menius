@@ -40,6 +40,17 @@ function toFix(raw: unknown, nowMs: number): DriverFix | null {
   return { lat, lng, accuracy: acc, recordedAt: new Date(tsMs).toISOString() };
 }
 
+/** Todos los puntos creíbles del cuerpo (para el historial del recorrido). */
+export function allFixes(location: unknown, nowMs: number = Date.now()): DriverFix[] {
+  const list = Array.isArray(location) ? location : [location];
+  const out: DriverFix[] = [];
+  for (const raw of list) {
+    const f = toFix(raw, nowMs);
+    if (f) out.push(f);
+  }
+  return out;
+}
+
 /** El punto creíble más nuevo del cuerpo, o null si no hay ninguno. */
 export function latestFix(location: unknown, nowMs: number = Date.now()): DriverFix | null {
   const list = Array.isArray(location) ? location : [location];
