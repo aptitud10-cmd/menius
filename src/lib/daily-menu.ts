@@ -83,6 +83,17 @@ function zonedToUtc(date: string, minutes: number, timeZone: string): Date {
   return new Date(t);
 }
 
+/** Instante UTC en que empezó el día de trabajo actual (p. ej. hoy 5:00 NY). */
+export function businessDayStart(instant: Date, timeZone: string | null | undefined, cutoff: string | null | undefined): Date {
+  let tz = timeZone || 'America/New_York';
+  try {
+    localParts(instant, tz);
+  } catch {
+    tz = 'America/New_York';
+  }
+  return zonedToUtc(businessDay(instant, tz, cutoff), cutoffMinutes(cutoff), tz);
+}
+
 /**
  * Cuándo empieza el próximo día de trabajo: "hasta mañana" para un restaurante.
  * Buccaneer (24 h, corte 5:00 NY): pausar a las 23:00 dura hasta las 5:00, no una hora.
