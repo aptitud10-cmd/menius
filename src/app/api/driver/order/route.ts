@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
       id, restaurant_id, status, order_type, delivery_address, customer_name, customer_phone, order_number,
       total, payment_method, payment_status, notes, delivery_lat, delivery_lng, delivery_photo_url,
       driver_token_expires_at, driver_picked_up_at, driver_at_door_at, driver_delivered_at,
-      restaurants(name, phone, currency, locale),
+      restaurants(name, phone, currency, locale, latitude, longitude),
       order_items(qty, notes, product:product_id(name), variant:variant_id(name))
     `)
     .eq('driver_tracking_token', token)
@@ -61,6 +61,9 @@ export async function GET(req: NextRequest) {
     deliveryLng: (data as any).delivery_lng ?? null,
     deliveryPhotoUrl: (data as any).delivery_photo_url ?? null,
     restaurantPhone: ((data as any).restaurants?.phone as string | null)?.trim() || null,
+    // Punto de partida del viaje en el mapa de la app (pin del restaurante).
+    restaurantLat: (data as any).restaurants?.latitude ?? null,
+    restaurantLng: (data as any).restaurants?.longitude ?? null,
     currency: (data as any).restaurants?.currency ?? 'USD',
     locale: (data as any).restaurants?.locale ?? null,
     items: (((data as any).order_items ?? []) as any[]).map((i) => ({

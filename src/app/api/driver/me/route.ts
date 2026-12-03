@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClientFromToken, createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getDriverAuthUser } from "@/lib/auth/driver-auth";
 import { createLogger } from "@/lib/logger";
 import { captureError } from "@/lib/error-reporting";
@@ -61,9 +62,18 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  // Nombre del restaurante para el inicio de la app. Admin client: el driver no
+  // tiene política de lectura sobre restaurants; solo se lee SU restaurante.
+  const { data: restaurant } = await createAdminClient()
+    .from("restaurants")
+    .select("name")
+    .eq("id", driver.restaurant_id)
+    .maybeSingle();
+
   return NextResponse.json({
     driverId: driver.id,
     restaurantId: driver.restaurant_id,
+    restaurantName: (restaurant?.name as string | undefined) ?? null,
     name: driver.name,
     // phone_e164 es la fuente de verdad del login OTP; phone (legacy POS) de fallback.
     phone: driver.phone_e164 ?? driver.phone ?? null,
