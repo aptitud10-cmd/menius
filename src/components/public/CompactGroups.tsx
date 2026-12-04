@@ -373,15 +373,30 @@ export function CompactGroups({
     );
   };
 
-  const heading = (text: string) => (
-    <h4 className="border-t border-gray-100 pt-4 mb-3 text-[17px] font-semibold leading-snug text-gray-900">{text}</h4>
+  const heading = (text: string, sub?: string) => (
+    <div className="border-t border-gray-100 pt-4 mb-3">
+      <h4 className="text-[17px] font-semibold leading-snug text-gray-900">{text}</h4>
+      {sub && <p className="mt-0.5 text-[14px] leading-snug text-gray-600">{sub}</p>}
+    </div>
   );
+
+  // "Comes with Home Fries and White Toast": lo que el plato trae de fábrica,
+  // dicho en una frase arriba de los cuadritos (Pedro, 2026-12-04).
+  const comesWith = plan.plate.flatMap((r) => {
+    const def = r.group.options.find((o) => o.is_default);
+    if (!def || r.group.selection_type !== "single") return [];
+    const label = optLabel(def);
+    return [shortPlateLabel(r.group.name, "en") === "Cheese" ? t.compactCheese(label) : label];
+  });
+  const plateTitle = comesWith.length
+    ? t.compactComesWith(new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(comesWith))
+    : t.compactYourPlate;
 
   return (
     <div className="px-5">
       {(plan.plate.length > 0 || plan.removes.length > 0) && (
         <section className="pt-4">
-          {heading(t.compactYourPlate)}
+          {heading(plateTitle, comesWith.length ? t.compactSwitchHint : undefined)}
           {plan.plate.length > 0 && grid(plan.plate, "plate")}
           {plan.removes.map((g) => (
             <div

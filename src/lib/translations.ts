@@ -160,6 +160,11 @@ export interface Translations {
   /** Cuadrito obligatorio sin contestar. */
   compactChoose: string;
   compactIncluded: string;
+  /** "Comes with Home Fries and White Toast" (lista ya armada con y/and). */
+  compactComesWith: (items: string) => string;
+  compactSwitchHint: string;
+  /** "Cheddar" → "Cheddar cheese" en el título de lo que trae el plato. */
+  compactCheese: (name: string) => string;
   /** "Grits: 5:30–11 AM only" — tapped an option outside its hours. */
   optionHoursOnly: (name: string, hours: string) => string;
   /** Option linked to a dish that sold out today ("Lentil" in "Which soup?"). */
@@ -711,10 +716,13 @@ const es: Translations = {
   chooseMore: (n) => `Elige ${n} más`,
   standardChoice: (name) => `Por defecto: ${name} · toca otra para cambiar`,
   compactYourPlate: 'Tu plato',
-  compactMakeItYours: 'A tu gusto',
+  compactMakeItYours: '¿Quieres agregar o cambiar algo?',
   compactFrom: (price) => `desde ${price}`,
   compactChoose: 'Elegir',
   compactIncluded: 'Incluido',
+  compactComesWith: (items) => `Viene con ${items}`,
+  compactSwitchHint: '¿Quieres cambiar algo? Toca para cambiarlo.',
+  compactCheese: (name) => `queso ${name}`,
   optionHoursOnly: (name, hours) => `${name}: solo ${hours}`,
   optionSoldOutToday: 'Se acabó por hoy',
   optionSoldOutNotice: (name) => `${name} se acabó por hoy`,
@@ -1235,10 +1243,13 @@ const en: Translations = {
   chooseMore: (n) => `Choose ${n} more`,
   standardChoice: (name) => `Standard: ${name} · tap another to swap`,
   compactYourPlate: 'Your plate',
-  compactMakeItYours: 'Make it yours',
+  compactMakeItYours: 'Want to add or change anything?',
   compactFrom: (price) => `from ${price}`,
   compactChoose: 'Choose',
   compactIncluded: 'Included',
+  compactComesWith: (items) => `Comes with ${items}`,
+  compactSwitchHint: 'Want to switch? Tap to change it.',
+  compactCheese: (name) => `${name} cheese`,
   optionHoursOnly: (name, hours) => `${name}: ${hours} only`,
   optionSoldOutToday: 'Sold out today',
   optionSoldOutNotice: (name) => `${name} is sold out today`,
