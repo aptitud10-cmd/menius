@@ -287,6 +287,17 @@ export function CompactGroups({
     const samePrice = paid.length === g.options.length && paid.every((p) => p === minPaid);
     const shortLabel = section === "plate" ? (shortPlateLabel(g.name, locale) ?? name(g)) : name(g);
     const showCheck = changed && !open;
+    // Hasta 3 nombres de lo que hay adentro. No si el título ya los dice todos
+    // ("Add a pancake or French toast") ni si son cantidades ("Add 1 Egg (3 total)").
+    const inside = g.options.filter(isAvailableNow).map(optLabel);
+    const titleLc = shortLabel.toLowerCase();
+    const examples =
+      section === "mine" &&
+      inside.length > 1 &&
+      !inside.some((n) => /\d/.test(n)) &&
+      !inside.every((n) => titleLc.includes(n.toLowerCase()))
+        ? inside.slice(0, 3).join(", ") + (inside.length > 3 ? "…" : "")
+        : null;
 
     return (
       <div key={g.id} ref={setRef} className="min-w-0">
@@ -326,18 +337,21 @@ export function CompactGroups({
                   {priceLine(extra)}
                 </>
               ) : (
-                <span className="block mt-0.5 pr-7 text-[13px] leading-snug text-gray-600 tabular-nums">
-                  {minPaid > 0 ? (samePrice ? plus(minPaid) : t.compactFrom(plus(minPaid))) : ruleLabel(g)}
-                </span>
+                <>
+                  {/* Qué hay adentro sin abrir: "Bacon, Ham, Sausage…" (comparativa 2026-12-04). */}
+                  {examples && (
+                    <span className="mt-0.5 text-[13px] leading-snug text-gray-700 line-clamp-2">{examples}</span>
+                  )}
+                  <span className="block mt-0.5 pr-7 text-[13px] leading-snug text-gray-600 tabular-nums">
+                    {minPaid > 0 ? (samePrice ? plus(minPaid) : t.compactFrom(plus(minPaid))) : ruleLabel(g)}
+                  </span>
+                </>
               )}
             </>
           )}
+          {/* La flechita queda aunque ya se haya elegido: se lee "se puede cambiar". */}
           {icon(
-            showCheck ? (
-              <Check className="w-3.5 h-3.5" strokeWidth={3} />
-            ) : (
-              <ChevronDown className={cn("w-4 h-4 transition-transform duration-150", open && "rotate-180")} strokeWidth={2.5} />
-            ),
+            <ChevronDown className={cn("w-4 h-4 transition-transform duration-150", open && "rotate-180")} strokeWidth={2.5} />,
             showCheck,
           )}
           {anyMissing && <span className="sr-only">{t.groupRequired}</span>}
@@ -373,6 +387,60 @@ export function CompactGroups({
     );
   };
 
+  /**
+   * Lo que hay que contestar sí o sí ("How do you want your steak?"): abierto,
+   * con "Required", como en la lista de siempre. Un cuadrito cerrado que decía
+   * "Choose" bajo "Want to switch?" se leía como opcional (comparativa 2026-12-04).
+   */
+  const ask = (r: CompactRoot) => {
+    const ids = familyIds(r);
+    const highlighted = !!highlightGroupId && ids.includes(highlightGroupId);
+    const pointed = !!pointedGroupId && ids.includes(pointedGroupId);
+    const notice = noticeFor(ids);
+    const hints = hintsFor(ids);
+    return (
+      <div
+        key={r.group.id}
+        ref={(el) => registerTile(ids, el)}
+        className={cn(
+          "rounded-2xl transition-shadow",
+          highlighted && "ring-2 ring-red-400 ring-offset-4",
+          !highlighted && pointed && "ring-2 ring-brand-500 ring-offset-4",
+        )}
+      >
+        {family(r).map((g, i) => {
+          const required = g.is_required || (g.min_select ?? 0) > 0;
+          const late = missing(g) && highlighted;
+          return (
+            <div key={g.id} className={cn(i > 0 && "mt-4")}>
+              <div className="pb-2 flex items-baseline justify-between gap-3">
+                <p className={cn("font-semibold leading-snug text-gray-900", i === 0 ? "text-[17px]" : "text-[15px]")}>
+                  {name(g)}
+                </p>
+                <p className={cn("shrink-0 text-[13px]", late ? "text-red-700 font-medium" : "text-gray-600")}>
+                  {required ? `${t.groupRequired} · ${ruleLabel(g)}` : ruleLabel(g)}
+                </p>
+              </div>
+              <div role="group" aria-label={name(g)} className="grid grid-cols-2 gap-2">
+                {g.options.map((o) => renderChip(g, o))}
+              </div>
+            </div>
+          );
+        })}
+        <p aria-live="polite" className={cn("text-[13px] font-medium text-amber-700", notice ? "mt-2 px-1" : "sr-only")}>
+          {notice}
+        </p>
+        {hints.length > 0 && (
+          <div aria-live="polite" className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[14px] leading-snug text-amber-900">
+            {hints.map((h) => (
+              <p key={h}>{h}</p>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const heading = (text: string, sub?: string) => (
     <div className="border-t border-gray-100 pt-4 mb-3">
       <h4 className="text-[17px] font-semibold leading-snug text-gray-900">{text}</h4>
@@ -394,6 +462,9 @@ export function CompactGroups({
 
   return (
     <div className="px-5">
+      {plan.asks.length > 0 && (
+        <section className="pt-4 border-t border-gray-100 space-y-6">{plan.asks.map(ask)}</section>
+      )}
       {(plan.plate.length > 0 || plan.removes.length > 0) && (
         <section className="pt-4">
           {heading(plateTitle, comesWith.length ? t.compactSwitchHint : undefined)}

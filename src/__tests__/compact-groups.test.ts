@@ -78,10 +78,11 @@ describe('planCompact', () => {
     expect(plan.rootOf.has('cpot')).toBe(false);
   });
 
-  it('lo obligatorio sin opción por defecto va arriba', () => {
+  it('lo obligatorio sin opción por defecto va arriba, abierto (asks)', () => {
     const steak = grp('st', 'How do you want your steak?', [opt('Rare'), opt('Medium')], { is_required: true, min_select: 1 });
     const plan = planCompact([steak], [steak]);
-    expect(plan.plate.map((r) => r.group.id)).toEqual(['st']);
+    expect(plan.asks.map((r) => r.group.id)).toEqual(['st']);
+    expect(plan.plate).toEqual([]);
   });
 });
 

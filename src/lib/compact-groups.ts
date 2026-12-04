@@ -6,8 +6,11 @@ import { dependencyIds } from './conditional-modifiers';
  * plato como cuadritos en vez de una lista larga de botones. Todo se deriva de
  * los datos que ya existen; no hay columnas nuevas ni cambia lo que se guarda.
  *
- * - "Your plate" (`plate`): lo que el plato ya trae y se puede cambiar (elección
- *   única con opción por defecto: home fries, white toast) y lo obligatorio.
+ * - Preguntas abiertas (`asks`): lo obligatorio sin opción por defecto ("How do
+ *   you want your steak?"). Van arriba, abiertas, con "Required": un cuadrito
+ *   cerrado que dice "Choose" se leía como opcional (comparativa 2026-12-04).
+ * - "Comes with…" (`plate`): lo que el plato ya trae y se puede cambiar
+ *   (elección única con opción por defecto: home fries, white toast).
  * - Chips de quitar (`removes`): "Remove anything?" — No Peppers / No Onions,
  *   un toque, sin panel.
  * - "Make it yours" (`mine`): lo opcional (Add cheese, Add meat inside, Extra
@@ -25,6 +28,7 @@ export interface CompactRoot {
 }
 
 export interface CompactPlan {
+  asks: CompactRoot[];
   plate: CompactRoot[];
   removes: ModifierGroup[];
   mine: CompactRoot[];
@@ -42,6 +46,11 @@ export function isRemoveGroup(g: ModifierGroup): boolean {
     options.length > 0 &&
     options.every((o) => Number(o.price_delta) === 0 && /^no\s/i.test(o.name.trim()))
   );
+}
+
+/** Hay que contestarla y no trae nada elegido de fábrica (punto del steak). */
+export function needsAnswer(g: ModifierGroup): boolean {
+  return (g.is_required || (g.min_select ?? 0) > 0) && !(g.options ?? []).some((o) => o.is_default);
 }
 
 /** Lo que el plato trae o lo que hay que contestar sí o sí. */
@@ -77,7 +86,7 @@ export function planCompact(visible: ModifierGroup[], all: ModifierGroup[]): Com
     rootOf.set(g.id, cur.id);
   }
 
-  const plan: CompactPlan = { plate: [], removes: [], mine: [], rootOf };
+  const plan: CompactPlan = { asks: [], plate: [], removes: [], mine: [], rootOf };
   for (const g of roots) {
     const children = childrenOf.get(g.id) ?? [];
     if (children.length === 0 && isRemoveGroup(g)) {
@@ -86,7 +95,7 @@ export function planCompact(visible: ModifierGroup[], all: ModifierGroup[]): Com
     }
     const lone = (g.options?.length ?? 0) === 1 && !g.is_required && (g.min_select ?? 0) === 0;
     const root: CompactRoot = { group: g, children, kind: lone && children.length === 0 ? 'toggle' : 'panel' };
-    (isPlateGroup(g) ? plan.plate : plan.mine).push(root);
+    (needsAnswer(g) ? plan.asks : isPlateGroup(g) ? plan.plate : plan.mine).push(root);
   }
   return plan;
 }
