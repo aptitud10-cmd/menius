@@ -152,6 +152,14 @@ export interface Translations {
   chooseMore: (n: number) => string;
   /** Hint under a single-choice group that arrives preselected ("Standard: Home Fries"). */
   standardChoice: (name: string) => string;
+  /** Ficha compacta: títulos de las dos secciones de cuadritos. */
+  compactYourPlate: string;
+  compactMakeItYours: string;
+  /** Cuadrito opcional sin elegir: el precio más bajo de sus opciones. */
+  compactFrom: (price: string) => string;
+  /** Cuadrito obligatorio sin contestar. */
+  compactChoose: string;
+  compactIncluded: string;
   /** "Grits: 5:30–11 AM only" — tapped an option outside its hours. */
   optionHoursOnly: (name: string, hours: string) => string;
   /** Option linked to a dish that sold out today ("Lentil" in "Which soup?"). */
@@ -702,6 +710,11 @@ const es: Translations = {
   editItem: 'Editar producto',
   chooseMore: (n) => `Elige ${n} más`,
   standardChoice: (name) => `Por defecto: ${name} · toca otra para cambiar`,
+  compactYourPlate: 'Tu plato',
+  compactMakeItYours: 'A tu gusto',
+  compactFrom: (price) => `desde ${price}`,
+  compactChoose: 'Elegir',
+  compactIncluded: 'Incluido',
   optionHoursOnly: (name, hours) => `${name}: solo ${hours}`,
   optionSoldOutToday: 'Se acabó por hoy',
   optionSoldOutNotice: (name) => `${name} se acabó por hoy`,
@@ -1221,6 +1234,11 @@ const en: Translations = {
   editItem: 'Edit item',
   chooseMore: (n) => `Choose ${n} more`,
   standardChoice: (name) => `Standard: ${name} · tap another to swap`,
+  compactYourPlate: 'Your plate',
+  compactMakeItYours: 'Make it yours',
+  compactFrom: (price) => `from ${price}`,
+  compactChoose: 'Choose',
+  compactIncluded: 'Included',
   optionHoursOnly: (name, hours) => `${name}: ${hours} only`,
   optionSoldOutToday: 'Sold out today',
   optionSoldOutNotice: (name) => `${name} is sold out today`,

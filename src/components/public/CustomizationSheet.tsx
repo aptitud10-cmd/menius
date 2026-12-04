@@ -30,6 +30,8 @@ import { AddonSearch, type PendingSide } from "./AddonSearch";
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { useStoreConfig } from "@/lib/store-config-context";
 import { pickNoteChips, noteHasChip, toggleNoteChip } from "@/lib/note-chips";
+import { planCompact } from "@/lib/compact-groups";
+import { CompactGroups } from "./CompactGroups";
 
 /** Height of the compact header that replaces the floating X on scroll. */
 const COMPACT_HEADER_PX = 52;
@@ -186,7 +188,7 @@ export function CustomizationSheet({
 
   const groups =
     lazyModifiers?.modifier_groups ?? product.modifier_groups ?? [];
-  const { noteChips: noteChipRules, extrasVisibleProductIds, extrasVisibleCategoryIds, chipsGrid: chipsGridStore, sidesTab } = useStoreConfig();
+  const { noteChips: noteChipRules, extrasVisibleProductIds, extrasVisibleCategoryIds, chipsGrid: chipsGridStore, sidesTab, compactSheetCategoryIds } = useStoreConfig();
   // Botón "Sides": solo en los platos de una regla, nunca al editar una línea del carrito
   // (un side nuevo sería otro renglón, no un cambio de este).
   const sides = useMemo(() => {
@@ -517,6 +519,41 @@ export function CustomizationSheet({
     return () => mq.removeEventListener("change", handler);
   }, []);
 
+  // ── Ficha compacta (piloto, store override compactSheetCategoryIds) ──────────
+  // Celular y tablet: las preguntas como cuadritos ("Your plate" / "Make it
+  // yours") que abren su panel y se cierran solos al elegir. Mismo estado,
+  // precio, validación y carrito que la lista de siempre; solo cambia el dibujo.
+  const compact =
+    !isDesktop && !!product.category_id && !!compactSheetCategoryIds?.includes(product.category_id);
+  // "Side of meat on its own plate?" no va como cuadrito: para eso está el botón
+  // Sides de abajo (Pedro, 2026-12-04). Solo si ese botón existe en este plato,
+  // y nunca si ya tiene algo elegido (elegido en la lista y el iPad se giró):
+  // oculta seguiría cobrando sin forma de quitarla.
+  const compactHiddenIds = useMemo(
+    () =>
+      new Set(
+        compact && sides
+          ? questionGroups
+              .filter((g) => /\bside of meat\b/i.test(g.name) && (selections[g.id] ?? []).length === 0)
+              .map((g) => g.id)
+          : [],
+      ),
+    [compact, sides, questionGroups, selections],
+  );
+  const compactGroupsShown = useMemo(
+    () => questionGroups.filter((g) => !compactHiddenIds.has(g.id)),
+    [questionGroups, compactHiddenIds],
+  );
+  const compactPlan = useMemo(
+    () => planCompact(compactGroupsShown, allGroups),
+    // allGroups solo sirve para saber de qué grupo es cada opción, y eso no
+    // cambia con la ficha abierta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [compactGroupsShown],
+  );
+  const visibleGroupIds = useMemo(() => new Set(activeGroups.map((g) => g.id)), [activeGroups]);
+  const [compactOpenId, setCompactOpenId] = useState<string | null>(null);
+
   // One name on screen at a time. The title lives in the body under the
   // photo; once it scrolls out of view a compact opaque header (name, price,
   // X) takes over. The old fixed header showed the name above the photo AND
@@ -713,6 +750,21 @@ export function CustomizationSheet({
     });
   };
 
+  /** Panel recién abierto: si su final queda bajo la barra de abajo, subir lo justo
+   *  (sin que el cuadrito que lo abrió se esconda arriba). */
+  const revealCompactPanel = (tile: HTMLElement, panel: HTMLElement) => {
+    const container = bodyScrollRef.current;
+    if (!container) return;
+    const box = container.getBoundingClientRect();
+    const overflow = panel.getBoundingClientRect().bottom - box.bottom + 12;
+    if (overflow <= 0) return;
+    const roomAbove = tile.getBoundingClientRect().top - box.top - COMPACT_HEADER_PX - 8;
+    const by = Math.min(overflow, Math.max(0, roomAbove));
+    if (by <= 0) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    container.scrollBy({ top: by, behavior: reduceMotion ? "auto" : "smooth" });
+  };
+
   // El buscador encontró algo que el plato ya pregunta: llevar ahí y marcarlo
   // un momento en el color de "elegido" (el rojo es solo para lo que falta).
   const [pointedGroupId, setPointedGroupId] = useState<string | null>(null);
@@ -730,6 +782,7 @@ export function CustomizationSheet({
     layout.guests.forEach((guests, hostId) => {
       if (guests.some((g) => g.id === groupId)) id = hostId;
     });
+    if (compact) setCompactOpenId(compactPlan.rootOf.get(id) ?? null);
     scrollSheetTo(groupRefs.current.get(id));
     if (pointTimer.current) clearTimeout(pointTimer.current);
     setPointedGroupId(id);
@@ -747,6 +800,12 @@ export function CustomizationSheet({
   const revealFirstIncompleteGroup = () => {
     const id = firstIncompleteGroupId;
     if (!id) return;
+    // En la ficha compacta lo que falta puede estar dentro de un panel cerrado.
+    if (compact) {
+      const rootId = compactPlan.rootOf.get(id);
+      const root = [...compactPlan.plate, ...compactPlan.mine].find((r) => r.group.id === rootId);
+      if (root?.kind === "panel") setCompactOpenId(root.group.id);
+    }
     const target = groupRefs.current.get(id);
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
@@ -910,7 +969,8 @@ export function CustomizationSheet({
   const priceLabel = (price: number) => `${price > 0 ? "+" : ""}${fmtPrice(price)}`;
 
   /** Short options that flow and wrap: cooking, cheeses, "No pickle", sauces. */
-  const renderChip = (group: ModifierGroup, opt: ModifierOption) => {
+  /** `keepIfPicked`: tocar lo ya elegido no lo quita (lo que el plato trae, en la ficha compacta). */
+  const renderChip = (group: ModifierGroup, opt: ModifierOption, onPicked?: () => void, keepIfPicked = false) => {
     const { isSelected, isDisabled, isOffHours, hours, price } = optionState(group, opt);
     return (
       <button
@@ -918,7 +978,11 @@ export function CustomizationSheet({
         type="button"
         aria-pressed={isSelected}
         aria-disabled={isOffHours || undefined}
-        onClick={() => !isDisabled && toggleOption(group, opt)}
+        onClick={() => {
+          if (isDisabled) return;
+          if (!(keepIfPicked && isSelected)) toggleOption(group, opt);
+          onPicked?.();
+        }}
         disabled={isDisabled}
         className={cn(
           "items-center gap-1.5 border text-[15px] leading-tight text-left transition-colors duration-150",
@@ -926,11 +990,16 @@ export function CustomizationSheet({
             ? "flex w-full min-w-0 min-h-[48px] px-3 py-2 rounded-xl"
             : "inline-flex min-h-[44px] px-4 py-2 rounded-full",
           isSelected
-            ? "bg-brand-500 border-brand-500 text-[#04241E]"
+            ? compact
+              ? // Ficha compacta: un solo verde de "elegido", el mismo tinte del cuadrito.
+                "bg-[#e6faf7] border-brand-600 text-gray-900"
+              : "bg-brand-500 border-brand-500 text-[#04241E]"
             : isDisabled
               ? "bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed"
               : isOffHours
-                ? "bg-gray-50 border-dashed border-gray-200 text-gray-500"
+                ? compact
+                  ? "bg-gray-50 border-gray-200 text-gray-500"
+                  : "bg-gray-50 border-dashed border-gray-200 text-gray-500"
                 : "bg-white border-gray-400 text-gray-800 hover:border-gray-500 active:border-gray-600",
         )}
       >
@@ -940,7 +1009,7 @@ export function CustomizationSheet({
             and make the whole row jump. */}
         <span className="w-4 h-4 shrink-0 grid place-items-center" aria-hidden="true">
           {isSelected ? (
-            <Check className="w-4 h-4" strokeWidth={2.5} />
+            <Check className={cn("w-4 h-4", compact && "text-[#047a65]")} strokeWidth={2.5} />
           ) : group.selection_type === "single" || group.max_select <= 1 ? (
             <span className="w-3.5 h-3.5 rounded-full border-[1.5px] border-current opacity-50" />
           ) : (
@@ -953,12 +1022,12 @@ export function CustomizationSheet({
           <span className="min-w-0 flex-1">
             <StableWeightLabel text={tName(opt, locale, defaultLocale)} bold={isSelected} block />
             {price !== 0 && (
-              <span className={cn("block text-[13px] font-medium tabular-nums", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
+              <span className={cn("block text-[13px] font-medium tabular-nums", isSelected ? (compact ? "text-[#047a65]" : "text-[#04241E]/80") : "text-gray-600")}>
                 {priceLabel(price)}
               </span>
             )}
             {hours && (
-              <span className={cn("block text-[13px] font-medium", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
+              <span className={cn("block text-[13px] font-medium", isSelected ? (compact ? "text-[#047a65]" : "text-[#04241E]/80") : "text-gray-600")}>
                 {hours}
               </span>
             )}
@@ -967,12 +1036,12 @@ export function CustomizationSheet({
           <>
             <StableWeightLabel text={tName(opt, locale, defaultLocale)} bold={isSelected} />
             {price !== 0 && (
-              <span className={cn("text-[13px] font-medium tabular-nums", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
+              <span className={cn("text-[13px] font-medium tabular-nums", isSelected ? (compact ? "text-[#047a65]" : "text-[#04241E]/80") : "text-gray-600")}>
                 {priceLabel(price)}
               </span>
             )}
             {hours && (
-              <span className={cn("text-[13px] font-medium", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
+              <span className={cn("text-[13px] font-medium", isSelected ? (compact ? "text-[#047a65]" : "text-[#04241E]/80") : "text-gray-600")}>
                 {hours}
               </span>
             )}
@@ -1029,7 +1098,7 @@ export function CustomizationSheet({
                   <span
                     className={cn(
                       "text-[13px] font-medium tabular-nums shrink-0",
-                      isSelected ? "text-[#04241E]/80" : "text-gray-600",
+                      isSelected ? (compact ? "text-[#047a65]" : "text-[#04241E]/80") : "text-gray-600",
                     )}
                   >
                     {priceLabel(price)}
@@ -1240,7 +1309,47 @@ export function CustomizationSheet({
           </div>
         )}
 
-        {questionGroups.map((group) => {
+        {compact && (
+          <CompactGroups
+            plan={compactPlan}
+            allGroups={allGroups}
+            visibleIds={visibleGroupIds}
+            selections={selections}
+            openId={compactOpenId}
+            setOpenId={setCompactOpenId}
+            renderChip={renderChip}
+            onToggle={toggleOption}
+            isAvailableNow={isAvailableNow}
+            registerTile={(ids, el) => {
+              for (const id of ids) {
+                if (el) {
+                  groupRefs.current.set(id, el);
+                  highlightRefs.current.set(id, el);
+                } else {
+                  groupRefs.current.delete(id);
+                  highlightRefs.current.delete(id);
+                }
+              }
+            }}
+            highlightGroupId={highlightGroupId}
+            pointedGroupId={pointedGroupId}
+            noticeFor={(ids) => (hoursNotice && ids.includes(hoursNotice.groupId) ? hoursNotice.text : null)}
+            hintsFor={(ids) =>
+              ids
+                .flatMap((id) => selections[id] ?? [])
+                .map((o) => tHint(o, locale, defaultLocale))
+                .filter((h, i, all): h is string => h !== null && all.indexOf(h) === i)
+            }
+            ruleLabel={getRuleLabel}
+            onPanelOpened={revealCompactPanel}
+            fmtPrice={fmtPrice}
+            t={t}
+            locale={locale}
+            defaultLocale={defaultLocale}
+          />
+        )}
+
+        {!compact && questionGroups.map((group) => {
           if (layout.absorbed.has(group.id)) return null;
           const format = layout.format.get(group.id) ?? "chips";
           const guests = layout.guests.get(group.id) ?? [];
@@ -1447,7 +1556,7 @@ export function CustomizationSheet({
                           <span
                             className={cn(
                               "text-[13px] font-medium",
-                              isSelected ? "text-[#04241E]/80" : "text-gray-600",
+                              isSelected ? (compact ? "text-[#047a65]" : "text-[#04241E]/80") : "text-gray-600",
                             )}
                           >
                             {hours}
@@ -1461,7 +1570,7 @@ export function CustomizationSheet({
                           <span
                             className={cn(
                               "text-[13px] font-medium",
-                              isSelected ? "text-[#04241E]/80" : "text-gray-600",
+                              isSelected ? (compact ? "text-[#047a65]" : "text-[#04241E]/80") : "text-gray-600",
                             )}
                           >
                             {Number(opt.price_delta) > 0 ? "+" : ""}
@@ -1500,7 +1609,7 @@ export function CustomizationSheet({
           <div ref={searchBlockRef}>
             <AddonSearch
               group={searchGroup}
-              otherGroups={questionGroups}
+              otherGroups={compact ? compactGroupsShown : questionGroups}
               selected={searchGroup ? (selections[searchGroup.id] ?? []) : []}
               isPicked={(groupId, optionId) => (selections[groupId] ?? []).some((o) => o.id === optionId)}
               onToggle={toggleOption}
@@ -1524,7 +1633,7 @@ export function CustomizationSheet({
               t={t}
               locale={locale}
               defaultLocale={defaultLocale}
-              showAll={extrasVisible}
+              showAll={extrasVisible || compact}
               sides={sides}
               pendingSides={pendingSides}
               onSideTap={tapSide}
@@ -1787,7 +1896,8 @@ export function CustomizationSheet({
           {displayName}
         </p>
         <span className="text-[15px] text-gray-600 tabular-nums shrink-0">
-          {fmtPrice(Number(product.price))}
+          {/* Compacta: el precio con lo elegido, el mismo que dice el botón Add. */}
+          {fmtPrice(compact ? unitPrice : Number(product.price))}
         </span>
         <button
           type="button"

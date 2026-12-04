@@ -94,6 +94,11 @@ export interface StoreOverrides {
     sidesCategoryIds: string[];
     rules: { categoryIds: string[]; first: string[] }[];
   };
+
+  /** Piloto de la ficha compacta (celular y tablet): las preguntas de estos
+   *  platos como cuadritos "Your plate" / "Make it yours" que se cierran solos
+   *  al elegir. Solo cambia el dibujo; precio, validación y ticket son los mismos. */
+  compactSheetCategoryIds?: string[];
 }
 
 const BURGERS = ['c1000001-0000-0000-0000-000000000014', 'c1000001-0000-0000-0000-000000000015'];
@@ -253,6 +258,8 @@ const OVERRIDES: Record<string, StoreOverrides> = {
         },
       ],
     },
+    /** Pedro 2026-12-04: ficha compacta, primero en huevos y omelettes. */
+    compactSheetCategoryIds: EGGS,
     extrasVisibleCategoryIds: [
       ...SANDWICHES,
       'c1000001-0000-0000-0000-000000000026', // Panini and Wrap Corner
