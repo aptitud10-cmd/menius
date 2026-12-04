@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
   const rl = await checkRateLimitAsync(`driver-route:${getClientIP(req)}`, { limit: 30, windowSec: 60 });
   if (!rl.allowed) return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
 
-  const body = (await req.json().catch(() => ({}))) as { tokens?: unknown; release?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { tokens?: unknown; release?: unknown; leftDoor?: unknown };
   const tokens = parseRouteTokens(body.tokens);
   const release = body.release === undefined ? [] : parseRouteTokens(body.release);
   if (!tokens || tokens.length === 0 || !release) {
@@ -40,6 +40,10 @@ export async function POST(req: NextRequest) {
   if (release.length > MAX_ROUTE_ORDERS) {
     return NextResponse.json({ error: 'release too long' }, { status: 400 });
   }
+
+  // "Saltar: lo entrego al final" en la puerta: esa parada deja de estar en la
+  // puerta (si no, su cliente veía "está en tu puerta" durante las otras entregas).
+  const leftDoor = typeof body.leftDoor === 'string' && tokens.includes(body.leftDoor) ? body.leftDoor : null;
 
   const supabase = createAdminClient();
   const { data, error } = await supabase.from('orders').select(SELECT).in('driver_tracking_token', tokens);
@@ -63,7 +67,10 @@ export async function POST(req: NextRequest) {
   // ≤4 filas: un update por pedido (batch_seq distinto en cada uno).
   const results = await Promise.all(ordered.map((r, i) =>
     supabase.from('orders')
-      .update({ batch_id: batchId, batch_seq: batchId ? i + 1 : null, updated_at: now })
+      .update({
+        batch_id: batchId, batch_seq: batchId ? i + 1 : null, updated_at: now,
+        ...(r.driver_tracking_token === leftDoor ? { driver_at_door_at: null } : {}),
+      })
       .eq('id', r.id)
       .eq('driver_tracking_token', r.driver_tracking_token as string),
   ));

@@ -7,6 +7,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { computeTaxAmount } from '@/lib/tax-presets';
 import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
+import { broadcastOrderUpdate } from '@/lib/realtime/broadcast-order';
+import { afterResponse } from '@/lib/server/after-response';
 
 const logger = createLogger('tenant-order-items');
 
@@ -136,6 +138,9 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     }
 
     const { total, tax } = await recalcOrderTotals(supabase, orderId, restaurantId);
+    // El repartidor y el seguimiento del cliente vuelven a leer el pedido: sin
+    // esto el repartidor cobraba el total viejo y la caja esperaba el nuevo.
+    afterResponse(() => broadcastOrderUpdate(orderId, order.status));
 
     return NextResponse.json({
       item: { ...newItem, product: { id: product.id, name: product.name, image_url: product.image_url } },
@@ -201,6 +206,7 @@ export async function DELETE(req: NextRequest, props: { params: Promise<{ id: st
     if (!deleted) return NextResponse.json({ error: 'Item not found' }, { status: 404 });
 
     const { total, tax } = await recalcOrderTotals(supabase, orderId, restaurantId);
+    afterResponse(() => broadcastOrderUpdate(orderId, order.status));
 
     return NextResponse.json({ success: true, newTotal: total, newTax: tax });
   } catch {

@@ -72,7 +72,12 @@ export async function POST(req: NextRequest) {
     .eq("driver_tracking_token", token)
     .maybeSingle();
 
-  if (fetchErr || !order) {
+  // 404 = token inexistente o reasignado ("ya no es tuyo"); una falla de la
+  // base no puede verse igual.
+  if (fetchErr) {
+    return NextResponse.json({ error: "Internal error" }, { status: 500 });
+  }
+  if (!order) {
     return NextResponse.json(
       { error: "Order not found for this token" },
       { status: 404 },
@@ -148,7 +153,9 @@ export async function POST(req: NextRequest) {
     // "en camino" (su UI depende de status) y tampoco recibe la notificacion
     // de abajo, que exige status === out_for_delivery. Se loguea para que un
     // estado futuro sin la transicion no vuelva a fallar en silencio.
-    if (!advanceToOutForDelivery) {
+    // Ya en camino = el mostrador tocó "Salió" antes del escaneo: el repartidor
+    // reclama el pedido (nombre al cliente y al Counter). Eso es normal.
+    if (!advanceToOutForDelivery && order.status !== "out_for_delivery") {
       logger.warn("picked_up sin avance de status", {
         orderId: order.id,
         from: order.status,

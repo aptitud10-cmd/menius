@@ -855,8 +855,19 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
           const r = range(win5(arrivalMs));
           return { lbl: en ? 'Arrives between' : 'Llega entre', val: r.val, suf: r.suf, ctx: <><span>{stopsAheadText}</span>{freshNode}</> };
         }
+        // El GPS del repartidor se pausa cuando abre Maps o bloquea el teléfono:
+        // "Actualizado ahora" hablaba de la última lectura de la página, no de
+        // dónde está él, y la cuenta quedaba clavada en "~1 min". Se dice lo que
+        // se sabe: llega pronto y de cuándo es la última ubicación.
+        const gpsStale = locAgeMin != null && locAgeMin >= 3;
+        const locNode = gpsStale
+          ? <span>{en ? `Driver's last location: ${locAgeMin} min ago` : `Última ubicación del repartidor: hace ${locAgeMin} min`}</span>
+          : freshNode;
+        if (arrivalMs <= now + 60_000) {
+          return { lbl: en ? 'Arrives' : 'Llega', val: en ? 'Soon' : 'Pronto', words: true, ctx: locNode };
+        }
         const mins = Math.max(1, Math.round((arrivalMs - now) / 60_000));
-        return { lbl: en ? 'Arrives in' : 'Llega en', val: `~${mins} min`, ctx: <><span>{en ? `Around ${fmtClock(arrivalMs)}` : `Cerca de las ${fmtClock(arrivalMs)}`}</span>{freshNode}</> };
+        return { lbl: en ? 'Arrives in' : 'Llega en', val: `~${mins} min`, ctx: <><span>{en ? `Around ${fmtClock(arrivalMs)}` : `Cerca de las ${fmtClock(arrivalMs)}`}</span>{locNode}</> };
       }
       if (arrivalMs != null && readyMs != null) {
         // Late: the biggest thing on screen was a time that no longer holds.

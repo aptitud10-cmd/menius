@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
         delivery_fee, discount_amount, payment_method, payment_status, scheduled_for, notes, created_at, updated_at,
         customer_name, customer_phone, customer_email, delivery_address,
         estimated_ready_minutes, prepared_at, delivery_lat, delivery_lng,
-        driver_name, driver_phone, driver_assigned_at,
+        driver_name, driver_assigned_at,
         driver_lat, driver_lng, driver_picked_up_at, driver_at_door_at, driver_delivered_at, driver_updated_at,
         delivery_photo_url, driver_tracking_token, customer_token, cancellation_reason, batch_id, batch_seq,
         table:table_id(name),
@@ -109,7 +109,9 @@ export async function GET(req: NextRequest) {
       customer_email: authorized ? safeOrder.customer_email : null,
       delivery_address: authorized ? safeOrder.delivery_address : null,
       driver_name: authorized ? safeOrder.driver_name : null,
-      driver_phone: authorized ? safeOrder.driver_phone : null,
+      // El teléfono del repartidor no sale al cliente (Pedro 2026-12-03): el
+      // seguimiento nunca lo mostraba y el cliente llama al restaurante.
+      driver_phone: null,
       // Ubicación en vivo del repartidor (cerca de la casa del cliente), foto de
       // la puerta y notas: también son privados. Sin token no se devuelven.
       driver_lat: authorized ? safeOrder.driver_lat : null,

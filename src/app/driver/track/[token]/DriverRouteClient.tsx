@@ -43,6 +43,9 @@ type Stop = {
   collectCash: boolean;
   status: string;
   pickedUp: boolean;
+  /** Un repartidor ya lo reclamó (marcó "recogí"). Si el mostrador tocó "Salió"
+   *  antes, está en camino pero sin repartidor: nadie guardó quién lo lleva. */
+  claimed: boolean;
   delivered: boolean;
   cancelled: boolean;
   /** Su QR ya no sirve (reasignado a otro repartidor, vencido): sale del viaje. */
@@ -72,7 +75,7 @@ const writeRoute = (tokens: string[]) => writeJSON(STORE_KEY, { tokens, at: Date
 
 const goneStop = (token: string): Stop => ({
   token, restaurantId: null, orderNumber: null, customerName: null, address: null, total: 0, currency: 'USD',
-  collectCash: false, status: 'gone', pickedUp: false, delivered: false, cancelled: false, gone: true, restaurantName: null,
+  collectCash: false, status: 'gone', pickedUp: false, claimed: false, delivered: false, cancelled: false, gone: true, restaurantName: null,
   lat: null, lng: null,
 });
 const num = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -96,6 +99,7 @@ async function fetchStop(token: string): Promise<Stop | null> {
       collectCash: d.paymentMethod === 'cash' && d.paymentStatus !== 'paid',
       status: d.orderStatus,
       pickedUp: !!d.driverPickedUpAt || d.orderStatus === 'out_for_delivery' || closed,
+      claimed: !!d.driverPickedUpAt || closed,
       delivered: !!d.driverDeliveredAt || closed,
       cancelled: d.orderStatus === 'cancelled',
       restaurantName: d.restaurantName ?? null,
@@ -105,12 +109,12 @@ async function fetchStop(token: string): Promise<Stop | null> {
   } catch { return null; }
 }
 
-async function saveRoute(tokens: string[], release: string[] = []): Promise<{ ok: true } | { ok: false; reason: string }> {
+async function saveRoute(tokens: string[], release: string[] = [], leftDoor?: string): Promise<{ ok: true } | { ok: false; reason: string }> {
   try {
     const res = await fetch('/api/driver/route', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tokens, release }),
+      body: JSON.stringify({ tokens, release, ...(leftDoor ? { leftDoor } : {}) }),
     });
     if (res.ok) return { ok: true };
     const d = await res.json().catch(() => ({}));
@@ -299,6 +303,7 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
     writeJSON(ME_KEY, v);
     setMe(v);
     setAskWho(false);
+    setClaimReady(true);
   }, [restaurantId]);
   // Restaurante con un solo repartidor en el Equipo: es él. Sin preguntar —
   // escanea y ya se sabe nombre y teléfono. Si no es él, "¿No eres tú?".
@@ -307,6 +312,50 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
     if (askWho && !askedByHandRef.current && team && team.length === 1) chooseMe(team[0]);
   }, [askWho, team, chooseMe]);
   const askAgain = () => { askedByHandRef.current = true; setAskWho(true); };
+
+  // ── El mostrador tocó "Salió" antes del escaneo ──
+  // El pedido ya va en camino pero nadie dijo quién lo lleva: el cliente no veía
+  // el nombre y ese efectivo caía en "Sin repartidor" en el cierre de caja. Este
+  // teléfono lo reclama (mismo "recogí" de siempre, el servidor no reenvía avisos).
+  // El "recogí" queda para siempre (el servidor no lo acepta dos veces): con el
+  // nombre guardado en el teléfono se espera unos segundos por si toca "¿No eres
+  // tú?" (teléfono compartido); si lo eligió en esta pestaña, va de una.
+  const [claimReady, setClaimReady] = useState(false);
+  useEffect(() => {
+    if (claimReady || !me || askWho) return;
+    const id = setTimeout(() => setClaimReady(true), 15_000);
+    return () => clearTimeout(id);
+  }, [claimReady, me, askWho]);
+  const claimingRef = useRef<Set<string>>(new Set());
+  const [claimRetry, setClaimRetry] = useState(0);
+  useEffect(() => {
+    // Con un viaje viejo en camino, `route` es ESE viaje: no se reclama nada en
+    // nombre de este teléfono mientras se muestra el aviso.
+    if (!route || !me || !claimReady || askWho || blockedNew) return;
+    for (const t of route) {
+      const s = stops[t];
+      if (!s || s.claimed || isDone(s) || s.status !== 'out_for_delivery' || claimingRef.current.has(t)) continue;
+      claimingRef.current.add(t);
+      const driver = { id: me.id, name: me.name };
+      void (async () => {
+        try {
+          const res = await fetch('/api/driver/status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: t, action: 'picked_up', driver }),
+          });
+          // Límite o falla del servidor: se reintenta en un rato.
+          if (res.status === 429 || res.status >= 500) {
+            setTimeout(() => { claimingRef.current.delete(t); setClaimRetry((n) => n + 1); }, 20_000);
+            return;
+          }
+        } catch {
+          await queueStatusAction(t, 'picked_up', driver);
+        }
+        setStops((prev) => (prev[t] ? { ...prev, [t]: { ...prev[t], claimed: true } } : prev));
+      })();
+    }
+  }, [route, stops, me, claimReady, askWho, blockedNew, claimRetry]);
 
   // ── Sumar un ticket desde el escáner ──
   const onScan = useCallback(async (t: string) => {
@@ -383,7 +432,7 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
     if (queued.length) {
       setStops((prev) => {
         const next = { ...prev };
-        for (const t of queued) if (next[t]) next[t] = { ...next[t], pickedUp: true };
+        for (const t of queued) if (next[t]) next[t] = { ...next[t], pickedUp: true, claimed: true };
         return next;
       });
     }
@@ -415,7 +464,8 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
     const done = route.filter((t) => isDone(stops[t]));
     const pending = route.filter((t) => !isDone(stops[t]) && t !== current);
     commit([...done, ...pending, current]);
-    void saveRoute([...pending, current]);
+    // Se va de esa puerta: su cliente deja de ver "está en tu puerta".
+    void saveRoute([...pending, current], [], current);
   }, [route, current, stops, commit]);
 
   // Va a otra parada primero (la más cercana, o la que él decide): pasa a ser
@@ -452,13 +502,15 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
   const r = route;
   const first = stops[r[0]];
   const notLeft = r.every((t) => !stops[t]?.pickedUp);
+  // "¿Quién eres?" también si el mostrador lo despachó antes de que nadie lo reclamara.
+  const unclaimed = r.every((t) => !stops[t]?.claimed);
 
   // ¿Quién eres? — antes de salir, una sola vez en este teléfono.
   // Mientras se averigua si hay un solo repartidor (entonces no se pregunta).
-  if (askWho && !askedByHandRef.current && (team === null || team.length === 1) && notLeft && first && !isDone(first)) {
+  if (askWho && !askedByHandRef.current && (team === null || team.length === 1) && unclaimed && first && !isDone(first)) {
     return <Spinner />;
   }
-  if (askWho && notLeft && first && !isDone(first)) {
+  if (askWho && unclaimed && first && !isDone(first)) {
     return <WhoAreYou en={en} restaurantName={first.restaurantName} team={team} onPick={chooseMe} />;
   }
 

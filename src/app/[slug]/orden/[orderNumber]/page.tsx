@@ -121,7 +121,9 @@ export default async function OrderTrackingPage(props: PageProps) {
           customer_email: authorized ? safeOrder.customer_email : null,
           delivery_address: authorized ? safeOrder.delivery_address : null,
           driver_name: authorized ? safeOrder.driver_name : null,
-          driver_phone: authorized ? safeOrder.driver_phone : null,
+          // El teléfono del repartidor no sale al cliente (Pedro 2026-12-03): el
+          // seguimiento nunca lo mostraba y el cliente llama al restaurante.
+          driver_phone: null,
           authorized,
           auto_closed: (orderData as { cancellation_reason?: string | null }).cancellation_reason === 'auto_closed',
           pickup_done: (orderData as { cancellation_reason?: string | null }).cancellation_reason === 'pickup_done',

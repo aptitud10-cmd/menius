@@ -50,6 +50,12 @@ describe('chooseDriverToken', () => {
     expect(r.reused).toBe(false);
   });
 
+  it('mismo nombre con otras mayúsculas: es el mismo repartidor, el QR sigue', () => {
+    const r = chooseDriverToken('pedro', { driver_name: 'Pedro', driver_tracking_token: 'T1', driver_token_expires_at: null }, make, NOW);
+    expect(r.token).toBe('T1');
+    expect(r.reused).toBe(true);
+  });
+
   it('token vencido: uno nuevo', () => {
     const r = chooseDriverToken('Pepe', { driver_name: null, driver_tracking_token: 'OLD', driver_token_expires_at: iso(1 * H) }, make, NOW);
     expect(r.token).toBe('NEW');

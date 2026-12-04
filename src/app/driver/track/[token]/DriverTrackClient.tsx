@@ -65,6 +65,12 @@ function getT(lang: string) {
     errSend:     en ? 'Error — try again'           : 'Error, intenta de nuevo',
     pocketHint:  en ? 'Black screen, GPS keeps working. Pocket the phone without locking it.' : 'Pantalla negra, el GPS sigue. Guarda el celular sin bloquearlo.',
     pocketHold:  en ? 'Press and hold to go back'   : 'Mantén presionado para volver',
+    goneTitle:   en ? 'This order is no longer yours' : 'Este pedido ya no es tuyo',
+    goneSub:     en ? 'The restaurant gave it to another driver. If you have the bag, call the restaurant.' : 'El restaurante se lo pasó a otro repartidor. Si tienes la bolsa, llama al restaurante.',
+    totalChanged: (amt: string) => en ? `The counter changed the order: collect ${amt}` : `El mostrador cambió el pedido: cobra ${amt}`,
+    noPush:      (name: string) => en ? `${name} has no notifications on: call to say you're here` : `${name} no tiene avisos activados: llama para avisarle que llegaste`,
+    payWith:     (bill: string, change: string) => en ? `Pays with ${bill} · give ${change} change` : `Paga con ${bill} · dale ${change} de cambio`,
+    payExact:    en ? 'Pays the exact amount (no change)' : 'Paga justo (sin cambio)',
   };
 }
 
@@ -74,6 +80,8 @@ type DriverOrderInfo = {
   total: number;
   currency: string;
   collectCash: boolean;
+  /** Billete con el que paga (el checkout lo deja en las notas: "[Paga con: $100]" o "[Paga con: Pago exacto]"). */
+  payWith: number | 'exact' | null;
   notes: string | null;
   items: { qty: number; name: string | null }[];
   restaurantPhone: string | null;
@@ -291,6 +299,17 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
   const [customerPhone, setCustomerPhone] = useState<string | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
   const [orderCancelled, setOrderCancelled] = useState(false);
+  const orderCancelledRef = useRef(false);
+  orderCancelledRef.current = orderCancelled;
+  /** El token ya no existe: el mostrador le pasó el pedido a otro repartidor. */
+  const [orderGone, setOrderGone] = useState(false);
+  /** El mostrador cambió platos con el pedido en la calle: el total nuevo. */
+  const [totalChange, setTotalChange] = useState<number | null>(null);
+  const loadedTotalRef = useRef<number | null>(null);
+  const fetchSeqRef = useRef(0);
+  const tokenExpiredRef = useRef(false);
+  /** null = no se sabe; false = "Llegué" no le llega (sin avisos del navegador). */
+  const [customerHasPush, setCustomerHasPush] = useState<boolean | null>(null);
   const [info, setInfo] = useState<DriverOrderInfo | null>(null);
   /** Dónde queda esta entrega (si el cliente eligió la dirección sugerida). */
   const [destCoords, setDestCoords] = useState<{ lat: number; lng: number } | null>(null);
@@ -320,22 +339,45 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
   const [appleMobile, setAppleMobile] = useState(false);
   useEffect(() => { setAppleMobile(isAppleMobile()); }, []);
 
-  const fetchOrderInfo = useCallback(async () => {
+  /**
+   * Lee el pedido. `initial` = al abrir la página (restaura el paso). Después se
+   * relee al volver a la pantalla, cada minuto y con cada aviso realtime: si el
+   * aviso de cancelado se perdió (repartidor en Maps o en el bolsillo), o el
+   * mostrador cambió platos o se lo pasó a otro, acá aparece.
+   */
+  const fetchOrderInfo = useCallback(async (initial = false) => {
+    // Solo cuenta la última lectura pedida: una respuesta vieja que llega tarde
+    // no pisa el total nuevo ni avisa un monto equivocado.
+    const seq = ++fetchSeqRef.current;
     try {
       const res = await fetch(`/api/driver/order?token=${encodeURIComponent(token)}`);
+      if (seq !== fetchSeqRef.current) return;
+      if (res.status === 404) { stopGps(); setOrderGone(true); return; }
+      if (res.status === 410) { tokenExpiredRef.current = true; return; }
       if (res.ok) {
         const data = await res.json();
+        if (seq !== fetchSeqRef.current) return;
         setDeliveryAddress(data.deliveryAddress ?? null);
         setCustomerPhone(data.customerPhone ?? null);
         if (data.orderId) setOrderId(data.orderId);
         if (data.restaurantName) setRestaurantName(data.restaurantName);
+        const total = Number(data.total ?? 0);
+        if (!initial && loadedTotalRef.current != null && Math.abs(total - loadedTotalRef.current) >= 0.005) setTotalChange(total);
+        loadedTotalRef.current = total;
+        const rawNotes: string = typeof data.notes === 'string' ? data.notes : '';
+        const payMatch = rawNotes.match(/\[(?:Paga con|Pays with):\s*\$?\s*([\d.,]+)\]/i);
+        const payBill = payMatch ? Number(payMatch[1].replace(/,/g, '')) : NaN;
+        const payExact = /\[(?:Paga con|Pays with):\s*(?:Pago exacto|Exact amount)\]/i.test(rawNotes);
+        const cleanNotes = rawNotes.replace(/\s*\[(?:Paga con|Pays with):[^\]]*\]\s*/gi, ' ').trim();
+        if (typeof data.customerHasPush === 'boolean') setCustomerHasPush(data.customerHasPush);
         setInfo({
           orderNumber: data.orderNumber ?? null,
           customerName: data.customerName ?? null,
-          total: Number(data.total ?? 0),
+          total,
           currency: data.currency ?? 'USD',
           collectCash: data.paymentMethod === 'cash' && data.paymentStatus !== 'paid',
-          notes: data.notes ?? null,
+          payWith: Number.isFinite(payBill) && payBill > 0 ? payBill : payExact ? 'exact' : null,
+          notes: cleanNotes || null,
           items: Array.isArray(data.items) ? data.items : [],
           restaurantPhone: data.restaurantPhone ?? null,
         });
@@ -343,13 +385,26 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
         const dLat = Number(data.deliveryLat), dLng = Number(data.deliveryLng);
         if (data.deliveryLat != null && Number.isFinite(dLat) && Number.isFinite(dLng)) setDestCoords({ lat: dLat, lng: dLng });
         const cancelled = data.orderStatus === 'cancelled';
+        const closed = data.orderStatus === 'delivered' || data.orderStatus === 'completed';
+
+        if (!initial) {
+          // Releída: solo se avanza (nunca se vuelve atrás un paso ya marcado).
+          if (cancelled) {
+            if (!orderCancelledRef.current) { setOrderCancelled(true); stopGps(); alertCancelled(); }
+          } else if (data.driverDeliveredAt || closed) {
+            if (stepRef.current !== 'delivered') { stopGps(); setDeliveryStep('delivered'); }
+          } else if (stepRef.current === 'start' && (data.driverPickedUpAt || data.orderStatus === 'out_for_delivery')) {
+            setDeliveryStep('picked_up');
+            startGps();
+          }
+          return;
+        }
         if (cancelled) setOrderCancelled(true);
 
         // Restore step from server timestamps so a page reload doesn't reset progress.
         // El estado del pedido manda: si el mostrador ya lo cerró, se muestra
         // "entregado" (antes volvía a "en camino" y reactivaba el GPS); si el
         // mostrador tocó "Salió", el repartidor sigue desde "en camino".
-        const closed = data.orderStatus === 'delivered' || data.orderStatus === 'completed';
         if (data.driverDeliveredAt || closed) {
           setDeliveryStep('delivered');
         } else if (data.driverAtDoorAt) {
@@ -364,7 +419,27 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  useEffect(() => { fetchOrderInfo(); }, [fetchOrderInfo]);
+  useEffect(() => { fetchOrderInfo(true); }, [fetchOrderInfo]);
+
+  const refetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Relee el pedido en un momento (agrupa varios avisos seguidos). */
+  const refetchSoon = () => {
+    if (refetchTimerRef.current) clearTimeout(refetchTimerRef.current);
+    refetchTimerRef.current = setTimeout(() => { refetchTimerRef.current = null; void fetchOrderInfo(); }, 500);
+  };
+  useEffect(() => () => { if (refetchTimerRef.current) clearTimeout(refetchTimerRef.current); }, []);
+
+  // Volver a la página (de Maps, del bolsillo) y cada minuto: se relee el pedido.
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') void fetchOrderInfo(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [fetchOrderInfo]);
+  useEffect(() => {
+    if (deliveryStep === 'delivered' || orderCancelled || orderGone) return;
+    const id = setInterval(() => { if (document.visibilityState === 'visible') void fetchOrderInfo(); }, 60_000);
+    return () => clearInterval(id);
+  }, [deliveryStep, orderCancelled, orderGone, fetchOrderInfo]);
 
   // El audio solo arranca después de un toque (iOS): cualquier toque lo habilita.
   useEffect(() => {
@@ -398,6 +473,8 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
           stopGps();
           setDeliveryStep('delivered');
         }
+        // Platos, instrucciones o repartidor cambiados también llegan por acá.
+        refetchSoon();
       })
       .subscribe();
 
@@ -481,7 +558,17 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
         lastSendRef.current = { lat, lng, ts: now };
       }
       if (res.status === 410) stopGps();
-      else if (res.ok && offlinePointsRef.current.length > 0) void flushOfflinePoints();
+      // 409 = cerrado o cancelado; 404 = ya no es de este token. Se relee el
+      // pedido (antes se ignoraba y el GPS seguía mandando a un cancelado).
+      else if (res.status === 409 || res.status === 404) refetchSoon();
+      else if (res.ok) {
+        if (many && many.length > 0) {
+          const b = await res.json().catch(() => null) as { rejected?: string[] } | null;
+          // Vencido (410 al releer) no cambia: no se relee en cada envío de GPS.
+          if (b?.rejected?.includes(token) && !tokenExpiredRef.current) refetchSoon();
+        }
+        if (offlinePointsRef.current.length > 0) void flushOfflinePoints();
+      }
     } catch {
       // Sin señal: se guarda el recorrido (un punto cada 10 s como mucho) y se
       // manda entero al volver. Antes quedaba solo el último punto.
@@ -580,7 +667,7 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
   // stays alive and recovers alone — exiting would leave the bright tappable UI
   // rubbing against pocket fabric, which is exactly what this mode prevents.
   useEffect(() => {
-    if (pocketMode && (deliveryStep !== 'picked_up' || orderCancelled || gpsStatus === 'unsupported')) {
+    if (pocketMode && (deliveryStep !== 'picked_up' || orderCancelled || orderGone || gpsStatus === 'unsupported')) {
       cancelPocketHold();
       setPocketMode(false);
       if (orderCancelled) {
@@ -589,7 +676,7 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
     }
   // cancelPocketHold only touches refs — stable, safe to omit
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pocketMode, deliveryStep, orderCancelled, gpsStatus]);
+  }, [pocketMode, deliveryStep, orderCancelled, orderGone, gpsStatus]);
 
   // Clear a pending hold timer on unmount (e.g. jump to the delivered screen)
   useEffect(() => () => {
@@ -647,8 +734,15 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
         if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
         return true;
       }
-      const d = await res.json().catch(() => ({}));
-      setActionError(res.status === 410 ? t.tokenExp : (d.error ?? t.errSend));
+      const d = await res.json().catch(() => ({})) as { cancelled?: boolean };
+      if (res.status === 404) { stopGps(); setOrderGone(true); return false; }
+      if (res.status === 409 && d.cancelled) {
+        if (!orderCancelledRef.current) { setOrderCancelled(true); stopGps(); alertCancelled(); }
+        return false;
+      }
+      // El texto del servidor es técnico y en inglés: al repartidor, uno claro.
+      setActionError(res.status === 410 ? t.tokenExp : t.errSend);
+      if (res.status === 409) refetchSoon();
       return false;
     } catch {
       // Network error — queue in IndexedDB for background sync replay
@@ -723,11 +817,17 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
     </a>
   );
 
-  const cashBlock = (label: string) => info && (info.collectCash ? (
+  // El cliente vio "tu cambio: $X" en su seguimiento: el repartidor lo tiene que llevar.
+  const changeLine = !info || !info.collectCash || info.payWith == null ? null
+    : info.payWith === 'exact' ? t.payExact
+    : info.payWith > info.total ? t.payWith(money(info.payWith, info.currency), money(info.payWith - info.total, info.currency))
+    : null;
+  const cashBlock = (label: string, withChange = true) => info && (info.collectCash ? (
     <div className="flex items-center justify-between rounded-2xl px-4 py-3" style={{ background: C.orangeSoft, color: C.orange }}>
       <div>
         <p className="text-[11px] font-bold uppercase tracking-[0.08em]">{label}</p>
         <p className="font-display text-[30px] font-extrabold leading-none tracking-tight tabular-nums mt-1">{amount}</p>
+        {withChange && changeLine && <p className="text-[13px] font-bold mt-1.5">{changeLine}</p>}
       </div>
       <span className="w-10 h-10 rounded-xl grid place-items-center text-white" style={{ background: C.orange }}>
         <Banknote className="w-5 h-5" aria-hidden />
@@ -768,7 +868,7 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
           </span>
           <h1 className="font-display text-[30px] font-extrabold tracking-tight mt-1">{t.doneTitle}</h1>
           <p className="text-sm" style={{ color: C.sub }}>{[shortNum, info?.customerName].filter(Boolean).join(' · ')}</p>
-          {info?.collectCash && <div className="w-full mt-3 text-left">{cashBlock(t.handIn)}</div>}
+          {info?.collectCash && <div className="w-full mt-3 text-left">{cashBlock(t.handIn, false)}</div>}
           {photoUrl && (
             <div className="relative w-full h-44 rounded-2xl overflow-hidden mt-2">
               <Image src={photoUrl} alt={t.photoAlt} fill className="object-cover" sizes="(max-width: 480px) 100vw, 448px" />
@@ -792,6 +892,30 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
               <p className="text-[13px] mt-0.5">{t.cancelledSub}</p>
             </div>
           </div>
+        )}
+
+        {orderGone && (
+          <div role="alert" className="flex items-start gap-3 rounded-2xl p-4" style={{ background: C.redSoft, color: C.red }}>
+            <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden />
+            <div>
+              <p className="text-[15px] font-bold">{t.goneTitle}</p>
+              <p className="text-[13px] mt-0.5">{t.goneSub}</p>
+              {info?.restaurantPhone && (
+                <a href={`tel:${info.restaurantPhone}`} className="inline-flex items-center gap-1.5 mt-2 text-[14px] font-bold underline underline-offset-4">
+                  <Phone className="w-4 h-4" aria-hidden /> {t.callRest}
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+
+        {totalChange != null && info?.collectCash && !orderCancelled && !orderGone && (
+          <button type="button" onClick={() => setTotalChange(null)} role="status"
+            className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[13px] font-semibold"
+            style={{ background: C.amberSoft, color: C.amber }}>
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden />
+            {t.totalChanged(money(totalChange, info.currency))}
+          </button>
         )}
 
         {!isOnline && !offlineBannerDismissed && (
@@ -873,12 +997,12 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
                 </ul>
               </section>
             )}
-            {!orderCancelled && startExtra}
+            {!orderCancelled && !orderGone && startExtra}
           </>
         )}
 
         {/* 2. En camino */}
-        {deliveryStep === 'picked_up' && deliveryAddress && (
+        {deliveryStep === 'picked_up' && deliveryAddress && !orderCancelled && !orderGone && (
           <>
             <section className="rounded-2xl p-4 grid gap-2 bg-white" style={{ border: `1px solid ${C.line}` }}>
               <p className="text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: C.faint }}>{t.deliverAt}</p>
@@ -951,8 +1075,15 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
         )}
 
         {/* 3. En la puerta: prueba primero, después deslizar */}
-        {deliveryStep === 'at_door' && (
+        {deliveryStep === 'at_door' && !orderCancelled && !orderGone && (
           <>
+            {customerHasPush === false && phone && (
+              <a href={`tel:${phone}`} className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-[13px] font-semibold"
+                style={{ background: C.amberSoft, color: C.amber }}>
+                <Phone className="w-4 h-4 shrink-0" aria-hidden />
+                {t.noPush(info?.customerName?.trim().split(/\s+/)[0] || (t.en ? 'The customer' : 'El cliente'))}
+              </a>
+            )}
             {cashBlock(t.collectNow)}
             {phoneLine}
             {notesBlock}
@@ -1000,7 +1131,7 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
       </main>
 
       {/* Ruta: pedido cancelado → la bolsa vuelve al local, la ruta sigue */}
-      {orderCancelled && route && (
+      {(orderCancelled || orderGone) && route && (
         <div className="sticky bottom-0 w-full border-t" style={{ background: C.surface, borderColor: C.line, paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
           <div className="max-w-md mx-auto px-4 pt-3">
             <PrimaryButton loading={false} onClick={route.onStopDone} tone="black">
@@ -1011,7 +1142,7 @@ export function DriverTrackClient({ token, lang, route, startExtra, driver }: {
       )}
 
       {/* Acción principal: siempre abajo, al alcance del pulgar */}
-      {!orderCancelled && (
+      {!orderCancelled && !orderGone && (
         <div className="sticky bottom-0 w-full border-t" style={{ background: C.surface, borderColor: C.line, paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
           <div className="max-w-md mx-auto px-4 pt-3 grid gap-2">
             {actionError && <p className="text-center text-[13px] font-semibold" style={{ color: C.red }}>{actionError}</p>}

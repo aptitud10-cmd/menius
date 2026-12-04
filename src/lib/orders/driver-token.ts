@@ -25,7 +25,9 @@ export function chooseDriverToken(
 
   const curExp = current?.driver_token_expires_at ? new Date(current.driver_token_expires_at).getTime() : null;
   const existingValid = !!current?.driver_tracking_token && (curExp == null || curExp > now);
-  const sameOrFirstDriver = !current?.driver_name || current.driver_name.trim() === name;
+  // "pedro" y "Pedro" son el mismo repartidor: antes contaba como otro y el QR
+  // que ya tenía en la mano dejaba de funcionar.
+  const sameOrFirstDriver = !current?.driver_name || current.driver_name.trim().toLowerCase() === name.toLowerCase();
   const minExpiry = now + DAY_MS;
 
   if (existingValid && sameOrFirstDriver) {

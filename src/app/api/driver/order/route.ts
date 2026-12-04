@@ -26,16 +26,27 @@ export async function GET(req: NextRequest) {
       id, restaurant_id, status, order_type, delivery_address, customer_name, customer_phone, order_number,
       total, tip_amount, payment_method, payment_status, notes, delivery_lat, delivery_lng, delivery_photo_url,
       driver_token_expires_at, driver_picked_up_at, driver_at_door_at, driver_delivered_at,
-      restaurants(name, phone, currency, locale, latitude, longitude),
+      restaurants(name, phone, currency, locale, latitude, longitude, notifications_enabled),
       order_items(qty, notes, product:product_id(name), variant:variant_id(name))
     `)
     .eq('driver_tracking_token', token)
     .maybeSingle();
 
-  if (error || !data) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  // 404 = el token no existe o se lo pasaron a otro ("ya no es tuyo" en la
+  // página): una falla de la base NO puede verse igual.
+  if (error) return NextResponse.json({ error: 'Internal error' }, { status: 500 });
+  if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const expired = data.driver_token_expires_at && new Date(data.driver_token_expires_at) < new Date();
   if (expired) return NextResponse.json({ error: 'Token expired' }, { status: 410 });
+
+  // "Llegué a la puerta" le llega al cliente solo como aviso del navegador. Si
+  // no los activó (iPhone sin la página en la pantalla de inicio) no se entera:
+  // la página del repartidor le dice que lo llame.
+  const { count: pushCount } = await supabase
+    .from('push_subscriptions')
+    .select('id', { count: 'exact', head: true })
+    .eq('order_id', data.id);
 
   return NextResponse.json({
     orderId: data.id,
@@ -50,6 +61,8 @@ export async function GET(req: NextRequest) {
     driverPickedUpAt: (data as any).driver_picked_up_at ?? null,
     driverAtDoorAt: (data as any).driver_at_door_at ?? null,
     driverDeliveredAt: (data as any).driver_delivered_at ?? null,
+    // Con los avisos del restaurante apagados el "llegué" no sale aunque haya suscripción.
+    customerHasPush: (pushCount ?? 0) > 0 && (data as { restaurants?: { notifications_enabled?: boolean | null } | null }).restaurants?.notifications_enabled !== false,
     // Lo que el repartidor necesita en la calle: cuánto cobrar (Buccaneer:
     // 100% de los deliveries en efectivo), las notas del cliente (apto,
     // timbre), qué lleva la bolsa y a quién llamar si hay un problema.

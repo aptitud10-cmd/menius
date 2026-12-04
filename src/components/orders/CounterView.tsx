@@ -490,7 +490,9 @@ export function CounterView({
   const [cancelReason, setCancelReason] = useState('');
 
   // ── Driver modal ──
-  const [driverModal, setDriverModal] = useState<{ orderId: string; address?: string; trackingToken?: string } | null>(null);
+  // outWith: el repartidor que ya salió con el pedido (pasárselo a otro le corta el QR).
+  const [driverModal, setDriverModal] = useState<{ orderId: string; address?: string; trackingToken?: string; outWith?: string | null } | null>(null);
+  const [confirmReassign, setConfirmReassign] = useState(false);
   // QR del repartidor en pantalla (app Android); se borra al cambiar de pedido o de token.
   const [driverQr, setDriverQr] = useState<string | null>(null);
   useEffect(() => { setDriverQr(null); }, [driverModal?.orderId, driverModal?.trackingToken]);
@@ -1461,19 +1463,27 @@ export function CounterView({
 
   const handleAssignDriver = useCallback(async () => {
     if (!driverModal) return;
+    // Ya salió con otro: el QR que tiene en la mano deja de funcionar y su
+    // página queda en "ya no es tuyo". Dos toques (sin confirm(): la app no lo muestra).
+    const outWith = driverModal.outWith?.trim();
+    if (outWith && outWith.toLowerCase() !== driverName.trim().toLowerCase() && !confirmReassign) {
+      setConfirmReassign(true);
+      return;
+    }
+    setConfirmReassign(false);
     setAssigningDriver(true);
     try {
       const res = await assignDriver(driverModal.orderId, driverName, driverPhone, selectedDriverId);
       if (res?.error) { showError(res.error); return; }
       // Update modal with new tracking token returned by server so print sheet works
       const newToken = (res as any)?.trackingToken ?? driverModal.trackingToken;
-      setDriverModal(prev => prev ? { ...prev, trackingToken: newToken } : null);
+      setDriverModal(prev => prev ? { ...prev, trackingToken: newToken, outWith: null } : null);
       setDriverName(''); setDriverPhone(''); setSelectedDriverId(null);
       showSuccess(t.en ? 'Driver assigned' : 'Repartidor asignado');
     } catch {
       showError(t.en ? 'Unexpected error' : 'Error inesperado');
     } finally { setAssigningDriver(false); }
-  }, [driverModal, driverName, driverPhone, selectedDriverId, t]);
+  }, [driverModal, driverName, driverPhone, selectedDriverId, confirmReassign, t]);
 
   const doPause = useCallback(async (mins: number) => {
     // 9999 = "Hasta mañana": lo calcula el servidor con el corte del restaurante
@@ -1920,7 +1930,9 @@ export function CounterView({
             onAssignDriver: sheetOrder.order_type === 'delivery' && !['delivered', 'completed', 'cancelled'].includes(sheetOrder.status)
               ? () => {
                   const o = sheetOrder as Order & { driver_tracking_token?: string | null };
-                  setDriverModal({ orderId: o.id, address: o.delivery_address ?? undefined, trackingToken: o.driver_tracking_token ?? undefined });
+                  setDriverModal({ orderId: o.id, address: o.delivery_address ?? undefined, trackingToken: o.driver_tracking_token ?? undefined,
+                    outWith: o.status === 'out_for_delivery' ? (o.driver_name ?? null) : null });
+                  setConfirmReassign(false);
                   setDriverName(o.driver_name ?? '');
                   setDriverPhone(o.driver_phone ?? '');
                   setSelectedDriverId(o.driver_id ?? null);
@@ -2602,7 +2614,7 @@ export function CounterView({
                     const on = driverName === d.name;
                     return (
                       <button key={d.id} type="button" aria-pressed={on}
-                        onClick={() => { setDriverName(d.name); setDriverPhone(d.phone); setSelectedDriverId(d.id); }}
+                        onClick={() => { setDriverName(d.name); setDriverPhone(d.phone); setSelectedDriverId(d.id); setConfirmReassign(false); }}
                         className="h-11 px-4 rounded-full text-[16px] font-semibold"
                         style={on
                           ? { background: C.fill, color: C.ink, boxShadow: `inset 0 0 0 2px ${C.accent}` }
@@ -2617,7 +2629,7 @@ export function CounterView({
             )}
             <input
               value={driverName}
-              onChange={e => { setDriverName(e.target.value); setSelectedDriverId(null); }}
+              onChange={e => { setDriverName(e.target.value); setSelectedDriverId(null); setConfirmReassign(false); }}
               placeholder={t.en ? 'Driver name' : 'Nombre del repartidor'}
               aria-label={t.en ? 'Driver name' : 'Nombre del repartidor'}
               className={MODAL_INPUT}
@@ -2634,10 +2646,18 @@ export function CounterView({
             />
           </div>
           <div className="px-6 pt-5 pb-6 flex flex-col gap-3">
+            {confirmReassign && driverModal.outWith && (
+              <p role="alert" className="rounded-xl px-4 py-3 text-[15px] font-semibold leading-snug"
+                style={{ background: C.warnBg, color: C.warnText, boxShadow: `inset 3px 0 0 ${C.warnBar}` }}>
+                {t.en
+                  ? `${driverModal.outWith} already left with this order. If you give it to ${driverName.trim()}, ${driverModal.outWith}'s QR stops working.`
+                  : `${driverModal.outWith} ya salió con este pedido. Si se lo pasas a ${driverName.trim()}, el QR de ${driverModal.outWith} deja de funcionar.`}
+              </p>
+            )}
             <div className="flex gap-3">
               <ModalButton tone="fill" className="flex-none min-w-[96px]" onClick={() => setDriverModal(null)}>{t.no}</ModalButton>
               <ModalButton tone="accent" className="flex-1" onClick={handleAssignDriver} disabled={assigningDriver || !driverName.trim()}>
-                {assigningDriver ? '…' : t.assignDriver}
+                {assigningDriver ? '…' : confirmReassign ? (t.en ? `Yes, give it to ${driverName.trim()}` : `Sí, pasárselo a ${driverName.trim()}`) : t.assignDriver}
               </ModalButton>
             </div>
             {/* En la app (sin window.open/print): el QR en pantalla para que el repartidor lo escanee. */}

@@ -46,6 +46,8 @@ function mock(state: string, type: string) {
     unpaid: { status: 'pending', payment_method: 'online', payment_status: 'pending', prepared_at: null, estimated_ready_minutes: null },
     refunded: { status: 'cancelled', payment_method: 'online', payment_status: 'refunded' },
     salio: { status: 'out_for_delivery', updated_at: ago(3) },
+    // El repartidor abrió Maps: su GPS no llega hace 6 min y ya pasó la hora estimada.
+    stale: { status: 'out_for_delivery', driver_name: 'Carlos', driver_assigned_at: ago(31), driver_picked_up_at: ago(30), driver_lat: 40.7530, driver_lng: -73.8650, driver_updated_at: ago(6) },
     // Ruta: el repartidor entrega 1 pedido antes del tuyo.
     route: { status: 'out_for_delivery', driver_name: 'Carlos', driver_phone: '+17185550100', driver_assigned_at: ago(6), driver_picked_up_at: ago(5), driver_lat: 40.7570, driver_lng: -73.8700, driver_updated_at: ago(0.1), stops_ahead: 1 },
   };

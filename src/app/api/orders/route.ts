@@ -1207,8 +1207,10 @@ export async function POST(request: NextRequest) {
     const preToken = crypto.randomUUID();
     const custToken = crypto.randomUUID();
     // Driver-link expiry stays delivery-only (the customer tracker doesn't expire it).
+    // Programado (catering con 48 h de aviso): 24 h desde la hora de entrega, no
+    // desde que se hizo el pedido. Si no, el QR del ticket llegaba vencido.
     const preTokenExpiresAt = isDelivery
-      ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      ? new Date(Math.max(Date.now(), scheduledFor ? Date.parse(scheduledFor) : 0) + 24 * 60 * 60 * 1000).toISOString()
       : null;
 
     // table_id FK already resolved in the parallel block above
