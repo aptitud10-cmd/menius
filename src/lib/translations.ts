@@ -152,6 +152,15 @@ export interface Translations {
   chooseMore: (n: number) => string;
   /** Hint under a single-choice group that arrives preselected ("Standard: Home Fries"). */
   standardChoice: (name: string) => string;
+  /** Ficha como el POS: línea plegada de una respuesta ("Toast · Rye Toast · Change"). */
+  posChange: string;
+  /** Título de la lista de agregados con precio. */
+  posAddonsTitle: string;
+  posAddonsSub: string;
+  /** Fila de agregado sin elegir: el precio más bajo de sus opciones. */
+  posFrom: (price: string) => string;
+  /** "Toast: Rye Toast. Change" para lectores de pantalla. */
+  posChangeLabel: (question: string, answer: string) => string;
   /** "Grits: 5:30–11 AM only" — tapped an option outside its hours. */
   optionHoursOnly: (name: string, hours: string) => string;
   /** Option linked to a dish that sold out today ("Lentil" in "Which soup?"). */
@@ -702,6 +711,11 @@ const es: Translations = {
   editItem: 'Editar producto',
   chooseMore: (n) => `Elige ${n} más`,
   standardChoice: (name) => `Por defecto: ${name} · toca otra para cambiar`,
+  posChange: 'Cambiar',
+  posAddonsTitle: 'Extras',
+  posAddonsSub: 'Opcional · toca para ver las opciones',
+  posFrom: (price) => `desde ${price}`,
+  posChangeLabel: (question, answer) => `${question}: ${answer}. Cambiar`,
   optionHoursOnly: (name, hours) => `${name}: solo ${hours}`,
   optionSoldOutToday: 'Se acabó por hoy',
   optionSoldOutNotice: (name) => `${name} se acabó por hoy`,
@@ -1221,6 +1235,11 @@ const en: Translations = {
   editItem: 'Edit item',
   chooseMore: (n) => `Choose ${n} more`,
   standardChoice: (name) => `Standard: ${name} · tap another to swap`,
+  posChange: 'Change',
+  posAddonsTitle: 'Add-ons',
+  posAddonsSub: 'Optional · tap to see the choices',
+  posFrom: (price) => `from ${price}`,
+  posChangeLabel: (question, answer) => `${question}: ${answer}. Change`,
   optionHoursOnly: (name, hours) => `${name}: ${hours} only`,
   optionSoldOutToday: 'Sold out today',
   optionSoldOutNotice: (name) => `${name} is sold out today`,

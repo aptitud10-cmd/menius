@@ -1,0 +1,143 @@
+import type { ModifierGroup } from '@/types';
+import { dependencyIds } from './conditional-modifiers';
+
+/**
+ * Ficha "como el POS" (store override `posSheetProductIds`, piloto Buccaneer
+ * 2026-12-05). En el POS del diner un plato se marca con lo básico (punto de
+ * los huevos, la carne, el side) y todo lo demás sale de una pantalla de
+ * Add-ons con precio. Acá igual, derivado de los datos que ya existen:
+ *
+ * - `basics`: lo que hay que contestar o lo que el plato trae y se puede
+ *   cambiar (obligatorio, mínimo > 0, o con opción por defecto), lo gratis
+ *   opcional (Syrup, "Toasted?"), y lo que cuelga de algo básico sin costo
+ *   ("Bacon: how crispy?", "Which dressing?").
+ * - `addons`: lo opcional con precio, cada uno con las preguntas que cuelgan
+ *   de él ("Add eggs" → "How do you want your eggs?"). Lo que tiene precio y
+ *   cuelga de algo básico también va acá ("Cheese on your potatoes"): es un
+ *   agregado, no parte del plato — y así el cheddar deja de terminar en las
+ *   papas por estar antes que "Add cheese".
+ * - `sideIds`: "Side of meat on its own plate?" y sus preguntas: es un plato
+ *   aparte, el mismo que está en el botón Sides al mismo precio.
+ *
+ * Solo cambia el dibujo: selección, precio, validación y ticket son los mismos.
+ */
+export interface PosAddon {
+  group: ModifierGroup;
+  /** Preguntas visibles que cuelgan de este agregado (en cualquier nivel). */
+  children: ModifierGroup[];
+}
+
+export interface PosPlan {
+  basics: ModifierGroup[];
+  addons: PosAddon[];
+  sideIds: Set<string>;
+  /** Id de cada grupo de los agregados (raíz o hija) → id de su raíz. */
+  addonRootOf: Map<string, string>;
+}
+
+type Bucket = 'basic' | 'addon' | 'side';
+
+const hasDefault = (g: ModifierGroup) => (g.options ?? []).some((o) => o.is_default);
+const isPaid = (g: ModifierGroup) => (g.options ?? []).some((o) => Number(o.price_delta) > 0);
+const mustAnswer = (g: ModifierGroup) => g.is_required || (g.min_select ?? 0) > 0;
+
+export function isSideOfMeatGroup(g: Pick<ModifierGroup, 'name'>): boolean {
+  return /\bside of meat\b/i.test(g.name);
+}
+
+/** Lo que el plato pregunta sí o sí o trae de fábrica. */
+export function isPlateGroup(g: ModifierGroup): boolean {
+  return mustAnswer(g) || hasDefault(g);
+}
+
+/** Una sola respuesta: se pliega en una línea al contestarla. */
+export function isFoldable(g: ModifierGroup): boolean {
+  return g.selection_type === 'single' || g.max_select <= 1;
+}
+
+/**
+ * `visible`: los grupos que se ven ahora, en el orden del plato (sin el
+ * buscador). `all`: todos, para saber de qué grupo es cada opción aunque su
+ * grupo esté oculto.
+ */
+export function planPosSheet(visible: ModifierGroup[], all: ModifierGroup[]): PosPlan {
+  const ownerOf = new Map<string, ModifierGroup>();
+  for (const g of all) for (const o of g.options ?? []) ownerOf.set(o.id, g);
+
+  const bucket = new Map<string, Bucket>();
+  const rootOf = new Map<string, string>();
+  const bucketOf = (g: ModifierGroup, depth = 0): Bucket => {
+    const known = bucket.get(g.id);
+    if (known) return known;
+    let b: Bucket;
+    const parent = dependencyIds(g)
+      .map((id) => ownerOf.get(id))
+      .find((p): p is ModifierGroup => !!p && p.id !== g.id);
+    if (isSideOfMeatGroup(g)) b = 'side';
+    else if (!parent || depth > 10) b = isPlateGroup(g) || !isPaid(g) ? 'basic' : 'addon';
+    else {
+      const pb = bucketOf(parent, depth + 1);
+      if (pb === 'addon') {
+        // Va con su agregado: "Cheese on your eggs" dentro de "Add eggs".
+        b = 'addon';
+        rootOf.set(g.id, rootOf.get(parent.id) ?? parent.id);
+      } else if (pb === 'side') b = 'side';
+      else b = isPaid(g) && !isPlateGroup(g) ? 'addon' : 'basic';
+    }
+    if (b === 'addon' && !rootOf.has(g.id)) rootOf.set(g.id, g.id);
+    bucket.set(g.id, b);
+    return b;
+  };
+
+  const plan: PosPlan = { basics: [], addons: [], sideIds: new Set(), addonRootOf: new Map() };
+  const addonById = new Map<string, PosAddon>();
+  for (const g of visible) {
+    const b = bucketOf(g);
+    if (b === 'side') plan.sideIds.add(g.id);
+    else if (b === 'basic') plan.basics.push(g);
+  }
+  for (const g of visible) {
+    if (bucket.get(g.id) !== 'addon') continue;
+    const root = rootOf.get(g.id) ?? g.id;
+    plan.addonRootOf.set(g.id, root);
+    if (root === g.id) {
+      const entry = { group: g, children: [] };
+      addonById.set(g.id, entry);
+      plan.addons.push(entry);
+    }
+  }
+  for (const g of visible) {
+    const root = plan.addonRootOf.get(g.id);
+    if (!root || root === g.id) continue;
+    const entry = addonById.get(root);
+    if (entry) entry.children.push(g);
+    else {
+      // Su raíz no se ve (no debería pasar): que no quede una pregunta activa sin dibujar.
+      plan.addonRootOf.set(g.id, g.id);
+      const own = { group: g, children: [] };
+      addonById.set(g.id, own);
+      plan.addons.push(own);
+    }
+  }
+  return plan;
+}
+
+/**
+ * Nombre corto de la línea plegada: "Comes with home fries. Want to swap?" →
+ * "Potatoes" (lo elegido puede ya no ser home fries). Sale del nombre en
+ * inglés del grupo; si no encaja con nada, el título del grupo tal cual.
+ */
+const SHORT_LABELS: { re: RegExp; en: string; es: string }[] = [
+  { re: /\b(fries|potato(es)?|hash ?browns?)\b/i, en: 'Potatoes', es: 'Papas' },
+  { re: /\btoast\b/i, en: 'Toast', es: 'Tostada' },
+  { re: /\b(bagel|bread|roll|muffin)\b/i, en: 'Bread', es: 'Pan' },
+  { re: /^how do you want your eggs\b/i, en: 'Eggs', es: 'Huevos' },
+  { re: /^which meat\b/i, en: 'Meat', es: 'Carne' },
+  { re: /\bdressing\b/i, en: 'Dressing', es: 'Aderezo' },
+];
+
+export function shortGroupLabel(groupName: string, locale: string): string | null {
+  const hit = SHORT_LABELS.find((l) => l.re.test(groupName));
+  if (!hit) return null;
+  return locale === 'es' ? hit.es : hit.en;
+}

@@ -94,6 +94,12 @@ export interface StoreOverrides {
     sidesCategoryIds: string[];
     rules: { categoryIds: string[]; first: string[] }[];
   };
+
+  /** Piloto de la ficha "como el POS": arriba lo básico (cada respuesta se
+   *  pliega en una línea con "Change") y lo opcional con precio en "Add-ons",
+   *  filas con precio que se abren ahí mismo. Solo cambia el dibujo; precio,
+   *  validación y ticket son los mismos. Ver lib/pos-sheet.ts. */
+  posSheetProductIds?: string[];
 }
 
 const BURGERS = ['c1000001-0000-0000-0000-000000000014', 'c1000001-0000-0000-0000-000000000015'];
@@ -253,6 +259,8 @@ const OVERRIDES: Record<string, StoreOverrides> = {
         },
       ],
     },
+    /** Pedro 2026-12-05: ficha como el POS, primero en un solo plato. */
+    posSheetProductIds: ['7559829d-3e9f-4608-aed4-2b543af9ebbc'], // Two Eggs with Meat
     extrasVisibleCategoryIds: [
       ...SANDWICHES,
       'c1000001-0000-0000-0000-000000000026', // Panini and Wrap Corner

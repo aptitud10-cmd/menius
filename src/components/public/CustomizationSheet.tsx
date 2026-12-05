@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import Image from "next/image";
-import { X, Minus, Plus, Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { X, Minus, Plus, Check, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
 import { motion, useDragControls, type PanInfo } from "framer-motion";
 import { useCartStore } from "@/store/cartStore";
 import { cn } from "@/lib/utils";
@@ -25,7 +25,8 @@ import { supabaseLoader, getBlurUrl } from "@/lib/image-loader";
 import { hasHours, isOptionAvailableAt, optionHoursLabel } from "@/lib/option-hours";
 import { inTimeZone } from "@/lib/orders/business-hours";
 import { showsAsRow } from "@/lib/product-display";
-import { planGroupLayout, splitOptionName } from "@/lib/modifier-layout";
+import { planGroupLayout, splitOptionName, type GroupLayout } from "@/lib/modifier-layout";
+import { planPosSheet, isFoldable, isSideOfMeatGroup, shortGroupLabel, type PosAddon } from "@/lib/pos-sheet";
 import { AddonSearch, type PendingSide } from "./AddonSearch";
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { useStoreConfig } from "@/lib/store-config-context";
@@ -186,7 +187,9 @@ export function CustomizationSheet({
 
   const groups =
     lazyModifiers?.modifier_groups ?? product.modifier_groups ?? [];
-  const { noteChips: noteChipRules, extrasVisibleProductIds, extrasVisibleCategoryIds, chipsGrid: chipsGridStore, sidesTab } = useStoreConfig();
+  const { noteChips: noteChipRules, extrasVisibleProductIds, extrasVisibleCategoryIds, chipsGrid: chipsGridStore, sidesTab, posSheetProductIds } = useStoreConfig();
+  /** Piloto: ficha como el POS (lo básico arriba, lo opcional con precio en Add-ons). */
+  const pos = !!posSheetProductIds?.includes(product.id);
   // Botón "Sides": solo en los platos de una regla, nunca al editar una línea del carrito
   // (un side nuevo sería otro renglón, no un cambio de este).
   const sides = useMemo(() => {
@@ -227,7 +230,7 @@ export function CustomizationSheet({
     !!extrasVisibleProductIds?.includes(product.id) ||
     (!!product.category_id && !!extrasVisibleCategoryIds?.includes(product.category_id));
   /** Opciones cortas en grilla de 2 columnas del mismo ancho, precio debajo. */
-  const chipsGrid = !!chipsGridStore || extrasVisible;
+  const chipsGrid = !!chipsGridStore || extrasVisible || pos;
   const noteChips = useMemo(
     () => pickNoteChips(noteChipRules, product.category_id, groups, locale, product.id),
     [noteChipRules, product.category_id, groups, locale, product.id],
@@ -419,6 +422,88 @@ export function CustomizationSheet({
   // Chips, list or cards per group, and which lone add-ons join a list.
   const layout = useMemo(() => planGroupLayout(questionGroups), [questionGroups]);
 
+  // ── Ficha como el POS (piloto, store override posSheetProductIds) ────────────
+  // Lo básico arriba (cada respuesta se pliega en una línea con "Change") y lo
+  // opcional con precio en "Add-ons", filas con precio que se abren ahí mismo.
+  // Mismo estado, precio, validación y carrito que la lista de siempre.
+  const posPlan = useMemo(
+    () => (pos ? planPosSheet(questionGroups, allGroups) : null),
+    // allGroups solo sirve para saber de qué grupo es cada opción, y eso no
+    // cambia con la ficha abierta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pos, questionGroups],
+  );
+  // "Side of meat on its own plate?" no va en la ficha: es el mismo plato del botón
+  // Sides, al mismo precio (Pedro, 2026-12-04). Solo si ese botón existe aquí, y
+  // nunca si ya trae algo elegido (un ítem del carrito que se está editando):
+  // oculta seguiría cobrando sin forma de quitarla.
+  const posSidesHidden =
+    !!posPlan &&
+    !!sides &&
+    questionGroups.every((g) => !posPlan.sideIds.has(g.id) || !isSideOfMeatGroup(g) || (selections[g.id] ?? []).length === 0);
+  const posLayout = useMemo(() => planGroupLayout(posPlan?.basics ?? []), [posPlan]);
+  /** Orden en pantalla: la validación busca lo que falta en el mismo orden en que se ve. */
+  const posOrder = useMemo(() => {
+    if (!posPlan) return null;
+    const ids = [
+      ...posPlan.basics.map((g) => g.id),
+      ...posPlan.addons.flatMap((a) => [a.group.id, ...a.children.map((c) => c.id)]),
+    ];
+    const rank = new Map(ids.map((id, i) => [id, i]));
+    return [...activeGroups].sort((a, b) => (rank.get(a.id) ?? ids.length) - (rank.get(b.id) ?? ids.length));
+  }, [posPlan, activeGroups]);
+  /** Preguntas básicas abiertas a mano con "Change". */
+  const [posOpen, setPosOpen] = useState<Set<string>>(() => new Set());
+  /** La que se acaba de contestar sigue abierta un momento: se ve el ✓ antes de plegarse. */
+  const [posLinger, setPosLinger] = useState<string | null>(null);
+  const posLingerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (posLingerTimer.current) clearTimeout(posLingerTimer.current);
+    },
+    [],
+  );
+  /** Filas de Add-ons abiertas. */
+  const [posAddonOpen, setPosAddonOpen] = useState<Set<string>>(() => new Set());
+  const posBasicIds = useMemo(() => new Set(posPlan?.basics.map((g) => g.id)), [posPlan]);
+  /** Una sola respuesta entre varias: se pliega al contestarla. Un "Syrup" suelto no. */
+  const posFoldable = (g: ModifierGroup) => posBasicIds.has(g.id) && isFoldable(g) && g.options.length > 1;
+  const isPosFolded = (g: ModifierGroup) =>
+    posFoldable(g) && (selections[g.id] ?? []).length > 0 && !posOpen.has(g.id) && posLinger !== g.id;
+  const foldPos = (groupId: string) => {
+    setPosOpen((prev) => {
+      if (!prev.has(groupId)) return prev;
+      const next = new Set(prev);
+      next.delete(groupId);
+      return next;
+    });
+    setPosLinger(groupId);
+    if (posLingerTimer.current) clearTimeout(posLingerTimer.current);
+    posLingerTimer.current = setTimeout(() => setPosLinger(null), 450);
+  };
+  /**
+   * Deja a la vista un grupo de la ficha POS (abre su línea plegada o su fila de
+   * Add-ons). Devuelve true si hubo que abrir algo: el bloque aparece en el
+   * próximo render, así que quien quiera desplazarse hasta él tiene que esperar.
+   */
+  const posReveal = (groupId: string): boolean => {
+    if (!posPlan) return false;
+    const root = posPlan.addonRootOf.get(groupId);
+    if (root) {
+      if (posAddonOpen.has(root)) return false;
+      setPosAddonOpen((prev) => new Set(prev).add(root));
+      return true;
+    }
+    const g = posPlan.basics.find((x) => x.id === groupId);
+    if (g && isPosFolded(g)) {
+      setPosOpen((prev) => new Set(prev).add(groupId));
+      return true;
+    }
+    return false;
+  };
+  /** Después del render que dibuja lo recién abierto. */
+  const afterReveal = (fn: () => void) => requestAnimationFrame(() => requestAnimationFrame(fn));
+
   // A hidden group's stale selection would still reach the cart: picking
   // Deluxe → Onion Rings (+$1.50) and switching back to Regular kept the
   // surcharge. Pricing and submit read from here.
@@ -592,7 +677,7 @@ export function CustomizationSheet({
     Math.max(g.is_required ? 1 : 0, g.min_select);
   let missingCount = 0;
   let firstIncompleteGroupId: string | null = null;
-  for (const g of activeGroups) {
+  for (const g of posOrder ?? activeGroups) {
     const selected = selections[g.id] ?? [];
     const minRequired = minRequiredFor(g);
     if (minRequired > 0 && selected.length < minRequired) {
@@ -660,6 +745,12 @@ export function CustomizationSheet({
       return;
     }
     resetAdded();
+    // Ficha POS: volver a tocar lo que el plato trae (Home Fries) no lo quita —
+    // dejaba el plato sin papas sin avisar. Y contestar pliega la pregunta.
+    const posKeep =
+      posFoldable(group) && already && group.options.some((o) => o.is_default);
+    if (posFoldable(group)) foldPos(group.id);
+    if (posKeep) return;
     setSelections((prev) => {
       const current = prev[group.id] ?? [];
       if (group.selection_type === "single") {
@@ -727,10 +818,11 @@ export function CustomizationSheet({
     // Un agregado suelto dibujado dentro de otra lista ("Extra cheese?") no
     // tiene bloque propio: se señala la lista que lo contiene.
     let id = groupId;
-    layout.guests.forEach((guests, hostId) => {
+    (posPlan ? posLayout : layout).guests.forEach((guests, hostId) => {
       if (guests.some((g) => g.id === groupId)) id = hostId;
     });
-    scrollSheetTo(groupRefs.current.get(id));
+    if (posReveal(id)) afterReveal(() => scrollSheetTo(groupRefs.current.get(id)));
+    else scrollSheetTo(groupRefs.current.get(id));
     if (pointTimer.current) clearTimeout(pointTimer.current);
     setPointedGroupId(id);
     pointTimer.current = setTimeout(() => setPointedGroupId(null), 1600);
@@ -747,6 +839,15 @@ export function CustomizationSheet({
   const revealFirstIncompleteGroup = () => {
     const id = firstIncompleteGroupId;
     if (!id) return;
+    // Ficha POS: lo que falta puede estar dentro de una fila de Add-ons cerrada.
+    if (posReveal(id)) {
+      afterReveal(() => showIncompleteGroup(id));
+      return;
+    }
+    showIncompleteGroup(id);
+  };
+
+  const showIncompleteGroup = (id: string) => {
     const target = groupRefs.current.get(id);
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
@@ -1202,48 +1303,12 @@ export function CustomizationSheet({
     </>
   );
 
-  const optionsContent = (
-    <>
-        {/* Loading skeleton while modifier data is fetched for large-catalog stores */}
-        {modifiersLoading && (
-          <div className="px-5 pt-5 space-y-3">
-            <div className="skeleton h-4 w-32 rounded-lg" />
-            <div className="grid grid-cols-2 gap-2">
-              {[0, 1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="skeleton h-10 rounded-xl"
-                  style={{ animationDelay: `${i * 60}ms` }}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Error state when modifier data fails to load */}
-        {modifiersError && !modifiersLoading && (
-          <div className="px-5 pt-5">
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-amber-50 border border-amber-200">
-              <span className="text-amber-500 text-base shrink-0">⚠️</span>
-              <p className="text-sm text-amber-700 flex-1">
-                {locale === "es"
-                  ? "No se pudieron cargar las opciones."
-                  : "Options could not be loaded."}
-              </p>
-              <button
-                onClick={loadModifiers}
-                className="text-xs font-semibold text-amber-700 underline underline-offset-2 hover:no-underline shrink-0"
-              >
-                {locale === "es" ? "Reintentar" : "Retry"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {questionGroups.map((group) => {
-          if (layout.absorbed.has(group.id)) return null;
-          const format = layout.format.get(group.id) ?? "chips";
-          const guests = layout.guests.get(group.id) ?? [];
+  /** Una pregunta con su título, su regla y sus opciones. `inset`: dentro de una
+   *  fila de Add-ons, que ya tiene su propio margen. */
+  const renderGroupBlock = (group: ModifierGroup, lay: GroupLayout, inset = false) => {
+          if (lay.absorbed.has(group.id)) return null;
+          const format = lay.format.get(group.id) ?? "chips";
+          const guests = lay.guests.get(group.id) ?? [];
           const selected = selections[group.id] ?? [];
           // atMax only blocks when max > 1; for max_select=1 we swap instead of block
           const atMax =
@@ -1310,7 +1375,7 @@ export function CustomizationSheet({
                 if (el) groupRefs.current.set(group.id, el);
                 else groupRefs.current.delete(group.id);
               }}
-              className="px-5 pt-4"
+              className={inset ? "pt-4" : "px-5 pt-4"}
             >
               <div
                 ref={(el) => {
@@ -1494,7 +1559,268 @@ export function CustomizationSheet({
               </div>
             </div>
           );
-        })}
+  };
+
+  /** Refs de un bloque de la ficha POS: el mismo mapa que usan la validación y el buscador. */
+  const posRefs = (groupId: string) => ({
+    outer: (el: HTMLDivElement | null) => {
+      if (el) groupRefs.current.set(groupId, el);
+      else groupRefs.current.delete(groupId);
+    },
+    inner: (el: HTMLDivElement | null) => {
+      if (el) highlightRefs.current.set(groupId, el);
+      else highlightRefs.current.delete(groupId);
+    },
+  });
+
+  /**
+   * Pregunta ya contestada, en una línea: "Toast · Rye Toast · Change". La lista de
+   * siempre deja todo abierto (Pedro 2026-11-11); en el piloto POS se pliega
+   * (Pedro 2026-12-05): en el plato con más preguntas era lo que más alargaba.
+   */
+  const renderPosFolded = (group: ModifierGroup) => {
+    const picked = selections[group.id] ?? [];
+    const question = shortGroupLabel(group.name, locale) ?? tName(group, locale, defaultLocale);
+    const answer = picked.map((o) => splitOptionName(tName(o, locale, defaultLocale)).title).join(", ");
+    const extra = picked.reduce((sum, o) => sum + Number(o.price_delta), 0);
+    const hints = picked
+      .map((o) => tHint(o, locale, defaultLocale))
+      .filter((h, i, all): h is string => h !== null && all.indexOf(h) === i);
+    const refs = posRefs(group.id);
+    return (
+      <div key={group.id} ref={refs.outer} className="px-5 pt-3">
+        <div
+          ref={refs.inner}
+          className={cn(
+            "rounded-2xl transition-shadow duration-300",
+            pointedGroupId === group.id && "ring-2 ring-brand-500 ring-offset-4",
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              resetAdded();
+              setPosOpen((prev) => new Set(prev).add(group.id));
+            }}
+            aria-expanded={false}
+            aria-label={t.posChangeLabel(question, answer)}
+            className="group/fold w-full min-h-[56px] flex items-center gap-3 border-t border-gray-100 pt-3 text-left"
+          >
+            <span
+              aria-hidden="true"
+              className="w-[22px] h-[22px] shrink-0 grid place-items-center rounded-full bg-brand-500"
+            >
+              <Check className="w-3.5 h-3.5 text-[#04241E]" strokeWidth={3} />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[13px] leading-snug text-gray-600">{question}</span>
+              <span className="block text-[16px] leading-snug font-semibold text-gray-900">
+                {answer}
+                {extra !== 0 && (
+                  <span className="ml-1.5 text-[14px] font-medium text-gray-600 tabular-nums">
+                    {priceLabel(extra)}
+                  </span>
+                )}
+              </span>
+            </span>
+            <span
+              aria-hidden="true"
+              className="shrink-0 inline-flex items-center min-h-[40px] px-3.5 rounded-full text-[14px] font-semibold text-[#047a65] bg-[#e6faf7] group-hover/fold:bg-[#d3f5ef] group-active/fold:bg-[#c2f0e8]"
+            >
+              {t.posChange}
+            </span>
+          </button>
+          {hints.length > 0 && (
+            <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[14px] leading-snug text-amber-900">
+              {hints.map((h) => (
+                <p key={h}>{h}</p>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  /** Una fila de Add-ons: nombre y precio a la vista; las opciones se abren ahí mismo. */
+  const renderPosAddonRow = ({ group, children }: PosAddon) => {
+    const picked = selections[group.id] ?? [];
+    const title = tName(group, locale, defaultLocale);
+    const refs = posRefs(group.id);
+    const lone =
+      group.options.length === 1 && !group.is_required && (group.min_select ?? 0) === 0 && children.length === 0;
+    // "Make it egg whites": la pregunta es la opción; se prende y apaga ahí mismo.
+    if (lone) {
+      return (
+        <div key={group.id} ref={refs.outer} role="listitem">
+          <div ref={refs.inner}>{renderListRow(group, group.options[0])}</div>
+        </div>
+      );
+    }
+    const open = posAddonOpen.has(group.id);
+    const prices = group.options.map((o) => Number(o.price_delta)).filter((p) => p > 0);
+    const from = prices.length > 0 ? Math.min(...prices) : 0;
+    const pickedTotal = picked.reduce((sum, o) => sum + Number(o.price_delta), 0);
+    const summary = picked.map((o) => splitOptionName(tName(o, locale, defaultLocale)).title).join(", ");
+    const ids = [group.id, ...children.map((c) => c.id)];
+    const isHighlighted = !!highlightGroupId && ids.includes(highlightGroupId);
+    const isPointed = !!pointedGroupId && ids.includes(pointedGroupId);
+    const panelId = `cs-pos-addon-${group.id}`;
+    const notice = hoursNotice && hoursNotice.groupId === group.id ? hoursNotice.text : null;
+    const hints = picked
+      .map((o) => tHint(o, locale, defaultLocale))
+      .filter((h, i, all): h is string => h !== null && all.indexOf(h) === i);
+    return (
+      <div key={group.id} ref={refs.outer} role="listitem">
+        <div
+          ref={refs.inner}
+          className={cn(
+            "transition-shadow duration-300",
+            isHighlighted && "ring-2 ring-inset ring-red-400",
+            !isHighlighted && isPointed && "ring-2 ring-inset ring-brand-500",
+          )}
+        >
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() =>
+              setPosAddonOpen((prev) => {
+                const next = new Set(prev);
+                if (next.has(group.id)) next.delete(group.id);
+                else next.add(group.id);
+                return next;
+              })
+            }
+            className="w-full min-h-[56px] flex items-center gap-3 px-4 py-2.5 text-left text-gray-900 hover:bg-gray-50 active:bg-gray-100"
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "w-[22px] h-[22px] shrink-0 grid place-items-center rounded-full",
+                picked.length > 0 ? "bg-brand-500" : "border-2 border-gray-300 bg-white",
+              )}
+            >
+              {picked.length > 0 ? (
+                <Check className="w-3.5 h-3.5 text-[#04241E]" strokeWidth={3} />
+              ) : (
+                <Plus className="w-3.5 h-3.5 text-gray-500" strokeWidth={3} />
+              )}
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className={cn("block text-[15px] leading-snug", picked.length > 0 ? "font-semibold" : "font-medium")}>
+                {title}
+              </span>
+              {picked.length > 0 && (
+                <span className="block text-[13px] leading-snug font-medium text-[#047a65]">{summary}</span>
+              )}
+            </span>
+            <span className="text-[14px] text-gray-700 tabular-nums shrink-0">
+              {picked.length > 0 ? (pickedTotal !== 0 ? priceLabel(pickedTotal) : null) : from > 0 ? t.posFrom(`+${fmtPrice(from)}`) : null}
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className={cn("w-5 h-5 shrink-0 text-gray-500 transition-transform duration-150", open && "rotate-180")}
+            />
+          </button>
+          {open && (
+            <div id={panelId} className="px-4 pb-4">
+              <div role="group" aria-label={title} className="grid grid-cols-2 gap-2">
+                {group.options.map((opt) => renderChip(group, opt))}
+              </div>
+              <p
+                aria-live="polite"
+                className={cn("text-[13px] font-medium text-amber-700", notice ? "mt-2" : "sr-only")}
+              >
+                {notice}
+              </p>
+              {hints.length > 0 && (
+                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[14px] leading-snug text-amber-900">
+                  {hints.map((h) => (
+                    <p key={h}>{h}</p>
+                  ))}
+                </div>
+              )}
+              {children.map((c) => renderGroupBlock(c, planGroupLayout([c]), true))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  /** Ficha POS: lo básico, después "Add-ons" (y "Side of meat" solo si quedó algo elegido). */
+  const renderPosGroups = () => {
+    if (!posPlan) return null;
+    const sideGroups = posSidesHidden ? [] : questionGroups.filter((g) => posPlan.sideIds.has(g.id));
+    return (
+      <>
+        {posPlan.basics.map((group) =>
+          isPosFolded(group) ? renderPosFolded(group) : renderGroupBlock(group, posLayout),
+        )}
+        {posPlan.addons.length > 0 && (
+          <div className="px-5 pt-4">
+            <div className="border-t border-gray-100 pt-4 mb-3">
+              <h4 id="cs-pos-addons" className="text-[17px] font-semibold leading-snug text-gray-900">
+                {t.posAddonsTitle}
+              </h4>
+              <p className="mt-1.5 text-[13px] text-gray-600">{t.posAddonsSub}</p>
+            </div>
+            <div
+              role="list"
+              aria-labelledby="cs-pos-addons"
+              className="rounded-2xl border border-gray-200 divide-y divide-gray-100 overflow-hidden"
+            >
+              {posPlan.addons.map(renderPosAddonRow)}
+            </div>
+          </div>
+        )}
+        {sideGroups.map((group) => renderGroupBlock(group, planGroupLayout(sideGroups)))}
+      </>
+    );
+  };
+
+  const optionsContent = (
+    <>
+        {/* Loading skeleton while modifier data is fetched for large-catalog stores */}
+        {modifiersLoading && (
+          <div className="px-5 pt-5 space-y-3">
+            <div className="skeleton h-4 w-32 rounded-lg" />
+            <div className="grid grid-cols-2 gap-2">
+              {[0, 1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="skeleton h-10 rounded-xl"
+                  style={{ animationDelay: `${i * 60}ms` }}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Error state when modifier data fails to load */}
+        {modifiersError && !modifiersLoading && (
+          <div className="px-5 pt-5">
+            <div className="flex items-center gap-3 p-3 rounded-xl bg-amber-50 border border-amber-200">
+              <span className="text-amber-500 text-base shrink-0">⚠️</span>
+              <p className="text-sm text-amber-700 flex-1">
+                {locale === "es"
+                  ? "No se pudieron cargar las opciones."
+                  : "Options could not be loaded."}
+              </p>
+              <button
+                onClick={loadModifiers}
+                className="text-xs font-semibold text-amber-700 underline underline-offset-2 hover:no-underline shrink-0"
+              >
+                {locale === "es" ? "Reintentar" : "Retry"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {posPlan
+          ? renderPosGroups()
+          : questionGroups.map((group) => renderGroupBlock(group, layout))}
 
         {showSearch && (
           <div ref={searchBlockRef}>
@@ -1787,7 +2113,8 @@ export function CustomizationSheet({
           {displayName}
         </p>
         <span className="text-[15px] text-gray-600 tabular-nums shrink-0">
-          {fmtPrice(Number(product.price))}
+          {/* Ficha POS: el precio con lo elegido, el mismo que dice el botón Add. */}
+          {fmtPrice(pos ? unitPrice : Number(product.price))}
         </span>
         <button
           type="button"

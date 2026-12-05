@@ -1,0 +1,131 @@
+import { describe, it, expect } from 'vitest';
+import { planPosSheet, isFoldable, shortGroupLabel } from '@/lib/pos-sheet';
+import type { ModifierGroup } from '@/types';
+
+let n = 0;
+/** Opciones: [nombre, precio, por defecto?]. Por defecto: opcional, una sola respuesta. */
+function group(
+  name: string,
+  opts: Array<[string, number, boolean?]>,
+  over: Partial<ModifierGroup> = {},
+): ModifierGroup {
+  const id = `g${++n}`;
+  return {
+    id,
+    product_id: 'p',
+    name,
+    selection_type: 'single',
+    min_select: 0,
+    max_select: 1,
+    is_required: false,
+    sort_order: n,
+    display_type: 'grid',
+    options: opts.map(([o, price, def], i) => ({
+      id: `${id}-o${i}`,
+      group_id: id,
+      name: o,
+      price_delta: price,
+      is_default: !!def,
+      sort_order: i,
+    })),
+    ...over,
+  } as ModifierGroup;
+}
+const opt = (g: ModifierGroup, name: string) => g.options.find((o) => o.name === name)!.id;
+const on = (g: ModifierGroup, name: string): Partial<ModifierGroup> => ({ depends_on_option_ids: [opt(g, name)] });
+
+/** "Two Eggs with Meat" como está cargado en Buccaneer (2026-12-05), resumido. */
+function twoEggsWithMeat() {
+  const meat = group('Which meat?', [['Ham', 0], ['Bacon', 0], ['Turkey Bacon', 1]], { is_required: true, min_select: 1 });
+  const crispy = group('Bacon: how crispy?', [['Regular', 0, true], ['Crispy', 0]], { is_required: true, min_select: 1, ...on(meat, 'Bacon') });
+  const eggs = group('How do you want your eggs?', [['Over Easy', 0], ['Scrambled', 0]], { is_required: true, min_select: 1 });
+  const extraEggs = group('Extra eggs', [['Add 1 Egg', 1.25], ['Add 2 Eggs', 2.5]]);
+  const whites = group('Make it egg whites', [['Egg Whites', 1.25]]);
+  const toast = group('Comes with white toast. Want to swap?', [['White Toast', 0, true], ['Rye Toast', 0], ['Bagel', 1.25]]);
+  const creamCheese = group('Cream cheese on your bagel', [['Cream Cheese', 1]], on(toast, 'Bagel'));
+  const potatoes = group('Comes with home fries. Want to swap?', [['Home Fries', 0, true], ['Salad', 0], ['Onion Rings', 1.5]]);
+  const dressing = group('Which dressing? It comes on the side', [['Ranch', 0], ['Italian', 0]], { is_required: true, min_select: 1, ...on(potatoes, 'Salad') });
+  const cheesePotatoes = group('Cheese on your potatoes', [['American', 1.25], ['Cheddar', 1.25]], on(potatoes, 'Home Fries'));
+  const sideMeat = group('Add an extra side of meat', [['Bacon', 6.95], ['Sausage', 6.95]], { selection_type: 'multi', max_select: 6 });
+  const sideBacon = group('Side of bacon: how crispy?', [['Regular', 0, true], ['Crispy', 0]], { is_required: true, min_select: 1, ...on(sideMeat, 'Bacon') });
+  const pancake = group('Add a pancake or French toast', [['Pancake', 3.95], ['French Toast', 3.95]], { selection_type: 'multi', max_select: 2 });
+  const all = [meat, crispy, eggs, extraEggs, whites, toast, creamCheese, potatoes, dressing, cheesePotatoes, sideMeat, sideBacon, pancake];
+  return { all, meat, crispy, eggs, extraEggs, whites, toast, creamCheese, potatoes, dressing, cheesePotatoes, sideMeat, sideBacon, pancake };
+}
+
+describe('planPosSheet', () => {
+  it('lo básico arriba: lo obligatorio, lo que el plato trae y lo que cuelga de eso sin costo', () => {
+    const d = twoEggsWithMeat();
+    const plan = planPosSheet(d.all, d.all);
+    expect(plan.basics.map((g) => g.name)).toEqual([
+      'Which meat?',
+      'Bacon: how crispy?',
+      'How do you want your eggs?',
+      'Comes with white toast. Want to swap?',
+      'Comes with home fries. Want to swap?',
+      'Which dressing? It comes on the side',
+    ]);
+  });
+
+  it('lo opcional con precio va a Add-ons, también lo que cuelga de algo básico (queso en las papas)', () => {
+    const d = twoEggsWithMeat();
+    const plan = planPosSheet(d.all, d.all);
+    expect(plan.addons.map((a) => a.group.name)).toEqual([
+      'Extra eggs',
+      'Make it egg whites',
+      'Cream cheese on your bagel',
+      'Cheese on your potatoes',
+      'Add a pancake or French toast',
+    ]);
+  });
+
+  it('"Side of meat" y su pregunta de cocción quedan aparte (son el botón Sides)', () => {
+    const d = twoEggsWithMeat();
+    const plan = planPosSheet(d.all, d.all);
+    expect([...plan.sideIds]).toEqual([d.sideMeat.id, d.sideBacon.id]);
+    expect(plan.basics).not.toContain(d.sideBacon);
+  });
+
+  it('una pregunta que cuelga de un agregado va dentro de su fila, aunque tenga precio', () => {
+    const addEggs = group('Add eggs', [['2 Eggs', 3]]);
+    const how = group('How do you want your eggs?', [['Over Easy', 0], ['Scrambled', 0]], { is_required: true, min_select: 1, ...on(addEggs, '2 Eggs') });
+    const cheese = group('Cheese on your eggs', [['American', 1.25]], on(addEggs, '2 Eggs'));
+    const all = [addEggs, how, cheese];
+    const plan = planPosSheet(all, all);
+    expect(plan.addons).toHaveLength(1);
+    expect(plan.addons[0].children.map((g) => g.name)).toEqual(['How do you want your eggs?', 'Cheese on your eggs']);
+    expect(plan.addonRootOf.get(how.id)).toBe(addEggs.id);
+    expect(plan.basics).toHaveLength(0);
+  });
+
+  it('lo opcional gratis (Syrup) se queda arriba: no tiene precio y la cocina lo necesita', () => {
+    const syrup = group('Syrup', [['Syrup', 0]]);
+    const plan = planPosSheet([syrup], [syrup]);
+    expect(plan.basics).toEqual([syrup]);
+    expect(plan.addons).toHaveLength(0);
+  });
+
+  it('solo dibuja lo visible: sin la raíz a la vista, una hija activa no se pierde', () => {
+    const d = twoEggsWithMeat();
+    const visible = d.all.filter((g) => g !== d.sideMeat && g !== d.sideBacon);
+    const addEggs = group('Add eggs', [['2 Eggs', 3]]);
+    const how = group('How do you want your eggs?', [['Over Easy', 0]], { is_required: true, min_select: 1, ...on(addEggs, '2 Eggs') });
+    const plan = planPosSheet([...visible, how], [...d.all, addEggs, how]);
+    expect(plan.addons.some((a) => a.group.id === how.id)).toBe(true);
+  });
+});
+
+describe('isFoldable / shortGroupLabel', () => {
+  it('se pliega lo de una sola respuesta', () => {
+    expect(isFoldable(group('Which meat?', [['Ham', 0], ['Bacon', 0]]))).toBe(true);
+    expect(isFoldable(group('Which vegetables?', [['Peppers', 0], ['Onions', 0]], { selection_type: 'multi', max_select: 2 }))).toBe(false);
+  });
+
+  it('nombre corto de la línea plegada', () => {
+    expect(shortGroupLabel('Comes with home fries. Want to swap?', 'en')).toBe('Potatoes');
+    expect(shortGroupLabel('Comes with white toast. Want to swap?', 'es')).toBe('Tostada');
+    expect(shortGroupLabel('How do you want your eggs?', 'en')).toBe('Eggs');
+    expect(shortGroupLabel('Which meat?', 'en')).toBe('Meat');
+    expect(shortGroupLabel('Bacon: how crispy?', 'en')).toBeNull();
+  });
+});
