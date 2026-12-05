@@ -151,4 +151,18 @@ describe('isFoldable / shortGroupLabel', () => {
     expect(shortGroupLabel('Which meat?', 'en')).toBe('Meat');
     expect(shortGroupLabel('Bacon: how crispy?', 'en')).toBeNull();
   });
+
+  it('burgers y cenas: la línea plegada no repite la pregunta entera ni dos "Potatoes"', () => {
+    expect(shortGroupLabel('Potato & vegetable, linguine or rice?', 'en')).toBe('Side');
+    expect(shortGroupLabel('Which potato?', 'en')).toBe('Potatoes');
+    expect(shortGroupLabel('Comes with Cheddar cheese. Want to swap?', 'en')).toBe('Cheese');
+    expect(shortGroupLabel('Comes with bacon. Want to swap?', 'es')).toBe('Carne');
+    expect(shortGroupLabel('Comes with fried onions. Want to change?', 'en')).toBe('Onions');
+    expect(shortGroupLabel('How do you want it cooked?', 'en')).toBe('Cooked');
+    expect(shortGroupLabel('How do you want your steak?', 'es')).toBe('Punto');
+    expect(shortGroupLabel('How do you want your eggs?', 'en')).toBe('Eggs');
+    expect(shortGroupLabel('Fried or broiled shrimp?', 'en')).toBe('Shrimp');
+    expect(shortGroupLabel('Regular or Deluxe?', 'en')).toBe('Style');
+    expect(shortGroupLabel('Comes with waffle fries. Want to swap?', 'en')).toBe('Potatoes');
+  });
 });

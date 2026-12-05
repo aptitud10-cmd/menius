@@ -527,6 +527,20 @@ export function CustomizationSheet({
     );
   };
   /**
+   * Una fila de Add-ons se cierra sola al quedar contestada, como las preguntas
+   * de arriba (Pedro, 2026-12-05: "las opciones de abajo no se comprimen solas").
+   * Se mira después del render: elegir puede mostrar una pregunta nueva adentro
+   * ("Add eggs" → "How do you want your eggs?") y entonces la fila sigue abierta.
+   */
+  const posAddonTap = useRef<{ root: string; groupId: string; before: string[] } | null>(null);
+  const posAddonTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (posAddonTimer.current) clearTimeout(posAddonTimer.current);
+    },
+    [],
+  );
+  /**
    * Deja a la vista un grupo de la ficha POS (abre su línea plegada o su fila de
    * Add-ons). Devuelve true si hubo que abrir algo: el bloque aparece en el
    * próximo render, así que quien quiera desplazarse hasta él tiene que esperar.
@@ -770,6 +784,38 @@ export function CustomizationSheet({
   // Once the line is in the cart, any further change means the diner is
   // building a different one: flip the CTA back to "Add · $X" so it can be
   // added again instead of being stuck on "View cart".
+  // Cierre solo de una fila de Add-ons (ver posAddonTap).
+  useEffect(() => {
+    const tap = posAddonTap.current;
+    posAddonTap.current = null;
+    if (!tap || !posPlan) return;
+    const entry = posPlan.addons.find((a) => a.group.id === tap.root);
+    if (!entry) return;
+    const rowGroups = [entry.group, ...entry.children];
+    if (entry.children.some((c) => !tap.before.includes(c.id))) return;
+    const count = (g: ModifierGroup) => (selections[g.id] ?? []).length;
+    const answered = rowGroups.every((g) => count(g) >= Math.max(g.min_select ?? 0, g.is_required ? 1 : 0));
+    const tapped = rowGroups.find((g) => g.id === tap.groupId);
+    // Lo de varias respuestas ("Pancake" y "French toast") se cierra al llegar al máximo.
+    const full = !!tapped && count(tapped) >= (isFoldable(tapped) ? 1 : tapped.max_select);
+    if (!answered || !full) return;
+    if (posAddonTimer.current) clearTimeout(posAddonTimer.current);
+    posAddonTimer.current = setTimeout(() => {
+      const row = groupRefs.current.get(tap.root);
+      const hadFocus = !!row?.contains(document.activeElement);
+      setPosAddonOpen((prev) => {
+        if (!prev.has(tap.root)) return prev;
+        const next = new Set(prev);
+        next.delete(tap.root);
+        return next;
+      });
+      if (hadFocus) {
+        afterReveal(() => row?.querySelector<HTMLElement>("[data-pos-addon-head]")?.focus({ preventScroll: true }));
+      }
+    }, 450);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selections]);
+
   const resetAdded = () => {
     if (added) setAdded(false);
   };
@@ -796,6 +842,12 @@ export function CustomizationSheet({
       posFoldable(group) && already && group.options.some((o) => o.is_default);
     if (posFoldable(group)) foldPos(group.id);
     if (posKeep) return;
+    const addonRoot = posPlan?.addonRootOf.get(group.id);
+    if (posAddonTimer.current) clearTimeout(posAddonTimer.current);
+    if (addonRoot && !already) {
+      const entry = posPlan?.addons.find((a) => a.group.id === addonRoot);
+      posAddonTap.current = { root: addonRoot, groupId: group.id, before: entry?.children.map((c) => c.id) ?? [] };
+    }
     setSelections((prev) => {
       const current = prev[group.id] ?? [];
       if (group.selection_type === "single") {
@@ -1808,6 +1860,7 @@ export function CustomizationSheet({
           ) : (
             <button
               type="button"
+              data-pos-addon-head
               aria-expanded={open}
               aria-controls={open ? panelId : undefined}
               onClick={() =>

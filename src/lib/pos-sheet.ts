@@ -141,6 +141,15 @@ export function planPosSheet(visible: ModifierGroup[], all: ModifierGroup[]): Po
  * inglés del grupo; si no encaja con nada, el título del grupo tal cual.
  */
 const SHORT_LABELS: { re: RegExp; en: string; es: string }[] = [
+  // Antes que "potato": en las cenas es la guarnición entera, no la papa.
+  { re: /\blinguine or rice\b/i, en: 'Side', es: 'Acompañante' },
+  { re: /^comes with .*\bcheese\b/i, en: 'Cheese', es: 'Queso' },
+  { re: /^comes with (bacon|sausage|ham)\b/i, en: 'Meat', es: 'Carne' },
+  { re: /^comes with .*\bonions?\b/i, en: 'Onions', es: 'Cebolla' },
+  { re: /^how do you want (it cooked|your steak)\b/i, en: 'Cooked', es: 'Punto' },
+  { re: /\bshrimp\b/i, en: 'Shrimp', es: 'Camarones' },
+  { re: /^regular or deluxe\b/i, en: 'Style', es: 'Estilo' },
+  { re: /^which sauce\b/i, en: 'Sauce', es: 'Salsa' },
   { re: /\b(fries|potato(es)?|hash ?browns?)\b/i, en: 'Potatoes', es: 'Papas' },
   { re: /\btoast\b/i, en: 'Toast', es: 'Tostada' },
   { re: /\b(bagel|bread|roll|muffin)\b/i, en: 'Bread', es: 'Pan' },

@@ -260,7 +260,17 @@ const OVERRIDES: Record<string, StoreOverrides> = {
       ],
     },
     /** Pedro 2026-12-05: ficha como el POS, primero en un solo plato. */
-    posSheetProductIds: ['7559829d-3e9f-4608-aed4-2b543af9ebbc'], // Two Eggs with Meat
+    posSheetProductIds: [
+      '7559829d-3e9f-4608-aed4-2b543af9ebbc', // Two Eggs with Meat
+      '67b9b163-2600-487c-8562-7a41df844bf1', // Garden Vegetable Omelette
+      'c7367460-5eb8-430c-8190-1af002df4820', // 1/2 Romanian Steak with Two Eggs
+      'a21aeb72-6bdb-4c43-9248-0321b098b269', // Belgian Waffle with Meat
+      '53b33699-0119-423c-ae9a-1e3876254de0', // Pancakes with Meat
+      '9bb50df4-6abd-4f9a-92c3-fd0cc12af248', // BBQ Burger
+      '7d257323-7c74-43e8-8b89-4e9d1a4465d3', // Two Egg Sandwich
+      '6d77752b-ce6a-4e27-9c0e-c62c25e0992b', // Classic Benedict
+      '734d0af7-17d5-4adc-b6d0-0b1e74a39331', // Steak & Shrimp Combination
+    ],
     extrasVisibleCategoryIds: [
       ...SANDWICHES,
       'c1000001-0000-0000-0000-000000000026', // Panini and Wrap Corner
