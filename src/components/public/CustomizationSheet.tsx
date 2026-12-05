@@ -533,10 +533,16 @@ export function CustomizationSheet({
    * ("Add eggs" → "How do you want your eggs?") y entonces la fila sigue abierta.
    */
   const posAddonTap = useRef<{ root: string; groupId: string; before: string[] } | null>(null);
-  const posAddonTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Un cierre pendiente por fila: tocar en otra fila no cancela el de esta. */
+  const posAddonTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const cancelAddonClose = (root: string) => {
+    const timer = posAddonTimers.current.get(root);
+    if (timer) clearTimeout(timer);
+    posAddonTimers.current.delete(root);
+  };
   useEffect(
     () => () => {
-      if (posAddonTimer.current) clearTimeout(posAddonTimer.current);
+      for (const timer of posAddonTimers.current.values()) clearTimeout(timer);
     },
     [],
   );
@@ -781,9 +787,6 @@ export function CustomizationSheet({
     [dragControls],
   );
 
-  // Once the line is in the cart, any further change means the diner is
-  // building a different one: flip the CTA back to "Add · $X" so it can be
-  // added again instead of being stuck on "View cart".
   // Cierre solo de una fila de Add-ons (ver posAddonTap).
   useEffect(() => {
     const tap = posAddonTap.current;
@@ -797,10 +800,13 @@ export function CustomizationSheet({
     const answered = rowGroups.every((g) => count(g) >= Math.max(g.min_select ?? 0, g.is_required ? 1 : 0));
     const tapped = rowGroups.find((g) => g.id === tap.groupId);
     // Lo de varias respuestas ("Pancake" y "French toast") se cierra al llegar al máximo.
-    const full = !!tapped && count(tapped) >= (isFoldable(tapped) ? 1 : tapped.max_select);
-    if (!answered || !full) return;
-    if (posAddonTimer.current) clearTimeout(posAddonTimer.current);
-    posAddonTimer.current = setTimeout(() => {
+    const full = (g: ModifierGroup) => count(g) >= (isFoldable(g) ? 1 : g.max_select);
+    // Y la raíz de varias respuestas también ("Add meat to your sandwich", hasta 5):
+    // contestar "Bacon: how crispy?" adentro no la cierra con 1 de 5.
+    if (!answered || !tapped || !full(tapped) || (!isFoldable(entry.group) && !full(entry.group))) return;
+    cancelAddonClose(tap.root);
+    posAddonTimers.current.set(tap.root, setTimeout(() => {
+      posAddonTimers.current.delete(tap.root);
       const row = groupRefs.current.get(tap.root);
       const hadFocus = !!row?.contains(document.activeElement);
       setPosAddonOpen((prev) => {
@@ -812,10 +818,13 @@ export function CustomizationSheet({
       if (hadFocus) {
         afterReveal(() => row?.querySelector<HTMLElement>("[data-pos-addon-head]")?.focus({ preventScroll: true }));
       }
-    }, 450);
+    }, 450));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selections]);
 
+  // Once the line is in the cart, any further change means the diner is
+  // building a different one: flip the CTA back to "Add · $X" so it can be
+  // added again instead of being stuck on "View cart".
   const resetAdded = () => {
     if (added) setAdded(false);
   };
@@ -843,8 +852,15 @@ export function CustomizationSheet({
     if (posFoldable(group)) foldPos(group.id);
     if (posKeep) return;
     const addonRoot = posPlan?.addonRootOf.get(group.id);
-    if (posAddonTimer.current) clearTimeout(posAddonTimer.current);
-    if (addonRoot && !already) {
+    if (addonRoot) cancelAddonClose(addonRoot);
+    // Solo si el toque cambia algo: uno que no hace nada (un grupo de varias ya en
+    // su máximo, tocado desde el buscador) no rendea y dejaba el ref puesto para
+    // un toque cualquiera de después.
+    const atMax =
+      group.selection_type !== "single" &&
+      group.max_select !== 1 &&
+      (selections[group.id] ?? []).length >= group.max_select;
+    if (addonRoot && !already && !atMax) {
       const entry = posPlan?.addons.find((a) => a.group.id === addonRoot);
       posAddonTap.current = { root: addonRoot, groupId: group.id, before: entry?.children.map((c) => c.id) ?? [] };
     }
@@ -1863,14 +1879,15 @@ export function CustomizationSheet({
               data-pos-addon-head
               aria-expanded={open}
               aria-controls={open ? panelId : undefined}
-              onClick={() =>
+              onClick={() => {
+                cancelAddonClose(group.id);
                 setPosAddonOpen((prev) => {
                   const next = new Set(prev);
                   if (next.has(group.id)) next.delete(group.id);
                   else next.add(group.id);
                   return next;
-                })
-              }
+                });
+              }}
               className={rowClass}
             >
               {mark}
@@ -2452,7 +2469,9 @@ export function CustomizationSheet({
       <div className="flex-1 min-w-0 flex flex-col">
         <div
           ref={bodyScrollRef}
-          className="flex-1 overflow-y-auto overscroll-contain pt-10"
+          // Ficha POS: la primera línea plegada tiene "Change" a la derecha, justo
+          // debajo de la X (que termina a 50px): se baja para que no la tape.
+          className={cn("flex-1 overflow-y-auto overscroll-contain", pos ? "pt-14" : "pt-10")}
         >
           {optionsContent}
         </div>

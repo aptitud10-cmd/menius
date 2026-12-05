@@ -164,5 +164,8 @@ describe('isFoldable / shortGroupLabel', () => {
     expect(shortGroupLabel('Fried or broiled shrimp?', 'en')).toBe('Shrimp');
     expect(shortGroupLabel('Regular or Deluxe?', 'en')).toBe('Style');
     expect(shortGroupLabel('Comes with waffle fries. Want to swap?', 'en')).toBe('Potatoes');
+    expect(shortGroupLabel('Which sauce for your linguine?', 'es')).toBe('Salsa');
+    // La regex no salta de una oración a otra.
+    expect(shortGroupLabel('Comes with fries. Cheese on top?', 'en')).toBe('Potatoes');
   });
 });
