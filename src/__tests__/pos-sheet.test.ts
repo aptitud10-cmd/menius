@@ -105,6 +105,29 @@ describe('planPosSheet', () => {
     expect(plan.addons).toHaveLength(0);
   });
 
+  it('sabe de qué agregado cuelga una pregunta aunque hoy no se vea (no es un checkbox suelto)', () => {
+    const addEggs = group('Add eggs', [['2 Eggs', 3]]);
+    const how = group('How do you want your eggs?', [['Over Easy', 0]], { is_required: true, min_select: 1, ...on(addEggs, '2 Eggs') });
+    const whites = group('Make it egg whites', [['Egg Whites', 1.25]]);
+    // Sin "2 Eggs" elegido, la pregunta de los huevos no está visible.
+    const plan = planPosSheet([addEggs, whites], [addEggs, how, whites]);
+    expect(plan.withDependents.has(addEggs.id)).toBe(true);
+    expect(plan.withDependents.has(whites.id)).toBe(false);
+  });
+
+  it('una pregunta que cuelga de un "side of meat" y también de la carne del plato se ve en la ficha', () => {
+    const d = twoEggsWithMeat();
+    const both = group('Bacon: how crispy?', [['Regular', 0, true], ['Crispy', 0]], {
+      is_required: true,
+      min_select: 1,
+      depends_on_option_ids: [opt(d.sideMeat, 'Bacon'), opt(d.meat, 'Bacon')],
+    });
+    const all = [d.meat, d.sideMeat, both];
+    const plan = planPosSheet(all, all);
+    expect(plan.basics).toContain(both);
+    expect(plan.sideIds.has(both.id)).toBe(false);
+  });
+
   it('solo dibuja lo visible: sin la raíz a la vista, una hija activa no se pierde', () => {
     const d = twoEggsWithMeat();
     const visible = d.all.filter((g) => g !== d.sideMeat && g !== d.sideBacon);

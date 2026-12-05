@@ -33,6 +33,10 @@ export interface PosPlan {
   sideIds: Set<string>;
   /** Id de cada grupo de los agregados (raíz o hija) → id de su raíz. */
   addonRootOf: Map<string, string>;
+  /** Grupos de los que cuelga alguna pregunta (aunque hoy no se vea): una fila de
+   *  Add-ons así se abre como lista, nunca es un checkbox suelto que al marcarlo
+   *  escondería la pregunta nueva. */
+  withDependents: Set<string>;
 }
 
 type Bucket = 'basic' | 'addon' | 'side';
@@ -70,18 +74,20 @@ export function planPosSheet(visible: ModifierGroup[], all: ModifierGroup[]): Po
     const known = bucket.get(g.id);
     if (known) return known;
     let b: Bucket;
-    const parent = dependencyIds(g)
+    const parents = dependencyIds(g)
       .map((id) => ownerOf.get(id))
-      .find((p): p is ModifierGroup => !!p && p.id !== g.id);
+      .filter((p, i, all): p is ModifierGroup => !!p && p.id !== g.id && all.indexOf(p) === i);
     if (isSideOfMeatGroup(g)) b = 'side';
-    else if (!parent || depth > 10) b = isPlateGroup(g) || !isPaid(g) ? 'basic' : 'addon';
+    else if (parents.length === 0 || depth > 10) b = isPlateGroup(g) || !isPaid(g) ? 'basic' : 'addon';
     else {
-      const pb = bucketOf(parent, depth + 1);
-      if (pb === 'addon') {
+      const pbs = parents.map((p) => [p, bucketOf(p, depth + 1)] as const);
+      const addonParent = pbs.find(([, pb]) => pb === 'addon')?.[0];
+      if (addonParent) {
         // Va con su agregado: "Cheese on your eggs" dentro de "Add eggs".
         b = 'addon';
-        rootOf.set(g.id, rootOf.get(parent.id) ?? parent.id);
-      } else if (pb === 'side') b = 'side';
+        rootOf.set(g.id, rootOf.get(addonParent.id) ?? addonParent.id);
+      } else if (pbs.every(([, pb]) => pb === 'side')) b = 'side';
+      // Cuelga de algo básico (aunque también de un "side of meat"): se ve en la ficha.
       else b = isPaid(g) && !isPlateGroup(g) ? 'addon' : 'basic';
     }
     if (b === 'addon' && !rootOf.has(g.id)) rootOf.set(g.id, g.id);
@@ -89,7 +95,14 @@ export function planPosSheet(visible: ModifierGroup[], all: ModifierGroup[]): Po
     return b;
   };
 
-  const plan: PosPlan = { basics: [], addons: [], sideIds: new Set(), addonRootOf: new Map() };
+  const withDependents = new Set<string>();
+  for (const g of all) {
+    for (const id of dependencyIds(g)) {
+      const owner = ownerOf.get(id);
+      if (owner && owner.id !== g.id) withDependents.add(owner.id);
+    }
+  }
+  const plan: PosPlan = { basics: [], addons: [], sideIds: new Set(), addonRootOf: new Map(), withDependents };
   const addonById = new Map<string, PosAddon>();
   for (const g of visible) {
     const b = bucketOf(g);
