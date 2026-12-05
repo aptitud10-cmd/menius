@@ -270,6 +270,7 @@ const OVERRIDES: Record<string, StoreOverrides> = {
       '7d257323-7c74-43e8-8b89-4e9d1a4465d3', // Two Egg Sandwich
       '6d77752b-ce6a-4e27-9c0e-c62c25e0992b', // Classic Benedict
       '734d0af7-17d5-4adc-b6d0-0b1e74a39331', // Steak & Shrimp Combination
+      '5e6dca07-6047-454b-b7bb-68d2e0efb054', // Beef Burger: "Remove anything?" + "Hold the lettuce" en una línea
     ],
     extrasVisibleCategoryIds: [
       ...SANDWICHES,

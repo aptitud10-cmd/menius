@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { planPosSheet, isFoldable, shortGroupLabel } from '@/lib/pos-sheet';
+import {
+  planPosSheet,
+  isFoldable,
+  shortGroupLabel,
+  isRemovalGroup,
+  isAsItComesGroup,
+  asItComesLabel,
+  removalLabel,
+} from '@/lib/pos-sheet';
 import type { ModifierGroup } from '@/types';
 
 let n = 0;
@@ -167,5 +175,33 @@ describe('isFoldable / shortGroupLabel', () => {
     expect(shortGroupLabel('Which sauce for your linguine?', 'es')).toBe('Salsa');
     // La regex no salta de una oración a otra.
     expect(shortGroupLabel('Comes with fries. Cheese on top?', 'en')).toBe('Potatoes');
+  });
+});
+
+describe('Leave out y "Comes with" sin opción por defecto', () => {
+  it('"Remove anything?" y "Hold the lettuce or tomato?" son de sacar; lo que cobra o es obligatorio, no', () => {
+    expect(isRemovalGroup(group('Remove anything?', [['No BBQ Sauce', 0], ['No Pickle', 0]], { selection_type: 'multi', max_select: 3 }))).toBe(true);
+    expect(isRemovalGroup(group('Hold the lettuce or tomato?', [['No Lettuce', 0], ['No Tomato', 0]], { selection_type: 'multi', max_select: 2 }))).toBe(true);
+    expect(isRemovalGroup(group('Onions', [['No Onion', 0], ['Raw Onion', 0]]))).toBe(false);
+    expect(isRemovalGroup(group('Remove anything?', [['No Pickle', 0.5]]))).toBe(false);
+    expect(isRemovalGroup(group('Remove anything?', [['No Pickle', 0]], { is_required: true, min_select: 1 }))).toBe(false);
+    // "Nothing" o "Northern" no empiezan con "No".
+    expect(isRemovalGroup(group('Sauce', [['Northern Gravy', 0]]))).toBe(false);
+  });
+
+  it('"Comes with fried onions" sin default se pliega con lo que trae', () => {
+    const onions = group('Comes with fried onions. Want to change?', [['Raw Onion', 0], ['No Onion', 0]]);
+    expect(isAsItComesGroup(onions)).toBe(true);
+    expect(isAsItComesGroup(group('Comes with home fries. Want to swap?', [['Home Fries', 0, true], ['Salad', 0]]))).toBe(false);
+    expect(asItComesLabel('Comes with fried onions. Want to change?')).toBe('Fried onions');
+    expect(asItComesLabel('Viene con cebolla frita. ¿Quieres cambiarla?')).toBe('Cebolla frita');
+    expect(asItComesLabel('Which onions?')).toBeNull();
+  });
+
+  it('la línea dice "Pickle", no "No Pickle"', () => {
+    expect(removalLabel('No BBQ Sauce')).toBe('BBQ Sauce');
+    expect(removalLabel('Sin pickle')).toBe('Pickle');
+    expect(removalLabel('Hold the mayo')).toBe('Mayo');
+    expect(removalLabel('No')).toBe('No');
   });
 });

@@ -60,6 +60,43 @@ export function isFoldable(g: ModifierGroup): boolean {
 }
 
 /**
+ * "Remove anything?" / "Hold the lettuce or tomato?": opcional, gratis y todo
+ * "No …". En la ficha POS van juntos en una línea "Leave out" (Pedro, 2026-12-05):
+ * casi nadie los toca y abiertos eran la mitad de una burger.
+ */
+export function isRemovalGroup(g: ModifierGroup): boolean {
+  const opts = g.options ?? [];
+  return (
+    !mustAnswer(g) &&
+    opts.length > 0 &&
+    opts.every((o) => Number(o.price_delta) === 0 && /^(no|sin|without|hold)\b/i.test(o.name))
+  );
+}
+
+/**
+ * "Comes with fried onions. Want to change?" sin opción por defecto (lo que trae
+ * no es una opción: solo Raw Onion / No Onion). Se pliega igual que las papas,
+ * con lo que el plato trae escrito en la pregunta.
+ */
+export function isAsItComesGroup(g: ModifierGroup): boolean {
+  return !mustAnswer(g) && !hasDefault(g) && !isPaid(g) && isFoldable(g) && /^comes with\b/i.test(g.name);
+}
+
+/** "Viene con cebolla frita. ¿Quieres cambiarla?" → "Cebolla frita". */
+export function asItComesLabel(title: string): string | null {
+  const m = /^(?:comes with|viene con)\s+([^.?]+)/i.exec(title.trim());
+  if (!m) return null;
+  const what = m[1].trim();
+  return what.charAt(0).toUpperCase() + what.slice(1);
+}
+
+/** "No Pickle" / "Sin pickle" → "Pickle": la línea ya dice "Leave out". */
+export function removalLabel(optionName: string): string {
+  const rest = optionName.replace(/^(no|sin|without|hold(\s+the)?)\s+/i, '').trim();
+  return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : optionName;
+}
+
+/**
  * `visible`: los grupos que se ven ahora, en el orden del plato (sin el
  * buscador). `all`: todos, para saber de qué grupo es cada opción aunque su
  * grupo esté oculto.

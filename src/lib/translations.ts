@@ -161,6 +161,9 @@ export interface Translations {
   posFrom: (price: string) => string;
   /** "Toast: Rye Toast. Change" para lectores de pantalla. */
   posChangeLabel: (question: string, answer: string) => string;
+  /** Línea que junta "Remove anything?" y "Hold the lettuce…": "Leave out · Nothing". */
+  posLeaveOut: string;
+  posLeaveOutNothing: string;
   /** "Grits: 5:30–11 AM only" — tapped an option outside its hours. */
   optionHoursOnly: (name: string, hours: string) => string;
   /** Option linked to a dish that sold out today ("Lentil" in "Which soup?"). */
@@ -716,6 +719,8 @@ const es: Translations = {
   posAddonsSub: 'Opcional · con costo extra',
   posFrom: (price) => `desde ${price}`,
   posChangeLabel: (question, answer) => `${question}: ${answer}. Cambiar`,
+  posLeaveOut: 'Quitar',
+  posLeaveOutNothing: 'Nada, como viene',
   optionHoursOnly: (name, hours) => `${name}: solo ${hours}`,
   optionSoldOutToday: 'Se acabó por hoy',
   optionSoldOutNotice: (name) => `${name} se acabó por hoy`,
@@ -1240,6 +1245,8 @@ const en: Translations = {
   posAddonsSub: 'Optional · extra charge',
   posFrom: (price) => `from ${price}`,
   posChangeLabel: (question, answer) => `${question}: ${answer}. Change`,
+  posLeaveOut: 'Leave out',
+  posLeaveOutNothing: 'Nothing, as it comes',
   optionHoursOnly: (name, hours) => `${name}: ${hours} only`,
   optionSoldOutToday: 'Sold out today',
   optionSoldOutNotice: (name) => `${name} is sold out today`,

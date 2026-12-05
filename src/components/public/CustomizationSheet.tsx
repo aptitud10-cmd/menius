@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { Fragment, useState, useEffect, useCallback, useRef, useMemo } from "react";
 import Image from "next/image";
 import { X, Minus, Plus, Check, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
 import { motion, useDragControls, type PanInfo } from "framer-motion";
@@ -26,7 +26,17 @@ import { hasHours, isOptionAvailableAt, optionHoursLabel } from "@/lib/option-ho
 import { inTimeZone } from "@/lib/orders/business-hours";
 import { showsAsRow } from "@/lib/product-display";
 import { planGroupLayout, splitOptionName, type GroupLayout } from "@/lib/modifier-layout";
-import { planPosSheet, isFoldable, isSideOfMeatGroup, shortGroupLabel, type PosAddon } from "@/lib/pos-sheet";
+import {
+  planPosSheet,
+  isFoldable,
+  isSideOfMeatGroup,
+  shortGroupLabel,
+  isRemovalGroup,
+  isAsItComesGroup,
+  asItComesLabel,
+  removalLabel,
+  type PosAddon,
+} from "@/lib/pos-sheet";
 import { AddonSearch, type PendingSide } from "./AddonSearch";
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { useStoreConfig } from "@/lib/store-config-context";
@@ -453,7 +463,19 @@ export function CustomizationSheet({
     () => (posSidesHidden && posPlan ? questionGroups.filter((g) => !posPlan.sideIds.has(g.id)) : questionGroups),
     [posSidesHidden, posPlan, questionGroups],
   );
-  const posLayout = useMemo(() => planGroupLayout(posPlan?.basics ?? []), [posPlan]);
+  /**
+   * "Remove anything?" y "Hold the lettuce or tomato?" van juntos en una línea
+   * "Leave out · Nothing" (Pedro, 2026-12-05). La línea y su "Change" van con el
+   * primero; abierta, se ven los dos.
+   */
+  const posLeaveOut = useMemo(() => posPlan?.basics.filter(isRemovalGroup) ?? [], [posPlan]);
+  const posLeaveOutIds = useMemo(() => new Set(posLeaveOut.map((g) => g.id)), [posLeaveOut]);
+  const leaveOutKey = posLeaveOut[0]?.id ?? null;
+  const leaveOutLayout = useMemo(() => planGroupLayout(posLeaveOut), [posLeaveOut]);
+  const posLayout = useMemo(
+    () => planGroupLayout((posPlan?.basics ?? []).filter((g) => !posLeaveOutIds.has(g.id))),
+    [posPlan, posLeaveOutIds],
+  );
   /** Orden en pantalla: la validación busca lo que falta en el mismo orden en que se ve. */
   const posOrder = useMemo(() => {
     if (!posPlan) return null;
@@ -480,8 +502,12 @@ export function CustomizationSheet({
   const posBasicIds = useMemo(() => new Set(posPlan?.basics.map((g) => g.id)), [posPlan]);
   /** Una sola respuesta entre varias: se pliega al contestarla. Un "Syrup" suelto no. */
   const posFoldable = (g: ModifierGroup) => posBasicIds.has(g.id) && isFoldable(g) && g.options.length > 1;
-  const isPosFolded = (g: ModifierGroup) =>
-    posFoldable(g) && (selections[g.id] ?? []).length > 0 && !posOpen.has(g.id) && posLinger !== g.id;
+  const isPosFolded = (g: ModifierGroup) => {
+    if (leaveOutKey && posLeaveOutIds.has(g.id)) return !posOpen.has(leaveOutKey);
+    if (!posFoldable(g) || posOpen.has(g.id) || posLinger === g.id) return false;
+    // "Comes with fried onions" se pliega sin respuesta: lo que trae está en la pregunta.
+    return (selections[g.id] ?? []).length > 0 || isAsItComesGroup(g);
+  };
   const foldPos = (groupId: string) => {
     setPosOpen((prev) => {
       if (!prev.has(groupId)) return prev;
@@ -508,11 +534,14 @@ export function CustomizationSheet({
     resetAdded();
     setPosOpen((prev) => new Set(prev).add(groupId));
     afterReveal(() => {
-      const block = groupRefs.current.get(groupId);
-      (
-        block?.querySelector<HTMLElement>('[aria-pressed="true"], [aria-checked="true"]') ??
-        block?.querySelector<HTMLElement>("button")
-      )?.focus({ preventScroll: true });
+      // "Leave out" abre varios bloques: lo elegido puede estar en cualquiera.
+      const ids = groupId === leaveOutKey ? posLeaveOut.map((g) => g.id) : [groupId];
+      const blocks = ids.map((id) => groupRefs.current.get(id)).filter((b): b is HTMLDivElement => !!b);
+      const picked = blocks
+        .map((b) => b.querySelector<HTMLElement>('[aria-pressed="true"], [aria-checked="true"]'))
+        .find(Boolean);
+      // Nunca "Done" (está antes de las opciones): un segundo Enter la volvía a cerrar.
+      (picked ?? blocks[0]?.querySelector<HTMLElement>("button:not([data-pos-done])"))?.focus({ preventScroll: true });
     });
   };
   /** "Done": vuelve a plegar sin cambiar nada. */
@@ -561,7 +590,8 @@ export function CustomizationSheet({
     }
     const g = posPlan.basics.find((x) => x.id === groupId);
     if (g && isPosFolded(g)) {
-      setPosOpen((prev) => new Set(prev).add(groupId));
+      const key = leaveOutKey && posLeaveOutIds.has(groupId) ? leaveOutKey : groupId;
+      setPosOpen((prev) => new Set(prev).add(key));
       return true;
     }
     return false;
@@ -849,7 +879,8 @@ export function CustomizationSheet({
     // dejaba el plato sin papas sin avisar. Y contestar pliega la pregunta.
     const posKeep =
       posFoldable(group) && already && group.options.some((o) => o.is_default);
-    if (posFoldable(group)) foldPos(group.id);
+    // Lo de "Leave out" no: se puede sacar más de una cosa, se cierra con "Done".
+    if (posFoldable(group) && !posLeaveOutIds.has(group.id)) foldPos(group.id);
     if (posKeep) return;
     const addonRoot = posPlan?.addonRootOf.get(group.id);
     if (addonRoot) cancelAddonClose(addonRoot);
@@ -931,9 +962,11 @@ export function CustomizationSheet({
     // Un agregado suelto dibujado dentro de otra lista ("Extra cheese?") no
     // tiene bloque propio: se señala la lista que lo contiene.
     let id = groupId;
-    (posPlan ? posLayout : layout).guests.forEach((guests, hostId) => {
-      if (guests.some((g) => g.id === groupId)) id = hostId;
-    });
+    for (const lay of posPlan ? [posLayout, leaveOutLayout] : [layout]) {
+      lay.guests.forEach((guests, hostId) => {
+        if (guests.some((g) => g.id === groupId)) id = hostId;
+      });
+    }
     if (posReveal(id)) afterReveal(() => scrollSheetTo(groupRefs.current.get(id)));
     else scrollSheetTo(groupRefs.current.get(id));
     if (pointTimer.current) clearTimeout(pointTimer.current);
@@ -1508,7 +1541,9 @@ export function CustomizationSheet({
                   order (a required group) keeps colour. Size and weight rather
                   than a brand colour: teal already means "selected" here. */}
               <div className="border-t border-gray-100 pt-4 mb-3">
-                {posOpen.has(group.id) && selected.length > 0 && posFoldable(group) ? (
+                {posOpen.has(group.id) &&
+                (group.id === leaveOutKey ||
+                  (posFoldable(group) && (selected.length > 0 || isAsItComesGroup(group)))) ? (
                   // Abierta con "Change": "Done" la vuelve a plegar sin cambiar nada.
                   <div className="flex items-start gap-3">
                     <h4
@@ -1519,6 +1554,7 @@ export function CustomizationSheet({
                     </h4>
                     <button
                       type="button"
+                      data-pos-done=""
                       onClick={() => closePos(group.id)}
                       className="shrink-0 -my-2 min-h-[40px] px-1 text-[14px] font-semibold text-[#047a65] underline-offset-4 hover:underline"
                     >
@@ -1711,9 +1747,21 @@ export function CustomizationSheet({
    * (Pedro 2026-12-05): en el plato con más preguntas era lo que más alargaba.
    */
   const renderPosFolded = (group: ModifierGroup) => {
-    const picked = selections[group.id] ?? [];
-    const question = shortGroupLabel(group.name, locale) ?? tName(group, locale, defaultLocale);
-    const answer = picked.map((o) => splitOptionName(tName(o, locale, defaultLocale)).title).join(", ");
+    const leaveOut = posLeaveOutIds.has(group.id);
+    const picked = leaveOut ? posLeaveOut.flatMap((g) => selections[g.id] ?? []) : (selections[group.id] ?? []);
+    const question = leaveOut
+      ? t.posLeaveOut
+      : (shortGroupLabel(group.name, locale) ?? tName(group, locale, defaultLocale));
+    const names = picked.map((o) => splitOptionName(tName(o, locale, defaultLocale)).title);
+    // Sin respuesta: "Leave out · Nothing, as it comes" u "Onions · Fried onions".
+    const answer = leaveOut
+      ? names.length > 0
+        ? names.map(removalLabel).join(", ")
+        : t.posLeaveOutNothing
+      : names.length > 0
+        ? names.join(", ")
+        : (asItComesLabel(tName(group, locale, defaultLocale)) ?? asItComesLabel(group.name) ?? "");
+    const isPointedHere = !!pointedGroupId && (leaveOut ? posLeaveOutIds.has(pointedGroupId) : pointedGroupId === group.id);
     const extra = picked.reduce((sum, o) => sum + Number(o.price_delta), 0);
     const hints = picked
       .map((o) => tHint(o, locale, defaultLocale))
@@ -1725,7 +1773,7 @@ export function CustomizationSheet({
           ref={refs.inner}
           className={cn(
             "rounded-2xl transition-shadow duration-300",
-            pointedGroupId === group.id && "ring-2 ring-brand-500 ring-offset-4",
+            isPointedHere && "ring-2 ring-brand-500 ring-offset-4",
           )}
         >
           <button
@@ -1933,9 +1981,17 @@ export function CustomizationSheet({
     const sideLayout = planGroupLayout(sideGroups);
     return (
       <>
-        {posPlan.basics.map((group) =>
-          isPosFolded(group) ? renderPosFolded(group) : renderGroupBlock(group, posLayout),
-        )}
+        {posPlan.basics.map((group) => {
+          if (posLeaveOutIds.has(group.id)) {
+            if (group.id !== leaveOutKey) return null;
+            return isPosFolded(group) ? (
+              renderPosFolded(group)
+            ) : (
+              <Fragment key={group.id}>{posLeaveOut.map((g) => renderGroupBlock(g, leaveOutLayout))}</Fragment>
+            );
+          }
+          return isPosFolded(group) ? renderPosFolded(group) : renderGroupBlock(group, posLayout);
+        })}
         {posPlan.addons.length > 0 && (
           <div className="px-5 pt-4">
             <div className="border-t border-gray-100 pt-4 mb-3">
