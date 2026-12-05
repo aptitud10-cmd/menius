@@ -215,6 +215,15 @@ CREATE TABLE public.driver_pairings (
   created_at timestamp with time zone NOT NULL DEFAULT now()
 );
 
+CREATE TABLE public.driver_push_tokens (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  driver_id uuid NOT NULL,
+  expo_token text NOT NULL UNIQUE CHECK (char_length(expo_token) <= 200),
+  platform text NOT NULL CHECK (platform = ANY (ARRAY['android'::text, 'ios'::text])),
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  updated_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
 CREATE TABLE public.drivers (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   restaurant_id uuid NOT NULL,
@@ -523,7 +532,10 @@ CREATE TABLE public.orders (
   kitchen_stations_done uuid[] NOT NULL DEFAULT '{}'::uuid[],
   driver_issue text CHECK (driver_issue = ANY (ARRAY['no_answer'::text, 'cant_find'::text, 'skipped'::text, 'failed'::text])),
   driver_issue_at timestamp with time zone,
-  delivery_proof text CHECK (delivery_proof = ANY (ARRAY['photo'::text, 'hand'::text]))
+  delivery_proof text CHECK (delivery_proof = ANY (ARRAY['photo'::text, 'hand'::text])),
+  driver_accepted_at timestamp with time zone,
+  driver_declined_at timestamp with time zone,
+  driver_declined_name text
 );
 
 CREATE TABLE public.device_pairings (

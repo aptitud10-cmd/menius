@@ -152,6 +152,13 @@ const ES = {
   driverAtDoor: 'En la puerta',
   routeStop: (n: number, of: number) => `parada ${n} de ${of}`,
   driverWaiting: (name: string) => `Esperando a ${name}`,
+  // "Te asignaron" en la app del repartidor: todavía no tocó Aceptar / ya aceptó / dijo que no.
+  driverOffered: (name: string) => `Esperando que ${name} acepte`,
+  driverAccepted: (name: string) => `${name} aceptó · lo esperan`,
+  driverDeclined: (name: string) => `${name} no puede llevarlo · asigna otro`,
+  driverNotified: (name: string) => `Le avisamos a ${name} en su app`,
+  driverNoDevice: (name: string) => `${name} no tiene la app abierta en su teléfono: no le llegó el aviso`,
+  driverPushFailed: (name: string) => `No se pudo avisar a ${name}. Intenta de nuevo.`,
   // Lo que el repartidor marcó en "Problema" (su página).
   driverIssue: (k: string) => ({
     no_answer: 'El cliente no contesta',
@@ -361,6 +368,12 @@ const EN: Dict = {
   driverAtDoor: 'At the door',
   routeStop: (n: number, of: number) => `stop ${n} of ${of}`,
   driverWaiting: (name: string) => `Waiting for ${name}`,
+  driverOffered: (name: string) => `Waiting for ${name} to accept`,
+  driverAccepted: (name: string) => `${name} accepted · on the way in`,
+  driverDeclined: (name: string) => `${name} can't take it · assign someone else`,
+  driverNotified: (name: string) => `${name} was notified in the app`,
+  driverNoDevice: (name: string) => `${name} doesn't have the app open on their phone: no alert sent`,
+  driverPushFailed: (name: string) => `Couldn't notify ${name}. Try again.`,
   driverIssue: (k: string) => ({
     no_answer: "Customer doesn't answer",
     cant_find: "Can't find the address",

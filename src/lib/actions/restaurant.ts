@@ -26,6 +26,7 @@ import { ALL_STATUSES, canTransition } from "@/lib/order-state";
 import { isSale, SALE_FIELDS } from "@/lib/sales";
 import { getStartOfDayUTC } from "@/lib/date-utils";
 import { broadcastOrderUpdate } from "@/lib/realtime/broadcast-order";
+import { sendDriverOfferPush, type DriverPushResult } from "@/lib/notifications/driver-push";
 import { nextCutoffInstant } from "@/lib/daily-menu";
 import { BUSY_CHOICES, BUSY_DURATION_MIN } from "@/lib/busy-mode";
 import { isReservedSlug } from "@/lib/reserved-slugs";
@@ -2527,10 +2528,18 @@ export async function assignDriver(
   // Read current status so we can broadcast the right value after update
   const { data: current } = await supabase
     .from("orders")
-    .select("status, driver_name, driver_tracking_token, driver_token_expires_at, delivery_failure_reason")
+    .select("status, driver_name, driver_id, driver_accepted_at, order_number, delivery_address, driver_tracking_token, driver_token_expires_at, delivery_failure_reason")
     .eq("id", orderId)
     .eq("restaurant_id", restaurantId)
     .maybeSingle();
+
+  // ¿Es el mismo repartidor que ya tenía? (re-tocar "Asignar" no le vuelve a
+  // pedir que acepte). Con driverId manda el id; sin él, el nombre.
+  const prev = current as { driver_id?: string | null; driver_accepted_at?: string | null; driver_name?: string | null } | null;
+  const sameDriver = !!driverName.trim() && !!prev && (
+    driverId ? prev.driver_id === driverId
+      : (prev.driver_name ?? "").trim().toLowerCase() === driverName.trim().toLowerCase()
+  );
 
   // Token del repartidor: ver chooseDriverToken (conserva el QR del ticket).
   const cur = current as CurrentDriverToken & { status?: string } | null;
@@ -2544,6 +2553,10 @@ export async function assignDriver(
     driver_tracking_token: token,
     driver_token_expires_at: tokenExpiresAt,
     updated_at: new Date().toISOString(),
+    // "No puedo" del anterior se borra al asignar; "Aceptó" solo si cambió el repartidor.
+    driver_declined_at: null,
+    driver_declined_name: null,
+    ...(sameDriver ? {} : { driver_accepted_at: null }),
     // Reset de GPS y progreso SOLO si cambió el repartidor (token nuevo). Si es
     // el mismo enlace —el repartidor que ya escaneó el QR y al que el cajero
     // recién le pone nombre— se conserva lo que ya marcó: antes se borraba y el
@@ -2607,6 +2620,20 @@ export async function assignDriver(
     void broadcastOrderUpdate(orderId, current.status);
   }
 
+  // "Te asignaron": suena en la app del repartidor del equipo. Se espera el
+  // resultado para que el Counter diga la verdad ("le avisamos" / "no tiene la
+  // app"). Nombre escrito a mano (sin driverId) = sin app: no hay a quién avisar.
+  let notified: DriverPushResult | null = null;
+  if (driverId && !(sameDriver && prev?.driver_accepted_at)) {
+    const cur2 = current as { order_number?: string | null; delivery_address?: string | null } | null;
+    notified = await sendDriverOfferPush(driverId, {
+      orderId,
+      orderNumber: cur2?.order_number ?? null,
+      address: cur2?.delivery_address ?? null,
+      restaurantName: null,
+    });
+  }
+
   const appUrl = (
     process.env.NEXT_PUBLIC_APP_URL ?? "https://menius.app"
   ).replace(/\/$/, "");
@@ -2617,6 +2644,7 @@ export async function assignDriver(
     success: true,
     trackingToken: token,
     trackingUrl: baseTrackingUrl,
+    notified,
   };
 }
 

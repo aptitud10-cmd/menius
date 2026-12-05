@@ -1479,11 +1479,17 @@ export function CounterView({
       const newToken = (res as any)?.trackingToken ?? driverModal.trackingToken;
       setDriverModal(prev => prev ? { ...prev, trackingToken: newToken, outWith: null } : null);
       setDriverName(''); setDriverPhone(''); setSelectedDriverId(null);
-      showSuccess(t.en ? 'Driver assigned' : 'Repartidor asignado');
+      // Decir la verdad: solo "le avisamos" si el aviso salió a su teléfono.
+      const who = driverName.trim();
+      const notified = (res as { notified?: 'sent' | 'no_device' | 'failed' | null })?.notified ?? null;
+      if (notified === 'sent') showSuccess(T.driverNotified(who));
+      else if (notified === 'no_device') showError(T.driverNoDevice(who));
+      else if (notified === 'failed') showError(T.driverPushFailed(who));
+      else showSuccess(t.en ? 'Driver assigned' : 'Repartidor asignado');
     } catch {
       showError(t.en ? 'Unexpected error' : 'Error inesperado');
     } finally { setAssigningDriver(false); }
-  }, [driverModal, driverName, driverPhone, selectedDriverId, confirmReassign, t]);
+  }, [driverModal, driverName, driverPhone, selectedDriverId, confirmReassign, t, T]);
 
   const doPause = useCallback(async (mins: number) => {
     // 9999 = "Hasta mañana": lo calcula el servidor con el corte del restaurante

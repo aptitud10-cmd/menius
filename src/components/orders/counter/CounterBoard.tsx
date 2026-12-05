@@ -129,13 +129,23 @@ export function canMarkNoShow(order: Order): boolean {
 function driverInfo(order: Order, T: CounterText, routeStop?: { stop: number; of: number }): { text: string; moving: boolean; issue: boolean } | null {
   if (order.order_type !== 'delivery') return null;
   if (['delivered', 'completed', 'cancelled'].includes(order.status)) return null;
-  const o = order as Order & { driver_picked_up_at?: string | null; driver_at_door_at?: string | null; driver_issue?: string | null };
+  const o = order as Order & {
+    driver_picked_up_at?: string | null; driver_at_door_at?: string | null; driver_issue?: string | null;
+    driver_id?: string | null; driver_accepted_at?: string | null; driver_declined_name?: string | null;
+  };
+  // Dijo "No puedo" en la app: el pedido quedó sin repartidor, en rojo hasta que asignen otro.
+  if (!order.driver_name && o.driver_declined_name && !o.driver_picked_up_at && !o.driver_at_door_at) {
+    return { text: T.driverDeclined(shortName(o.driver_declined_name, o.driver_declined_name)), moving: false, issue: true };
+  }
   // Repartidor que escaneó el QR sin que lo asignaran en la tablet: no tiene
   // nombre, pero sus marcas (recogí / en la puerta) sí — antes no se veía.
   if (!order.driver_name && !o.driver_picked_up_at && !o.driver_at_door_at) return null;
   const name = order.driver_name ? shortName(order.driver_name, order.driver_name) : T.driver;
   const base = o.driver_at_door_at ? `${T.driverAtDoor} · ${name}`
     : o.driver_picked_up_at || order.status === 'out_for_delivery' ? `${T.driverOnWay} · ${name}`
+    // Del equipo (con app): primero tiene que aceptar.
+    : o.driver_id && !o.driver_accepted_at ? T.driverOffered(name)
+    : o.driver_id && o.driver_accepted_at ? T.driverAccepted(name)
     : T.driverWaiting(name);
   // Problema marcado por el repartidor: manda sobre "en camino / en la puerta".
   const issueText = o.driver_issue ? T.driverIssue(o.driver_issue) || undefined : undefined;
