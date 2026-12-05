@@ -68,7 +68,7 @@ export async function GET(req: NextRequest) {
   const { data: orders, error: ordersError } = await supabase
     .from("orders")
     .select(
-      "id, order_number, delivery_address, customer_name, customer_phone, status, driver_tracking_token, driver_accepted_at, restaurants(name)",
+      "id, order_number, delivery_address, customer_name, customer_phone, status, driver_tracking_token, driver_offered_at, driver_accepted_at, driver_picked_up_at, restaurants(name)",
     )
     .eq("driver_id", driver.id)
     .not("status", "in", '("delivered","cancelled")')
@@ -97,8 +97,12 @@ export async function GET(req: NextRequest) {
     customerPhone: o.customer_phone ?? null,
     status: o.status,
     driverTrackingToken: o.driver_tracking_token ?? null,
-    // null = todavía no tocó "Aceptar" en "Te asignaron".
     acceptedAt: o.driver_accepted_at ?? null,
+    // "Te asignaron" esperando respuesta: le llegó el aviso, no aceptó y no lo
+    // recogió (elegirse en "¿Quién eres?" de la web o escanear no es oferta).
+    offerPending:
+      !!o.driver_offered_at && !o.driver_accepted_at && !o.driver_picked_up_at &&
+      o.status !== "completed",
     restaurantName:
       (o as unknown as { restaurants: { name: string } | null }).restaurants
         ?.name ?? null,

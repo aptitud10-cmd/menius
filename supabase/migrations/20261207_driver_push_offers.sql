@@ -6,6 +6,9 @@
 --    lee/escribe el servidor (service role): RLS activada y SIN políticas.
 --    Un teléfono = un token; si el teléfono se vincula a otro repartidor, la
 --    fila se reasigna (expo_token es único).
+--  · orders.driver_offered_at: el aviso le LLEGÓ (Expo lo aceptó). Solo con
+--    esto la app muestra "Te asignaron" y el Counter "Esperando que acepte";
+--    sin aviso (sin app, versión vieja, QR web) se sigue como antes.
 --  · orders.driver_accepted_at: el repartidor tocó "Aceptar".
 --  · orders.driver_declined_at / driver_declined_name: tocó "No puedo". El
 --    pedido queda sin repartidor y el Counter muestra "<nombre> no puede".
@@ -28,6 +31,7 @@ ALTER TABLE public.driver_push_tokens ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.driver_push_tokens FROM anon, authenticated;
 
 ALTER TABLE public.orders
+  ADD COLUMN IF NOT EXISTS driver_offered_at timestamp with time zone,
   ADD COLUMN IF NOT EXISTS driver_accepted_at timestamp with time zone,
   ADD COLUMN IF NOT EXISTS driver_declined_at timestamp with time zone,
   ADD COLUMN IF NOT EXISTS driver_declined_name text;

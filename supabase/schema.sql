@@ -533,6 +533,7 @@ CREATE TABLE public.orders (
   driver_issue text CHECK (driver_issue = ANY (ARRAY['no_answer'::text, 'cant_find'::text, 'skipped'::text, 'failed'::text])),
   driver_issue_at timestamp with time zone,
   delivery_proof text CHECK (delivery_proof = ANY (ARRAY['photo'::text, 'hand'::text])),
+  driver_offered_at timestamp with time zone,
   driver_accepted_at timestamp with time zone,
   driver_declined_at timestamp with time zone,
   driver_declined_name text

@@ -131,7 +131,7 @@ function driverInfo(order: Order, T: CounterText, routeStop?: { stop: number; of
   if (['delivered', 'completed', 'cancelled'].includes(order.status)) return null;
   const o = order as Order & {
     driver_picked_up_at?: string | null; driver_at_door_at?: string | null; driver_issue?: string | null;
-    driver_id?: string | null; driver_accepted_at?: string | null; driver_declined_name?: string | null;
+    driver_id?: string | null; driver_offered_at?: string | null; driver_accepted_at?: string | null; driver_declined_name?: string | null;
   };
   // Dijo "No puedo" en la app: el pedido quedó sin repartidor, en rojo hasta que asignen otro.
   if (!order.driver_name && o.driver_declined_name && !o.driver_picked_up_at && !o.driver_at_door_at) {
@@ -143,9 +143,10 @@ function driverInfo(order: Order, T: CounterText, routeStop?: { stop: number; of
   const name = order.driver_name ? shortName(order.driver_name, order.driver_name) : T.driver;
   const base = o.driver_at_door_at ? `${T.driverAtDoor} · ${name}`
     : o.driver_picked_up_at || order.status === 'out_for_delivery' ? `${T.driverOnWay} · ${name}`
-    // Del equipo (con app): primero tiene que aceptar.
-    : o.driver_id && !o.driver_accepted_at ? T.driverOffered(name)
+    // Del equipo: le llegó "Te asignaron" y todavía no respondió / ya aceptó.
+    // Sin aviso (sin app, versión vieja) queda en "esperando" como antes.
     : o.driver_id && o.driver_accepted_at ? T.driverAccepted(name)
+    : o.driver_id && o.driver_offered_at ? T.driverOffered(name)
     : T.driverWaiting(name);
   // Problema marcado por el repartidor: manda sobre "en camino / en la puerta".
   const issueText = o.driver_issue ? T.driverIssue(o.driver_issue) || undefined : undefined;

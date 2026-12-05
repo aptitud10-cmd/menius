@@ -2528,7 +2528,7 @@ export async function assignDriver(
   // Read current status so we can broadcast the right value after update
   const { data: current } = await supabase
     .from("orders")
-    .select("status, driver_name, driver_id, driver_accepted_at, order_number, delivery_address, driver_tracking_token, driver_token_expires_at, delivery_failure_reason")
+    .select("status, driver_name, driver_id, driver_accepted_at, driver_picked_up_at, order_number, delivery_address, driver_tracking_token, driver_token_expires_at, delivery_failure_reason")
     .eq("id", orderId)
     .eq("restaurant_id", restaurantId)
     .maybeSingle();
@@ -2546,6 +2546,13 @@ export async function assignDriver(
   const { token, expiresAt: tokenExpiresAt, reused } = chooseDriverToken(driverName, cur, () => crypto.randomUUID());
   const oldToken = cur?.driver_tracking_token ?? null;
 
+  // "Te asignaron" solo si hay algo que aceptar: repartidor del equipo, pedido
+  // abierto y que no lo tenga ya (aceptado, o recogido con el mismo enlace).
+  const pickedUp = reused && !!(current as { driver_picked_up_at?: string | null } | null)?.driver_picked_up_at;
+  const closed = ["delivered", "completed", "cancelled"].includes(current?.status ?? "");
+  const offer = !!driverId && !closed && !pickedUp && !(sameDriver && prev?.driver_accepted_at);
+  const nowIso = new Date().toISOString();
+
   const updatePayload: Record<string, unknown> = {
     driver_name: driverName.trim() || null,
     driver_phone: driverPhone.trim() || null,
@@ -2556,7 +2563,9 @@ export async function assignDriver(
     // "No puedo" del anterior se borra al asignar; "Aceptó" solo si cambió el repartidor.
     driver_declined_at: null,
     driver_declined_name: null,
-    ...(sameDriver ? {} : { driver_accepted_at: null }),
+    ...(sameDriver ? {} : { driver_accepted_at: null, driver_offered_at: null }),
+    // Se marca ANTES del aviso: cuando suena, la app ya la ve. Si no sale, se deshace abajo.
+    ...(offer ? { driver_offered_at: nowIso } : {}),
     // Reset de GPS y progreso SOLO si cambió el repartidor (token nuevo). Si es
     // el mismo enlace —el repartidor que ya escaneó el QR y al que el cajero
     // recién le pone nombre— se conserva lo que ya marcó: antes se borraba y el
@@ -2624,7 +2633,7 @@ export async function assignDriver(
   // resultado para que el Counter diga la verdad ("le avisamos" / "no tiene la
   // app"). Nombre escrito a mano (sin driverId) = sin app: no hay a quién avisar.
   let notified: DriverPushResult | null = null;
-  if (driverId && !(sameDriver && prev?.driver_accepted_at)) {
+  if (offer && driverId) {
     const cur2 = current as { order_number?: string | null; delivery_address?: string | null } | null;
     notified = await sendDriverOfferPush(driverId, {
       orderId,
@@ -2632,6 +2641,17 @@ export async function assignDriver(
       address: cur2?.delivery_address ?? null,
       restaurantName: null,
     });
+    // Sin aviso no hay oferta: el Counter no se queda en "Esperando que acepte"
+    // y la app (si está abierta) lo muestra como asignado, igual que antes.
+    if (notified !== "sent") {
+      await supabase
+        .from("orders")
+        .update({ driver_offered_at: null })
+        .eq("id", orderId)
+        .eq("restaurant_id", restaurantId)
+        .eq("driver_id", driverId)
+        .is("driver_accepted_at", null);
+    }
   }
 
   const appUrl = (

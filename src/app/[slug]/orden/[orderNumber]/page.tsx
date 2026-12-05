@@ -98,6 +98,8 @@ export default async function OrderTrackingPage(props: PageProps) {
           driver_tracking_token: _omit, customer_token: _omit2, idempotency_key: _ik, batch_id: _b, batch_seq: _s,
           incident: _inc, delivery_failure_reason: _dfr, payment_breakdown: _pb, customer_coming_at: _cca, shift_id: _sh,
           driver_issue: _di, driver_issue_at: _dia, delivery_proof: _dp,
+          // "Te asignaron": quién rechazó y cuándo es interno del restaurante.
+          driver_offered_at: _dof, driver_accepted_at: _dac, driver_declined_at: _dda, driver_declined_name: _ddn,
           ...safeOrder
         } = orderData as any;
         const stopsAheadN = authorized ? await fetchStopsAhead(adminDb, orderData as any) : 0;

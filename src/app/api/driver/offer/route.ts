@@ -5,7 +5,10 @@
  *  · accept  → driver_accepted_at. Devuelve el token del pedido para sumarlo al viaje.
  *  · decline → el pedido queda SIN repartidor y el Counter ve "<nombre> no puede".
  *    El token del ticket NO cambia: el QR impreso sigue sirviendo para el próximo.
- *    Solo antes de aceptar: después ya está en su viaje y se usa "Problema".
+ *    Solo con una oferta real (driver_offered_at) y antes de aceptar/recoger:
+ *    después ya está en su viaje y se usa "Problema".
+ *    Trade-off aceptado: el que rechazó conoce el token (lo vio en su lista) y
+ *    sigue siendo válido hasta que el pedido se entregue; es del mismo equipo.
  *
  * Las dos escrituras son condicionales (driver_id = yo, sin recoger): si el
  * Counter lo reasignó en el medio, responde 409 y la app lo saca de la lista.
@@ -64,6 +67,7 @@ export async function POST(req: NextRequest) {
       driver_name: null,
       driver_phone: null,
       driver_assigned_at: null,
+      driver_offered_at: null,
       driver_accepted_at: null,
       driver_declined_at: now,
       driver_declined_name: me.driver.name,
@@ -72,6 +76,7 @@ export async function POST(req: NextRequest) {
     .eq('id', orderId)
     .eq('driver_id', me.driver.id)
     .eq('restaurant_id', me.driver.restaurantId)
+    .not('driver_offered_at', 'is', null)
     .is('driver_accepted_at', null)
     .is('driver_picked_up_at', null)
     .not('status', 'in', CLOSED)
