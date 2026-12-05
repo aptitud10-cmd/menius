@@ -520,7 +520,10 @@ CREATE TABLE public.orders (
   batch_id uuid,
   batch_seq smallint,
   incident text CHECK (incident = ANY (ARRAY['not_received'::text, 'not_paid'::text])),
-  kitchen_stations_done uuid[] NOT NULL DEFAULT '{}'::uuid[]
+  kitchen_stations_done uuid[] NOT NULL DEFAULT '{}'::uuid[],
+  driver_issue text CHECK (driver_issue = ANY (ARRAY['no_answer'::text, 'cant_find'::text, 'skipped'::text, 'failed'::text])),
+  driver_issue_at timestamp with time zone,
+  delivery_proof text CHECK (delivery_proof = ANY (ARRAY['photo'::text, 'hand'::text]))
 );
 
 CREATE TABLE public.device_pairings (

@@ -18,12 +18,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Loader2, ScanLine, X, AlertTriangle, UserRound } from 'lucide-react';
-import { DRIVER_C as C, money } from '@/components/orders/counter/ui';
+import { Check, Loader2, ScanLine, X, AlertTriangle, UserRound, Store, Banknote } from 'lucide-react';
+import { money } from '@/components/orders/counter/ui';
 import { MAX_ROUTE_ORDERS } from '@/lib/orders/driver-route';
 import { DriverTrackClient, queueStatusAction, type RouteCtx } from './DriverTrackClient';
 import { QrScanner } from './QrScanner';
 import { shortOrderNumber } from '@/lib/orders/short-number';
+import { DriverThemeProvider, palette, useNight, useP, type Palette } from './driver-theme';
+import { MapScreen, PlainScreen, Chip, K, SecBtn, PrimaryBtn, Slide, parsePayWith } from './driver-ui';
 
 const STORE_KEY = 'menius-driver-route-v1';
 const ME_KEY = 'menius-driver-me-v1';
@@ -48,15 +50,24 @@ type Stop = {
   claimed: boolean;
   delivered: boolean;
   cancelled: boolean;
+  /** Marcó "No pude entregar": vuelve con la bolsa, sale del viaje. */
+  failed?: boolean;
+  /** Cómo lo entregó (foto en la puerta / en la mano). */
+  proof?: 'photo' | 'hand' | null;
   /** Su QR ya no sirve (reasignado a otro repartidor, vencido): sale del viaje. */
   gone?: boolean;
   lat: number | null;
   lng: number | null;
   restaurantName: string | null;
+  restLat: number | null;
+  restLng: number | null;
+  itemCount: number;
+  /** Con qué billete paga el cliente (para llevar el cambio). */
+  bill: number | 'exact' | null;
 };
 
 const shortNum = (n: string | null | undefined) => `#${shortOrderNumber(n, '—')}`;
-const isDone = (s: Stop | undefined) => !!s && (s.delivered || s.cancelled || !!s.gone);
+const isDone = (s: Stop | undefined) => !!s && (s.delivered || s.cancelled || !!s.gone || !!s.failed);
 /** Sumar solo si los tickets anteriores se escanearon hace poco (mismo viaje). */
 const MERGE_WINDOW_MS = 30 * 60 * 1000;
 
@@ -76,7 +87,7 @@ const writeRoute = (tokens: string[]) => writeJSON(STORE_KEY, { tokens, at: Date
 const goneStop = (token: string): Stop => ({
   token, restaurantId: null, orderNumber: null, customerName: null, address: null, total: 0, currency: 'USD',
   collectCash: false, status: 'gone', pickedUp: false, claimed: false, delivered: false, cancelled: false, gone: true, restaurantName: null,
-  lat: null, lng: null,
+  lat: null, lng: null, restLat: null, restLng: null, itemCount: 0, bill: null,
 });
 const num = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 
@@ -102,9 +113,15 @@ async function fetchStop(token: string): Promise<Stop | null> {
       claimed: !!d.driverPickedUpAt || closed,
       delivered: !!d.driverDeliveredAt || closed,
       cancelled: d.orderStatus === 'cancelled',
+      failed: !closed && d.driverIssue === 'failed',
+      proof: d.deliveryProof === 'photo' || d.deliveryProof === 'hand' ? d.deliveryProof : null,
       restaurantName: d.restaurantName ?? null,
       lat: num(d.deliveryLat),
       lng: num(d.deliveryLng),
+      restLat: num(d.restaurantLat),
+      restLng: num(d.restaurantLng),
+      itemCount: Array.isArray(d.items) ? (d.items as { qty?: number }[]).reduce((n, i) => n + Number(i.qty ?? 1), 0) : 0,
+      bill: parsePayWith(d.notes).bill,
     };
   } catch { return null; }
 }
@@ -378,7 +395,15 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
     busyRef.current = false;
   }, [route, stops, commit, loadStops, en]);
 
-  const openScanner = () => { setScanMsg(null); setScanOpen(true); };
+  const [scanFresh, setScanFresh] = useState(false);
+  const openScanner = () => { setScanMsg(null); setScanFresh(false); setScanOpen(true); };
+  // Entregado / viaje terminado: el próximo ticket arranca un viaje nuevo.
+  const openFreshScanner = () => { setScanMsg(null); setScanFresh(true); setScanOpen(true); };
+  const startFresh = useCallback((t: string) => {
+    setScanOpen(false);
+    writeRoute([t]);
+    router.replace(`/driver/track/${t}${en ? '?lang=en' : ''}`);
+  }, [router, en]);
 
   // Deja el viaje viejo y arranca uno nuevo con el ticket que abrió. Los pedidos
   // viejos no se cierran (eso lo hace el mostrador): solo salen de la ruta, así
@@ -451,11 +476,15 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
   const current = route?.find((t) => !isDone(stops[t])) ?? null;
   const currentIndex = route && current ? route.indexOf(current) : -1;
 
-  const onStopDone = useCallback(async () => {
+  // `failed`: "No pude entregar". Sin señal (o con el aviso todavía en la cola)
+  // el servidor no lo sabe aún: no se puede suponer "entregado", porque su
+  // efectivo entraría a la caja.
+  const onStopDone = useCallback(async (outcome?: 'failed') => {
     if (!current) return;
     const [s] = await loadStops([current]);
     if (!s || !isDone(s)) {
-      setStops((prev) => (prev[current] ? { ...prev, [current]: { ...prev[current], delivered: true } } : prev));
+      const mark = outcome === 'failed' ? { failed: true } : { delivered: true };
+      setStops((prev) => (prev[current] ? { ...prev, [current]: { ...prev[current], ...mark } } : prev));
     }
   }, [current, loadStops]);
 
@@ -498,32 +527,41 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
 
   // ───────────────────────── Render ─────────────────────────
 
-  if (!route) return <Spinner />;
+  const first0 = route ? stops[route[0]] : undefined;
+  const night = useNight(first0?.restLat ?? first0?.lat, first0?.restLng ?? first0?.lng);
+  const P = palette(night);
+
+  if (!route) return <Spinner P={P} />;
   const r = route;
   const first = stops[r[0]];
   const notLeft = r.every((t) => !stops[t]?.pickedUp);
   // "¿Quién eres?" también si el mostrador lo despachó antes de que nadie lo reclamara.
   const unclaimed = r.every((t) => !stops[t]?.claimed);
+  const restPin = first?.restLat != null && first?.restLng != null ? { lat: first.restLat, lng: first.restLng } : null;
 
   // ¿Quién eres? — antes de salir, una sola vez en este teléfono.
   // Mientras se averigua si hay un solo repartidor (entonces no se pregunta).
   if (askWho && !askedByHandRef.current && (team === null || team.length === 1) && unclaimed && first && !isDone(first)) {
-    return <Spinner />;
+    return <Spinner P={P} />;
   }
   if (askWho && unclaimed && first && !isDone(first)) {
-    return <WhoAreYou en={en} restaurantName={first.restaurantName} team={team} onPick={chooseMe} />;
+    return (
+      <DriverThemeProvider value={P}>
+        <WhoAreYou en={en} restaurantName={first.restaurantName} team={team} onPick={chooseMe} restPin={restPin} />
+      </DriverThemeProvider>
+    );
   }
 
   const scanner = scanOpen && (
-    <QrScanner en={en} onToken={onScan} onClose={() => { setScanOpen(false); setScanMsg(null); }} message={scanMsg}
-      items={r.map((t) => shortNum(stops[t]?.orderNumber))} />
+    <QrScanner en={en} onToken={scanFresh ? startFresh : onScan} onClose={() => { setScanOpen(false); setScanMsg(null); }} message={scanMsg}
+      items={scanFresh ? [] : r.map((t) => shortNum(stops[t]?.orderNumber))} />
   );
 
   // Aviso arriba (se sumó / no se pudo / va en el próximo viaje). Se cierra solo o tocándolo.
   const toast = joinedNote && (
     <button type="button" onClick={() => setJoinedNote(null)} role="status"
       className="fixed inset-x-3 z-80 max-w-md mx-auto flex items-start gap-2 rounded-2xl px-4 py-3 text-left text-[14px] font-bold shadow-lg"
-      style={{ top: 'max(0.75rem, env(safe-area-inset-top))', ...(joinedNote.tone === 'ok' ? { background: C.greenSoft, color: C.greenDeep } : { background: C.redSoft, color: C.red }) }}>
+      style={{ top: 'max(0.75rem, env(safe-area-inset-top))', ...(joinedNote.tone === 'ok' ? { background: P.paidBg, color: P.paidFg } : { background: P.redSoft, color: P.red }) }}>
       {joinedNote.tone === 'ok' ? <Check className="w-4 h-4 mt-0.5 shrink-0" strokeWidth={3} aria-hidden /> : <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden />}
       {joinedNote.text}
     </button>
@@ -533,48 +571,27 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
   const openOld = r.filter((t) => t !== token && !isDone(stops[t]));
   const blockedCard = blockedNew && openOld.length > 0 && (
     <>
-    <div className="fixed inset-0 z-79 bg-black/45" aria-hidden />
+    <div className="fixed inset-0 z-79" style={{ background: P.dim }} aria-hidden />
     <div role="alertdialog" aria-modal="true" aria-labelledby="drv-blocked-title"
-      className="fixed inset-x-3 z-80 max-w-md mx-auto rounded-2xl bg-white px-4 py-4 grid gap-3 shadow-xl"
-      style={{ top: 'max(0.75rem, env(safe-area-inset-top))', border: `1px solid ${C.line}` }}>
-      <p id="drv-blocked-title" className="flex items-start gap-2 text-[15px] font-bold" style={{ color: C.ink }}>
-        <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" style={{ color: C.orange }} aria-hidden />
+      className="fixed inset-x-3 z-80 max-w-md mx-auto rounded-3xl px-5 py-5 grid gap-3 shadow-xl"
+      style={{ top: 'max(0.75rem, env(safe-area-inset-top))', background: P.sheet, color: P.ink }}>
+      <p id="drv-blocked-title" className="flex items-start gap-2 text-[15px] font-bold">
+        <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" style={{ color: P.cashFg }} aria-hidden />
         {en
           ? `You still have a trip on the way: ${openOld.map((t) => shortNum(stops[t]?.orderNumber)).join(', ')} not delivered.`
           : `Todavía tienes un viaje en camino: ${openOld.map((t) => shortNum(stops[t]?.orderNumber)).join(', ')} sin entregar.`}
       </p>
-      <button type="button" onClick={() => setBlockedNew(false)}
-        className="h-12 rounded-2xl text-[15px] font-extrabold" style={{ background: C.ink, color: '#fff' }}>
-        {en ? 'Keep going with this trip' : 'Seguir con este viaje'}
-      </button>
-      <button type="button" onClick={startNewTrip}
-        className="h-12 rounded-2xl text-[15px] font-bold" style={{ border: `1px solid ${C.line}`, color: C.ink }}>
+      <PrimaryBtn onClick={() => setBlockedNew(false)}>{en ? 'Keep going with this trip' : 'Seguir con este viaje'}</PrimaryBtn>
+      <SecBtn onClick={startNewTrip}>
         {en
           ? `End that trip and start ${shortNum(stops[token]?.orderNumber)}`
           : `Terminar ese viaje y empezar ${shortNum(stops[token]?.orderNumber)}`}
-      </button>
-      <p className="text-[12.5px] font-semibold" style={{ color: C.sub }}>
+      </SecBtn>
+      <p className="text-[12.5px] font-semibold" style={{ color: P.sub }}>
         {en ? 'Orders you didn’t mark stay open for the counter to close.' : 'Los pedidos que no marcaste quedan abiertos para que los cierre el mostrador.'}
       </p>
     </div>
     </>
-  );
-
-  const whoLine = me && (
-    <p className="flex items-center justify-center gap-1.5 text-[13px] font-semibold" style={{ color: C.sub }}>
-      <UserRound className="w-4 h-4" aria-hidden />
-      {en ? `You're taking it, ${me.name}` : `Lo llevas tú, ${me.name}`}
-      <span aria-hidden>·</span>
-      <button type="button" onClick={askAgain} className="underline underline-offset-4">{en ? 'Not you?' : '¿No eres tú?'}</button>
-    </p>
-  );
-
-  const scanButton = (
-    <button type="button" onClick={openScanner}
-      className="h-14 rounded-2xl flex items-center justify-center gap-2 text-[16px] font-extrabold active:scale-[0.98] transition-transform"
-      style={{ background: C.ink, color: '#fff' }}>
-      <ScanLine className="w-5 h-5" aria-hidden /> {en ? 'Scan another ticket' : 'Escanear otro ticket'}
-    </button>
   );
 
   // Un solo pedido: la pantalla de siempre + escanear otro ticket.
@@ -585,7 +602,7 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
     return (
       <>
         <DriverTrackClient key={only} token={only} lang={lang} driver={me}
-          startExtra={canAdd ? <div className="grid gap-3 pt-1">{scanButton}{whoLine}</div> : whoLine} />
+          onScanAnother={canAdd ? openScanner : undefined} onNotMe={me ? askAgain : undefined} onScanNext={openFreshScanner} />
         {scanner}
         {blockedCard || toast}
       </>
@@ -599,35 +616,48 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
     const deliveredCash = r.filter((t) => stops[t].delivered && stops[t].collectCash);
     const cashTotal = deliveredCash.reduce((n, t) => n + stops[t].total, 0);
     const cur = stops[r[0]].currency;
-    const returned = r.filter((t) => stops[t].cancelled);
+    const returned = r.filter((t) => stops[t].cancelled || stops[t].failed);
+    const deliveredN = r.filter((t) => stops[t].delivered).length;
     return (
-      <Shell>
-        <main className="flex-1 w-full max-w-md mx-auto px-4 pt-8 pb-6 grid content-start gap-3">
-          <span className="w-16 h-16 rounded-full grid place-items-center justify-self-center" style={{ background: C.green, color: C.greenInk }}>
-            <Check className="w-8 h-8" strokeWidth={3} aria-hidden />
+      <DriverThemeProvider value={P}>
+        <PlainScreen>
+          <span className="w-[72px] h-[72px] rounded-full grid place-items-center shrink-0" style={{ background: P.green, color: P.greenInk }}>
+            <Check className="w-9 h-9" strokeWidth={3} aria-hidden />
           </span>
-          <h1 className="font-display text-[28px] font-extrabold tracking-tight text-center">{en ? 'Trip finished' : 'Viaje terminado'}</h1>
+          <div className="flex flex-col gap-1.5">
+            <h1 className="font-display text-[36px] font-extrabold leading-none tracking-tight">{en ? 'Trip finished' : 'Viaje terminado'}</h1>
+            <p className="text-[15px]" style={{ color: P.sub }}>
+              {[en ? `${deliveredN} deliver${deliveredN === 1 ? 'y' : 'ies'}` : `${deliveredN} entrega${deliveredN === 1 ? '' : 's'}`, en ? 'location off' : 'ubicación apagada'].join(' · ')}
+            </p>
+          </div>
           {cashTotal > 0 && (
-            <div className="rounded-2xl px-4 py-3" style={{ background: C.orangeSoft, color: C.orange }}>
-              <p className="text-[11px] font-bold uppercase tracking-[0.08em]">{en ? 'Hand in at the register' : 'Entrega en caja'}</p>
-              <p className="font-display text-[32px] font-extrabold leading-none tabular-nums mt-1">{money(cashTotal, cur)}</p>
+            <div className="flex items-center justify-between gap-3 rounded-2xl p-[18px]" style={{ background: P.cashBg, color: P.cashFg }}>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.08em]">{en ? 'Hand in at the register' : 'Entrega en caja'}</span>
+                <span className="font-display text-[40px] font-extrabold leading-none tracking-tight tabular-nums">{money(cashTotal, cur)}</span>
+              </div>
+              <Banknote className="w-[30px] h-[30px] shrink-0" aria-hidden />
             </div>
           )}
-          <ul className="rounded-2xl bg-white divide-y" style={{ border: `1px solid ${C.line}` }}>
+          <ul>
             {r.map((t) => {
               const s = stops[t];
               return (
-                <li key={t} className="px-4 py-3 flex items-center justify-between gap-3 text-[14px]">
-                  <span className="min-w-0">
-                    <b className="tabular-nums">{shortNum(s.orderNumber)}</b>
-                    <span style={{ color: C.sub }}> · {s.customerName}</span>
-                    <span className="block text-[12.5px] font-semibold" style={{ color: s.cancelled ? C.red : s.gone ? C.faint : C.greenDeep }}>
+                <li key={t} className="flex items-center justify-between gap-3 py-3.5 border-t" style={{ borderColor: P.line }}>
+                  <span className="min-w-0 flex flex-col gap-0.5">
+                    <span className="text-[15px] font-bold truncate">{shortNum(s.orderNumber)}{s.customerName ? ` · ${s.customerName}` : ''}</span>
+                    <span className="text-[13px] font-semibold" style={{ color: s.cancelled || s.failed ? P.red : s.gone ? P.faint : P.sub }}>
                       {s.cancelled ? (en ? 'Cancelled — bring the bag back' : 'Cancelado: devuelve la bolsa')
+                        : s.failed ? (en ? 'Not delivered — bring the bag back' : 'No entregado: devuelve la bolsa')
                         : s.gone ? (en ? 'No longer yours (reassigned)' : 'Ya no es tuyo (lo reasignaron)')
-                        : (en ? 'Delivered' : 'Entregado')}
+                        : [en ? 'Delivered' : 'Entregado',
+                           s.proof === 'hand' ? (en ? 'in hand' : 'en la mano') : s.proof === 'photo' ? (en ? 'photo at the door' : 'foto en la puerta') : null,
+                          ].filter(Boolean).join(' · ')}
                     </span>
                   </span>
-                  <span className="tabular-nums font-bold shrink-0" style={{ color: s.collectCash && s.delivered ? C.ink : C.faint }}>
+                  {/* Efectivo que NO se cobró (cancelado / no entregado): tachado, no va a caja. */}
+                  <span className={`tabular-nums shrink-0 text-[15px] font-extrabold ${s.collectCash && !s.delivered ? 'line-through' : ''}`}
+                    style={{ color: s.collectCash && s.delivered ? P.cashFg : s.collectCash ? P.faint : P.paidFg }}>
                     {s.collectCash ? money(s.total, s.currency) : (en ? 'Paid' : 'Pagado')}
                   </span>
                 </li>
@@ -635,16 +665,18 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
             })}
           </ul>
           {returned.length > 0 && (
-            <p className="flex items-start gap-2 rounded-2xl px-4 py-3 text-[13px] font-semibold" style={{ background: C.redSoft, color: C.red }}>
+            <p className="flex items-start gap-2 rounded-2xl px-4 py-3 text-[13px] font-semibold" style={{ background: P.redSoft, color: P.red }}>
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden />
-              {en ? 'Return the cancelled bags to the restaurant.' : 'Devuelve al restaurante las bolsas de los pedidos cancelados.'}
+              {returned.length === 1
+                ? (en ? 'Return that bag to the restaurant.' : 'Devuelve esa bolsa al restaurante.')
+                : (en ? 'Return those bags to the restaurant.' : 'Devuelve esas bolsas al restaurante.')}
             </p>
           )}
-          <p className="text-[13px] text-center mt-2" style={{ color: C.faint }}>
-            {en ? 'Your next trip starts by scanning its first ticket.' : 'El próximo viaje empieza escaneando su primer ticket.'}
-          </p>
-        </main>
-      </Shell>
+          <div className="flex-1" />
+          <PrimaryBtn onClick={openFreshScanner}><ScanLine className="w-5 h-5" aria-hidden />{en ? 'Scan the next ticket' : 'Escanear el próximo ticket'}</PrimaryBtn>
+        </PlainScreen>
+        {scanner}
+      </DriverThemeProvider>
     );
   }
 
@@ -661,140 +693,147 @@ export function DriverRouteClient({ token, lang }: { token: string; lang: string
   // Antes de salir: los tickets escaneados, en orden de entrega.
   const cashTotal = r.reduce((n, t) => n + (stops[t]?.collectCash ? stops[t].total : 0), 0);
   const cur = first?.currency ?? 'USD';
+  const stopPins = r.flatMap((t, i) => {
+    const s = stops[t];
+    return s?.lat != null && s?.lng != null ? [{ kind: 'num' as const, at: { lat: s.lat, lng: s.lng }, label: String(i + 1) }] : [];
+  });
+  const firstDest = first?.lat != null && first?.lng != null ? { lat: first.lat, lng: first.lng } : null;
   return (
-    <Shell>
-      <main className="flex-1 w-full max-w-md mx-auto px-4 pt-4 pb-4 grid content-start gap-3">
-        <header>
-          <p className="text-[12px] font-semibold" style={{ color: C.sub }}>
-            {[first?.restaurantName, cashTotal > 0 ? (en ? `collect ${money(cashTotal, cur)} total` : `cobrar ${money(cashTotal, cur)} en total`) : null].filter(Boolean).join(' · ')}
-          </p>
-          <h1 className="font-display text-[28px] font-extrabold leading-none tracking-tight">
-            {en ? `Your trip · ${r.length} orders` : `Tu viaje · ${r.length} pedidos`}
-          </h1>
-          <p className="text-[13px] mt-1.5" style={{ color: C.faint }}>
-            {en ? 'Delivered in the order you scanned them.' : 'Se entregan en el orden en que los escaneaste.'}
-          </p>
-        </header>
-
-        <ol className="grid gap-2">
+    <DriverThemeProvider value={P}>
+      <MapScreen
+        footer={(
+          <>
+            {error && <p className="text-[13px] font-semibold" style={{ color: P.red }}>{error}</p>}
+            <Slide tone="green" loading={busy || !loaded} onConfirm={() => void pickUpAll()}
+              label={en ? `Slide to leave with ${r.length}` : `Desliza para salir con ${r.length}`} />
+          </>
+        )}
+        map={{
+          pins: [...(restPin ? [{ kind: 'rest' as const, at: restPin }] : []), ...stopPins],
+          me: null, routeFrom: restPin, routeTo: firstDest, dashed: true,
+          fitKey: `trip-${r.join(',')}-${stopPins.length}-${!!restPin}`,
+        }}
+        top={(
+          <>
+            {first?.restaurantName ? <Chip><Store className="w-4 h-4 shrink-0" aria-hidden /><span className="truncate">{first.restaurantName}</span></Chip> : <span />}
+            {me && (
+              <Chip onClick={askAgain} label={en ? `${me.name} is taking it. Not you? Change` : `Lo llevas tú, ${me.name}. ¿No eres tú? Cambiar`}>
+                <UserRound className="w-4 h-4 shrink-0" aria-hidden /><span className="truncate">{me.name} · {en ? 'change' : 'cambiar'}</span>
+              </Chip>
+            )}
+          </>
+        )}
+        label={en ? 'Your trip' : 'Tu viaje'}>
+        <div className="flex justify-between items-end gap-3">
+          <div className="flex flex-col gap-1 min-w-0">
+            <K>{[en ? 'Your trip' : 'Tu viaje', me?.name].filter(Boolean).join(' · ')}</K>
+            <span className="font-display text-[30px] font-extrabold leading-none tracking-tight">{en ? `${r.length} orders` : `${r.length} pedidos`}</span>
+          </div>
+          {cashTotal > 0 && (
+            <div className="flex flex-col gap-1 items-end text-right shrink-0">
+              <K color={P.cashFg}>{en ? 'Collect in total' : 'Cobrar en total'}</K>
+              <span className="font-display text-[24px] font-extrabold leading-none tabular-nums" style={{ color: P.cashFg }}>{money(cashTotal, cur)}</span>
+            </div>
+          )}
+        </div>
+        <p className="text-[13px] -mt-1" style={{ color: P.faint }}>
+          {en ? 'Delivered in the order you scanned them.' : 'Se entregan en el orden en que los escaneaste.'}
+        </p>
+        <ol>
           {r.map((t, i) => {
             const s = stops[t];
+            const billTxt = s?.collectCash && s.bill != null
+              ? (s.bill === 'exact' ? (en ? 'pays exact' : 'paga justo') : s.bill > s.total ? (en ? `bring change for ${money(s.bill, s.currency)}` : `lleva cambio de ${money(s.bill, s.currency)}`) : null)
+              : null;
             return (
-              <li key={t} className="rounded-2xl bg-white p-3 pl-4 flex items-center gap-3" style={{ border: `1px solid ${C.line}` }}>
-                <span className="w-8 h-8 rounded-full grid place-items-center text-[14px] font-extrabold shrink-0" style={{ background: C.ink, color: '#fff' }}>{i + 1}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-bold truncate">{shortNum(s?.orderNumber)}{s?.customerName ? ` · ${s.customerName}` : ''}</span>
-                  <span className="block text-[13px] leading-snug" style={{ color: C.sub }}>{s?.address ?? '…'}</span>
-                  {s && (
-                    <span className="block text-[12.5px] font-bold mt-0.5" style={{ color: s.collectCash ? C.orange : C.greenDeep }}>
-                      {s.collectCash ? `${en ? 'Collect' : 'Cobrar'} ${money(s.total, s.currency)}` : (en ? 'Paid online' : 'Pagado online')}
-                    </span>
-                  )}
+              <li key={t} className="flex gap-3 items-start py-3 border-t" style={{ borderColor: P.line }}>
+                <span className="w-7 h-7 rounded-full grid place-items-center text-[13px] font-extrabold shrink-0" style={{ background: P.slideBg, color: P.slideFg }}>{i + 1}</span>
+                <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+                  <span className="text-[15px] font-bold">
+                    {shortNum(s?.orderNumber)}{s?.customerName ? ` · ${s.customerName.split(/\s+/)[0]}` : ''}
+                    {s && <> · <span style={{ color: s.collectCash ? P.cashFg : P.paidFg }}>{s.collectCash ? `${en ? 'collect' : 'cobrar'} ${money(s.total, s.currency)}` : (en ? 'paid' : 'pagado')}</span></>}
+                  </span>
+                  <span className="text-[13px] leading-snug" style={{ color: P.sub }}>
+                    {[s?.address ?? '…', s?.itemCount ? (en ? `${s.itemCount} item${s.itemCount === 1 ? '' : 's'}` : `${s.itemCount} artículo${s.itemCount === 1 ? '' : 's'}`) : null, billTxt].filter(Boolean).join(' · ')}
+                  </span>
                 </span>
                 <button type="button" aria-label={en ? `Remove ${shortNum(s?.orderNumber)} from the trip` : `Quitar ${shortNum(s?.orderNumber)} del viaje`}
                   onClick={() => remove(t)}
-                  className="w-11 h-11 rounded-xl grid place-items-center shrink-0 active:scale-95 transition-transform"
-                  style={{ border: `1px solid ${C.line}`, color: C.sub }}>
-                  <X className="w-4 h-4" aria-hidden />
+                  className="w-11 h-11 -mt-2 -mr-2.5 grid place-items-center shrink-0" style={{ color: P.faint }}>
+                  <X className="w-[18px] h-[18px]" aria-hidden />
                 </button>
               </li>
             );
           })}
         </ol>
-
-        {r.length < MAX_ROUTE_ORDERS && scanButton}
-        {whoLine}
-        {error && <p className="text-[13px] font-semibold" style={{ color: C.red }}>{error}</p>}
-      </main>
-      <Dock>
-        <BigButton onClick={pickUpAll} loading={busy || !loaded}>
-          {en ? `Leave with ${r.length} orders` : `Salir con ${r.length} pedidos`}
-        </BigButton>
-      </Dock>
+        {r.length < MAX_ROUTE_ORDERS && <SecBtn onClick={openScanner}><ScanLine className="w-5 h-5" aria-hidden />{en ? 'Scan another ticket' : 'Escanear otro ticket'}</SecBtn>}
+      </MapScreen>
       {scanner}
       {toast}
-    </Shell>
+    </DriverThemeProvider>
   );
 }
 
 // ── ¿Quién eres? ──
 
-function WhoAreYou({ en, restaurantName, team, onPick }: {
+function WhoAreYou({ en, restaurantName, team, onPick, restPin }: {
   en: boolean;
   restaurantName: string | null;
   team: TeamMember[] | null;
   onPick: (m: { id: string | null; name: string }) => void;
+  restPin: { lat: number; lng: number } | null;
 }) {
+  const P = useP();
   const [typed, setTyped] = useState('');
   return (
-    <Shell>
-      <main className="flex-1 w-full max-w-md mx-auto px-4 pt-8 pb-4 grid content-start gap-4">
-        <div>
-          <p className="text-[12px] font-semibold" style={{ color: C.sub }}>{restaurantName}</p>
-          <h1 className="font-display text-[30px] font-extrabold leading-tight tracking-tight">{en ? 'Who are you?' : '¿Quién eres?'}</h1>
-          <p className="text-[14px] mt-1" style={{ color: C.sub }}>
-            {en ? 'The customer will see your name. We only ask once on this phone.' : 'El cliente verá tu nombre. Solo se pregunta una vez en este teléfono.'}
-          </p>
-        </div>
-        {team === null ? (
-          <Loader2 className="w-6 h-6 animate-spin justify-self-center" style={{ color: C.sub }} aria-hidden />
-        ) : team.length > 0 && (
-          <div className="grid gap-2">
-            {team.map((d) => (
-              <button key={d.id} type="button" onClick={() => onPick({ id: d.id, name: d.name })}
-                className="h-16 rounded-2xl bg-white px-4 flex items-center gap-3 text-[18px] font-extrabold text-left active:scale-[0.98] transition-transform"
-                style={{ border: `1px solid ${C.line}` }}>
-                <span className="w-10 h-10 rounded-full grid place-items-center text-[16px] font-extrabold" style={{ background: C.ink, color: '#fff' }} aria-hidden>
-                  {d.name.slice(0, 1).toUpperCase()}
-                </span>
-                {d.name}
-              </button>
-            ))}
-          </div>
-        )}
-        <form className="grid gap-2" onSubmit={(e) => { e.preventDefault(); onPick({ id: null, name: typed }); }}>
-          <label htmlFor="drv-name" className="text-[13px] font-bold" style={{ color: C.sub }}>
-            {team && team.length > 0 ? (en ? 'Not on the list? Type your name' : '¿No estás en la lista? Escribe tu nombre') : (en ? 'Your name' : 'Tu nombre')}
-          </label>
-          <div className="flex gap-2">
-            <input id="drv-name" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={60} autoComplete="given-name"
-              placeholder={en ? 'e.g. Carlos' : 'Ej. Carlos'}
-              className="flex-1 min-w-0 h-14 rounded-2xl bg-white px-4 text-[16px] font-semibold outline-hidden" style={{ border: `1px solid ${C.line}` }} />
-            <button type="submit" disabled={!typed.trim()} className="h-14 px-5 rounded-2xl text-[16px] font-extrabold disabled:opacity-40" style={{ background: C.ink, color: '#fff' }}>
-              {en ? 'Go' : 'Listo'}
+    <MapScreen dim label={en ? 'Who are you?' : '¿Quién eres?'}
+      map={{ pins: restPin ? [{ kind: 'rest', at: restPin }] : [], me: null, routeFrom: null, routeTo: null, fitKey: 'who' }}>
+      {restaurantName && <K>{restaurantName}</K>}
+      <h1 className="font-display text-[30px] font-extrabold leading-[1.05] tracking-tight -mt-1">{en ? 'Who is taking this order?' : '¿Quién lleva este pedido?'}</h1>
+      <p className="text-[14px] -mt-1" style={{ color: P.sub }}>
+        {en ? 'The customer and the counter will see your name. We only ask once on this phone.' : 'El cliente y el mostrador verán tu nombre. Se pregunta una vez en este teléfono.'}
+      </p>
+      {team === null ? (
+        <Loader2 className="w-6 h-6 animate-spin self-center" style={{ color: P.sub }} aria-hidden />
+      ) : team.length > 0 && (
+        <div className="flex flex-col gap-2">
+          {team.map((d) => (
+            <button key={d.id} type="button" onClick={() => onPick({ id: d.id, name: d.name })}
+              className="min-h-[60px] rounded-[14px] px-4 flex items-center gap-3 text-[17px] font-extrabold text-left active:scale-[0.99] transition-transform"
+              style={{ border: `1px solid ${P.border}`, background: P.sheet, color: P.ink }}>
+              <span className="w-10 h-10 rounded-full grid place-items-center text-[16px] font-extrabold shrink-0" style={{ background: P.slideBg, color: P.slideFg }} aria-hidden>
+                {d.name.slice(0, 1).toUpperCase()}
+              </span>
+              {d.name}
             </button>
-          </div>
-        </form>
-      </main>
-    </Shell>
+          ))}
+        </div>
+      )}
+      <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); onPick({ id: null, name: typed }); }}>
+        <label htmlFor="drv-name" className="text-[13px] font-bold" style={{ color: P.sub }}>
+          {team && team.length > 0 ? (en ? 'Not on the list? Type your name' : '¿No estás en la lista? Escribe tu nombre') : (en ? 'Your name' : 'Tu nombre')}
+        </label>
+        <div className="flex gap-2">
+          <input id="drv-name" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={60} autoComplete="given-name"
+            placeholder={en ? 'e.g. Carlos' : 'Ej. Carlos'}
+            className="flex-1 min-w-0 h-14 rounded-[14px] px-4 text-[16px] font-semibold outline-hidden"
+            style={{ border: `1px solid ${P.border}`, background: P.sheet, color: P.ink }} />
+          <button type="submit" disabled={!typed.trim()} className="h-14 w-24 rounded-[14px] text-[16px] font-extrabold disabled:opacity-35"
+            style={{ background: P.slideBg, color: P.slideFg }}>
+            {en ? 'Go' : 'Listo'}
+          </button>
+        </div>
+      </form>
+    </MapScreen>
   );
 }
 
 // ── Piezas ──
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return <div className="min-h-dvh flex flex-col font-sans" style={{ background: C.surface, color: C.ink }}>{children}</div>;
-}
-function Spinner() {
+function Spinner({ P }: { P: Palette }) {
   return (
-    <div className="min-h-dvh grid place-items-center" style={{ background: C.surface }}>
-      <Loader2 className="w-7 h-7 animate-spin" style={{ color: C.sub }} aria-hidden />
+    <div className="fixed inset-0 grid place-items-center" style={{ background: P.page }}>
+      <Loader2 className="w-7 h-7 animate-spin" style={{ color: P.sub }} aria-hidden />
     </div>
-  );
-}
-function Dock({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="sticky bottom-0 w-full border-t" style={{ background: C.surface, borderColor: C.line, paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
-      <div className="max-w-md mx-auto px-4 pt-3 grid gap-1">{children}</div>
-    </div>
-  );
-}
-function BigButton({ children, onClick, loading }: { children: React.ReactNode; onClick: () => void; loading: boolean }) {
-  return (
-    <button type="button" onClick={onClick} disabled={loading}
-      className="w-full h-16 rounded-2xl text-[18px] font-extrabold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60"
-      style={{ background: C.green, color: C.greenInk }}>
-      {loading ? <Loader2 className="w-6 h-6 animate-spin" aria-hidden /> : children}
-    </button>
   );
 }

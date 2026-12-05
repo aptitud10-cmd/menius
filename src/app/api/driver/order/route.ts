@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
     .select(`
       id, restaurant_id, status, order_type, delivery_address, customer_name, customer_phone, order_number,
       total, tip_amount, payment_method, payment_status, notes, delivery_lat, delivery_lng, delivery_photo_url,
-      driver_token_expires_at, driver_picked_up_at, driver_at_door_at, driver_delivered_at,
+      driver_token_expires_at, driver_picked_up_at, driver_at_door_at, driver_delivered_at, driver_issue, delivery_proof,
       restaurants(name, phone, currency, locale, latitude, longitude, notifications_enabled),
       order_items(qty, notes, product:product_id(name), variant:variant_id(name))
     `)
@@ -61,6 +61,9 @@ export async function GET(req: NextRequest) {
     driverPickedUpAt: (data as any).driver_picked_up_at ?? null,
     driverAtDoorAt: (data as any).driver_at_door_at ?? null,
     driverDeliveredAt: (data as any).driver_delivered_at ?? null,
+    // Lo que marcó en "Problema" ('failed' = no pudo entregar) y cómo lo entregó.
+    driverIssue: (data as { driver_issue?: string | null }).driver_issue ?? null,
+    deliveryProof: (data as { delivery_proof?: string | null }).delivery_proof ?? null,
     // Con los avisos del restaurante apagados el "llegué" no sale aunque haya suscripción.
     customerHasPush: (pushCount ?? 0) > 0 && (data as { restaurants?: { notifications_enabled?: boolean | null } | null }).restaurants?.notifications_enabled !== false,
     // Lo que el repartidor necesita en la calle: cuánto cobrar (Buccaneer:

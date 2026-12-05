@@ -16,5 +16,6 @@ export default async function DriverTrackPage(props: PageProps) {
   const searchParams = await props.searchParams;
   const params = await props.params;
   const lang = searchParams?.lang === 'en' ? 'en' : 'es';
-  return <DriverRouteClient token={params.token} lang={lang} />;
+  // key: al escanear el próximo ticket la URL cambia y el viaje arranca de cero.
+  return <DriverRouteClient key={params.token} token={params.token} lang={lang} />;
 }

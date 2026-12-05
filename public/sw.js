@@ -150,6 +150,8 @@ async function replayStatusQueue() {
           action: item.action,
           ...(typeof item.ts === 'number' ? { at: item.ts } : {}),
           ...(item.driver ? { driver: item.driver } : {}),
+          // problema elegido / cómo lo entregó
+          ...(item.extra || {}),
         }),
       });
       // Remove on success or permanent client error (4xx) — not on 5xx/network error

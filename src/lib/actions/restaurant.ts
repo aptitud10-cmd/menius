@@ -2096,7 +2096,7 @@ export async function updateOrderStatus(
   const { data: order } = await supabase
     .from("orders")
     .select(
-      "id, status, payment_status, order_number, restaurant_id, customer_id, customer_name, customer_email, customer_phone, order_type, delivery_address, estimated_ready_minutes, driver_tracking_token, restaurants ( slug, name )",
+      "id, status, payment_status, order_number, restaurant_id, customer_id, customer_name, customer_email, customer_phone, order_type, delivery_address, estimated_ready_minutes, driver_tracking_token, delivery_failure_reason, restaurants ( slug, name )",
     )
     .eq("id", orderId)
     .eq("restaurant_id", restaurantId)
@@ -2143,6 +2143,17 @@ export async function updateOrderStatus(
     }
   } else if (status === "cancelled" && cancellationReason) {
     updatePayload.cancellation_reason = cancellationReason;
+  }
+  // Entregado desde el mostrador (p. ej. el repartidor marcó "No pude entregar"
+  // y el cliente pasó a buscarlo): ya no es un problema abierto ni una entrega
+  // fallida para el informe de la mañana.
+  if (status === "delivered" || status === "completed") {
+    updatePayload.driver_issue = null;
+    updatePayload.driver_issue_at = null;
+    if ((order as { delivery_failure_reason?: string | null }).delivery_failure_reason === "driver_failed") {
+      updatePayload.delivery_failed_at = null;
+      updatePayload.delivery_failure_reason = null;
+    }
   }
   // Record when the order entered 'preparing' so cron/order-timeouts
   // measures elapsed time independently of other row updates (ETA edits, etc.)
@@ -2516,7 +2527,7 @@ export async function assignDriver(
   // Read current status so we can broadcast the right value after update
   const { data: current } = await supabase
     .from("orders")
-    .select("status, driver_name, driver_tracking_token, driver_token_expires_at")
+    .select("status, driver_name, driver_tracking_token, driver_token_expires_at, delivery_failure_reason")
     .eq("id", orderId)
     .eq("restaurant_id", restaurantId)
     .maybeSingle();
@@ -2547,6 +2558,14 @@ export async function assignDriver(
       // Repartidor nuevo = el pedido sale de la ruta del anterior.
       batch_id: null,
       batch_seq: null,
+      // Lo que marcó el repartidor anterior ("Problema", "No pude entregar",
+      // cómo entregó) no es del nuevo: si no, al nuevo le sale "No entregado" y
+      // el pedido queda fuera de su ruta.
+      driver_issue: null,
+      driver_issue_at: null,
+      delivery_proof: null,
+      ...((current as { delivery_failure_reason?: string | null } | null)?.delivery_failure_reason === "driver_failed"
+        ? { delivery_failed_at: null, delivery_failure_reason: null } : {}),
       // El status retrocede junto con los timestamps (si no, fila imposible:
       // out_for_delivery sin driver_picked_up_at para el repartidor nuevo).
       ...(current?.status === "out_for_delivery" ? { status: "ready" } : {}),

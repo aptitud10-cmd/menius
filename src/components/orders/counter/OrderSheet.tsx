@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Printer, MoreHorizontal, X, Phone, Send, Pencil, Bike, History, Ban, LifeBuoy } from 'lucide-react';
+import { Printer, MoreHorizontal, X, Phone, Send, Pencil, Bike, History, Ban, LifeBuoy, AlertTriangle } from 'lucide-react';
 import { prettyPhone } from '@/lib/phone-format';
 import type { Order } from '@/types';
 import {
@@ -50,7 +50,8 @@ export function OrderSheet({
   const left = minsLeft(order);
   const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
   const phone = order.customer_phone?.trim();
-  const drv = order as Order & { driver_delivered_at?: string | null; delivery_photo_url?: string | null };
+  const drv = order as Order & { driver_delivered_at?: string | null; delivery_photo_url?: string | null; driver_issue?: string | null; delivery_proof?: string | null };
+  const drvIssue = drv.driver_issue && !['delivered', 'completed', 'cancelled'].includes(order.status) ? T.driverIssue(drv.driver_issue) || undefined : undefined;
 
   // Sin "Llamar al cliente": la tablet no tiene línea y, dentro de la app
   // Android, un enlace tel: tumba la página del WebView. El número va a la
@@ -216,8 +217,13 @@ export function OrderSheet({
                     <p className="text-[15px] mt-1.5" style={{ color: C.sub }}>
                       {T.driver}{order.driver_name ? <>: <b style={{ color: C.ink }}>{order.driver_name}</b></> : ''}
                       {drv.driver_delivered_at
-                        ? ` · ${T.delivered} ${new Date(drv.driver_delivered_at).toLocaleTimeString(T.locale, { hour: '2-digit', minute: '2-digit' })}`
+                        ? ` · ${T.delivered} ${new Date(drv.driver_delivered_at).toLocaleTimeString(T.locale, { hour: '2-digit', minute: '2-digit' })}${drv.delivery_proof === 'hand' ? ` · ${T.proofHand}` : drv.delivery_proof === 'photo' ? ` · ${T.proofPhoto}` : ''}`
                         : order.driver_at_door_at ? ` · ${T.driverAtDoor}` : order.driver_picked_up_at ? ` · ${T.driverOnWay}` : ''}
+                    </p>
+                  )}
+                  {drvIssue && (
+                    <p role="status" className="mt-1.5 flex items-center gap-2 text-[15px] font-semibold" style={{ color: C.red }}>
+                      <AlertTriangle className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />{drvIssue}
                     </p>
                   )}
                   {/* Prueba de entrega: si el cliente dice "no me llegó", acá está la foto. */}

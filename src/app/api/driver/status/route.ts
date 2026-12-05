@@ -7,6 +7,10 @@
  * at_door        → sets driver_at_door_at, notifies customer "Your driver is at the door"
  * delivered      → sets driver_delivered_at, updates order status to 'delivered', full notification stack
  * notify_outside → sends "your order is outside" message without changing any DB state
+ * issue          → { issue: 'no_answer'|'cant_find'|'skipped'|'failed'|null } lo que eligió en
+ *                  "Problema": el Counter lo ve al instante. 'failed' = "No pude entregar".
+ *                  null = "me equivoqué" (lo borra).
+ * delivered acepta { proof: 'photo'|'hand' }: cómo lo entregó.
  */
 export const dynamic = "force-dynamic";
 
@@ -24,14 +28,20 @@ import { driverActionTime } from "@/lib/orders/driver-action-time";
 
 const logger = createLogger("driver-status");
 
-type DriverAction = "picked_up" | "at_door" | "delivered" | "notify_outside";
+type DriverAction = "picked_up" | "at_door" | "delivered" | "notify_outside" | "issue";
 
 const ALLOWED_ACTIONS: DriverAction[] = [
   "picked_up",
   "at_door",
   "delivered",
   "notify_outside",
+  "issue",
 ];
+
+type DriverIssue = "no_answer" | "cant_find" | "skipped" | "failed";
+const ISSUES: DriverIssue[] = ["no_answer", "cant_find", "skipped", "failed"];
+/** delivery_failure_reason cuando lo marcó el repartidor (el Counter usa 'not_received'). */
+const DRIVER_FAILED = "driver_failed";
 
 export async function POST(req: NextRequest) {
   const ip = getClientIP(req);
@@ -44,7 +54,13 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const { token, action, driver, at } = body as { token?: string; action?: DriverAction; driver?: { id?: unknown; name?: unknown }; at?: unknown };
+  const { token, action, driver, at, issue: rawIssue, proof: rawProof } = body as {
+    token?: string; action?: DriverAction; driver?: { id?: unknown; name?: unknown }; at?: unknown; issue?: unknown; proof?: unknown;
+  };
+  // undefined = valor inválido (400); null = borrar el problema.
+  const issue: DriverIssue | null | undefined = rawIssue === null ? null
+    : typeof rawIssue === "string" && (ISSUES as string[]).includes(rawIssue) ? (rawIssue as DriverIssue) : undefined;
+  const proof = rawProof === "photo" || rawProof === "hand" ? rawProof : null;
   // Quién lo lleva (lo eligió en "¿Quién eres?" en su teléfono). Solo se usa en picked_up.
   const driverName = typeof driver?.name === "string" ? driver.name.trim().slice(0, 60) : "";
   const driverPoolId = typeof driver?.id === "string" && UUID_RE.test(driver.id) ? driver.id : null;
@@ -55,10 +71,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "action must be picked_up | at_door | delivered | notify_outside",
+          "action must be picked_up | at_door | delivered | notify_outside | issue",
       },
       { status: 400 },
     );
+  }
+  if (action === "issue" && issue === undefined) {
+    return NextResponse.json({ error: "issue must be no_answer | cant_find | skipped | failed | null" }, { status: 400 });
   }
 
   const supabase = createAdminClient();
@@ -67,7 +86,7 @@ export async function POST(req: NextRequest) {
   const { data: order, error: fetchErr } = await supabase
     .from("orders")
     .select(
-      "id, status, order_type, customer_phone, customer_name, customer_email, customer_locale, customer_token, order_number, restaurant_id, delivery_address, driver_token_expires_at, driver_picked_up_at, driver_at_door_at, batch_id, driver_name, restaurants(name, locale, slug, currency, notifications_enabled)",
+      "id, status, order_type, customer_phone, customer_name, customer_email, customer_locale, customer_token, order_number, restaurant_id, delivery_address, driver_token_expires_at, driver_picked_up_at, driver_at_door_at, batch_id, driver_name, driver_issue, driver_issue_at, delivery_failure_reason, restaurants(name, locale, slug, currency, notifications_enabled)",
     )
     .eq("driver_tracking_token", token)
     .maybeSingle();
@@ -204,6 +223,36 @@ export async function POST(req: NextRequest) {
       );
     }
     updateData = { driver_at_door_at: when, updated_at: now, ...pickedUpFill };
+    // Llegó: "saltada" o "no encuentro la dirección" ya no corren.
+    const prevIssue = (order as { driver_issue?: string | null }).driver_issue;
+    if (prevIssue === "skipped" || prevIssue === "cant_find") Object.assign(updateData, { driver_issue: null, driver_issue_at: null });
+  }
+
+  // Lo que el repartidor eligió en "Problema". Sin tocar updated_at (es la hora
+  // del último cambio de ESTADO y el pedido sigue en camino).
+  if (action === "issue") {
+    if (!(order as any).driver_picked_up_at && !alreadyOut) {
+      return NextResponse.json({ error: "Cannot report an issue before picked_up" }, { status: 409 });
+    }
+    // La cola sin señal la reenvían la página y el service worker: un "No pude
+    // entregar" viejo que llega después de "Me equivoqué" no lo vuelve a marcar.
+    // driver_issue_at = hora del último cambio de problema (también al borrarlo).
+    const lastAt = (order as { driver_issue_at?: string | null }).driver_issue_at;
+    if (lastAt && Date.parse(lastAt) > Date.parse(when)) {
+      return NextResponse.json({ ok: true, skipped: true, action });
+    }
+    const failedByDriver = (order as { delivery_failure_reason?: string | null }).delivery_failure_reason === DRIVER_FAILED;
+    updateData = {
+      driver_issue: issue,
+      driver_issue_at: when,
+      // "No pude entregar" usa la marca que ya leen la ruta (deja de contar como
+      // parada antes de los demás) y el reporte de la mañana. Al desmarcarlo se
+      // borra solo si la puso el repartidor (no la del Counter).
+      ...(issue === "failed"
+        ? { delivery_failed_at: when, delivery_failure_reason: DRIVER_FAILED }
+        : failedByDriver ? { delivery_failed_at: null, delivery_failure_reason: null } : {}),
+      ...pickedUpFill,
+    };
   }
 
   if (action === "notify_outside") {
@@ -234,14 +283,38 @@ export async function POST(req: NextRequest) {
     }
     // Single update: status + timestamp together
     // Double-filter by token + id — prevents a guessed id from updating a different order
-    const { error: statusErr } = await supabase
+    const { data: changedRows, error: statusErr } = await supabase
       .from("orders")
-      .update({ status: "delivered", driver_delivered_at: when, updated_at: now, ...pickedUpFill })
+      .update({
+        status: "delivered", driver_delivered_at: when, updated_at: now, ...pickedUpFill,
+        ...(proof ? { delivery_proof: proof } : {}),
+        // Entregado al final: el problema que hubiera ya no corre.
+        driver_issue: null, driver_issue_at: null,
+        ...((order as { delivery_failure_reason?: string | null }).delivery_failure_reason === DRIVER_FAILED
+          ? { delivery_failed_at: null, delivery_failure_reason: null } : {}),
+      })
       .eq("driver_tracking_token", token)
-      .eq("id", order.id);
+      .eq("id", order.id)
+      // Dos "entregado" a la vez (el envío al ocultar la página y el reenvío de
+      // la cola sin señal): solo el primero cambia la fila y avisa al cliente.
+      .eq("status", order.status)
+      .select("id");
 
     if (statusErr)
       return NextResponse.json({ error: statusErr.message }, { status: 500 });
+    if (!changedRows?.length) {
+      // Otro cambió el estado entre la lectura y la escritura. Si fue otro
+      // "entregado", no pasa nada; si lo cancelaron, el teléfono tiene que saberlo.
+      const { data: fresh } = await supabase
+        .from("orders").select("status").eq("id", order.id).maybeSingle();
+      if (!fresh || fresh.status === "delivered" || fresh.status === "completed") {
+        return NextResponse.json({ ok: true, skipped: true, action });
+      }
+      return NextResponse.json(
+        { error: `Cannot transition from ${fresh.status} to delivered`, action, cancelled: fresh.status === "cancelled" },
+        { status: 409 },
+      );
+    }
 
     // Broadcast to customer tracking page immediately (no-RLS broadcast channel).
     broadcastOrderUpdate(order.id, "delivered").catch(() => {});
@@ -285,7 +358,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, action });
   }
 
-  // Update driver timestamp fields (picked_up / at_door only — delivered handled above)
+  // Update driver fields (picked_up / at_door / issue — delivered handled above)
   if (Object.keys(updateData).length > 0) {
     const { data: updated, error: updateErr } = await supabase
       .from("orders")
@@ -303,6 +376,21 @@ export async function POST(req: NextRequest) {
       const newStatus =
         (updateData.status as string | undefined) ?? order.status;
       broadcastOrderUpdate(order.id, newStatus).catch(() => {});
+
+      // "No pude entregar" (o desmarcarlo) cambia cuántas paradas tienen delante
+      // los demás clientes de la ruta: que refresquen.
+      const mateBatch = (order as { batch_id?: string | null }).batch_id;
+      if (action === "issue" && mateBatch && (issue === "failed" || (order as { driver_issue?: string | null }).driver_issue === "failed")) {
+        afterResponse(async () => {
+          const { data: mates } = await supabase
+            .from("orders")
+            .select("id, status")
+            .eq("batch_id", mateBatch)
+            .neq("id", order.id)
+            .not("status", "in", '("delivered","completed","cancelled")');
+          for (const m of mates ?? []) await broadcastOrderUpdate(m.id as string, m.status as string).catch(() => {});
+        });
+      }
 
       // Customer notifications — the broadcast only reaches an open tracker tab.
       // picked_up → full stack (email + push) as "out for delivery".

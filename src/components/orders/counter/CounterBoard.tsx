@@ -126,10 +126,10 @@ export function canMarkNoShow(order: Order): boolean {
  * "Listo" y "En camino" se veían iguales y un toque cerraba el pedido con el
  * repartidor todavía en ruta.
  */
-function driverInfo(order: Order, T: CounterText, routeStop?: { stop: number; of: number }): { text: string; moving: boolean } | null {
+function driverInfo(order: Order, T: CounterText, routeStop?: { stop: number; of: number }): { text: string; moving: boolean; issue: boolean } | null {
   if (order.order_type !== 'delivery') return null;
   if (['delivered', 'completed', 'cancelled'].includes(order.status)) return null;
-  const o = order as Order & { driver_picked_up_at?: string | null; driver_at_door_at?: string | null };
+  const o = order as Order & { driver_picked_up_at?: string | null; driver_at_door_at?: string | null; driver_issue?: string | null };
   // Repartidor que escaneó el QR sin que lo asignaran en la tablet: no tiene
   // nombre, pero sus marcas (recogí / en la puerta) sí — antes no se veía.
   if (!order.driver_name && !o.driver_picked_up_at && !o.driver_at_door_at) return null;
@@ -137,19 +137,24 @@ function driverInfo(order: Order, T: CounterText, routeStop?: { stop: number; of
   const base = o.driver_at_door_at ? `${T.driverAtDoor} · ${name}`
     : o.driver_picked_up_at || order.status === 'out_for_delivery' ? `${T.driverOnWay} · ${name}`
     : T.driverWaiting(name);
-  const text = routeStop ? `${base} · ${T.routeStop(routeStop.stop, routeStop.of)}` : base;
+  // Problema marcado por el repartidor: manda sobre "en camino / en la puerta".
+  const issueText = o.driver_issue ? T.driverIssue(o.driver_issue) || undefined : undefined;
+  const shown = issueText ? `${issueText} · ${name}` : base;
+  const text = routeStop ? `${shown} · ${T.routeStop(routeStop.stop, routeStop.of)}` : shown;
   const moving = !!(o.driver_at_door_at || o.driver_picked_up_at || order.status === 'out_for_delivery');
-  return { text, moving };
+  return { text, moving, issue: !!issueText };
 }
 
 function DriverLine({ order, T, routeStop }: { order: Order; T: CounterText; routeStop?: { stop: number; of: number } }) {
   const info = driverInfo(order, T, routeStop);
   if (!info) return null;
-  const { text, moving } = info;
-  // Sin relleno: en camino / en la puerta en azul con ícono; esperando, en gris.
+  const { text, moving, issue } = info;
+  // Sin relleno: en camino / en la puerta en azul con ícono; esperando, en gris;
+  // problema del repartidor, en rojo con alerta.
   return (
-    <p className="flex items-center gap-2 text-[16px] font-semibold leading-snug" style={{ color: moving ? C.blue : C.sub }}>
-      {moving && <Navigation className="w-4 h-4 flex-none" fill="currentColor" aria-hidden />}
+    <p className="flex items-center gap-2 text-[16px] font-semibold leading-snug" style={{ color: issue ? C.red : moving ? C.blue : C.sub }}>
+      {issue ? <AlertTriangle className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />
+        : moving && <Navigation className="w-4 h-4 flex-none" fill="currentColor" aria-hidden />}
       <span className="min-w-0">{text}</span>
     </p>
   );
@@ -372,7 +377,7 @@ function CompactRow({ order, T, currency, busy, fresh, tight, onOpen, onPrimary,
             </span>
           )}
           {driver && (
-            <span className="min-w-0 truncate font-semibold" style={{ color: driver.moving ? C.blue : C.sub }}>{driver.text}</span>
+            <span className="min-w-0 truncate font-semibold" style={{ color: driver.issue ? C.red : driver.moving ? C.blue : C.sub }}>{driver.text}</span>
           )}
         </div>
         {time.level !== 'plain' && <div className="mt-1.5 flex"><TimeChip info={time} /></div>}
