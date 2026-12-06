@@ -34,7 +34,6 @@ import {
   isRemovalGroup,
   isAsItComesGroup,
   asItComesLabel,
-  removalLabel,
   type PosAddon,
 } from "@/lib/pos-sheet";
 import { AddonSearch, type PendingSide } from "./AddonSearch";
@@ -465,7 +464,7 @@ export function CustomizationSheet({
   );
   /**
    * "Remove anything?" y "Hold the lettuce or tomato?" van juntos en una línea
-   * "Leave out · Nothing" (Pedro, 2026-12-05). La línea y su "Change" van con el
+   * "Ingredients · As it comes" (Pedro, 2026-12-05/06). La línea y su "Change" van con el
    * primero; abierta, se ven los dos.
    */
   const posLeaveOut = useMemo(() => posPlan?.basics.filter(isRemovalGroup) ?? [], [posPlan]);
@@ -534,7 +533,7 @@ export function CustomizationSheet({
     resetAdded();
     setPosOpen((prev) => new Set(prev).add(groupId));
     afterReveal(() => {
-      // "Leave out" abre varios bloques: lo elegido puede estar en cualquiera.
+      // "Ingredients" abre varios bloques: lo elegido puede estar en cualquiera.
       const ids = groupId === leaveOutKey ? posLeaveOut.map((g) => g.id) : [groupId];
       const blocks = ids.map((id) => groupRefs.current.get(id)).filter((b): b is HTMLDivElement => !!b);
       const picked = blocks
@@ -879,7 +878,7 @@ export function CustomizationSheet({
     // dejaba el plato sin papas sin avisar. Y contestar pliega la pregunta.
     const posKeep =
       posFoldable(group) && already && group.options.some((o) => o.is_default);
-    // Lo de "Leave out" no: se puede sacar más de una cosa, se cierra con "Done".
+    // Lo de "Ingredients" no: se puede sacar más de una cosa, se cierra con "Done".
     if (posFoldable(group) && !posLeaveOutIds.has(group.id)) foldPos(group.id);
     if (posKeep) return;
     const addonRoot = posPlan?.addonRootOf.get(group.id);
@@ -1753,10 +1752,11 @@ export function CustomizationSheet({
       ? t.posLeaveOut
       : (shortGroupLabel(group.name, locale) ?? tName(group, locale, defaultLocale));
     const names = picked.map((o) => splitOptionName(tName(o, locale, defaultLocale)).title);
-    // Sin respuesta: "Leave out · Nothing, as it comes" u "Onions · Fried onions".
+    // Sin respuesta: "Ingredients · As it comes" u "Onions · Fried onions". Con algo
+    // sacado, "Ingredients · No Pickle, No Tomato": lo mismo que sale en el ticket.
     const answer = leaveOut
       ? names.length > 0
-        ? names.map(removalLabel).join(", ")
+        ? names.map((n) => n.replace(/ /g, "\u00A0")).join(", ") // "No Coleslaw" no se parte entre líneas
         : t.posLeaveOutNothing
       : names.length > 0
         ? names.join(", ")

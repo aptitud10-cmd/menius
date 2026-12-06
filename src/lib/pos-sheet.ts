@@ -61,7 +61,7 @@ export function isFoldable(g: ModifierGroup): boolean {
 
 /**
  * "Remove anything?" / "Hold the lettuce or tomato?": opcional, gratis y todo
- * "No …". En la ficha POS van juntos en una línea "Leave out" (Pedro, 2026-12-05):
+ * "No …". En la ficha POS van juntos en una línea "Ingredients" (Pedro, 2026-12-05/06):
  * casi nadie los toca y abiertos eran la mitad de una burger.
  */
 export function isRemovalGroup(g: ModifierGroup): boolean {
@@ -88,12 +88,6 @@ export function asItComesLabel(title: string): string | null {
   if (!m) return null;
   const what = m[1].trim();
   return what.charAt(0).toUpperCase() + what.slice(1);
-}
-
-/** "No Pickle" / "Sin pickle" → "Pickle": la línea ya dice "Leave out". */
-export function removalLabel(optionName: string): string {
-  const rest = optionName.replace(/^(no|sin|without|hold(\s+the)?)\s+/i, '').trim();
-  return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : optionName;
 }
 
 /**

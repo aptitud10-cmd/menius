@@ -6,7 +6,6 @@ import {
   isRemovalGroup,
   isAsItComesGroup,
   asItComesLabel,
-  removalLabel,
 } from '@/lib/pos-sheet';
 import type { ModifierGroup } from '@/types';
 
@@ -178,7 +177,7 @@ describe('isFoldable / shortGroupLabel', () => {
   });
 });
 
-describe('Leave out y "Comes with" sin opción por defecto', () => {
+describe('Ingredients y "Comes with" sin opción por defecto', () => {
   it('"Remove anything?" y "Hold the lettuce or tomato?" son de sacar; lo que cobra o es obligatorio, no', () => {
     expect(isRemovalGroup(group('Remove anything?', [['No BBQ Sauce', 0], ['No Pickle', 0]], { selection_type: 'multi', max_select: 3 }))).toBe(true);
     expect(isRemovalGroup(group('Hold the lettuce or tomato?', [['No Lettuce', 0], ['No Tomato', 0]], { selection_type: 'multi', max_select: 2 }))).toBe(true);
@@ -196,12 +195,5 @@ describe('Leave out y "Comes with" sin opción por defecto', () => {
     expect(asItComesLabel('Comes with fried onions. Want to change?')).toBe('Fried onions');
     expect(asItComesLabel('Viene con cebolla frita. ¿Quieres cambiarla?')).toBe('Cebolla frita');
     expect(asItComesLabel('Which onions?')).toBeNull();
-  });
-
-  it('la línea dice "Pickle", no "No Pickle"', () => {
-    expect(removalLabel('No BBQ Sauce')).toBe('BBQ Sauce');
-    expect(removalLabel('Sin pickle')).toBe('Pickle');
-    expect(removalLabel('Hold the mayo')).toBe('Mayo');
-    expect(removalLabel('No')).toBe('No');
   });
 });
