@@ -175,6 +175,29 @@ describe('isFoldable / shortGroupLabel', () => {
     // La regex no salta de una oración a otra.
     expect(shortGroupLabel('Comes with fries. Cheese on top?', 'en')).toBe('Potatoes');
   });
+
+  it('todo el menú: la jalea, la mantequilla y la guarnición de pasta no se llaman "Bread" ni "Potatoes"', () => {
+    expect(shortGroupLabel('Jelly: on the bagel or on the side?', 'en')).toBe('Jelly');
+    expect(shortGroupLabel('Comes with butter on the bagel. Want to change?', 'es')).toBe('Mantequilla');
+    expect(shortGroupLabel('Comes with a bagel. Want to swap?', 'en')).toBe('Bread');
+    expect(shortGroupLabel('Linguine, penne, fettuccine, rice or potato & vegetable?', 'en')).toBe('Side');
+    expect(shortGroupLabel('Penne, linguine, fettuccine or rice?', 'en')).toBe('Side');
+  });
+});
+
+describe('Add-ons: lo que mayormente cobra', () => {
+  it('"Choose your cheese (1 included)" (5 gratis + Feta +$1.35) es parte del plato, no un agregado', () => {
+    const cheese = group('Choose your cheese (1 included)', [['American', 0], ['Cheddar', 0], ['Swiss', 0], ['Mozzarella', 0], ['Pepper Jack', 0], ['Feta', 1.35]]);
+    const plan = planPosSheet([cheese], [cheese]);
+    expect(plan.basics).toEqual([cheese]);
+    expect(plan.addons).toHaveLength(0);
+  });
+
+  it('"Add a topping" (5 pagas + Whipped Cream gratis) sigue en Add-ons', () => {
+    const topping = group('Add a topping', [['Whipped Cream', 0], ['Strawberries', 2], ['Bananas', 2], ['Blueberries', 2], ['Nutella', 2], ['Pecans', 2]], { selection_type: 'multi', max_select: 6 });
+    const plan = planPosSheet([topping], [topping]);
+    expect(plan.addons.map((a) => a.group)).toEqual([topping]);
+  });
 });
 
 describe('Ingredients y "Comes with" sin opción por defecto', () => {

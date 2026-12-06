@@ -2,8 +2,8 @@ import type { ModifierGroup } from '@/types';
 import { dependencyIds } from './conditional-modifiers';
 
 /**
- * Ficha "como el POS" (store override `posSheetProductIds`, piloto Buccaneer
- * 2026-12-05). En el POS del diner un plato se marca con lo básico (punto de
+ * Ficha "como el POS" (store override `posSheetAll` / `posSheetProductIds`;
+ * piloto Buccaneer 2026-12-05, todo el menú desde 2026-12-06). En el POS del diner un plato se marca con lo básico (punto de
  * los huevos, la carne, el side) y todo lo demás sale de una pantalla de
  * Add-ons con precio. Acá igual, derivado de los datos que ya existen:
  *
@@ -42,7 +42,14 @@ export interface PosPlan {
 type Bucket = 'basic' | 'addon' | 'side';
 
 const hasDefault = (g: ModifierGroup) => (g.options ?? []).some((o) => o.is_default);
-const isPaid = (g: ModifierGroup) => (g.options ?? []).some((o) => Number(o.price_delta) > 0);
+/** Con precio: la mayoría de sus opciones cuesta. "Add a topping" (5 pagas + Whipped
+ *  Cream gratis) es un agregado; "Choose your cheese (1 included)" (5 gratis + Feta
+ *  +$1.35) es parte del plato y no va a Add-ons como "from +$1.35". */
+const isPaid = (g: ModifierGroup) => {
+  const opts = g.options ?? [];
+  const paid = opts.filter((o) => Number(o.price_delta) > 0).length;
+  return paid > 0 && paid * 2 >= opts.length;
+};
 const mustAnswer = (g: ModifierGroup) => g.is_required || (g.min_select ?? 0) > 0;
 
 export function isSideOfMeatGroup(g: Pick<ModifierGroup, 'name'>): boolean {
@@ -172,8 +179,12 @@ export function planPosSheet(visible: ModifierGroup[], all: ModifierGroup[]): Po
  * inglés del grupo; si no encaja con nada, el título del grupo tal cual.
  */
 const SHORT_LABELS: { re: RegExp; en: string; es: string }[] = [
-  // Antes que "potato": en las cenas es la guarnición entera, no la papa.
-  { re: /\blinguine or rice\b/i, en: 'Side', es: 'Acompañante' },
+  // Antes que "potato": en las cenas es la guarnición entera, no la papa
+  // ("Potato & vegetable, linguine or rice?", "Linguine, penne, fettuccine, rice or potato…").
+  { re: /\b(linguine|penne|fettuccine)\b[^?]*\b(rice|potato)/i, en: 'Side', es: 'Acompañante' },
+  // Antes que "bagel": lo que se cambia es la mermelada o la mantequilla, no el pan.
+  { re: /^jelly\b/i, en: 'Jelly', es: 'Mermelada' },
+  { re: /^comes with butter\b/i, en: 'Butter', es: 'Mantequilla' },
   { re: /^comes with [^.]*\bcheese\b/i, en: 'Cheese', es: 'Queso' },
   { re: /^comes with (bacon|sausage|ham)\b/i, en: 'Meat', es: 'Carne' },
   { re: /^comes with [^.]*\bonions?\b/i, en: 'Onions', es: 'Cebolla' },

@@ -196,9 +196,9 @@ export function CustomizationSheet({
 
   const groups =
     lazyModifiers?.modifier_groups ?? product.modifier_groups ?? [];
-  const { noteChips: noteChipRules, extrasVisibleProductIds, extrasVisibleCategoryIds, chipsGrid: chipsGridStore, sidesTab, posSheetProductIds } = useStoreConfig();
-  /** Piloto: ficha como el POS (lo básico arriba, lo opcional con precio en Add-ons). */
-  const pos = !!posSheetProductIds?.includes(product.id);
+  const { noteChips: noteChipRules, extrasVisibleProductIds, extrasVisibleCategoryIds, chipsGrid: chipsGridStore, sidesTab, posSheetProductIds, posSheetAll } = useStoreConfig();
+  /** Ficha como el POS (lo básico arriba, lo opcional con precio en Add-ons). */
+  const pos = !!posSheetAll || !!posSheetProductIds?.includes(product.id);
   // Botón "Sides": solo en los platos de una regla, nunca al editar una línea del carrito
   // (un side nuevo sería otro renglón, no un cambio de este).
   const sides = useMemo(() => {
@@ -431,7 +431,7 @@ export function CustomizationSheet({
   // Chips, list or cards per group, and which lone add-ons join a list.
   const layout = useMemo(() => planGroupLayout(questionGroups), [questionGroups]);
 
-  // ── Ficha como el POS (piloto, store override posSheetProductIds) ────────────
+  // ── Ficha como el POS (store override posSheetAll / posSheetProductIds) ──────
   // Lo básico arriba (cada respuesta se pliega en una línea con "Change") y lo
   // opcional con precio en "Add-ons", filas con precio que se abren ahí mismo.
   // Mismo estado, precio, validación y carrito que la lista de siempre.
@@ -1742,7 +1742,7 @@ export function CustomizationSheet({
 
   /**
    * Pregunta ya contestada, en una línea: "Toast · Rye Toast · Change". La lista de
-   * siempre deja todo abierto (Pedro 2026-11-11); en el piloto POS se pliega
+   * siempre deja todo abierto (Pedro 2026-11-11); en la ficha POS se pliega
    * (Pedro 2026-12-05): en el plato con más preguntas era lo que más alargaba.
    */
   const renderPosFolded = (group: ModifierGroup) => {
@@ -1792,7 +1792,7 @@ export function CustomizationSheet({
             </span>
             <span className="flex-1 min-w-0">
               <span className="block text-[13px] leading-snug text-gray-600">{question}</span>
-              <span className="block text-[16px] leading-snug font-semibold text-gray-900">
+              <span className="block text-[16px] leading-snug font-semibold text-gray-900 [overflow-wrap:anywhere]">
                 {answer}
                 {extra !== 0 && (
                   <span className="ml-1.5 text-[14px] font-medium text-gray-600 tabular-nums">
@@ -2471,10 +2471,11 @@ export function CustomizationSheet({
               onClick={handleSubmit}
               aria-busy={optionsPending && modifiersLoading}
               // ~195px wide on a 375px phone next to the stepper: 14px keeps
-              // "Choose 2 more · $12.50" whole; 16px would cut the count.
+              // "Choose 2 more · $12.50" whole; 16px would cut the count. On a
+              // 360px phone it's 180px: 13px and less padding keep it whole too.
               className={cn(
-                "flex-1 min-w-0 h-[52px] px-3 flex items-center justify-center gap-1.5 rounded-2xl font-bold whitespace-nowrap bg-brand-500 text-[#04241E] transition-all duration-200 active:scale-[0.98] shadow-xs hover:bg-[#04b096]",
-                isValid && !optionsPending ? "text-[16px]" : "text-[14px]",
+                "flex-1 min-w-0 h-[52px] px-3 max-[374px]:px-2 flex items-center justify-center gap-1.5 max-[374px]:gap-1 rounded-2xl font-bold whitespace-nowrap bg-brand-500 text-[#04241E] transition-all duration-200 active:scale-[0.98] shadow-xs hover:bg-[#04b096]",
+                isValid && !optionsPending ? "text-[16px]" : "text-[14px] max-[374px]:text-[13px]",
                 optionsPending && modifiersLoading && "opacity-70",
               )}
             >
