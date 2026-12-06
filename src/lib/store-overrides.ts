@@ -211,6 +211,21 @@ const BUCCANEER_NOTE_CHIPS: NoteChipRule[] = [
     ],
   },
   // Pancakes/waffles/French toast no tienen: syrup y mantequilla ya van aparte siempre.
+  // Salvo los 3 deluxe (Pedro 2026-12-06, #7): la cocción del bacon y la salchicha
+  // dejó de ser pregunta y pasa a nota.
+  {
+    productIds: [
+      '06b09719-dd62-4b91-9408-2d05fb768e01', // Lumberjack
+      '8a55cb4d-3dd3-4056-87f9-9507d1898c6e', // Belgian Waffle Deluxe
+      '69bb7603-ca1c-4a42-8846-4ac56803a08d', // French Toast Deluxe
+    ],
+    chips: [
+      { en: 'Crispy bacon', es: 'Bacon crocante' },
+      { en: 'Soft bacon', es: 'Bacon suave' },
+      { en: 'Well done sausage', es: 'Salchicha bien cocida' },
+      { en: 'Split sausage', es: 'Salchicha abierta' },
+    ],
+  },
   { categoryIds: SAUTEED, chips: [{ en: 'Sauce on the side', es: 'Salsa aparte' }] },
   {
     categoryIds: PASTAS,

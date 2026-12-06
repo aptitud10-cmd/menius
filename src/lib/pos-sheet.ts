@@ -189,7 +189,8 @@ const SHORT_LABELS: { re: RegExp; en: string; es: string }[] = [
   // Avocado toast (ensalada o fruta) y Fettuccine Alfredo (camarones o pollo), 2026-12-06.
   { re: /^comes with a house salad\b/i, en: 'Salad', es: 'Ensalada' },
   { re: /^comes with shrimp\b/i, en: 'Protein', es: 'Proteína' },
-  { re: /^comes with (bacon|sausage|ham)\b/i, en: 'Meat', es: 'Carne' },
+  // "Comes with pork bacon & sausage. Want turkey?" (Lumberjack y deluxe, 2026-12-06).
+  { re: /^comes with (pork )?(bacon|sausage|ham)\b/i, en: 'Meat', es: 'Carne' },
   { re: /^comes with [^.]*\bonions?\b/i, en: 'Onions', es: 'Cebolla' },
   { re: /^how do you want (it cooked|your steak)\b/i, en: 'Cooked', es: 'Punto' },
   { re: /\bshrimp\?$/i, en: 'Shrimp', es: 'Camarones' },
