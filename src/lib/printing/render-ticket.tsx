@@ -74,7 +74,7 @@ function Label({ children, style }: { children: ReactNode; style?: CSSProperties
 
 /** Columna del número de pedido: entra "000" a 120 px; con más cifras, el número achica. */
 const NUM_COL = 250;
-const numberSize = (n: string) => (n.length <= 3 ? 120 : n.length === 4 ? 90 : 70);
+const numberSize = (n: string) => (n.length <= 3 ? 120 : n.length === 4 ? 90 : n.length === 5 ? 70 : 48);
 
 /**
  * El nombre va en la columna de la derecha (~277 px): baja de 52 px solo si la palabra más
@@ -140,9 +140,12 @@ function Item({ item, t, money, first }: { item: TicketItem; t: TicketStrings; m
   );
 }
 
-/** Lo de la derecha del bloque negro: mesa, programado o la hora de listo. */
+/**
+ * Lo de la derecha del bloque negro: programado o la hora de listo. En mesa el número
+ * grande de abajo es la MESA (quien lleva el plato busca la mesa), y el del pedido sube acá.
+ */
 function heroSide(d: TicketData, t: TicketStrings): [string, string] | null {
-  if (d.tableName) return [t.table, d.tableName];
+  if (d.tableName) return [t.orderLabel, d.shortNumber];
   if (d.scheduledDay && d.scheduledTime) return [d.scheduledDay, d.scheduledTime];
   if (d.readyAt) return [t.readyBy, d.readyAt];
   return null;
@@ -163,8 +166,11 @@ function OrderTicket({ d }: { d: TicketData }) {
   ];
   const TOTALS_COL = 330;
 
+  // Márgenes casi en 0 (Pedro 2026-12-05): arriba la mC-Print3 MCP30 ya deja 11 mm fijos
+  // (cabezal → cuchilla) y abajo ESC d 3 avanza hasta la cuchilla; el blanco de la imagen
+  // se sumaba a eso y era papel perdido.
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', width: TICKET_WIDTH, background: WHITE, color: BLACK, fontFamily: 'Inter', paddingTop: 12, paddingBottom: 40 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', width: TICKET_WIDTH, background: WHITE, color: BLACK, fontFamily: 'Inter', paddingTop: 4, paddingBottom: 8 }}>
       {/* 1. Línea chica: el restaurante ya sabe quién es, no es el héroe. */}
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', padding: `0 ${PAD}px 10px` }}>
         <Txt size={26} weight={900} style={{ flex: 1, paddingRight: 12 }}>{d.restaurant.name.toUpperCase()}</Txt>
@@ -199,8 +205,8 @@ function OrderTicket({ d }: { d: TicketData }) {
           siempre en el mismo lugar ("006" y "128" miden distinto en Inter). */}
       <div style={{ display: 'flex', alignItems: 'stretch', padding: `18px ${PAD}px 0` }}>
         <div style={{ display: 'flex', flexDirection: 'column', width: NUM_COL, flexShrink: 0 }}>
-          <Label>{t.orderLabel}</Label>
-          <Txt size={numberSize(d.shortNumber)} weight={900} style={{ lineHeight: 1, letterSpacing: -3, marginLeft: -5, marginTop: 2 }}>{d.shortNumber}</Txt>
+          <Label>{d.tableName ? t.table : t.orderLabel}</Label>
+          <Txt size={numberSize(d.tableName ?? d.shortNumber)} weight={900} style={{ lineHeight: 1, letterSpacing: -3, marginLeft: -5, marginTop: 2 }}>{d.tableName ?? d.shortNumber}</Txt>
         </div>
         <div style={{ display: 'flex', width: 3, background: BLACK }} />
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, paddingLeft: 18 }}>
@@ -265,14 +271,19 @@ function OrderTicket({ d }: { d: TicketData }) {
         </div>
       ) : null}
 
-      {/* 7. Al embolsar: cubiertos. SÍ invertido (hay que hacer algo), NO plano. */}
-      <Rule px={3} my={14} />
-      <div style={{ display: 'flex', padding: `0 ${PAD}px`, alignItems: 'center', justifyContent: 'space-between' }}>
-        <Txt size={26}>{t.utensilsLabel}</Txt>
-        {d.includeUtensils
-          ? <div style={{ display: 'flex', background: BLACK, color: WHITE, padding: '2px 14px', fontSize: 30, fontWeight: 900 }}>{t.yes}</div>
-          : <Txt size={30} weight={900} style={{ paddingRight: 14 }}>{t.no}</Txt>}
-      </div>
+      {/* 7. Al embolsar: cubiertos. SÍ invertido (hay que hacer algo), NO plano. En mesa no se
+          embolsa: los cubiertos ya están en la mesa. */}
+      {d.orderType !== 'dine_in' ? (
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <Rule px={3} my={14} />
+          <div style={{ display: 'flex', padding: `0 ${PAD}px`, alignItems: 'center', justifyContent: 'space-between' }}>
+            <Txt size={26}>{t.utensilsLabel}</Txt>
+            {d.includeUtensils
+              ? <div style={{ display: 'flex', background: BLACK, color: WHITE, padding: '2px 14px', fontSize: 30, fontWeight: 900 }}>{t.yes}</div>
+              : <Txt size={30} weight={900} style={{ paddingRight: 14 }}>{t.no}</Txt>}
+          </div>
+        </div>
+      ) : null}
 
       {/* 8. Totales en una columna a la derecha, con símbolo. */}
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', padding: `0 ${PAD}px`, marginTop: 4 }}>

@@ -16,6 +16,7 @@ import { shortOrderNumber } from '@/lib/orders/short-number';
 import { orderItemModLines, platesTotal, splitPlates, withTitle } from '@/lib/modifier-lines';
 import { detectAllergy } from './allergy';
 import { channelOf } from './channel';
+import { stripTablePrefix } from './table-label';
 import type { TicketLocale } from './ticket-i18n';
 
 export type TicketKind = 'order' | 'reprint' | 'test';
@@ -300,7 +301,9 @@ export function toTicketData(input: ToTicketDataInput): TicketData {
     scheduledFor: scheduled ? formatDayTime(scheduled, locale, timeZone) : undefined,
     scheduledDay: scheduled ? formatDayShort(scheduled, locale, timeZone) : undefined,
     scheduledTime: scheduled ? formatTime(scheduled, locale, timeZone) : undefined,
-    tableName: orderType === 'dine_in' ? clean(o.table_name) : undefined,
+    // "Table 55" → "55": el ticket ya dice TABLE/MESA en la etiqueta (salía "TABLE Table 55").
+    tableName: orderType === 'dine_in' && clean(o.table_name)
+      ? stripTablePrefix(String(o.table_name)) || clean(o.table_name) : undefined,
     includeUtensils: o.include_utensils !== false,
     allergy,
     items,

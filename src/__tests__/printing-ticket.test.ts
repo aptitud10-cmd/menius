@@ -181,6 +181,9 @@ describe('toTicketData', () => {
 
   it('mesa solo en dine-in; delivery solo en delivery', () => {
     expect(toTicketData(CASES['dine-in']).tableName).toBe('7');
+    // Sin "TABLE Table 55" (2026-12-05): la etiqueta ya dice TABLE.
+    expect(toTicketData(input({ order_type: 'dine_in', table_name: 'Table 55' })).tableName).toBe('55');
+    expect(toTicketData(input({ order_type: 'dine_in', table_name: 'Terraza 2' })).tableName).toBe('Terraza 2');
     expect(toTicketData(CASES['pickup-cash']).delivery).toBeUndefined();
     expect(toTicketData(CASES['delivery-cash']).delivery?.instructions).toBe('Ring bell 2, leave at door');
   });
@@ -252,7 +255,14 @@ describe('buildTicketHTML (navegador)', () => {
     it(`html: ${name}`, () => {
       const d = toTicketData(c);
       const html = buildTicketHTML(d);
-      expect(html).toContain(`>${d.shortNumber}</div>`);
+      // En mesa el número grande es la mesa y el del pedido va en la franja negra.
+      if (d.tableName) {
+        expect(html).toContain(`>${d.tableName}</div>`);
+        expect(html).toContain(`<span class="side-v">${d.shortNumber}</span>`);
+        expect(html).not.toContain('class="utensils"');
+      } else {
+        expect(html).toContain(`>${d.shortNumber}</div>`);
+      }
       expect(html).toContain('print-color-adjust: exact');
       if (outDir) writeFileSync(path.join(outDir, `${name}.html`), html);
     });
