@@ -62,6 +62,9 @@ function itemHtml(item: TicketItem, t: TicketStrings, money: (n: number) => stri
   </div>`;
 }
 
+/** Mismos cortes que numberSize de render-ticket.tsx. */
+const numClass = (n: string) => (n.length <= 3 ? '' : n.length === 4 ? ' n4' : n.length === 5 ? ' n5' : ' n6');
+
 export function buildTicketHTML(d: TicketData): string {
   const t = ticketStrings(d.locale);
   const money = (n: number) => formatPrice(n, d.restaurant.currency);
@@ -73,8 +76,9 @@ export function buildTicketHTML(d: TicketData): string {
     ...(d.totals.discount > 0 ? [[t.discount, `-${money(d.totals.discount)}`] as [string, string]] : []),
     ...(d.totals.tip > 0 ? [[t.tip, money(d.totals.tip)] as [string, string]] : []),
   ];
-  // A la derecha del bloque negro: mesa, programado o la hora de listo.
-  const side = d.tableName ? [t.table, d.tableName]
+  // A la derecha del bloque negro: programado o la hora de listo. En mesa el número grande
+  // es la MESA y el del pedido sube a la franja (igual que render-ticket.tsx).
+  const side = d.tableName ? [t.orderLabel, d.shortNumber]
     : d.scheduledDay && d.scheduledTime ? [d.scheduledDay, d.scheduledTime]
     : d.readyAt ? [t.readyBy, d.readyAt] : null;
 
@@ -107,7 +111,7 @@ export function buildTicketHTML(d: TicketData): string {
   .meta-name, .type, .side, .sched, .num, .customer, .allergy, .lbl, .address, .box-text, .item-note, .driver-title, .count, .item-name, .qty, .mod .r, .tot-total, .pay-title, .pay-amount, .direct, b, .yes, .no, .reprint {
     font-family: 'Arial Black', 'Arial Bold', Arial, Helvetica, sans-serif; font-weight: 900;
   }
-  body { width: 72mm; font-family: Arial, Helvetica, sans-serif; font-weight: 700; padding: ${mm(12)} 0 ${mm(40)}; line-height: 1.15; }
+  body { width: 72mm; font-family: Arial, Helvetica, sans-serif; font-weight: 700; padding: ${mm(4)} 0 ${mm(8)}; line-height: 1.15; }
   .nowrap { white-space: nowrap; }
   .meta { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 ${mm(14)} ${mm(10)}; }
   .meta-name { font-size: ${mm(26)}; flex: 1; padding-right: ${mm(12)}; }
@@ -125,7 +129,7 @@ export function buildTicketHTML(d: TicketData): string {
   .head .lbl2 { display: block; font-size: ${mm(20)}; font-weight: 900; letter-spacing: ${mm(2)}; line-height: 1; }
   .head .num-col { width: ${mm(250)}; flex-shrink: 0; }
   .head .num { font-size: ${mm(120)}; font-weight: 900; line-height: 1; letter-spacing: ${mm(-3)}; margin: ${mm(2)} 0 0 ${mm(-5)}; }
-  .head .num.n4 { font-size: ${mm(90)}; } .head .num.n5 { font-size: ${mm(70)}; }
+  .head .num.n4 { font-size: ${mm(90)}; } .head .num.n5 { font-size: ${mm(70)}; } .head .num.n6 { font-size: ${mm(48)}; }
   .head .vrule { width: ${mm(3)}; background: #000; }
   .head .cust-col { flex: 1; padding-left: ${mm(18)}; }
   .head .new { display: inline-block; background: #000; color: #fff; padding: ${mm(2)} ${mm(6)} 0; }
@@ -200,7 +204,7 @@ export function buildTicketHTML(d: TicketData): string {
     ${side ? `<div class="side"><span class="side-k">${esc(side[0])}</span><span class="side-v">${esc(side[1])}</span></div>` : ''}
   </div>
   <div class="head">
-    <div class="num-col"><span class="lbl2">${esc(t.orderLabel)}</span><div class="num${d.shortNumber.length === 4 ? ' n4' : d.shortNumber.length > 4 ? ' n5' : ''}">${esc(d.shortNumber)}</div></div>
+    <div class="num-col"><span class="lbl2">${esc(d.tableName ? t.table : t.orderLabel)}</span><div class="num${numClass(d.tableName ?? d.shortNumber)}">${esc(d.tableName ?? d.shortNumber)}</div></div>
     <div class="vrule"></div>
     <div class="cust-col">
       ${d.customerOrders === 1 ? `<span class="lbl2 new">${esc(t.newCustomer)}</span>` : `<span class="lbl2">${esc(t.customerLabel)}</span>`}
@@ -215,8 +219,8 @@ export function buildTicketHTML(d: TicketData): string {
   <div class="rule"></div>
   ${d.items.map((i, n) => itemHtml(i, t, money, n === 0)).join('')}
   ${d.orderNotes ? `<div class="box order-note"><div class="lbl">${esc(t.orderNote)}</div><div class="box-text">${esc(d.orderNotes)}</div></div>` : ''}
-  <div class="rule mid"></div>
-  <div class="utensils"><span>${esc(t.utensilsLabel)}</span>${d.includeUtensils ? `<span class="yes">${esc(t.yes)}</span>` : `<span class="no">${esc(t.no)}</span>`}</div>
+  ${d.orderType !== 'dine_in' ? `<div class="rule mid"></div>
+  <div class="utensils"><span>${esc(t.utensilsLabel)}</span>${d.includeUtensils ? `<span class="yes">${esc(t.yes)}</span>` : `<span class="no">${esc(t.no)}</span>`}</div>` : ''}
   <div class="totals">
     <div class="sep"></div>
     ${totalRows.map(([label, value]) => `<div class="tot"><span>${esc(label)}</span><span>${esc(value)}</span></div>`).join('')}

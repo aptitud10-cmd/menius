@@ -170,11 +170,14 @@ async function forwardReceivedEmail(opts: {
         <div style="color:#9ca3af;margin-top:6px;">Responder a este email le contesta directo al remitente.</div>
       </div>`;
     const replyTo = bareAddress(from);
+    // Mail to the agency (scuart.com) shows as "SCUART" in Pedro's inbox so it
+    // isn't mistaken for MENIUS support. Same sending address (verified domain).
+    const toAgency = to.some((addr) => bareAddress(addr).toLowerCase().endsWith('@scuart.com'));
     const sendRes = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        from: 'MENIUS Soporte <soporte@menius.app>',
+        from: toAgency ? 'SCUART <soporte@menius.app>' : 'MENIUS Soporte <soporte@menius.app>',
         to: forwardTo,
         subject: `Fwd: ${subject}`,
         html: header + body,
