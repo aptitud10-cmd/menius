@@ -186,6 +186,9 @@ const SHORT_LABELS: { re: RegExp; en: string; es: string }[] = [
   { re: /^jelly\b/i, en: 'Jelly', es: 'Mermelada' },
   { re: /^comes with butter\b/i, en: 'Butter', es: 'Mantequilla' },
   { re: /^comes with [^.]*\bcheese\b/i, en: 'Cheese', es: 'Queso' },
+  // Avocado toast (ensalada o fruta) y Fettuccine Alfredo (camarones o pollo), 2026-12-06.
+  { re: /^comes with a house salad\b/i, en: 'Salad', es: 'Ensalada' },
+  { re: /^comes with shrimp\b/i, en: 'Protein', es: 'Proteína' },
   { re: /^comes with (bacon|sausage|ham)\b/i, en: 'Meat', es: 'Carne' },
   { re: /^comes with [^.]*\bonions?\b/i, en: 'Onions', es: 'Cebolla' },
   { re: /^how do you want (it cooked|your steak)\b/i, en: 'Cooked', es: 'Punto' },

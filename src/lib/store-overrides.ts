@@ -182,6 +182,19 @@ const BUCCANEER_NOTE_CHIPS: NoteChipRule[] = [
       { en: 'Extra pickles', es: 'Pepinillos extra' },
     ],
   },
+  // Pedro 2026-12-06: el hash a veces lo piden bien cocido (antes que la regla de huevos).
+  {
+    productIds: ['378c6b46-1d74-4466-85d1-f76535b13cbf'], // Corned Beef Hash & Two Eggs
+    chips: [
+      { en: 'Hash well done', es: 'Hash bien cocido' },
+      { en: 'Extra crispy home fries', es: 'Home fries bien doradas' },
+      { en: 'Well done', es: 'Bien cocido' },
+    ],
+  },
+  {
+    productIds: ['39f3eb4d-337f-458f-a58d-da8c922e48a3'], // Corned Beef Hash (side)
+    chips: [{ en: 'Well done', es: 'Bien cocido' }],
+  },
   {
     categoryIds: EGGS,
     chips: [
@@ -254,6 +267,11 @@ const OVERRIDES: Record<string, StoreOverrides> = {
             'c1000001-0000-0000-0000-000000000027' /* Hot Open */,
           ],
           first: ['French Fries', 'Waffle Fries', 'Sweet Potato Fries', 'Loaded French Fries', 'Onion Rings', 'Fried Plantains (Tostones)', 'Potato Salad', 'Lettuce & Tomato Salad', 'Tossed Salad', 'Side of Bacon'],
+        },
+        // Pedro 2026-12-06: las ensaladas no tenían el botón Sides.
+        {
+          categoryIds: SALADS,
+          first: ['Basket of Bread', 'Side of Pita', 'French Fries', 'Sweet Potato Fries', 'Onion Rings', 'Sliced Avocado', 'Side of Bacon', 'Feta Cheese', 'Potato Salad'],
         },
         {
           categoryIds: DINNER,

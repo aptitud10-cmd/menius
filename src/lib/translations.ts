@@ -218,6 +218,8 @@ export interface Translations {
   openOrderAria: (count: number) => string;
   addToOrder: string;
   addonSearchQueued: (name: string) => string;
+  /** 2nd and later dishes in the "Goes well with" line. */
+  addonSearchQueuedThen: (name: string) => string;
   addonSearchUnqueue: string;
   addonSearchTitle: string;
   addonSearchSub: string;
@@ -763,6 +765,7 @@ const es: Translations = {
   openOrderAria: (n) => (n === 0 ? 'Tu pedido, vacío' : `Tu pedido, ${n} ${n === 1 ? 'producto' : 'productos'}`),
   addToOrder: 'Agregar',
   addonSearchQueued: (name) => `${name} se abre cuando agregues este plato`,
+  addonSearchQueuedThen: (name) => `Después, ${name}`,
   addonSearchUnqueue: 'Quitar',
   addonSearchTitle: 'Agrega lo que quieras',
   addonSearchSub: 'Extras para este plato o cualquier cosa del menú',
@@ -1289,6 +1292,7 @@ const en: Translations = {
   openOrderAria: (n) => (n === 0 ? 'Your order, empty' : `Your order, ${n} ${n === 1 ? 'item' : 'items'}`),
   addToOrder: 'Add',
   addonSearchQueued: (name) => `${name} opens after you add this dish`,
+  addonSearchQueuedThen: (name) => `Then ${name}`,
   addonSearchUnqueue: 'Remove',
   addonSearchTitle: 'Add anything',
   addonSearchSub: 'Extras for this dish, or anything else from the menu',

@@ -131,6 +131,8 @@ interface MenuShellProps {
 interface CustomizationTarget {
   product: Product;
   editIndex: number | null;
+  /** Opened from the "Goes well with" line: closing it moves on to the next one. */
+  fromQueue?: boolean;
 }
 
 /**
@@ -814,7 +816,14 @@ export function MenuShell({
 
   // "pepsi" typed in a burger's add-on search: the soda opens right after the
   // burger is added, so the diner never loses the dish they were building.
-  const [queuedNext, setQueuedNext] = useState<Product | null>(null);
+  // Several pairings can wait in line (Pedro 2026-12-06): each opens after the one before is added.
+  const [queued, setQueued] = useState<Product[]>([]);
+  // The next sheet opens 450 ms after Add: closing or View cart in between cancels it.
+  const queueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelQueueTimer = useCallback(() => {
+    if (queueTimerRef.current) clearTimeout(queueTimerRef.current);
+    queueTimerRef.current = null;
+  }, []);
 
   // Tablet/desktop "Added to your order" card under the header cart button
   // (AddedToOrderCard). Phones keep the toast and the bottom bar.
@@ -1245,11 +1254,20 @@ export function MenuShell({
   // and had to reopen the cart to check the change. Every size has the cart
   // as an overlay now (no xl column since 2026-11-25), so it always reopens.
   const handleCloseCustomization = useCallback(() => {
+    cancelQueueTimer();
+    // Closing a dish that came from the line skips just that dish: the rest
+    // still open, as its sheet promised. Closing the first dish drops the line.
+    const [next, ...rest] = queued;
+    if (customization?.fromQueue && next) {
+      setQueued(rest);
+      setCustomization({ product: next, editIndex: null, fromQueue: true });
+      return;
+    }
     const wasEditing = customization !== null && customization.editIndex !== null;
-    setQueuedNext(null);
+    setQueued([]);
     setCustomization(null);
     if (wasEditing) setOpen(true);
-  }, [customization, setOpen]);
+  }, [customization, queued, setOpen, cancelQueueTimer]);
 
   const openCart = useCallback(() => setOpen(true), [setOpen]);
 
@@ -1292,9 +1310,11 @@ export function MenuShell({
   }, [isOpen, isTabletUp]);
 
   const handleViewCartFromCustomization = useCallback(() => {
+    cancelQueueTimer();
+    setQueued([]);
     setCustomization(null);
     setOpen(true);
-  }, [setOpen]);
+  }, [setOpen, cancelQueueTimer]);
 
   const handleOpenCheckout = useCallback(() => {
     trackEvent("checkout_started", {
@@ -4870,11 +4890,15 @@ export function MenuShell({
                   undoUidRef.current = dishUid;
                   undoSideUidsRef.current = sideCount > 0 ? cartItems.slice(-sideCount).flatMap((i) => (i.uid ? [i.uid] : [])) : [];
                   showToast(name);
-                  const next = queuedNext;
+                  const [next, ...rest] = queued;
                   if (next) {
-                    setQueuedNext(null);
+                    setQueued(rest);
                     // Let "Added" register before the next sheet replaces this one.
-                    setTimeout(() => setCustomization({ product: next, editIndex: null }), 450);
+                    cancelQueueTimer();
+                    queueTimerRef.current = setTimeout(() => {
+                      queueTimerRef.current = null;
+                      setCustomization({ product: next, editIndex: null, fromQueue: true });
+                    }, 450);
                   } else if (isTabletUp) {
                     // Tablet/desktop: the sheet closes and the dish flies into the
                     // header cart button, with the confirmation card under it
@@ -4894,17 +4918,17 @@ export function MenuShell({
                 sideProducts={sideProducts}
                 findOnMenu={findOnMenu}
                 findDishOnMenu={findDishOnMenu}
-                queuedNext={queuedNext}
+                queued={queued}
                 onQueueNext={(p, selections) => {
                   if (selections) {
                     handleQuickAdd(p, selections);
                   } else if ((p.variants?.length ?? 0) > 0 || (p.extras?.length ?? 0) > 0 || p.has_modifiers) {
-                    setQueuedNext(p);
+                    setQueued((q) => (q.some((x) => x.id === p.id) ? q : [...q, p]));
                   } else {
                     handleQuickAdd(p);
                   }
                 }}
-                onUnqueueNext={() => setQueuedNext(null)}
+                onUnqueueNext={(p) => setQueued((q) => q.filter((x) => x.id !== p.id))}
                 fmtPrice={fmtPrice}
                 t={t}
                 locale={locale}

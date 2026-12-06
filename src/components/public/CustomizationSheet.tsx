@@ -82,14 +82,17 @@ interface CustomizationSheetProps {
   findOnMenu?: (query: string) => Product[];
   /** A main dish matching the search: it isn't added from here, but it exists. */
   findDishOnMenu?: (query: string) => Product | null;
-  /** Product to open once this dish is added ("Add after this"). */
-  queuedNext?: Product | null;
+  /** Products to open, in order, once this dish is added ("Add after this"). */
+  queued?: Product[];
   /** Con `selections`: ya elegido ahí mismo (Sprite), va directo al carrito. */
   onQueueNext?: (product: Product, selections?: ModifierSelection[]) => void;
-  onUnqueueNext?: () => void;
+  onUnqueueNext?: (product: Product) => void;
   /** Platos de las categorías de sides (store override sidesTab), activos y en stock. */
   sideProducts?: Product[];
 }
+
+/** Empty default for sheets opened outside the menu (product editor preview). */
+const NO_QUEUE: Product[] = [];
 
 export function CustomizationSheet({
   product,
@@ -107,7 +110,7 @@ export function CustomizationSheet({
   timeZone,
   findOnMenu,
   findDishOnMenu,
-  queuedNext = null,
+  queued = NO_QUEUE,
   onQueueNext,
   onUnqueueNext,
   sideProducts,
@@ -428,6 +431,8 @@ export function CustomizationSheet({
   // editando un ítem del carrito, cualquier cosa del menú para sumar al pedido.
   const showSearch =
     !!searchGroup || (!isEditing && !!findOnMenu) || questionGroups.some((g) => g.is_required === false);
+  // The add-on search shows the first dish waiting in line; the rest go under the suggestions.
+  const queueRest = showSearch ? queued.slice(1) : queued;
   // Chips, list or cards per group, and which lone add-ons join a list.
   const layout = useMemo(() => planGroupLayout(questionGroups), [questionGroups]);
 
@@ -748,7 +753,7 @@ export function CustomizationSheet({
     if (added || !onQueueNext) {
       onSuggestAdd?.(p);
     } else if (configurable) {
-      if (queuedNext?.id === p.id) onUnqueueNext?.();
+      if (queued.some((q) => q.id === p.id)) onUnqueueNext?.(p);
       else onQueueNext(p);
       return;
     } else {
@@ -1092,7 +1097,7 @@ export function CustomizationSheet({
       // hacían en MenuShell). Antes, en el celular quedaba abierta y "View cart"
       // aparecía donde estaba "Add": un segundo toque mandaba al carrito sin
       // querer (Pedro, 2026-12-01). Si hay un plato en cola, MenuShell abre ese.
-      if (!queuedNext) {
+      if (queued.length === 0) {
         setTimeout(onClose, 350);
         return;
       }
@@ -1761,6 +1766,10 @@ export function CustomizationSheet({
       : names.length > 0
         ? names.join(", ")
         : (asItComesLabel(tName(group, locale, defaultLocale)) ?? asItComesLabel(group.name) ?? "");
+    // "Regular — just the burger, coleslaw & pickle on the side": plegada, la línea
+    // decía solo "Style · Regular" y mucha gente no sabe qué es Regular (Pedro, 2026-12-06).
+    const detail =
+      !leaveOut && picked.length === 1 ? splitOptionName(tName(picked[0], locale, defaultLocale)).detail : null;
     const isPointedHere = !!pointedGroupId && (leaveOut ? posLeaveOutIds.has(pointedGroupId) : pointedGroupId === group.id);
     const extra = picked.reduce((sum, o) => sum + Number(o.price_delta), 0);
     const hints = picked
@@ -1781,7 +1790,10 @@ export function CustomizationSheet({
             data-pos-fold=""
             onClick={() => unfoldPos(group.id)}
             aria-expanded={false}
-            aria-label={t.posChangeLabel(question, extra !== 0 ? `${answer} ${priceLabel(extra)}` : answer)}
+            aria-label={t.posChangeLabel(
+              question,
+              (extra !== 0 ? `${answer} ${priceLabel(extra)}` : answer) + (detail ? `, ${detail}` : ""),
+            )}
             className="group/fold w-full min-h-[56px] flex items-center gap-3 border-t border-gray-100 pt-3 text-left"
           >
             <span
@@ -1800,6 +1812,7 @@ export function CustomizationSheet({
                   </span>
                 )}
               </span>
+              {detail && <span className="block text-[13px] leading-snug text-gray-600">{detail}</span>}
             </span>
             <span
               aria-hidden="true"
@@ -2069,9 +2082,9 @@ export function CustomizationSheet({
               onFocusInput={() => scrollSheetTo(searchBlockRef.current)}
               findOnMenu={isEditing ? undefined : findOnMenu}
               findDishOnMenu={isEditing ? undefined : findDishOnMenu}
-              queued={queuedNext}
+              queued={queued[0] ?? null}
               onQueue={onQueueNext}
-              onUnqueue={onUnqueueNext}
+              onUnqueue={queued[0] && onUnqueueNext ? () => onUnqueueNext(queued[0]) : undefined}
               isOptionAvailable={isAvailableNow}
               unavailableLabel={unavailableLabel}
               reachedMax={(groupId) => {
@@ -2192,7 +2205,7 @@ export function CustomizationSheet({
                 }
               >
                 {shownSuggestions.map((p) => {
-                  const isQueued = !added && queuedNext?.id === p.id;
+                  const isQueued = !added && queued.some((q) => q.id === p.id);
                   const isPaired = pairedIds.has(p.id);
                   return (
                   <button
@@ -2287,14 +2300,34 @@ export function CustomizationSheet({
                 />
               )}
             </div>
-            {/* A pairing with its own choices waits for this dish (it opens right
-                after Add) instead of replacing the dish being built. */}
-            {/* (The add-on search, when shown, already says it with a Remove link.) */}
-            {!added && !showSearch && queuedNext && shownSuggestions.some((s) => s.id === queuedNext.id) && (
-              <p role="status" className="mx-5 mt-3 rounded-2xl bg-[#e6faf7] px-4 py-2.5 text-[14px] leading-snug text-[#04241E]">
-                {t.addonSearchQueued(tName(queuedNext, locale, defaultLocale))}
-              </p>
-            )}
+          </div>
+        )}
+        {/* A pairing with its own choices waits for this dish (it opens right
+            after Add) instead of replacing the dish being built. Several wait in
+            line, one after another (Pedro 2026-12-06). The add-on search, when
+            shown, already says the first one with its Remove; the rest are here,
+            each with its own Remove, whether or not this dish has suggestions. */}
+        {!isEditing && !added && queueRest.length > 0 && (
+          <div role="status" className="mx-5 mb-6 rounded-2xl bg-[#e6faf7] px-4 py-1.5 text-[14px] leading-snug text-[#04241E]">
+            {queueRest.map((q, i) => {
+              const name = tName(q, locale, defaultLocale);
+              const first = !showSearch && i === 0;
+              return (
+                <div key={q.id} className="flex items-center gap-2">
+                  <p className="flex-1 min-w-0 py-1">{first ? t.addonSearchQueued(name) : t.addonSearchQueuedThen(name)}</p>
+                  {onUnqueueNext && (
+                    <button
+                      type="button"
+                      onClick={() => onUnqueueNext(q)}
+                      aria-label={t.addonSearchRemove(name)}
+                      className="shrink-0 min-h-[40px] px-2 text-[13px] font-semibold text-[#047a65] underline underline-offset-2"
+                    >
+                      {t.addonSearchUnqueue}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
     </>

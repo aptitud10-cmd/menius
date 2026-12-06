@@ -16,8 +16,10 @@ export interface NoteChip {
 export interface NoteChipRule {
   /** Applies to dishes in these categories... */
   categoryIds?: string[];
-  /** ...or to any dish with a group whose name contains this text. */
+  /** ...or to any dish with a group whose name contains this text... */
   whenGroup?: string;
+  /** ...or to these dishes (put the rule before its category's rule). */
+  productIds?: string[];
   /** Dishes the rule matches but where the chips make no sense
    *  (e.g. "Light sauce" on a pasta that is only oil and garlic). */
   exceptProductIds?: string[];
@@ -42,6 +44,7 @@ export function pickNoteChips(
   const rule = rules.find(
     (r) =>
       (r.whenGroup ? has(r.whenGroup) : false) ||
+      (!!productId && !!r.productIds?.includes(productId)) ||
       (!!categoryId && !!r.categoryIds?.includes(categoryId)),
   );
   if (!rule || (productId && rule.exceptProductIds?.includes(productId))) return [];

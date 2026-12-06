@@ -33,6 +33,15 @@ describe('pickNoteChips', () => {
     expect(pickNoteChips(rules, 'pastas', [], 'en', 'aglio')).toEqual([]);
   });
 
+  it('a rule for one dish wins over its category rule when it comes first (hash well done)', () => {
+    const rules: NoteChipRule[] = [
+      { productIds: ['hash'], chips: [{ en: 'Hash well done', es: 'Hash bien cocido' }] },
+      { categoryIds: ['eggs'], chips: [{ en: 'Well done', es: 'Bien cocido' }] },
+    ];
+    expect(pickNoteChips(rules, 'eggs', [], 'en', 'hash')).toEqual(['Hash well done']);
+    expect(pickNoteChips(rules, 'eggs', [], 'en', 'two-eggs')).toEqual(['Well done']);
+  });
+
   it('returns nothing without rules', () => {
     expect(pickNoteChips(undefined, 'burgers', [], 'en')).toEqual([]);
   });
