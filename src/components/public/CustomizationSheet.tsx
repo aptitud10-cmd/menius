@@ -1240,7 +1240,10 @@ export function CustomizationSheet({
    * three centred lines. Text after " — " in the option name is that line.
    */
   const renderToggle = (group: ModifierGroup, headingId: string) => {
-    const details = group.options
+    // Solo lo del botón marcado: "Regular: just the burger…" o "Deluxe: the burger
+    // with lettuce…" (Pedro, 2026-12-07). Sin nada marcado, las dos.
+    const chosen = selections[group.id] ?? [];
+    const details = (chosen.length > 0 ? chosen : group.options)
       .map((opt) => {
         const { title, detail } = splitOptionName(tName(opt, locale, defaultLocale));
         return detail ? title + ": " + detail : null;
@@ -1864,6 +1867,12 @@ export function CustomizationSheet({
     const from = prices.length > 0 ? Math.min(...prices) : 0;
     const loneOpt = lone ? group.options[0] : null;
     const loneState = loneOpt ? optionState(group, loneOpt) : null;
+    // "Anything extra?" con una sola opción (Avocado en los clubs y wraps): la
+    // pregunta no dice qué se agrega; la fila se llama como la opción (Pedro, 2026-12-07).
+    const rowTitle =
+      loneOpt && /^(anything|something) (extra|else)\b/i.test(group.name)
+        ? splitOptionName(tName(loneOpt, locale, defaultLocale)).title
+        : title;
     const hints = picked
       .map((o) => tHint(o, locale, defaultLocale))
       .filter((h, i, all): h is string => h !== null && all.indexOf(h) === i);
@@ -1883,7 +1892,7 @@ export function CustomizationSheet({
     const text = (
       <span className="flex-1 min-w-0">
         <span className={cn("block text-[15px] leading-snug", picked.length > 0 ? "font-semibold" : "font-medium")}>
-          {title}
+          {rowTitle}
         </span>
         {!lone && picked.length > 0 && (
           <span className="block text-[13px] leading-snug font-medium text-[#047a65]">{summary}</span>
