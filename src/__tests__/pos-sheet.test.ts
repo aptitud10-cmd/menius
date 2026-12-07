@@ -86,6 +86,38 @@ describe('planPosSheet', () => {
     ]);
   });
 
+  it('omelette: "Add cheese" antes que el queso de las papas, el pancake al final (Pedro, 2026-12-07)', () => {
+    // Orden de los datos de Buccaneer: papas (10), queso en las papas (11), Add cheese (40)…
+    const potatoes = group('Comes with home fries. Want to swap?', [['Home Fries', 0, true], ['Grits', 0]]);
+    const cheesePotatoes = group('Cheese on your potatoes', [['American', 1.25], ['Cheddar', 1.25]], on(potatoes, 'Home Fries'));
+    const cheeseGrits = group('Cheese on your grits', [['American', 1.25]], on(potatoes, 'Grits'));
+    const addCheese = group('Add cheese', [['American', 1.25], ['Cheddar', 1.25]], { selection_type: 'multi', max_select: 6 });
+    const addVeg = group('Add vegetables', [['Onions', 1], ['Peppers', 1]], { selection_type: 'multi', max_select: 6 });
+    const extraEggs = group('Extra eggs', [['Add 1 Egg', 1.25]]);
+    const sideMeat = group('Side of meat on its own plate?', [['Bacon', 6.95]], { selection_type: 'multi', max_select: 6 });
+    const pancake = group('Add a pancake or French toast', [['Pancake', 3.95]], { selection_type: 'multi', max_select: 2 });
+    const all = [potatoes, cheesePotatoes, cheeseGrits, addCheese, addVeg, extraEggs, sideMeat, pancake];
+    const plan = planPosSheet(all, all);
+    expect(plan.addons.map((a) => a.group.name)).toEqual([
+      'Add cheese',
+      'Add vegetables',
+      'Extra eggs',
+      'Cheese on your potatoes',
+      'Cheese on your grits',
+      'Add a pancake or French toast',
+    ]);
+  });
+
+  it('sin "side of meat" en el plato, el pancake igual va al final', () => {
+    const potatoes = group('Comes with home fries. Want to swap?', [['Home Fries', 0, true]]);
+    const cheesePotatoes = group('Cheese on your potatoes', [['American', 1.25]], on(potatoes, 'Home Fries'));
+    const addMeat = group('Add meat', [['Bacon', 3]]);
+    const pancake = group('Add a pancake or French toast', [['Pancake', 3.95]]);
+    const all = [potatoes, cheesePotatoes, addMeat, pancake];
+    const plan = planPosSheet(all, all);
+    expect(plan.addons.map((a) => a.group.name)).toEqual(['Add meat', 'Cheese on your potatoes', 'Add a pancake or French toast']);
+  });
+
   it('"Side of meat" y su pregunta de cocción quedan aparte (son el botón Sides)', () => {
     const d = twoEggsWithMeat();
     const plan = planPosSheet(d.all, d.all);

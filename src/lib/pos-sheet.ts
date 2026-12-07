@@ -108,6 +108,8 @@ export function planPosSheet(visible: ModifierGroup[], all: ModifierGroup[]): Po
 
   const bucket = new Map<string, Bucket>();
   const rootOf = new Map<string, string>();
+  /** Agregados de un acompañante ("Cheese on your potatoes", "Cream cheese on your bagel"). */
+  const onSide = new Set<string>();
   const bucketOf = (g: ModifierGroup, depth = 0): Bucket => {
     const known = bucket.get(g.id);
     if (known) return known;
@@ -126,7 +128,10 @@ export function planPosSheet(visible: ModifierGroup[], all: ModifierGroup[]): Po
         rootOf.set(g.id, rootOf.get(addonParent.id) ?? addonParent.id);
       } else if (pbs.every(([, pb]) => pb === 'side')) b = 'side';
       // Cuelga de algo básico (aunque también de un "side of meat"): se ve en la ficha.
-      else b = isPaid(g) && !isPlateGroup(g) ? 'addon' : 'basic';
+      else {
+        b = isPaid(g) && !isPlateGroup(g) ? 'addon' : 'basic';
+        if (b === 'addon') onSide.add(g.id);
+      }
     }
     if (b === 'addon' && !rootOf.has(g.id)) rootOf.set(g.id, g.id);
     bucket.set(g.id, b);
@@ -170,6 +175,18 @@ export function planPosSheet(visible: ModifierGroup[], all: ModifierGroup[]): Po
       plan.addons.push(own);
     }
   }
+  // Orden de Add-ons: primero lo del plato ("Add cheese", "Extra eggs"), después lo de
+  // los acompañantes, al final lo que es otro plato (pancake, lo que va después del
+  // "side of meat"). En los datos el queso de las papas va pegado a las papas (así sale
+  // en el ticket); tal cual, en una omelette quedaba antes que "Add cheese" (Pedro, 2026-12-07).
+  const firstSide = visible.findIndex((g) => bucket.get(g.id) === 'side');
+  const isOtherPlate = (g: ModifierGroup) =>
+    (firstSide >= 0 && visible.indexOf(g) > firstSide) || /\b(pancakes?|french toast|waffles?)\b/i.test(g.name);
+  const rank = (a: PosAddon) => (onSide.has(a.group.id) ? 1 : isOtherPlate(a.group) ? 2 : 0);
+  plan.addons = plan.addons
+    .map((a, i) => [a, i] as const)
+    .sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j)
+    .map(([a]) => a);
   return plan;
 }
 
