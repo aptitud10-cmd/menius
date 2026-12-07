@@ -172,6 +172,9 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
       }
       // La elección es el nombre: "Orange Soda" en vez de "Sodas — Pepsi, Sprite & more".
       if (top && layout === 'name') {
+        // Lo de siempre sin cambiar no renombra: "BLT", no "Pork Bacon BLT"; con Turkey
+        // Bacon sí, "Turkey Bacon BLT" (Pedro 2026-12-07).
+        if (isUnchangedStandard(sel.group, o)) continue;
         const node: Node = { text, price, indent: false, rename: true, children: [] };
         titles.push(node);
         nodeByOption.set(o.id, node);

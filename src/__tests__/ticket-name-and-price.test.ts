@@ -27,6 +27,17 @@ describe("ticket_layout 'name': la elección es el nombre", () => {
     expect(t.lines.map((l) => l.text)).toEqual(['Add Whipped Cream']);
   });
 
+  it('BLT: lo de siempre no renombra; Turkey/Canadian sí (Pedro 2026-12-07)', () => {
+    const group = g('Comes with pork bacon. Want turkey or Canadian?', { ticket_layout: 'name', ticket_label: '{option} BLT' });
+    const pork = { ...o('Pork Bacon'), is_default: true };
+    const plain = buildModLines([{ group, options: [pork], allOptions: ['Pork Bacon', 'Turkey Bacon', 'Canadian Bacon'] }]);
+    expect(withTitle('BLT', plain).name).toBe('BLT');
+    for (const [opt, name] of [['Turkey Bacon', 'Turkey Bacon BLT'], ['Canadian Bacon', 'Canadian Bacon BLT']]) {
+      const lines = buildModLines([{ group, options: [o(opt)], allOptions: ['Pork Bacon', 'Turkey Bacon', 'Canadian Bacon'] }]);
+      expect(withTitle('BLT', lines).name).toBe(name);
+    }
+  });
+
   it('"{option} Tea" no repite la palabra; "Whole {option}" dice que es entera', () => {
     expect(renderTicketLabel('{option} Tea', 'Chamomile')).toBe('Chamomile Tea');
     expect(renderTicketLabel('{option} Tea', 'Green Tea')).toBe('Green Tea');

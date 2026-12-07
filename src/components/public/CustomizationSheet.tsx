@@ -1910,7 +1910,11 @@ export function CustomizationSheet({
         : lone
           ? priceLabel(Number(loneOpt!.price_delta))
           : from > 0
-            ? t.posFrom(`+${fmtPrice(from)}`)
+            ? // Todas al mismo precio ("Lettuce & Tomato / Lettuce / Tomato", $1.25 cada una):
+              // "+$1.25", no "from +$1.25", que hace pensar que alguna cuesta más.
+              prices.length === group.options.length && prices.every((p) => p === from)
+              ? priceLabel(from)
+              : t.posFrom(`+${fmtPrice(from)}`)
             : null;
     const rowClass = cn(
       "w-full min-h-[56px] flex items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150",
