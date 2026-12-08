@@ -103,6 +103,9 @@ export function AddonSearch({
   const [sentToOrder, setSentToOrder] = useState<string[]>([]);
   // Producto del menú que se está eligiendo acá mismo (Sodas → Sprite).
   const [pick, setPick] = useState<PickState | null>(null);
+  // El pick vigente, para que una respuesta que llega tarde sepa si todavía la esperan.
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
   // "Show all" de cada lista; vuelve a cerrarse al escribir otra cosa.
   const [allOnDish, setAllOnDish] = useState(false);
   const [allMenu, setAllMenu] = useState(false);
@@ -312,6 +315,10 @@ export function AddonSearch({
     setPick({ product: p, status: "loading", groups: [], picks: {}, step: null, target });
     loadModifiers(p.id)
       .then((data) => {
+        // Cancelado mientras cargaba (otro toque al mismo, o ya eligió otro): no reabrir la
+        // pregunta ni sumar el side sin que lo confirme. Auditoría 2026-12-08.
+        const cur = pickRef.current;
+        if (cur?.product.id !== p.id || cur.status !== "loading") return;
         // Formato viejo (variantes/extras sueltos): se elige en su propia hoja.
         if (data.variants.length > 0 || data.extras.length > 0) {
           setPick(null);

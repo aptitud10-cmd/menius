@@ -191,7 +191,7 @@ export function CustomizationSheet({
     if (!lazyModifiers || isEditing) return;
     const sel: Record<string, ModifierOption[]> = {};
     for (const g of lazyModifiers.modifier_groups) {
-      sel[g.id] = g.options.filter((o) => o.is_default);
+      sel[g.id] = defaultsOf(g);
     }
     setSelections(sel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -331,6 +331,16 @@ export function CustomizationSheet({
 
   const allGroups = [...groups, ...legacyGroups];
 
+  // Lo que viene marcado de entrada, sin lo agotado ni lo fuera de horario: una opción por
+  // defecto que hoy no se puede pedir quedaba marcada sola y el checkout respondía 409
+  // OPTION_UNAVAILABLE. Mismo criterio que quickPickStep (auditoría 2026-12-08).
+  const defaultsOf = (g: ModifierGroup) => {
+    const now = inTimeZone(new Date(), timeZone || "UTC");
+    return g.options.filter(
+      (o) => o.is_default && !o.sold_out && (!hasHours(o) || isOptionAvailableAt(o, now)),
+    );
+  };
+
   // Initialize selections from edit item or defaults
   const initSelections = (): Record<string, ModifierOption[]> => {
     const sel: Record<string, ModifierOption[]> = {};
@@ -372,8 +382,7 @@ export function CustomizationSheet({
     // Apply defaults for groups not in selections
     for (const g of allGroups) {
       if (!sel[g.id]) {
-        const defaults = g.options.filter((o) => o.is_default);
-        sel[g.id] = defaults;
+        sel[g.id] = defaultsOf(g);
       }
     }
     return sel;
@@ -689,17 +698,29 @@ export function CustomizationSheet({
     };
   }, []);
 
+  // onClose cambia cada vez que cambia la cola de MenuShell; leído desde un ref, el efecto
+  // de abajo corre una sola vez y ya no le roba el foco al cliente (p. ej. del buscador,
+  // que en el celular cerraba el teclado). Auditoría 2026-12-08.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     const FOCUSABLE =
       'button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+    // Sin la X invisible del encabezado compacto (tabIndex -1, dentro de aria-hidden):
+    // el foco inicial caía ahí y el lector de pantalla no anunciaba nada.
     const getFocusable = () =>
-      Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
+      Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+        (el) => el.getAttribute("tabindex") !== "-1" && !el.closest('[aria-hidden="true"]'),
+      );
     getFocusable()[0]?.focus();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== "Tab") return;
@@ -721,7 +742,7 @@ export function CustomizationSheet({
     };
     dialog.addEventListener("keydown", handleKeyDown);
     return () => dialog.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  }, []);
 
   // Sync initialization — avoids the null → value re-render flash
   const [isDesktop, setIsDesktop] = useState(
@@ -1121,8 +1142,11 @@ export function CustomizationSheet({
       revealFirstIncompleteGroup();
       return;
     }
+    // Los grupos __legacy_* viajan solo como variant/extras (abajo). Si también iban acá,
+    // el carrito los cobraba dos veces y el pedido daba 409 MODIFIERS_CHANGED (sus ids no
+    // están en modifier_options). Hoy ninguna tienda activa los tiene (auditoría 2026-12-08).
     const modifierSelections: ModifierSelection[] = activeGroups
-      .filter((g) => (effectiveSelections[g.id] ?? []).length > 0)
+      .filter((g) => !g.id.startsWith("__legacy") && (effectiveSelections[g.id] ?? []).length > 0)
       .map((g) => ({ group: g, selectedOptions: effectiveSelections[g.id] }));
 
     // Legacy compat: extract variant/extras for old cart format.
@@ -2584,10 +2608,12 @@ export function CustomizationSheet({
             <button
               onClick={() => {
                 resetAdded();
-                setQty(qty + 1);
+                // El pedido acepta hasta 99 por renglón (validations.ts); más daba 400 recién al pagar.
+                setQty(Math.min(99, qty + 1));
               }}
+              disabled={qty >= 99}
               aria-label={t.increaseQuantity}
-              className="w-11 h-11 flex items-center justify-center rounded-r-xl active:bg-gray-200 transition-colors"
+              className="w-11 h-11 flex items-center justify-center rounded-r-xl active:bg-gray-200 transition-colors disabled:opacity-40"
             >
               <Plus className="w-4 h-4 text-gray-600" />
             </button>

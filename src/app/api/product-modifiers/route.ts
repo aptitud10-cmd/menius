@@ -33,7 +33,11 @@ export async function GET(request: NextRequest) {
           modifier_options ( * )
         `)
         .eq('product_id', productId)
-        .order('sort_order', { ascending: true }),
+        .order('sort_order', { ascending: true })
+        // Desempate fijo: con dos preguntas en el mismo sort_order Postgres las devolvía
+        // en cualquier orden y la ficha cambiaba entre cargas (auditoría 2026-12-08).
+        .order('name', { ascending: true })
+        .order('id', { ascending: true }),
 
       db
         .from('product_variants')
@@ -125,7 +129,7 @@ export async function GET(request: NextRequest) {
       options: rawOptionsOf(g)
         .filter((o) => stateOf(o) !== 'hidden')
         .map(toOption)
-        .sort((a, b) => a.sort_order - b.sort_order),
+        .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
     }));
 
     return NextResponse.json(
