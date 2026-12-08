@@ -7,6 +7,10 @@ import { formatPrice } from '@/lib/utils';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 import { clearCustomerIncidents } from '@/lib/actions/restaurant';
 import { customerFlagLabel, type OrderIncident } from '@/lib/customer-incidents';
+import { isSystemCustomerTag, OPT_IN_TAG, UNSUBSCRIBED_TAG } from '@/lib/marketing/lifecycle';
+
+/** Etiquetas que el dueño puede ver y editar (sin las de consentimiento). */
+const ownerTags = (tags: string[] | null | undefined) => (tags ?? []).filter(t => !isSystemCustomerTag(t));
 
 interface Customer {
   id: string;
@@ -92,7 +96,7 @@ export function CustomersManager({ currency }: Props) {
   const openDetail = (c: Customer) => {
     setSelectedId(c.id);
     setEditNotes(c.notes || '');
-    setEditTags((c.tags || []).join(', '));
+    setEditTags(ownerTags(c.tags).join(', '));
   };
 
   const saveNotes = async () => {
@@ -105,7 +109,8 @@ export function CustomersManager({ currency }: Props) {
         body: JSON.stringify({
           id: selectedId,
           notes: editNotes,
-          tags: editTags.split(',').map(t => t.trim()).filter(Boolean),
+          // Las de consentimiento las conserva la API; acá nunca viajan.
+          tags: editTags.split(',').map(t => t.trim()).filter(t => t && !isSystemCustomerTag(t)),
         }),
       });
       fetchCustomers();
@@ -230,7 +235,7 @@ export function CustomersManager({ currency }: Props) {
           >
             {t.customers_all}
           </button>
-          {allTags.map(tag => (
+          {allTags.filter(tag => !isSystemCustomerTag(tag)).map(tag => (
             <button
               key={tag}
               onClick={() => { setFilterTag(filterTag === tag ? null : tag); setPage(1); }}
@@ -314,7 +319,7 @@ export function CustomersManager({ currency }: Props) {
                     <td className="px-4 py-3 text-right text-gray-500 text-xs hidden sm:table-cell">{formatDate(c.last_order_at)}</td>
                     <td className="px-4 py-3 text-right hidden lg:table-cell">
                       <div className="flex flex-wrap gap-1 justify-end">
-                        {(c.tags || []).slice(0, 3).map(t => (
+                        {ownerTags(c.tags).slice(0, 3).map(t => (
                           <span key={t} className="px-2 py-0.5 text-[10px] rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200">
                             {t}
                           </span>
@@ -442,6 +447,22 @@ export function CustomersManager({ currency }: Props) {
             <div className="flex items-start gap-2 text-sm text-gray-400">
               <MapPin className="w-4 h-4 mt-0.5 shrink-0" />
               <span>{selected.address}</span>
+            </div>
+          )}
+
+          {/* Consentimiento de marketing: solo lectura (lo decide el cliente). */}
+          {(selected.tags ?? []).some(isSystemCustomerTag) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {(selected.tags ?? []).includes(UNSUBSCRIBED_TAG) ? (
+                <span className="px-2.5 py-1 text-xs font-medium rounded-full bg-gray-100 text-gray-600 border border-gray-200">
+                  {t.customers_marketingUnsubscribed}
+                </span>
+              ) : (selected.tags ?? []).includes(OPT_IN_TAG) ? (
+                <span className="px-2.5 py-1 text-xs font-medium rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  {t.customers_marketingOptIn}
+                </span>
+              ) : null}
+              <span className="text-xs text-gray-400">{t.customers_marketingConsentHint}</span>
             </div>
           )}
 

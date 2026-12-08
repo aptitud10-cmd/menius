@@ -7,6 +7,7 @@ import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
 import { getDashboardPlan, meetsMinPlan } from '@/lib/plan-access';
 import { UUID_RE } from '@/lib/constants';
+import { isSystemCustomerTag } from '@/lib/marketing/lifecycle';
 
 const logger = createLogger('tenant-customers');
 
@@ -45,7 +46,8 @@ export async function GET(request: NextRequest) {
         .limit(500);
       const tagSet = new Set<string>();
       for (const row of rows ?? []) {
-        for (const t of row.tags ?? []) tagSet.add(t);
+        // Las de consentimiento no se ofrecen como filtro editable.
+        for (const t of row.tags ?? []) if (!isSystemCustomerTag(t)) tagSet.add(t);
       }
       return NextResponse.json({ tags: Array.from(tagSet).sort() });
     }
@@ -94,7 +96,24 @@ export async function PATCH(request: NextRequest) {
     const supabase = await createClient();
     const updates: Record<string, unknown> = {};
     if (typeof notes === 'string') updates.notes = notes.slice(0, 1000);
-    if (Array.isArray(tags)) updates.tags = tags.map((t) => String(t).slice(0, 50)).slice(0, 20);
+    if (Array.isArray(tags)) {
+      // Las etiquetas de consentimiento (marketing_opt_in / unsubscribed) no las
+      // edita el dueño: se ignoran las que mande y se conservan las de la base.
+      // Si no, borrar "unsubscribed" volvía a mandarle marketing a quien se dio de baja.
+      const { data: current, error: readErr } = await supabase
+        .from('customers')
+        .select('tags')
+        .eq('id', id)
+        .eq('restaurant_id', tenant.restaurantId)
+        .maybeSingle();
+      if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 });
+      if (!current) return NextResponse.json({ error: 'Cliente no encontrado' }, { status: 404 });
+      const kept = ((current.tags ?? []) as string[]).filter(isSystemCustomerTag);
+      const ownerTags = Array.from(new Set(
+        tags.map((t) => String(t).trim().slice(0, 50)).filter((t) => t && !isSystemCustomerTag(t)),
+      )).slice(0, 20);
+      updates.tags = [...ownerTags, ...kept];
+    }
 
     if (Object.keys(updates).length === 0) {
       return NextResponse.json({ error: 'Nada que actualizar' }, { status: 400 });

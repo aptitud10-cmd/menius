@@ -33,6 +33,15 @@ export const lifecycleTag = (kind: LifecycleKind) => `mkt:${kind}`;
 export const OPT_IN_TAG = 'marketing_opt_in';
 export const UNSUBSCRIBED_TAG = 'unsubscribed';
 
+/**
+ * Etiquetas de consentimiento: las pone el sistema (casilla del checkout,
+ * link de baja), nunca el dueño. Deciden a quién le escriben campañas y
+ * automatizaciones, así que el panel no las muestra como editables y el PATCH
+ * de clientes conserva las que ya están en la base.
+ */
+export const SYSTEM_CUSTOMER_TAGS: readonly string[] = [OPT_IN_TAG, UNSUBSCRIBED_TAG];
+export const isSystemCustomerTag = (tag: string): boolean => SYSTEM_CUSTOMER_TAGS.includes(tag);
+
 const DAY = 24 * 3600_000;
 
 export const SECOND_VISIT_DAYS = { from: 7, to: 21 } as const;
