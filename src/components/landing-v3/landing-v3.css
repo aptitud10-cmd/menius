@@ -329,10 +329,12 @@ html:has(.lv3), body:has(.lv3) { background-color: #F6F1E7; }
 .lv3 .foot{background:#000;color:#fff;overflow:clip;position:relative}
 .lv3 .giant-wrap{display:flex;justify-content:center;padding-top:48px;user-select:none;pointer-events:none;overflow:clip}
 .lv3 .giant{font:700 min(23vw,25rem)/1 var(--sans);letter-spacing:-.05em;color:rgba(255,255,255,.04);white-space:nowrap}
+/* El texto va en ::before: es decorativo y así no cuenta como texto de bajo contraste. */
+.lv3 .giant::before{content:attr(data-t)}
 .lv3 .foot-panel{position:relative;z-index:1;margin-top:-10vw;background:#000;padding:40px 0 max(64px,env(safe-area-inset-bottom))}
 @media (min-width:1280px){.lv3 .foot-panel{margin-top:-9rem}}
 .lv3 .foot-grid{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr));gap:40px}
-.lv3 .foot h4{font:600 12px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:#8d867b;margin:0 0 14px}
+.lv3 .foot h2{font:600 12px var(--sans);text-wrap:wrap;letter-spacing:.12em;text-transform:uppercase;color:#8d867b;margin:0 0 14px}
 .lv3 .foot ul{list-style:none;margin:0;padding:0}
 .lv3 .foot li{margin:9px 0}
 .lv3 .foot a{text-decoration:none;color:#d4cec4;font-size:15px}
@@ -528,7 +530,7 @@ html:has(.lv3), body:has(.lv3) { background-color: #F6F1E7; }
   .lv3 .foot-contact .talk{margin-bottom:10px}
   .lv3 .foot-contact .contact{margin-top:10px}
   .lv3 .foot li{margin:0}
-  .lv3 .foot h4{margin-bottom:6px}
+  .lv3 .foot h2{margin-bottom:6px}
   .lv3 .foot-legal{grid-column:1 / -1}
   .lv3 .foot-legal ul{display:flex;flex-wrap:wrap;gap:0 22px}
   .lv3 .foot-bottom{margin-top:28px;flex-direction:column;align-items:flex-start;gap:4px}

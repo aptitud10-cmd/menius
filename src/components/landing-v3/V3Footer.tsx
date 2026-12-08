@@ -20,7 +20,7 @@ export function V3Footer({ c, locale }: { c: LandingV3Copy; locale: LandingV3Loc
   const intl = c.variant === 'es-intl';
   return (
     <footer className="foot">
-      <div className="giant-wrap" aria-hidden="true"><span className="giant">MENIUS</span></div>
+      <div className="giant-wrap" aria-hidden="true"><span className="giant" data-t="MENIUS" /></div>
       <div className="foot-panel">
         <div className="wrap">
           <div className="foot-grid">
@@ -35,7 +35,7 @@ export function V3Footer({ c, locale }: { c: LandingV3Copy; locale: LandingV3Loc
               </div>
             </div>
             <div>
-              <h4>{f.product}</h4>
+              <h2>{f.product}</h2>
               <ul>
                 <li><a href="#how">{f.how}</a></li>
                 <li>{intl ? <a href="#pricing">{f.pricing}</a> : <Link href={pricingPath(locale)}>{f.pricing}</Link>}</li>
@@ -47,7 +47,7 @@ export function V3Footer({ c, locale }: { c: LandingV3Copy; locale: LandingV3Loc
               </ul>
             </div>
             <div>
-              <h4>{f.company}</h4>
+              <h2>{f.company}</h2>
               <ul>
                 <li><a href="#faq">{f.faq}</a></li>
                 <li><Link href={blogIndexPath(locale)}>{f.blog}</Link></li>
@@ -56,7 +56,7 @@ export function V3Footer({ c, locale }: { c: LandingV3Copy; locale: LandingV3Loc
               </ul>
             </div>
             <div className="foot-legal">
-              <h4>{f.legal}</h4>
+              <h2>{f.legal}</h2>
               <ul>
                 <li><Link href="/terms">{f.terms}</Link></li>
                 <li><Link href="/privacy">{f.privacy}</Link></li>

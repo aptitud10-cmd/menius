@@ -14,7 +14,7 @@ function shot(name: string, lang: LandingV3Locale): string {
 }
 
 function Shot({ c, name, w, h, alt, sizes, priority }: { c: LandingV3Copy; name: string; w: number; h: number; alt: string; sizes: string; priority?: boolean }) {
-  return <Image src={shot(name, c.lang)} width={w} height={h} alt={alt} sizes={sizes} quality={80} priority={priority} />;
+  return <Image src={shot(name, c.lang)} width={w} height={h} alt={alt} sizes={sizes} quality={80} {...(priority ? { preload: true, fetchPriority: 'high' as const } : {})} />;
 }
 
 /** Celular con la proporción real de un iPhone (393×852), hora en la barra. */

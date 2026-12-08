@@ -35,12 +35,12 @@ function getLocale(pathname: string): 'es' | 'en' {
 const t = {
   es: {
     text: 'Usamos cookies esenciales para que la plataforma funcione correctamente (autenticación y sesión). No usamos cookies de rastreo ni publicidad.',
-    link: 'Más información',
+    link: 'Cómo usamos las cookies',
     accept: 'Entendido',
   },
   en: {
     text: 'We use essential cookies to keep the platform working properly (authentication and session). We do not use tracking or advertising cookies.',
-    link: 'More info',
+    link: 'How we use cookies',
     accept: 'Got it',
   },
 };

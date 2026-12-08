@@ -27,6 +27,7 @@
  * capturas de la demo (alt de imágenes).
  */
 import { TRIAL_DAYS } from '@/lib/plans';
+import { NOT_ACCEPTED_MINS } from '@/lib/orders/order-timeouts';
 import { REGION_PRICES, formatRegionAmount, type PriceRegion, type RegionPrice } from '@/lib/pricing-regions';
 import { REGION_WEBSITE_PRICE } from '@/lib/pricing-regions-landing';
 import { ES_INTL_REGIONS, isEsIntlRegion, type EsIntlRegion, type LandingVariant } from '@/lib/landing-variant';
@@ -359,7 +360,7 @@ const en: LandingV3Copy = {
     h1: 'Sell direct.',
     h1Em: ['Zero commission.'],
     lead: [
-      'Branded online ordering, a counter tablet, a kitchen display, ticket printing and in-house delivery with live tracking, on one platform. ',
+      'Guests order on your own page. The order rings at the counter, prints for the kitchen and goes out with your driver, tracked live on a map. ',
       { nb: `${pro} a month` },
       ', flat, with 0% commission per order.',
     ],
@@ -470,7 +471,7 @@ const en: LandingV3Copy = {
     },
     print: {
       h3: 'Order management at the counter.',
-      p: 'New orders keep alerting until a staff member accepts them, and the ticket prints on acceptance. Orders left unaccepted are cancelled automatically, and card payments are refunded in full.',
+      p: `New orders keep alerting until a staff member accepts them, and the ticket prints on acceptance. If no one accepts an order within ${NOT_ACCEPTED_MINS} minutes, it is cancelled and any card payment is refunded in full.`,
       ticketAlt: 'Printed ticket for order 042: delivery, ready by 12:59 PM, Jordan Ellis, sesame allergy, driver QR, three items and collect cash $49.14',
       anns: [
         { b: 'Order number and guest name, large.', t: 'Fewer mix-ups at handoff.' },
@@ -664,8 +665,8 @@ const en: LandingV3Copy = {
     ],
   },
   closing: {
-    h2: 'The next order',
-    h2Em: 'is yours.',
+    h2: 'Your regulars,',
+    h2Em: 'ordering direct.',
     p: `${TRIAL_DAYS} days free, no card. Start with the phone, tablet or computer you already have.`,
     cta: `Try Pro free for ${TRIAL_DAYS} days`,
     whatsapp: 'Message us on WhatsApp',
@@ -713,8 +714,8 @@ const ES_COMMON = {
   heroBase: {
     kicker: 'Pedidos online para restaurantes independientes',
     h1: 'Vende directo.',
-    h1Em: ['Sin comisiones.'] as Rich,
-    leadPre: 'Página de pedidos con tu marca, tablet de mostrador, pantalla de cocina, impresión de tickets y delivery con tus propios repartidores y seguimiento en vivo, en una sola plataforma. ',
+    h1Em: ['Cero comisión.'] as Rich,
+    leadPre: 'Tus clientes piden en tu propia página. El pedido suena en el mostrador, sale impreso para la cocina y lo lleva tu repartidor, con seguimiento en vivo en el mapa. ',
     cta: `Prueba Pro gratis ${TRIAL_DAYS} días`,
     demo: 'Ver la demo en vivo',
     fine: `Prueba gratis de ${TRIAL_DAYS} días. Sin tarjeta de crédito ni equipos.`,
@@ -822,8 +823,8 @@ const ES_COMMON = {
   },
   internetQA: { q: '¿Y si se cae internet?', a: 'Tu página de pedidos funciona en la nube y sigue recibiendo pedidos. La tablet se pone al día al reconectarse, y te avisamos por correo si se desconecta en horario de servicio.' },
   closing: {
-    h2: 'El próximo pedido',
-    h2Em: 'es tuyo.',
+    h2: 'Tus clientes de siempre,',
+    h2Em: 'pidiéndote directo.',
     p: `${TRIAL_DAYS} días gratis, sin tarjeta. Empieza con el teléfono, la tablet o cualquier dispositivo que ya tengas.`,
     cta: `Prueba Pro gratis ${TRIAL_DAYS} días`,
     whatsapp: 'Escríbenos por WhatsApp',
@@ -866,8 +867,8 @@ function esStory(withCard: boolean): LandingV3Copy['story'] {
     print: {
       h3: 'Gestión de pedidos en el mostrador.',
       p: withCard
-        ? 'Cada pedido nuevo suena hasta que alguien de tu equipo lo acepta, y el ticket se imprime al aceptarlo. Si nadie lo acepta, el pedido se cancela automáticamente y, si se pagó con tarjeta, se reembolsa completo.'
-        : 'Cada pedido nuevo suena hasta que alguien de tu equipo lo acepta, y el ticket se imprime al aceptarlo. Si nadie lo acepta, el pedido se cancela automáticamente.',
+        ? `Cada pedido nuevo suena hasta que alguien de tu equipo lo acepta, y el ticket se imprime al aceptarlo. Si nadie lo acepta en ${NOT_ACCEPTED_MINS} minutos, el pedido se cancela y, si se pagó con tarjeta, se reembolsa completo.`
+        : `Cada pedido nuevo suena hasta que alguien de tu equipo lo acepta, y el ticket se imprime al aceptarlo. Si nadie lo acepta en ${NOT_ACCEPTED_MINS} minutos, el pedido se cancela solo.`,
       ticketAlt: 'Ticket impreso del pedido 042: a domicilio, listo a las 12:59 p. m., Jordan Ellis, alergia al ajonjolí, QR del repartidor, tres productos y cobrar en efectivo $49.14',
       anns: [...ES_COMMON.ticketList],
       tkIntro: [
@@ -1148,7 +1149,7 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
       p: [
         'A MENIUS le pagas ',
         { nb: `${m} al mes` },
-        `${tax}, precio fijo, mes a mes y sin permanencia. Tus clientes no pagan ningún cargo de servicio: solo el envío y los impuestos, si los cobras.`,
+        `${tax}, precio fijo, mes a mes y sin plazo forzoso. Tus clientes no pagan ningún cargo de servicio: solo el envío y los impuestos, si los cobras.`,
       ],
       planLabel: 'Plan',
       monthly: 'Mensual',
@@ -1158,7 +1159,7 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
       slip: {
         caption: 'Lo que cuesta MENIUS Pro, cada mes y una sola vez',
         planName: 'Plan Pro',
-        subM: 'Mes a mes · sin permanencia',
+        subM: 'Mes a mes · sin plazo forzoso',
         subY: 'Anual · pago por adelantado',
         eachM: 'Cada mes',
         eachY: 'Cada año',
@@ -1253,7 +1254,7 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
     },
     invest: {
       h2: 'Lo que cuesta empezar.',
-      lead: `Todos los costos, sin sorpresas. La prueba de ${TRIAL_DAYS} días es gratis y no necesita impresora.`,
+      lead: `Esto es todo lo que pagas. La prueba de ${TRIAL_DAYS} días es gratis y no necesita impresora.`,
       cta: `Prueba Pro gratis ${TRIAL_DAYS} días`,
       monthly: 'Mensual',
       firstMonth: 'primer mes',
@@ -1282,11 +1283,11 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
       sidePre: '¿No encuentras tu pregunta? Escríbenos por ',
       sidePost: ', en español o en inglés.',
       items: [
+        { q: '¿Mis clientes pueden pagar en efectivo?', a: 'Sí. El cliente paga en efectivo al recoger o al recibir el pedido. Al pedir indica con cuánto paga, y el ticket y la página del repartidor muestran cuánto cobrar y cuánto cambio llevar. MENIUS no cobra nada por pedido.' },
         { q: `¿Cómo funciona la prueba de ${TRIAL_DAYS} días?`, a: 'Creas tu cuenta y armas tu menú en el panel, o lo importas desde una foto. Lo pruebas con el teléfono, la tablet o cualquier dispositivo con navegador que ya tengas, sin impresora. Si te quedas, hacemos la configuración contigo por videollamada, sin costo.' },
         { q: '¿Tengo que dejar las apps de delivery?', a: 'No. Sigue en ellas para llegar a clientes nuevos. MENIUS es tu canal directo para quienes ya te conocen: tu enlace va en las bolsas, en los tickets y en tu perfil de Google.' },
-        { q: '¿Cómo me pagan mis clientes?', a: 'En efectivo, al recoger o al recibir el pedido. El ticket y la página del repartidor muestran cuánto cobrar y con cuánto paga el cliente. MENIUS no cobra comisión por ningún pedido.' },
         { q: '¿Qué tablet e impresora necesito?', a: 'Para la prueba, ninguna. Para el servicio, cualquier tablet con navegador en el mostrador. Los tickets se imprimen desde el navegador o en una impresora térmica Star con CloudPRNT. Te decimos qué modelos funcionan.' },
-        { q: '¿Hay permanencia?', a: `No. Pro es mes a mes y cancelas cuando quieras. El plan anual es opcional y equivale a ${free} gratis.` },
+        { q: '¿Tengo que firmar por un plazo?', a: `No. Pro es mes a mes y cancelas cuando quieras. El plan anual es opcional y equivale a ${free} gratis.` },
         { q: '¿Funciona en mi país?', a: 'Sí, en toda Latinoamérica y en España: tu menú y tus precios en tu moneda, el impuesto que configures y direcciones con mapa en tu país. Tu página, tu panel y los tickets están en español y en inglés.' },
         { ...ES_COMMON.internetQA },
         { q: '¿Tengo que cambiar mi sistema de facturación?', a: 'No. MENIUS gestiona los pedidos online, el mostrador, la cocina y el delivery, y convive con el sistema que ya usas para facturar.' },
@@ -1294,7 +1295,7 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
     },
     closing: { ...ES_COMMON.closing },
     footer: { ...ES_COMMON.footer },
-    sticky: { b: `${TRIAL_DAYS} días gratis`, t: 'Sin tarjeta. Sin permanencia.', close: 'Cerrar' },
+    sticky: { b: `${TRIAL_DAYS} días gratis`, t: 'Sin tarjeta. Sin contrato.', close: 'Cerrar' },
   };
 }
 

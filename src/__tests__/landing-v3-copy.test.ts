@@ -15,6 +15,7 @@ import { ES_INTL_REGIONS } from '@/lib/landing-variant';
 import { REGION_PRICES, formatRegionAmount } from '@/lib/pricing-regions';
 import { REGION_WEBSITE_PRICE } from '@/lib/pricing-regions-landing';
 import { PLANS, TRIAL_DAYS } from '@/lib/plans';
+import { NOT_ACCEPTED_MINS } from '@/lib/orders/order-timeouts';
 import {
   APP_COMMISSION_RANGE,
   CALC_AVG_ORDER,
@@ -87,8 +88,8 @@ describe('landing v3 — diccionario', () => {
     expect(en.story.h2).toBe('One system, from order to doorstep.');
     for (const c of spanish) {
       expect(c.hero.h1).toBe('Vende directo.');
-      expect(c.hero.h1Em).toEqual(['Sin comisiones.']);
-      expect(`${c.closing.h2} ${c.closing.h2Em}`).toBe('El próximo pedido es tuyo.');
+      expect(c.hero.h1Em).toEqual(['Cero comisión.']);
+      expect(`${c.closing.h2} ${c.closing.h2Em}`).toBe('Tus clientes de siempre, pidiéndote directo.');
     }
     for (const c of [en, ...spanish]) {
       expect(c.faq.items).toHaveLength(8);
@@ -257,10 +258,13 @@ describe('landing v3 — números desde pricing.ts', () => {
     for (const c of [en, ...spanish]) expect(text(c)).not.toMatch(/up to 30%|hasta el 30%/i);
   });
 
-  it('no promete Bluetooth ni una cifra fija de cancelación automática', () => {
+  it('no promete Bluetooth; la cancelación da el plazo del cron, no la hora exacta', () => {
     for (const c of [en, ...spanish]) expect(text(c)).not.toMatch(/bluetooth/i);
-    expect(en.story.print.p).not.toMatch(/\d+ minutes/);
-    expect(esUS.story.print.p).not.toMatch(/\d+ minutos/);
+    // El cron corre cada 10 min: se cancela entre los 15 y los 25. "Si nadie lo
+    // acepta en 15 minutos" es cierto; "a los 15 minutos" no.
+    expect(en.story.print.p).toContain(`within ${NOT_ACCEPTED_MINS} minutes`);
+    for (const c of spanish) expect(c.story.print.p).toContain(`en ${NOT_ACCEPTED_MINS} minutos`);
+    for (const c of [en, ...spanish]) expect(c.story.print.p).not.toMatch(/after \d+ minutes|a los \d+ minutos/);
   });
 
   // Todo monto en dólares del copy tiene que salir de pricing.ts. Los únicos
