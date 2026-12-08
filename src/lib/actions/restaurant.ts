@@ -26,7 +26,7 @@ import { ALL_STATUSES, canTransition } from "@/lib/order-state";
 import { isSale, SALE_FIELDS } from "@/lib/sales";
 import { getStartOfDayUTC } from "@/lib/date-utils";
 import { broadcastOrderUpdate } from "@/lib/realtime/broadcast-order";
-import { sendDriverOfferPush, type DriverPushResult } from "@/lib/notifications/driver-push";
+import { sendDriverOfferPush, sendDriverReadyPush, type DriverPushResult } from "@/lib/notifications/driver-push";
 import { nextCutoffInstant } from "@/lib/daily-menu";
 import { BUSY_CHOICES, BUSY_DURATION_MIN } from "@/lib/busy-mode";
 import { isReservedSlug } from "@/lib/reserved-slugs";
@@ -2097,7 +2097,7 @@ export async function updateOrderStatus(
   const { data: order } = await supabase
     .from("orders")
     .select(
-      "id, status, payment_status, order_number, restaurant_id, customer_id, customer_name, customer_email, customer_phone, order_type, delivery_address, estimated_ready_minutes, driver_tracking_token, delivery_failure_reason, restaurants ( slug, name )",
+      "id, status, payment_status, order_number, restaurant_id, customer_id, customer_name, customer_email, customer_phone, order_type, delivery_address, estimated_ready_minutes, driver_tracking_token, delivery_failure_reason, driver_id, driver_picked_up_at, restaurants ( slug, name )",
     )
     .eq("id", orderId)
     .eq("restaurant_id", restaurantId)
@@ -2217,6 +2217,26 @@ export async function updateOrderStatus(
   if (isFinal && driverToken) {
     const { evictTokenCache } = await import("@/lib/tracking/token-cache");
     evictTokenCache(driverToken.slice(0, 16)).catch(() => {});
+  }
+
+  // "#042 está listo" al repartidor asignado que todavía no lo recogió (app
+  // nativa, maqueta 24). Sin app vinculada no pasa nada.
+  const assignedDriver = (order as { driver_id?: string | null }).driver_id ?? null;
+  if (
+    status === "ready" &&
+    order.order_type === "delivery" &&
+    assignedDriver &&
+    !(order as { driver_picked_up_at?: string | null }).driver_picked_up_at
+  ) {
+    const rest = (order as { restaurants?: { name?: string | null } | { name?: string | null }[] | null }).restaurants;
+    const restName = (Array.isArray(rest) ? rest[0]?.name : rest?.name) ?? null;
+    afterResponse(async () => {
+      await sendDriverReadyPush(assignedDriver, {
+        orderId,
+        orderNumber: (order.order_number as string | null) ?? null,
+        restaurantName: restName,
+      });
+    });
   }
 
   // Broadcast to customer tracking page.

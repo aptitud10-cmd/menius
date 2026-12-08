@@ -47,6 +47,35 @@ export function isExpoPushToken(t: unknown): t is string {
 }
 
 export async function sendDriverOfferPush(driverId: string, offer: DriverOfferPush): Promise<DriverPushResult> {
+  const num = shortOrderNumber(offer.orderNumber);
+  return sendDriverPush(driverId, {
+    title: num ? `Te asignaron el ${num}` : 'Te asignaron un pedido',
+    body: [offer.address, offer.restaurantName].filter(Boolean).join(' · ') || 'Abre la app para aceptarlo',
+    // La app relee sus pedidos al recibirlo; no confía en este payload.
+    data: { type: 'offer', orderId: offer.orderId },
+  });
+}
+
+/**
+ * "#042 está listo" (maqueta 24 de la app): la cocina lo marcó listo y el
+ * repartidor asignado todavía no lo recogió. Pasa por el mostrador a buscarlo.
+ */
+export async function sendDriverReadyPush(
+  driverId: string,
+  ready: { orderId: string; orderNumber: string | null; restaurantName: string | null },
+): Promise<DriverPushResult> {
+  const num = shortOrderNumber(ready.orderNumber);
+  return sendDriverPush(driverId, {
+    title: num ? `${num} está listo` : 'Tu pedido está listo',
+    body: ready.restaurantName ? `Pasa por el mostrador de ${ready.restaurantName} a buscarlo` : 'Pasa por el mostrador a buscarlo',
+    data: { type: 'ready', orderId: ready.orderId },
+  });
+}
+
+async function sendDriverPush(
+  driverId: string,
+  push: { title: string; body: string; data: Record<string, string> },
+): Promise<DriverPushResult> {
   try {
     const admin = createAdminClient();
     const { data: rows, error } = await admin
@@ -60,18 +89,14 @@ export async function sendDriverOfferPush(driverId: string, offer: DriverOfferPu
     const tokens = (rows ?? []).map((r) => r.expo_token as string).filter(isExpoPushToken);
     if (tokens.length === 0) return 'no_device';
 
-    const num = shortOrderNumber(offer.orderNumber);
-    const title = num ? `Te asignaron el ${num}` : 'Te asignaron un pedido';
-    const body = [offer.address, offer.restaurantName].filter(Boolean).join(' · ') || 'Abre la app para aceptarlo';
     const messages = tokens.map((to) => ({
       to,
-      title,
-      body,
+      title: push.title,
+      body: push.body,
       sound: 'default',
       priority: 'high',
       channelId: DRIVER_OFFER_CHANNEL,
-      // La app relee sus pedidos al recibirlo; no confía en este payload.
-      data: { type: 'offer', orderId: offer.orderId },
+      data: push.data,
     }));
 
     const headers: Record<string, string> = {
