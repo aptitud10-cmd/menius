@@ -168,7 +168,7 @@ export default function PromotionsContent({ currency, timezone }: { currency: st
                 className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-900"
               >
                 <option value="percentage">{t.promo_percentage}</option>
-                <option value="fixed">{t.promo_fixedAmount}</option>
+                <option value="fixed">{t.promo_fixedAmount} ({currency})</option>
               </select>
             </div>
             <div>
@@ -185,7 +185,7 @@ export default function PromotionsContent({ currency, timezone }: { currency: st
               />
             </div>
             <div>
-              <label className="block text-sm text-gray-500 mb-1">{t.promo_minOrder}</label>
+              <label className="block text-sm text-gray-500 mb-1">{t.promo_minOrder} ({currency})</label>
               <input
                 type="number"
                 step="0.01"

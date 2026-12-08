@@ -153,6 +153,7 @@ export default function BillingPage() {
   const [sub, setSub] = useState<SubscriptionData | null>(null);
   // Precio de Pro en la región del restaurante (moneda local, "+ IVA"): lo arma el servidor.
   const [pricing, setPricing] = useState<BillingPriceInfo | null>(null);
+  const [effectivePlanId, setEffectivePlanId] = useState<string | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [usage, setUsage] = useState<UsageData | null>(null);
   const [commissions, setCommissions] = useState<{
@@ -197,6 +198,7 @@ export default function BillingPage() {
       .then(([subData, invData, usageData, commData]) => {
         setSub(subData.subscription ?? null);
         setPricing(subData.pricing ?? null);
+        setEffectivePlanId(subData.effectivePlanId ?? null);
         setInvoices(invData.invoices ?? []);
         setUsage(usageData);
         setCommissions(commData ?? null);
@@ -343,6 +345,8 @@ export default function BillingPage() {
       ? { label: t.billing_freePlanLabel, color: 'text-gray-600', bg: 'bg-gray-50 border-gray-200', dot: 'bg-gray-400' }
       : sub ? (STATUS_MAP[sub.status] ?? STATUS_MAP.incomplete) : null;
   const isTrialing = sub?.status === 'trialing';
+  // Pago vencido y ya pasó la gracia: el plan sigue (Stripe reintenta) pero las funciones están pausadas.
+  const isPaidPaused = !isCommissionPlanActive && sub?.status === 'past_due' && effectivePlanId === 'free';
   // Se suscribió durante la prueba: Stripe la deja en trialing y cobra solo al terminar.
   const isTrialSubscribed = isTrialing && !!sub?.stripe_subscription_id;
   const isActive = sub?.status === 'active';
@@ -549,6 +553,13 @@ export default function BillingPage() {
                   <p className="text-sm text-gray-500">
                     {sub.canceled_at ? t.billing_cancelsAt : t.billing_nextBilling}{' '}
                     <span className="font-medium text-gray-700">{periodEnd}</span>
+                  </p>
+                )}
+
+                {isPaidPaused && (
+                  <p className="text-sm text-amber-700 font-medium flex items-start gap-1.5 mt-2">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    {t.billing_pastDuePaused}
                   </p>
                 )}
 

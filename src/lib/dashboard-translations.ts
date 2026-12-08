@@ -1181,6 +1181,7 @@ export interface DashboardTranslations {
   billing_nextBilling: string;
   billing_cancelsAt: string;
   billing_cancelEnd: string;
+  billing_pastDuePaused: string;
   billing_trialDowngradeNote: string;
   billing_trialSubscribedNote: string;
   billing_currentUsage: string;
@@ -2644,6 +2645,7 @@ const es: DashboardTranslations = {
   billing_nextBilling: "Próxima facturación:",
   billing_cancelsAt: "Se cancela el",
   billing_cancelEnd: "Tu plan se cancelará al final del periodo",
+  billing_pastDuePaused: "No pudimos cobrar tu plan y las funciones Pro están pausadas. Actualiza tu tarjeta en \"Gestionar suscripción\" y se reactivan solas.",
   billing_trialDowngradeNote:
     "Tu prueba de Pro dura 14 días. Si no te suscribes, al terminar tu cuenta pasará automáticamente al plan Free. La prueba no requiere tarjeta y no hay cobros automáticos.",
   billing_trialSubscribedNote:
@@ -2720,9 +2722,9 @@ const es: DashboardTranslations = {
   promo_description: "Descripción",
   promo_discountType: "Tipo de descuento*",
   promo_percentage: "Porcentaje (%)",
-  promo_fixedAmount: "Monto fijo ($)",
+  promo_fixedAmount: "Monto fijo",
   promo_value: "Valor*",
-  promo_minOrder: "Pedido mínimo ($)",
+  promo_minOrder: "Pedido mínimo",
   promo_maxUses: "Usos máximos",
   promo_unlimited: "Ilimitado",
   promo_expiresAt: "Fecha de expiración",
@@ -4117,6 +4119,7 @@ const en: DashboardTranslations = {
   billing_nextBilling: "Next billing:",
   billing_cancelsAt: "Cancels on",
   billing_cancelEnd: "Your plan will cancel at the end of the period",
+  billing_pastDuePaused: "We couldn't charge your plan, so Pro features are paused. Update your card in \"Manage subscription\" and they turn back on automatically.",
   billing_trialDowngradeNote:
     "Your Pro trial lasts 14 days. If you don't subscribe, your account will automatically switch to the Free plan when it ends. The trial requires no credit card and there are no automatic charges.",
   billing_trialSubscribedNote:
@@ -4191,9 +4194,9 @@ const en: DashboardTranslations = {
   promo_description: "Description",
   promo_discountType: "Discount type*",
   promo_percentage: "Percentage (%)",
-  promo_fixedAmount: "Fixed amount ($)",
+  promo_fixedAmount: "Fixed amount",
   promo_value: "Value*",
-  promo_minOrder: "Minimum order ($)",
+  promo_minOrder: "Minimum order",
   promo_maxUses: "Maximum uses",
   promo_unlimited: "Unlimited",
   promo_expiresAt: "Expiration date",

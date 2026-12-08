@@ -70,8 +70,8 @@ export async function POST(request: NextRequest) {
       expiresAt = utc.toISOString();
     }
 
-    // Sin índice único (restaurant_id, code) en la base: con dos filas iguales
-    // el checkout (.maybeSingle()) da error y el cupón deja de funcionar.
+    // La base tiene índice único (restaurant_id, code); este chequeo da el mensaje
+    // claro en el caso normal y el 23505 de abajo cubre dos guardados simultáneos.
     const { data: dupe } = await supabase
       .from('promotions')
       .select('id')
@@ -99,6 +99,9 @@ export async function POST(request: NextRequest) {
       .select()
       .single();
 
+    if (error?.code === '23505') {
+      return NextResponse.json({ error: 'Ya existe una promoción con ese código', code: 'code_taken' }, { status: 409 });
+    }
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ promotion: data });
   } catch (err) {

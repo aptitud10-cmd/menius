@@ -71,11 +71,14 @@ function SortableCategoryRow({
       ref={setNodeRef}
       style={style}
       className={cn(
-        'flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-4 py-3 hover:bg-gray-50/50 transition-colors group',
+        'flex items-center gap-2 px-4 py-3 hover:bg-gray-50/50 transition-colors group',
         isDragging && 'bg-white shadow-lg rounded-lg border border-gray-200'
       )}
     >
-      <div className="flex flex-wrap items-center gap-2 min-w-0">
+      {/* Las acciones quedan siempre en la línea del nombre. En el teléfono las
+          pastillas van debajo del nombre (antes bajaban las acciones y con mouse
+          dejaban una franja vacía); desde sm, todo en una línea. */}
+      <div className="flex flex-1 items-center gap-2 min-w-0">
         <button
           className="p-1 -ml-1 cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 transition-colors touch-none inline-flex items-center justify-center pointer-coarse:w-11 pointer-coarse:h-11 pointer-coarse:-ml-3"
           aria-label={locale === 'en' ? 'Drag to reorder' : 'Arrastrar para ordenar'}
@@ -84,6 +87,7 @@ function SortableCategoryRow({
         >
           <GripVertical className="w-4 h-4" />
         </button>
+        <div className="min-w-0 flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
         <div className="min-w-0">
           <span className={cn('text-sm font-medium', cat.is_active ? 'text-gray-900' : 'text-gray-500 line-through')}>
             {cat.name}
@@ -95,6 +99,7 @@ function SortableCategoryRow({
             </span>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
         {!cat.is_active && (
           <span className="dash-badge dash-badge-inactive text-[10px]">{t.categories_hidden}</span>
         )}
@@ -103,7 +108,7 @@ function SortableCategoryRow({
         <button
           onClick={onToggleKitchen}
           className={cn(
-            'ml-1 inline-flex items-center gap-1 h-6 px-2 rounded-full text-[10px] font-semibold border transition-colors shrink-0',
+            'sm:ml-1 inline-flex items-center gap-1 h-6 px-2 rounded-full text-[10px] font-semibold border transition-colors shrink-0',
             cat.send_to_kitchen === false
               ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
               : 'bg-gray-50 text-gray-500 border-gray-200 hover:bg-gray-100',
@@ -136,10 +141,12 @@ function SortableCategoryRow({
               ? <><List className="w-3 h-3" />{locale === 'en' ? 'List' : 'Lista'}</>
               : <><Wand2 className="w-3 h-3" />Auto</>}
         </button>
+        </div>
+        </div>
       </div>
       {/* Always visible on touch screens (phone, tablet); with a mouse they
           appear on hover. 44x44 targets on coarse pointers. */}
-      <div className="flex items-center gap-0.5 ml-auto transition-opacity focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100">
+      <div className="flex items-center gap-0.5 ml-auto shrink-0 self-start transition-opacity focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100">
         <button onClick={onToggle} className={cn('p-1.5 rounded-md hover:bg-gray-100 text-gray-400', TOUCH_TARGET)} title={cat.is_active ? t.products_hide : t.products_show} aria-label={cat.is_active ? t.products_hide : t.products_show}>
           {cat.is_active ? <EyeOff className="w-3.5 h-3.5 pointer-coarse:w-4 pointer-coarse:h-4" /> : <Eye className="w-3.5 h-3.5 pointer-coarse:w-4 pointer-coarse:h-4" />}
         </button>

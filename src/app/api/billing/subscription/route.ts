@@ -5,6 +5,7 @@ import { getTenant } from '@/lib/auth/get-tenant';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createLogger } from '@/lib/logger';
 import { billingPriceInfo } from '@/lib/billing/region-price';
+import { getEffectivePlanId } from '@/lib/auth/check-plan';
 
 const logger = createLogger('billing-subscription');
 
@@ -38,7 +39,10 @@ export async function GET() {
     );
 
     if (subscription) {
-      return NextResponse.json({ subscription, pricing });
+      // Plan que de verdad aplica (pago vencido tras la gracia = Free) para que
+      // Facturación avise que las funciones Pro están pausadas.
+      const effectivePlanId = await getEffectivePlanId(tenant.restaurantId);
+      return NextResponse.json({ subscription, pricing, effectivePlanId });
     }
 
     logger.warn('No subscription found — attempting auto-repair', { restaurantId: tenant.restaurantId });
