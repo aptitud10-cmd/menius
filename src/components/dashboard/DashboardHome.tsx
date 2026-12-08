@@ -151,9 +151,11 @@ export function DashboardHome({ restaurant, lowStockProducts, stats, recentOrder
       {/* Free plan banner */}
       {freeTier && (() => {
         const { ordersThisMonth, monthlyLimit } = freeTier;
+        // Free no tiene tope de pedidos (FREE_MONTHLY_ORDER_LIMIT = -1): sin contador ni "menú pausado".
+        const isUnlimited = monthlyLimit < 0;
         const remaining = monthlyLimit - ordersThisMonth;
-        const isLimit = remaining <= 0;
-        const isWarning = !isLimit && remaining <= 10;
+        const isLimit = !isUnlimited && remaining <= 0;
+        const isWarning = !isUnlimited && !isLimit && remaining <= 10;
         return (
           <div className={cn(
             'rounded-2xl p-4 flex items-center justify-between gap-4 border',
@@ -175,6 +177,8 @@ export function DashboardHome({ restaurant, lowStockProducts, stats, recentOrder
                 <p className={cn('font-semibold text-sm', isLimit ? 'text-red-700' : isWarning ? 'text-amber-700' : 'text-violet-700')}>
                   {isLimit
                     ? (isEn ? 'Monthly order limit reached — your menu is paused' : 'Límite mensual alcanzado — tu menú está pausado')
+                    : isUnlimited
+                      ? t.free_planBanner
                     : isEn
                       ? `Free plan · ${ordersThisMonth} / ${monthlyLimit} orders this month`
                       : `Plan gratuito · ${ordersThisMonth} / ${monthlyLimit} pedidos este mes`
@@ -183,6 +187,8 @@ export function DashboardHome({ restaurant, lowStockProducts, stats, recentOrder
                 <p className={cn('text-xs mt-0.5', isLimit ? 'text-red-500/80' : 'text-gray-500')}>
                   {isLimit
                     ? (isEn ? 'Upgrade to receive unlimited orders.' : 'Mejora tu plan para recibir pedidos ilimitados.')
+                    : isUnlimited
+                      ? (isEn ? 'Pickup, delivery and online payments are on Pro.' : 'Pickup, delivery y pagos online están en Pro.')
                     : isEn
                       ? `${remaining} orders remaining · Upgrade for unlimited orders & delivery`
                       : `${remaining} pedidos restantes · Mejora para pedidos ilimitados y delivery`

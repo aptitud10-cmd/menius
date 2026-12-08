@@ -5,6 +5,7 @@ import { DashboardHome } from '@/components/dashboard/DashboardHome';
 import { resolveTimezone, localDateString, localDayStartUTC, addDaysToDateString } from '@/lib/date-utils';
 import { isSale, isReceivedOrder, SALE_FIELDS, type SaleFields } from '@/lib/sales';
 import { fetchAllRows } from '@/lib/supabase/fetch-all';
+import { FREE_MONTHLY_ORDER_LIMIT } from '@/lib/plans';
 
 interface HomeOrderRow extends SaleFields {
   id: string;
@@ -245,7 +246,6 @@ export default async function DashboardPage() {
   const analytics = { chartData, hourlyData, topProducts, orderTypeCounts };
 
   // Determine free tier status
-  const MONTHLY_FREE_LIMIT = 50;
   let freeTier: { ordersThisMonth: number; monthlyLimit: number } | null = null;
   const sub = subRes.data;
   const now = new Date();
@@ -266,7 +266,7 @@ export default async function DashboardPage() {
       .eq('restaurant_id', restaurantId)
       .neq('status', 'cancelled')
       .gte('created_at', monthStart.toISOString());
-    freeTier = { ordersThisMonth: monthCount ?? 0, monthlyLimit: MONTHLY_FREE_LIMIT };
+    freeTier = { ordersThisMonth: monthCount ?? 0, monthlyLimit: FREE_MONTHLY_ORDER_LIMIT };
   }
 
   const hasOpenDay = (() => {
