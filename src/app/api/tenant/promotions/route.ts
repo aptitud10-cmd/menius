@@ -7,6 +7,7 @@ import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
 import { promotionSchema } from '@/lib/validations';
 import { UUID_RE } from '@/lib/constants';
+import { localDateTimeToUTC, resolveTimezone } from '@/lib/date-utils';
 
 const logger = createLogger('tenant-promotions');
 
@@ -40,7 +41,46 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const parsed = promotionSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' }, { status: 400 });
+      // `code` lo traduce el panel al idioma del dueño; `error` queda de respaldo.
+      const issue = parsed.error.issues[0];
+      const field = issue?.path?.[0] ? String(issue.path[0]) : '';
+      const code = field === 'discount_value' && issue?.code === 'too_big'
+        ? 'percent_over_100'
+        : field ? `invalid_${field}` : 'invalid_input';
+      return NextResponse.json({ error: issue?.message ?? 'Invalid input', code }, { status: 400 });
+    }
+
+    // Vencimiento: llega como hora de reloj del restaurante ("2026-12-31T23:59").
+    // Se guarda en UTC según restaurants.timezone; antes se guardaba como si
+    // fuera UTC y una promo de NY que vencía 23:59 vencía 18:59.
+    let expiresAt: string | null = null;
+    const rawExpires = parsed.data.expires_at?.trim();
+    if (rawExpires) {
+      const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}(?::\d{2})?)$/.exec(rawExpires);
+      const { data: rest } = m
+        ? await supabase.from('restaurants').select('timezone').eq('id', tenant.restaurantId).maybeSingle()
+        : { data: null };
+      const utc = m ? localDateTimeToUTC(m[1], m[2], resolveTimezone(rest?.timezone)) : null;
+      if (!utc) {
+        return NextResponse.json({ error: 'Fecha de expiración inválida', code: 'invalid_expires_at' }, { status: 400 });
+      }
+      if (utc.getTime() <= Date.now()) {
+        return NextResponse.json({ error: 'La fecha de expiración ya pasó', code: 'expires_past' }, { status: 400 });
+      }
+      expiresAt = utc.toISOString();
+    }
+
+    // Sin índice único (restaurant_id, code) en la base: con dos filas iguales
+    // el checkout (.maybeSingle()) da error y el cupón deja de funcionar.
+    const { data: dupe } = await supabase
+      .from('promotions')
+      .select('id')
+      .eq('restaurant_id', tenant.restaurantId)
+      .eq('code', parsed.data.code)
+      .limit(1)
+      .maybeSingle();
+    if (dupe) {
+      return NextResponse.json({ error: 'Ya existe una promoción con ese código', code: 'code_taken' }, { status: 409 });
     }
 
     const { data, error } = await supabase
@@ -48,12 +88,13 @@ export async function POST(request: NextRequest) {
       .insert({
         restaurant_id: tenant.restaurantId,
         code: parsed.data.code,
-        description: (body.description ?? '').slice(0, 200),
+        description: String(body.description ?? '').slice(0, 200),
         discount_type: parsed.data.discount_type,
         discount_value: parsed.data.discount_value,
-        min_order: parsed.data.min_order_amount,
+        min_order: parsed.data.min_order,
+        // 0 o vacío = sin límite → NULL (ver promotionSchema).
         max_uses: parsed.data.max_uses || null,
-        expires_at: parsed.data.expires_at || null,
+        expires_at: expiresAt,
       })
       .select()
       .single();

@@ -188,9 +188,14 @@ export const smsCampaignSchema = z.object({
 export const promotionSchema = z.object({
   code: z.string().min(2).max(30).transform(v => v.toUpperCase().trim()),
   discount_type: z.enum(['percentage', 'fixed']),
-  discount_value: z.number().min(0),
-  max_uses: z.number().int().min(0).default(0),
-  min_order_amount: z.number().min(0).default(0),
+  discount_value: z.number().positive(),
+  // null (o 0) = sin límite. En la base debe quedar NULL: increment_promo_usage
+  // rechaza el canje si current_uses >= max_uses, y con 0 no se podría usar nunca.
+  max_uses: z.number().int().min(0).nullable().optional(),
+  // Mismo nombre que la columna promotions.min_order.
+  min_order: z.number().min(0).default(0),
+  // Fecha y hora en la zona del restaurante ("YYYY-MM-DDTHH:mm", de un
+  // <input type="datetime-local">); la API la convierte a UTC.
   expires_at: z.string().nullable().optional(),
   is_active: z.boolean().default(true),
 }).superRefine((data, ctx) => {

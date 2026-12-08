@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Ticket, Plus, Trash2, ToggleLeft, ToggleRight, Loader2 } from 'lucide-react';
 import { useToast } from '@/components/dashboard/DashToast';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
+import { formatPrice } from '@/lib/utils';
 
 interface Promotion {
   id: string;
@@ -19,8 +20,8 @@ interface Promotion {
   created_at: string;
 }
 
-export default function PromotionsContent() {
-  const { t } = useDashboardLocale();
+export default function PromotionsContent({ currency, timezone }: { currency: string; timezone: string }) {
+  const { t, locale } = useDashboardLocale();
   const toast = useToast();
   const [promos, setPromos] = useState<Promotion[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,21 +55,52 @@ export default function PromotionsContent() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    const res = await fetch('/api/tenant/promotions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code, description, discount_type: discountType,
-        discount_value: discountValue,
-        min_order: minOrder || 0,
-        max_uses: maxUses || null,
-        expires_at: expiresAt || null,
-      }),
-    });
-    if (res.ok) { resetForm(); fetchPromos(); }
-    else { const d = await res.json(); toast.error(d.error || t.promo_errorSaving); }
-    setSaving(false);
+    try {
+      const res = await fetch('/api/tenant/promotions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code, description, discount_type: discountType,
+          discount_value: Number(discountValue),
+          min_order: minOrder ? Number(minOrder) : 0,
+          // Vacío = sin límite (NULL en la base).
+          max_uses: maxUses ? Number(maxUses) : null,
+          // Hora de reloj del restaurante; la API la pasa a UTC con su zona.
+          expires_at: expiresAt || null,
+        }),
+      });
+      if (res.ok) { resetForm(); fetchPromos(); }
+      else {
+        const d: { code?: string } = await res.json().catch(() => ({}));
+        toast.error(promoErrorText(d.code));
+      }
+    } catch {
+      toast.error(t.promo_errorSaving);
+    } finally {
+      setSaving(false);
+    }
   };
+
+  // Errores de validación en el idioma del dueño (la API manda un código, no el texto de zod).
+  const promoErrorText = (errCode: string | undefined): string => {
+    switch (errCode) {
+      case 'invalid_code': return t.promo_errCode;
+      case 'invalid_discount_value': return t.promo_errValue;
+      case 'percent_over_100': return t.promo_errPercentMax;
+      case 'invalid_min_order': return t.promo_errMinOrder;
+      case 'invalid_max_uses': return t.promo_errMaxUses;
+      case 'invalid_expires_at': return t.promo_errExpires;
+      case 'expires_past': return t.promo_errExpiresPast;
+      case 'code_taken': return t.promo_errCodeTaken;
+      default: return t.promo_errorSaving;
+    }
+  };
+
+  const money = (n: number) => formatPrice(Number(n), currency);
+  const expiresLabel = (iso: string) =>
+    new Date(iso).toLocaleString(locale === 'en' ? 'en-US' : 'es-MX', {
+      timeZone: timezone, dateStyle: 'medium', timeStyle: 'short',
+    });
 
   const handleDelete = async (id: string) => {
     if (!confirm(t.promo_deleteConfirm)) return;
@@ -231,14 +263,14 @@ export default function PromotionsContent() {
                 </div>
                 <div>
                   <div className="text-gray-900 font-medium">
-                    {p.discount_type === 'percentage' ? `${p.discount_value}%` : `$${Number(p.discount_value).toFixed(2)}`}
+                    {p.discount_type === 'percentage' ? `${p.discount_value}%` : money(p.discount_value)}
                     {' '}{t.promo_discount}
                   </div>
                   {p.description && <p className="text-sm text-gray-500">{p.description}</p>}
-                  <div className="flex gap-3 text-xs text-gray-500 mt-1">
-                    {p.min_order > 0 && <span>Min: ${Number(p.min_order).toFixed(2)}</span>}
-                    {p.max_uses && <span>{t.promo_uses} {p.current_uses}/{p.max_uses}</span>}
-                    {p.expires_at && <span>{t.promo_expires} {new Date(p.expires_at).toLocaleDateString()}</span>}
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500 mt-1">
+                    {Number(p.min_order) > 0 && <span>{t.promo_minShort} {money(p.min_order)}</span>}
+                    {p.max_uses ? <span>{t.promo_uses} {p.current_uses}/{p.max_uses}</span> : null}
+                    {p.expires_at && <span>{t.promo_expires} {expiresLabel(p.expires_at)}</span>}
                   </div>
                 </div>
               </div>

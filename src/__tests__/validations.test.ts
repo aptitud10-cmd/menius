@@ -176,3 +176,30 @@ describe('publicOrderSchema', () => {
     }
   });
 });
+
+describe('promotionSchema (form del panel)', () => {
+  it('acepta lo que manda el panel: números, sin límite de usos y mínimo con el nombre de la columna', async () => {
+    const { promotionSchema } = await import('@/lib/validations');
+    const r = promotionSchema.safeParse({
+      code: ' bienvenido20 ', discount_type: 'percentage', discount_value: 20,
+      min_order: 15, max_uses: null, expires_at: '2026-12-31T23:59',
+    });
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(r.data.code).toBe('BIENVENIDO20');
+      expect(r.data.min_order).toBe(15);
+      expect(r.data.max_uses ?? null).toBeNull();
+    }
+  });
+
+  it('rechaza el valor como texto y el porcentaje mayor a 100', async () => {
+    const { promotionSchema } = await import('@/lib/validations');
+    expect(promotionSchema.safeParse({ code: 'AB', discount_type: 'fixed', discount_value: '5' }).success).toBe(false);
+    expect(promotionSchema.safeParse({ code: 'AB', discount_type: 'percentage', discount_value: 101 }).success).toBe(false);
+  });
+
+  it('el vencimiento 23:59 de Nueva York queda a las 04:59 UTC del día siguiente', async () => {
+    const { localDateTimeToUTC } = await import('@/lib/date-utils');
+    expect(localDateTimeToUTC('2026-12-31', '23:59', 'America/New_York')?.toISOString()).toBe('2027-01-01T04:59:00.000Z');
+  });
+});
