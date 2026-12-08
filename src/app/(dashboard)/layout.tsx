@@ -48,7 +48,7 @@ export default async function DashboardLayout({
       .maybeSingle(),
     supabase
       .from("subscriptions")
-      .select("plan_id, status, trial_end")
+      .select("plan_id, status, trial_end, stripe_subscription_id")
       .eq("restaurant_id", restaurantId)
       .maybeSingle(),
   ]);

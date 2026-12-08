@@ -57,6 +57,8 @@ interface UsageData {
   products: number;
   categories: number;
   tables: number;
+  // Límites efectivos que aplica el backend (getEffectivePlanLimits).
+  limits?: { maxProducts: number; maxTables: number };
 }
 
 /* ─── Status config ─── */
@@ -332,14 +334,17 @@ export default function BillingPage() {
 
   const isCommissionPlanActive = commissions?.isCommissionPlan === true;
   const resolvedId = isCommissionPlanActive ? 'starter' : (sub ? resolvePlanId(sub.plan_id) : 'free');
-  const planInfo = resolvedId ? (PLANS[resolvedId] ?? PLANS.free) : PLANS.free;
   const isFreePlan = !isCommissionPlanActive && (!sub || sub.plan_id === 'free' || sub.status === 'free' || sub.status === 'canceled');
+  // Prueba vencida/cancelada: la fila queda plan_id='pro' status='canceled', pero la cuenta es Free.
+  const planInfo = isFreePlan ? PLANS.free : resolvedId ? (PLANS[resolvedId] ?? PLANS.free) : PLANS.free;
   const statusInfo = isCommissionPlanActive
     ? { label: locale === 'en' ? 'Commission Plan' : 'Plan Comisión', color: 'text-amber-700', bg: 'bg-amber-50 border-amber-200', dot: 'bg-amber-500' }
     : isFreePlan
       ? { label: t.billing_freePlanLabel, color: 'text-gray-600', bg: 'bg-gray-50 border-gray-200', dot: 'bg-gray-400' }
       : sub ? (STATUS_MAP[sub.status] ?? STATUS_MAP.incomplete) : null;
   const isTrialing = sub?.status === 'trialing';
+  // Se suscribió durante la prueba: Stripe la deja en trialing y cobra solo al terminar.
+  const isTrialSubscribed = isTrialing && !!sub?.stripe_subscription_id;
   const isActive = sub?.status === 'active';
   // El intervalo lo resuelve el servidor (los IDs de Price no llegan al navegador).
   const billingInterval: BillingInterval = pricing?.interval
@@ -359,10 +364,21 @@ export default function BillingPage() {
         day: 'numeric',
       })
     : '';
+  // Mismo formato que el aviso por email (trialChargeNotice): "martes, 15 de diciembre".
+  const trialEndLabel = sub?.trial_end
+    ? new Date(sub.trial_end).toLocaleDateString(locale === 'en' ? 'en-US' : 'es-MX', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+      })
+    : '';
 
-  const planLimits = planInfo
-    ? planInfo.limits
-    : { maxProducts: -1, maxTables: 10, maxUsers: 1, maxCategories: -1 };
+  // Free: los límites que aplica el backend (incluye Free legacy), no los del plan guardado.
+  const planLimits = isFreePlan && usage?.limits
+    ? usage.limits
+    : planInfo
+      ? planInfo.limits
+      : { maxProducts: -1, maxTables: 10, maxUsers: 1, maxCategories: -1 };
 
   return (
     <div className="max-w-5xl mx-auto">
@@ -486,8 +502,20 @@ export default function BillingPage() {
                   </div>
                 )}
 
+                {/* Suscrito durante la prueba: el plan arranca y se cobra al terminar */}
+                {isTrialSubscribed && trialEndLabel && (
+                  <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <p className="text-sm text-emerald-800">
+                      {t.billing_trialSubscribedNote
+                        .replace('{plan}', planInfo.name)
+                        .replace('{date}', trialEndLabel)}
+                    </p>
+                  </div>
+                )}
+
                 {/* Trial bar */}
-                {isTrialing && (
+                {isTrialing && !isTrialSubscribed && (
                   <div className="mb-4 space-y-2">
                     <div className="p-3 rounded-xl bg-blue-50 border border-blue-100">
                       <div className="flex items-center justify-between mb-2">
@@ -517,7 +545,7 @@ export default function BillingPage() {
                 )}
 
                 {/* Billing date */}
-                {!isTrialing && !isCommissionPlanActive && periodEnd && sub && (
+                {!isTrialing && !isFreePlan && !isCommissionPlanActive && periodEnd && sub && (
                   <p className="text-sm text-gray-500">
                     {sub.canceled_at ? t.billing_cancelsAt : t.billing_nextBilling}{' '}
                     <span className="font-medium text-gray-700">{periodEnd}</span>
@@ -566,7 +594,7 @@ export default function BillingPage() {
                     {actionLoading === 'pro' ? t.billing_redirecting : (locale === 'en' ? 'Upgrade to Pro' : 'Subir a Pro')}
                   </button>
                 )}
-                {isTrialing && (
+                {isTrialing && !isTrialSubscribed && (
                   <button
                     onClick={() => handlePlanSelect('pro', 'monthly')}
                     disabled={actionLoading !== null}

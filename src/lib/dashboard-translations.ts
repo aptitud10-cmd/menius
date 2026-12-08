@@ -370,6 +370,7 @@ export interface DashboardTranslations {
   tables_viewLink: string;
   tables_deleteTable: string;
   tables_deleteConfirm: string;
+  tables_renameConfirm: string;
   tables_generalQR: string;
   tables_generalQRDesc: string;
   tables_shareWhatsApp: string;
@@ -877,6 +878,9 @@ export interface DashboardTranslations {
   customers_totalSpentCol: string;
   customers_lastOrderCol: string;
   customers_tagsCol: string;
+  customers_marketingOptIn: string;
+  customers_marketingUnsubscribed: string;
+  customers_marketingConsentHint: string;
 
   // Media Gallery
   media_title: string;
@@ -903,6 +907,12 @@ export interface DashboardTranslations {
   media_copyUrl: string;
   media_download: string;
   media_delete: string;
+  media_inUse: string;
+  media_inUseBlocked: string;
+  media_usageLogo: string;
+  media_usageCover: string;
+  inventory_saveError: string;
+  inventory_noStockToEnable: string;
 
   // Marketing
   marketing_title: string;
@@ -1140,6 +1150,7 @@ export interface DashboardTranslations {
   billing_cancelsAt: string;
   billing_cancelEnd: string;
   billing_trialDowngradeNote: string;
+  billing_trialSubscribedNote: string;
   billing_currentUsage: string;
   billing_productsLabel: string;
   billing_tablesLabel: string;
@@ -1210,6 +1221,15 @@ export interface DashboardTranslations {
   promo_deactivate: string;
   promo_deleteConfirm: string;
   promo_errorSaving: string;
+  promo_minShort: string;
+  promo_errCode: string;
+  promo_errValue: string;
+  promo_errPercentMax: string;
+  promo_errMinOrder: string;
+  promo_errMaxUses: string;
+  promo_errExpires: string;
+  promo_errExpiresPast: string;
+  promo_errCodeTaken: string;
 
   // Data & Privacy
   data_title: string;
@@ -1690,6 +1710,7 @@ const es: DashboardTranslations = {
   tables_viewLink: "Ver enlace",
   tables_deleteTable: "Eliminar mesa",
   tables_deleteConfirm: "¿Eliminar esta mesa?",
+  tables_renameConfirm: "¿Cambiar el nombre a \"{new}\"?\n\nLos QR ya impresos de esta mesa van a seguir abriendo el menú, pero los pedidos llegarán con el nombre viejo (\"{old}\") y sin quedar ligados a la mesa. Tendrás que imprimir el QR otra vez.",
   tables_generalQR: "QR General — Pickup & Delivery",
   tables_generalQRDesc:
     "Comparte este QR en redes sociales, stickers, tarjetas, flyers",
@@ -2239,6 +2260,9 @@ const es: DashboardTranslations = {
   customers_totalSpentCol: "Total gastado",
   customers_lastOrderCol: "Última orden",
   customers_tagsCol: "Tags",
+  customers_marketingOptIn: "Acepta promociones",
+  customers_marketingUnsubscribed: "Se dio de baja de promociones",
+  customers_marketingConsentHint: "Lo decide el cliente: no se cambia desde aquí.",
 
   // Media Gallery
   media_title: "Galería de imágenes",
@@ -2250,7 +2274,7 @@ const es: DashboardTranslations = {
   media_upload: "Subir imagen",
   media_errorLoading: "Error cargando imágenes",
   media_onlyImages: "Solo imágenes",
-  media_maxSize: "Máximo 10MB",
+  media_maxSize: "La imagen pesa más de 4,5 MB. Achícala o elige una más liviana.",
   media_uploaded: "Imagen subida",
   media_deleted: "Imagen eliminada",
   media_urlCopied: "URL copiada",
@@ -2266,6 +2290,12 @@ const es: DashboardTranslations = {
   media_copyUrl: "Copiar URL",
   media_download: "Descargar",
   media_delete: "Eliminar",
+  media_inUse: "En uso",
+  media_inUseBlocked: "Esta foto la usan: {names}. Cámbiala en esos platos antes de borrarla.",
+  media_usageLogo: "Logo de {name}",
+  media_usageCover: "Portada de {name}",
+  inventory_saveError: "No se pudo guardar el cambio. Quedó el valor anterior.",
+  inventory_noStockToEnable: "Este plato no tiene stock. Súbele la cantidad para que vuelva a estar disponible.",
 
   // Marketing
   marketing_title: "Marketing",
@@ -2523,6 +2553,8 @@ const es: DashboardTranslations = {
   billing_cancelEnd: "Tu plan se cancelará al final del periodo",
   billing_trialDowngradeNote:
     "Tu prueba de Pro dura 14 días. Si no te suscribes, al terminar tu cuenta pasará automáticamente al plan Free. La prueba no requiere tarjeta y no hay cobros automáticos.",
+  billing_trialSubscribedNote:
+    "Ya te suscribiste. Tu plan {plan} empieza el {date} y ese día se hace el primer cobro.",
   billing_currentUsage: "Uso actual",
   billing_productsLabel: "Productos",
   billing_tablesLabel: "Mesas",
@@ -2597,6 +2629,15 @@ const es: DashboardTranslations = {
   promo_deactivate: "Desactivar",
   promo_deleteConfirm: "¿Eliminar esta promoción?",
   promo_errorSaving: "Error al guardar promoción",
+  promo_minShort: "Mín.:",
+  promo_errCode: "El código debe tener entre 2 y 30 caracteres.",
+  promo_errValue: "Ingresa un descuento mayor a 0.",
+  promo_errPercentMax: "El descuento porcentual no puede superar el 100%.",
+  promo_errMinOrder: "El pedido mínimo no puede ser negativo.",
+  promo_errMaxUses: "Los usos máximos deben ser un número entero. Déjalo vacío para que sea ilimitado.",
+  promo_errExpires: "La fecha de expiración no es válida.",
+  promo_errExpiresPast: "La fecha de expiración ya pasó.",
+  promo_errCodeTaken: "Ya tienes una promoción con ese código.",
 
   // Data & Privacy
   data_title: "Datos y Privacidad",
@@ -3086,6 +3127,7 @@ const en: DashboardTranslations = {
   tables_viewLink: "View link",
   tables_deleteTable: "Delete table",
   tables_deleteConfirm: "Delete this table?",
+  tables_renameConfirm: "Rename to \"{new}\"?\n\nQR codes already printed for this table will still open the menu, but orders will arrive with the old name (\"{old}\") and won't be linked to the table. You'll need to print the QR again.",
   tables_generalQR: "General QR — Pickup & Delivery",
   tables_generalQRDesc:
     "Share this QR on social media, stickers, cards, flyers",
@@ -3630,6 +3672,9 @@ const en: DashboardTranslations = {
   customers_totalSpentCol: "Total spent",
   customers_lastOrderCol: "Last order",
   customers_tagsCol: "Tags",
+  customers_marketingOptIn: "Accepts promotions",
+  customers_marketingUnsubscribed: "Unsubscribed from promotions",
+  customers_marketingConsentHint: "Set by the customer: it can't be changed here.",
 
   // Media Gallery
   media_title: "Image gallery",
@@ -3641,7 +3686,7 @@ const en: DashboardTranslations = {
   media_upload: "Upload image",
   media_errorLoading: "Error loading images",
   media_onlyImages: "Images only",
-  media_maxSize: "Maximum 10MB",
+  media_maxSize: "The image is larger than 4.5 MB. Shrink it or pick a lighter one.",
   media_uploaded: "Image uploaded",
   media_deleted: "Image deleted",
   media_urlCopied: "URL copied",
@@ -3656,6 +3701,12 @@ const en: DashboardTranslations = {
   media_copyUrl: "Copy URL",
   media_download: "Download",
   media_delete: "Delete",
+  media_inUse: "In use",
+  media_inUseBlocked: "This photo is used by: {names}. Change it in those items before deleting it.",
+  media_usageLogo: "{name} logo",
+  media_usageCover: "{name} cover",
+  inventory_saveError: "Couldn't save the change. The previous value was kept.",
+  inventory_noStockToEnable: "This item is out of stock. Raise the quantity to make it available again.",
 
   // Marketing
   marketing_title: "Marketing",
@@ -3912,6 +3963,8 @@ const en: DashboardTranslations = {
   billing_cancelEnd: "Your plan will cancel at the end of the period",
   billing_trialDowngradeNote:
     "Your Pro trial lasts 14 days. If you don't subscribe, your account will automatically switch to the Free plan when it ends. The trial requires no credit card and there are no automatic charges.",
+  billing_trialSubscribedNote:
+    "You're subscribed. Your {plan} plan starts on {date}, and the first charge is made that day.",
   billing_currentUsage: "Current usage",
   billing_productsLabel: "Products",
   billing_tablesLabel: "Tables",
@@ -3984,6 +4037,15 @@ const en: DashboardTranslations = {
   promo_deactivate: "Deactivate",
   promo_deleteConfirm: "Delete this promotion?",
   promo_errorSaving: "Error saving promotion",
+  promo_minShort: "Min:",
+  promo_errCode: "The code must be 2 to 30 characters long.",
+  promo_errValue: "Enter a discount greater than 0.",
+  promo_errPercentMax: "A percentage discount can't be more than 100%.",
+  promo_errMinOrder: "The minimum order can't be negative.",
+  promo_errMaxUses: "Maximum uses must be a whole number. Leave it empty for unlimited.",
+  promo_errExpires: "The expiration date isn't valid.",
+  promo_errExpiresPast: "The expiration date has already passed.",
+  promo_errCodeTaken: "You already have a promotion with that code.",
 
   // Data & Privacy
   data_title: "Data & Privacy",

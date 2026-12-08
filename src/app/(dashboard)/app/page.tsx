@@ -96,7 +96,7 @@ export default async function DashboardPage() {
       .limit(5),
     supabase
       .from('subscriptions')
-      .select('status, plan_id, trial_end')
+      .select('status, plan_id, trial_end, stripe_subscription_id')
       .eq('restaurant_id', restaurantId)
       .maybeSingle(),
     supabase

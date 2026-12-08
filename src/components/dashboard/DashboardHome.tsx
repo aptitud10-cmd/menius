@@ -42,6 +42,7 @@ interface DashboardHomeProps {
     status: string;
     plan_id: string;
     trial_end?: string | null;
+    stripe_subscription_id?: string | null;
   } | null;
   onboarding?: {
     hasLogo: boolean;
@@ -71,7 +72,8 @@ export function DashboardHome({ restaurant, lowStockProducts, stats, recentOrder
     : stats.ordersToday > 0 ? 100 : 0;
   const cancelRate = stats.ordersToday > 0 ? (stats.cancelledToday / stats.ordersToday) * 100 : 0;
 
-  const isTrialing = subscription?.status === 'trialing';
+  // Quien se suscribió durante la prueba (Stripe cobra al terminar) no ve el aviso de "suscríbete".
+  const isTrialing = subscription?.status === 'trialing' && !subscription.stripe_subscription_id;
   const trialDaysLeft = subscription?.trial_end
     ? Math.max(0, Math.ceil((new Date(subscription.trial_end).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
     : null;

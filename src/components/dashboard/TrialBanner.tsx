@@ -10,6 +10,7 @@ interface SubInfo {
   status: string;
   plan_id?: string | null;
   trial_end: string | null;
+  stripe_subscription_id?: string | null;
 }
 
 // `initialSub` viene del layout server-side (ya cargó la subscription). Si se
@@ -32,8 +33,9 @@ export function TrialBanner({ initialSub }: { initialSub?: SubInfo | null } = {}
   const isEn = locale === 'en';
 
   // Trial de Pro (14 días) en curso — cuenta regresiva. Al terminar, si no se
-  // suscribe, baja a Free.
-  if (sub.status === 'trialing' && sub.trial_end) {
+  // suscribe, baja a Free. Si ya se suscribió durante la prueba (hay suscripción
+  // en Stripe) no hay nada que pedirle: Stripe cobra al terminar la prueba.
+  if (sub.status === 'trialing' && sub.trial_end && !sub.stripe_subscription_id) {
     const daysLeft = Math.max(0, Math.ceil(
       (new Date(sub.trial_end).getTime() - Date.now()) / (1000 * 60 * 60 * 24),
     ));
