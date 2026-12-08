@@ -10,7 +10,9 @@ const MIN_H = 420;
 const MAX_H = 800;
 const HISTORY_KEY = 'menius-ai-history';
 const MAX_STORED = 30;
-const PROACTIVE_DELAY_MS = 45_000;
+// El chat ya no tiene botón flotante (tapaba contenido y casi nadie lo usaba):
+// se abre desde el menú lateral, que dispara este evento.
+export const OPEN_AI_CHAT_EVENT = 'menius:open-ai-chat';
 
 interface Message {
   id: string;
@@ -226,8 +228,6 @@ export function AIChatWidget() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [showQuick, setShowQuick] = useState(true);
-  const [hasUnread, setHasUnread] = useState(false);
-  const [showProactive, setShowProactive] = useState(false);
   const [panelW, setPanelW] = useState(360);
   const [panelH, setPanelH] = useState(520);
   // Alto del teclado en iOS. visualViewport.height SÍ se encoge cuando sube el
@@ -245,7 +245,6 @@ export function AIChatWidget() {
   const lastRoleRef = useRef<'user' | 'assistant' | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const openRef = useRef(open);
-  const proactiveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   openRef.current = open;
 
@@ -286,17 +285,11 @@ export function AIChatWidget() {
     } catch { /* ignore quota errors */ }
   }, [messages]);
 
-  // Proactive tooltip after 45s if never opened
   useEffect(() => {
-    proactiveTimerRef.current = setTimeout(() => {
-      if (!openRef.current) setShowProactive(true);
-    }, PROACTIVE_DELAY_MS);
-    return () => clearTimeout(proactiveTimerRef.current);
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_AI_CHAT_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_AI_CHAT_EVENT, onOpen);
   }, []);
-
-  useEffect(() => {
-    if (open) { setShowProactive(false); clearTimeout(proactiveTimerRef.current); }
-  }, [open]);
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -416,7 +409,6 @@ export function AIChatWidget() {
 
         lastRoleRef.current = 'assistant';
         setMessages(prev => [...prev, { id: assistantId, role: 'assistant', text: replyText, timestamp: new Date() }]);
-        if (!openRef.current) setHasUnread(true);
         setLoading(false);
         return;
       }
@@ -470,7 +462,6 @@ export function AIChatWidget() {
         }
       }
 
-      if (!openRef.current) setHasUnread(true);
     } catch {
       lastRoleRef.current = 'assistant';
       setMessages(prev => {
@@ -479,7 +470,6 @@ export function AIChatWidget() {
         const errMsg: Message = { id: assistantId, role: 'assistant', text: t.chat_errorConnection, timestamp: new Date() };
         return hasPlaceholder ? prev.map(m => m.id === assistantId ? errMsg : m) : [...prev, errMsg];
       });
-      if (!openRef.current) setHasUnread(true);
     } finally {
       setLoading(false);
     }
@@ -489,13 +479,6 @@ export function AIChatWidget() {
     e.preventDefault();
     sendMessage(input);
   }, [input, sendMessage]);
-
-  const handleOpen = useCallback(() => {
-    setOpen(prev => !prev);
-    setHasUnread(false);
-    setShowProactive(false);
-    clearTimeout(proactiveTimerRef.current);
-  }, []);
 
   const handleClose = useCallback(() => {
     setOpen(false);
@@ -556,91 +539,12 @@ export function AIChatWidget() {
         >
           <ChatPanel {...sharedPanelProps} />
         </div>
-
-        {/* Mobile launcher button — sits above the MobileBottomNav (~56px) + gap.
-            Se oculta cuando el chat está abierto: con open, su ícono X se solapaba
-            con el botón enviar del panel (misma esquina inferior derecha). */}
-        <div className={`fixed bottom-[max(84px,calc(80px+env(safe-area-inset-bottom)))] right-4 z-50 ${open ? 'hidden' : ''}`}>
-          {showProactive && !open && (
-            <div className="absolute bottom-full right-0 mb-2 pointer-events-none">
-              <div className="bg-gray-900 text-white text-xs px-3 py-2 rounded-xl shadow-xl whitespace-nowrap border border-white/10">
-                {isEn ? '💬 Need help?' : '💬 ¿Tienes preguntas?'}
-                <div className="absolute bottom-0 right-5 translate-y-1/2 rotate-45 w-2 h-2 bg-gray-900 border-r border-b border-white/10" />
-              </div>
-            </div>
-          )}
-          <button
-            onClick={handleOpen}
-            className={`relative w-14 h-14 rounded-2xl shadow-2xl flex items-center justify-center transition-all duration-300 hover:scale-105 ${
-              open
-                ? 'bg-[#1a1a1a] border border-white/15'
-                : 'bg-linear-to-br from-purple-600 to-purple-700 shadow-purple-500/25'
-            }`}
-            aria-label={open ? (isEn ? 'Close assistant' : 'Cerrar asistente') : (isEn ? 'Open AI assistant' : 'Abrir asistente IA')}
-          >
-            {showProactive && !open && (
-              <span className="absolute inset-0 rounded-2xl bg-purple-500 animate-ping opacity-40 pointer-events-none" />
-            )}
-            {hasUnread && !open && (
-              <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-500 border-2 border-white z-10" />
-            )}
-            {open ? (
-              <svg className="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            ) : (
-              <svg className="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.455 2.456L21.75 6l-1.036.259a3.375 3.375 0 00-2.455 2.456z" />
-              </svg>
-            )}
-          </button>
-        </div>
       </div>
 
       {/* ── DESKTOP: floating resizable panel (≥ md) ──────────────────────── */}
       <div className="hidden md:contents">
-        {showProactive && !open && (
-          <div className="fixed bottom-[88px] right-4 z-50 pointer-events-none">
-            <div className="bg-gray-900 text-white text-xs px-3 py-2 rounded-xl shadow-xl whitespace-nowrap border border-white/10">
-              {isEn ? '💬 Need help?' : '💬 ¿Tienes preguntas?'}
-              <div className="absolute bottom-0 right-5 translate-y-1/2 rotate-45 w-2 h-2 bg-gray-900 border-r border-b border-white/10" />
-            </div>
-          </div>
-        )}
-
-        {/* Launcher is hidden on mobile while the chat is open — the panel has its
-            own close (✕) in its header, and a second floating ✕ down here was
-            landing on top of the panel's send button. Desktop keeps the toggle. */}
-        <div className={`fixed bottom-4 right-4 z-50 ${open ? 'hidden md:block' : ''}`}>
-          <button
-            onClick={handleOpen}
-            className={`relative w-14 h-14 rounded-2xl shadow-2xl flex items-center justify-center motion-reduce:transition-none transition-all duration-300 hover:scale-105 ${
-              open
-                ? 'bg-[#1a1a1a] border border-white/15 hover:bg-[#252525]'
-                : 'bg-linear-to-br from-purple-600 to-purple-700 hover:from-purple-500 hover:to-purple-600 shadow-purple-500/25'
-            }`}
-            aria-label={open ? (isEn ? 'Close assistant' : 'Cerrar asistente') : (isEn ? 'Open AI assistant' : 'Abrir asistente IA')}
-          >
-            {showProactive && !open && (
-              <span className="absolute inset-0 rounded-2xl bg-purple-500 animate-ping opacity-40 pointer-events-none" />
-            )}
-            {hasUnread && !open && (
-              <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-500 border-2 border-white z-10" />
-            )}
-            {open ? (
-              <svg className="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            ) : (
-              <svg className="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.455 2.456L21.75 6l-1.036.259a3.375 3.375 0 00-2.455 2.456z" />
-              </svg>
-            )}
-          </button>
-        </div>
-
         <div
-          className={`fixed bottom-20 right-4 z-50 motion-reduce:transition-none transition-all duration-300 origin-bottom-right ${
+          className={`fixed bottom-4 right-4 z-50 motion-reduce:transition-none transition-all duration-300 origin-bottom-right ${
             open ? 'scale-100 opacity-100 pointer-events-auto' : 'scale-95 opacity-0 pointer-events-none'
           }`}
           style={{ width: `min(92vw, ${panelW}px)`, height: `min(70dvh, ${panelH}px)` }}

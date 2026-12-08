@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   ClipboardList, Tag, ShoppingBag, QrCode, Settings, LogOut, Menu, X,
-  ExternalLink, LayoutDashboard, Ticket, Users, BarChart3, CreditCard, Monitor, Contact2, Megaphone, Shield, Image, Star, Store, Boxes, Key, Gift, Building2, LifeBuoy, CalendarDays, Globe, Lock, Sparkles, Printer,
+  ExternalLink, LayoutDashboard, Ticket, Users, BarChart3, CreditCard, Monitor, Contact2, Megaphone, Shield, Image, Star, Store, Boxes, Key, Gift, Building2, LifeBuoy, CalendarDays, Globe, Lock, Sparkles, Printer, Bot,
 } from 'lucide-react';
+import { OPEN_AI_CHAT_EVENT } from '@/components/dashboard/AIChatWidget';
 import { useState, useEffect, useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import { logout } from '@/lib/actions/auth';
@@ -175,6 +176,16 @@ export function DashboardNav({ slug, mobile, planId = 'free' }: DashboardNavProp
           <ExternalLink className="w-[18px] h-[18px] text-gray-400" />
           {t.nav_viewMenu}
         </Link>
+        <button
+          onClick={() => {
+            setOpen(false);
+            window.dispatchEvent(new Event(OPEN_AI_CHAT_EVENT));
+          }}
+          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13px] font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors w-full text-left"
+        >
+          <Bot className="w-[18px] h-[18px] text-gray-400 shrink-0" />
+          {locale === 'es' ? 'Asistente IA' : 'AI Assistant'}
+        </button>
         <Link
           href={`/support?lang=${locale}`}
           onClick={() => setOpen(false)}
