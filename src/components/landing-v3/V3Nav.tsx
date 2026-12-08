@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import { LANDING_V3_PATHS, LANGUAGE_NAME, type LandingV3Copy, type LandingV3Locale } from '@/lib/landing-v3-copy';
-import { SUPPORT_CONTACT } from '@/lib/support-contact';
+import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
 
 /**
  * Link a la landing en otro idioma (`/` o `/es`). Guarda la cookie menius_locale:
@@ -60,6 +60,8 @@ export function V3Nav({ c, locale }: { c: LandingV3Copy; locale: LandingV3Locale
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
   const tel = `tel:${SUPPORT_CONTACT.phoneE164}`;
+  // es-intl: solo WhatsApp, nunca el teléfono de EE. UU.
+  const wa = c.contact === 'whatsapp' ? supportWhatsAppUrl() : null;
 
   return (
     <>
@@ -95,7 +97,11 @@ export function V3Nav({ c, locale }: { c: LandingV3Copy; locale: LandingV3Locale
         <Link href="/demo" onClick={close}>{n.demo}</Link>
         <a href="#faq" onClick={close}>{n.faq}</a>
         <div className="row2">
-          <a href={tel} onClick={close}>{SUPPORT_CONTACT.phoneDisplay}</a>
+          {c.contact === 'phone'
+            ? <a href={tel} onClick={close}>{SUPPORT_CONTACT.phoneDisplay}</a>
+            : wa
+              ? <a href={wa} onClick={close}>WhatsApp</a>
+              : <a href={`mailto:${SUPPORT_CONTACT.email}`} onClick={close}>{SUPPORT_CONTACT.email}</a>}
           <V3LangLink to={other}>{LANGUAGE_NAME[other]}</V3LangLink>
           <Link href="/login" onClick={close}>{n.signIn}</Link>
         </div>

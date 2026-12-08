@@ -4,7 +4,6 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { LandingV3Copy, LandingV3Locale } from '@/lib/landing-v3-copy';
 import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
 import { V3Rich } from './V3Rich';
-import { PctChips } from './V3Pct';
 import { V3CalcGrid, V3ZeroGrid } from './V3Interactive';
 
 const TEL = `tel:${SUPPORT_CONTACT.phoneE164}`;
@@ -28,10 +27,6 @@ function Phone({ t, sb, st, children }: { t: string; sb?: string; st?: string; c
   );
 }
 
-function Stamp({ time, ampm }: { time: string; ampm: string }) {
-  return <span className="stamp">{time} <small>{ampm}</small></span>;
-}
-
 function ExTag({ c }: { c: LandingV3Copy }) {
   return <span className="ex-tag">{c.example}</span>;
 }
@@ -49,10 +44,6 @@ export function V3Hero({ c }: { c: LandingV3Copy }) {
           <p className="kicker">{h.kicker}</p>
           <h1>{h.h1}<em><V3Rich text={h.h1Em} /></em></h1>
           <p className="hero-lead"><V3Rich text={h.lead} /></p>
-          <div className="hero-pct">
-            <p id="lv3-q-hero">{h.pctQ}</p>
-            <PctChips labelledBy="lv3-q-hero" />
-          </div>
           <div className="hero-cta">
             <Link className="btn" href="/signup">{h.cta}</Link>
             <Link className="tlink" href="/demo">{h.demo}</Link>
@@ -91,10 +82,10 @@ export function V3Calc({ c }: { c: LandingV3Copy }) {
 
 /** Altura (en % del ticket) de cada anotación: cambia con el idioma porque el ticket en español es más alto. */
 const TICKET_ANN_Y: Record<LandingV3Locale, number[]> = {
-  en: [11.4, 17.9, 31.6, 45.9, 82.0],
-  es: [13.7, 19.9, 33.2, 47.3, 82.1],
+  en: [11.2, 17.9, 31.9, 46.5, 83.4],
+  es: [13.6, 19.9, 33.5, 47.9, 83.5],
 };
-const TICKET_H: Record<LandingV3Locale, number> = { en: 2642, es: 2708 };
+const TICKET_H: Record<LandingV3Locale, number> = { en: 2582, es: 2648 };
 
 /* ── 4 · Un pedido, de principio a fin ── */
 export function V3Story({ c }: { c: LandingV3Copy }) {
@@ -116,7 +107,6 @@ export function V3Story({ c }: { c: LandingV3Copy }) {
 
         <ol className="steps">
           <li className="step">
-            <Stamp time="12:38" ampm={s.pm} />
             <div className="step-h">
               <h3>{s.order.h3}</h3>
               <p>{s.order.p}</p>
@@ -128,7 +118,6 @@ export function V3Story({ c }: { c: LandingV3Copy }) {
           </li>
 
           <li className="step">
-            <Stamp time="12:39" ampm={s.pm} />
             <div className="step-h">
               <h3>{s.print.h3}</h3>
               <p>{s.print.p}</p>
@@ -158,7 +147,6 @@ export function V3Story({ c }: { c: LandingV3Copy }) {
           </li>
 
           <li className="step">
-            <Stamp time="12:40" ampm={s.pm} />
             <div className="step-h">
               <h3>{s.kitchen.h3}<span className="opt">{s.kitchen.optional}</span></h3>
               <p>{s.kitchen.p}</p>
@@ -182,16 +170,14 @@ export function V3Story({ c }: { c: LandingV3Copy }) {
           <li className="step">
             <div className="pair">
               <div>
-                <Stamp time="1:04" ampm={s.pm} />
-                <h3 style={{ marginTop: 22 }}>{s.driver.h3}</h3>
+                <h3>{s.driver.h3}</h3>
                 <p style={{ color: 'var(--night-ink-2)', marginTop: 12 }}>{s.driver.p}</p>
                 <div className="stage phones">
                   <Phone t="1:04" sb="#F2F1F8"><Shot c={c} name="seguimiento-en-camino" w={780} h={1688} alt={s.driver.alt} sizes={PHONE_SIZES} /></Phone>
                 </div>
               </div>
               <div>
-                <Stamp time="1:07" ampm={s.pm} />
-                <h3 style={{ marginTop: 22 }}>{s.delivered.h3}</h3>
+                <h3>{s.delivered.h3}</h3>
                 <p style={{ color: 'var(--night-ink-2)', marginTop: 12 }}>{s.delivered.p}</p>
                 <div className="stage phones">
                   <Phone t="1:07" sb="#F2F1F8"><Shot c={c} name="seguimiento-entregado" w={780} h={1688} alt={s.delivered.alt} sizes={PHONE_SIZES} /></Phone>
@@ -295,7 +281,6 @@ export function V3Site({ c }: { c: LandingV3Copy }) {
     <section className="site" id="website">
       <div className="wrap site-grid">
         <div>
-          <span className="when"><span><span>{s.when}</span></span><b>{s.time} <small>{c.story.am}</small></b></span>
           <h2>{s.h2}</h2>
           <p className="site-lead">{s.lead}</p>
           <div className="site-price"><b>{s.price}</b><span><span>{s.priceNote}</span></span></div>
@@ -311,7 +296,7 @@ export function V3Site({ c }: { c: LandingV3Copy }) {
             <div className="bar2"><i /><i /><i /><span>{s.domain}</span></div>
             <Shot c={c} name="sitio-escritorio" w={1920} h={1067} alt={s.desktopAlt} sizes="(max-width: 900px) 76vw, 560px" />
           </div>
-          <Phone t={s.time} sb="#F2EDE1"><Shot c={c} name="sitio-celular" w={780} h={1688} alt={s.phoneAlt} sizes="(max-width: 640px) 250px, 190px" /></Phone>
+          <Phone t="9:41" sb="#F2EDE1"><Shot c={c} name="sitio-celular" w={780} h={1688} alt={s.phoneAlt} sizes="(max-width: 640px) 250px, 190px" /></Phone>
         </div>
       </div>
     </section>
@@ -385,7 +370,7 @@ export function V3Invest({ c }: { c: LandingV3Copy }) {
               </thead>
               <tbody>
                 <tr><th scope="row">{v.planPro}</th><td>{v.values.pro[0]}</td><td>{v.values.pro[1]}</td></tr>
-                <tr><th scope="row">{v.setup}</th><td>{v.values.setup}</td><td className="keep">{v.free}</td></tr>
+                <tr><th scope="row">{v.setup}</th><td className={v.values.setup === v.free ? 'keep' : undefined}>{v.values.setup}</td><td className="keep">{v.free}</td></tr>
                 <tr><th scope="row">{v.equipment}</th><td>{v.values.equipment}</td><td>{v.values.equipment}</td></tr>
                 <tr className="tot"><th scope="row">{v.total}</th><td>{v.values.total[0]}</td><td>{v.values.total[1]}</td></tr>
               </tbody>
@@ -408,6 +393,18 @@ export function V3Invest({ c }: { c: LandingV3Copy }) {
   );
 }
 
+/**
+ * El contacto de la línea de preguntas: el teléfono de EE. UU. (en, es-US) o solo
+ * WhatsApp (es-intl). Sin WhatsApp configurado, el correo de soporte.
+ */
+function V3ContactLink({ c }: { c: LandingV3Copy }) {
+  if (c.contact === 'phone') return <a className="nb" href={TEL}>{SUPPORT_CONTACT.phoneDisplay}</a>;
+  const wa = supportWhatsAppUrl();
+  return wa
+    ? <a className="nb" href={wa}>WhatsApp</a>
+    : <a className="nb" href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>;
+}
+
 /* ── 9 · Preguntas ── */
 export function V3Faq({ c }: { c: LandingV3Copy }) {
   const f = c.faq;
@@ -416,7 +413,7 @@ export function V3Faq({ c }: { c: LandingV3Copy }) {
       <div className="wrap faq-grid">
         <div>
           <h2>{f.h2}</h2>
-          <p className="side"><span>{f.sidePre}<a className="nb" href={TEL}>{SUPPORT_CONTACT.phoneDisplay}</a>{f.sidePost}</span></p>
+          <p className="side"><span>{f.sidePre}<V3ContactLink c={c} />{f.sidePost}</span></p>
         </div>
         <div>
           {f.items.map((it) => (

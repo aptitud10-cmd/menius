@@ -4,6 +4,7 @@ import { createLogger } from '@/lib/logger';
 import { safeNextPath, isCounterAppUserAgent } from '@/lib/safe-next';
 import { getDeviceSession } from '@/lib/auth/device-session';
 import { spanishPathFor } from '@/lib/blog-slugs';
+import { LANDING_REGION_COOKIE, landingRewritePath, normalizeCountry } from '@/lib/landing-variant';
 
 const logger = createLogger('middleware');
 
@@ -51,6 +52,30 @@ export async function proxy(request: NextRequest) {
       redirect.cookies.set('menius_locale', detectedLocale, { path: '/', maxAge: 365 * 24 * 60 * 60, sameSite: 'lax' });
     }
     return redirect;
+  }
+
+  // Landing en español por PAÍS, no por idioma (Pedro 2026-12-08, src/lib/landing-variant.ts).
+  // /es con país de EE. UU., desconocido (local) o fuera del mapa de precios → la
+  // página /es tal cual (es-US). Otro país → REWRITE a la ruta estática de su región
+  // (/es/r/<región>, es-intl); la URL visible sigue siendo /es. Sin selector de
+  // país: manda la IP. La cookie menius_region solo fuerza la región en desarrollo
+  // (en producción se ignora, para que nadie elija un país más barato). Middleware corre antes
+  // de la caché de Vercel: cada variante se cachea en su propia ruta interna.
+  // Solo /es exacto: /es/blog, /es/faq, /es/precios y /es/comparar no se tocan.
+  if (isMainDomain && (request.method === 'GET' || request.method === 'HEAD') && request.nextUrl.pathname === '/es') {
+    const country = normalizeCountry(request.headers.get('x-vercel-ip-country'));
+    const target = landingRewritePath({
+      pathname: '/es',
+      country,
+      regionCookie: process.env.NODE_ENV === 'production' ? null : request.cookies.get(LANDING_REGION_COOKIE)?.value,
+    });
+    const landing = target
+      ? NextResponse.rewrite(new URL(target, request.url), { request: { headers: request.headers } })
+      : response;
+    if (target && detectedLocale) {
+      landing.cookies.set('menius_locale', detectedLocale, { path: '/', maxAge: 365 * 24 * 60 * 60, sameSite: 'lax' });
+    }
+    return landing;
   }
 
   const supabase = createServerClient(

@@ -1,5 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { calcV3, exampleOrder, getLandingV3Copy, signedUsd, type LandingV3Copy } from '@/lib/landing-v3-copy';
+import {
+  buildEsIntl,
+  calcV3,
+  exampleOrder,
+  getLandingV3Copy,
+  money,
+  moneyCents,
+  signedMoney,
+  signedUsd,
+  usEs,
+  type LandingV3Copy,
+} from '@/lib/landing-v3-copy';
+import { ES_INTL_REGIONS } from '@/lib/landing-variant';
+import { REGION_PRICES, formatRegionAmount } from '@/lib/pricing-regions';
+import { REGION_WEBSITE_PRICE } from '@/lib/pricing-regions-landing';
 import { PLANS, TRIAL_DAYS } from '@/lib/plans';
 import {
   APP_COMMISSION_RANGE,
@@ -31,60 +45,222 @@ function leaves(obj: unknown, prefix = ''): [string, string][] {
 }
 
 const en = getLandingV3Copy('en');
-const es = getLandingV3Copy('es');
+/** es-US: español con lo de EE. UU. (región 'us', la de /es sin reescribir). */
+const esUS = getLandingV3Copy('es');
+/** es-intl: Latinoamérica y España, una por región de precio. */
+const intl = ES_INTL_REGIONS.map((r) => getLandingV3Copy('es', r));
+const mx = getLandingV3Copy('es', 'mx');
+const spanish = [esUS, ...intl];
 const text = (c: LandingV3Copy) => leaves(c).map(([, v]) => v).join(' ');
+/** Texto visible (sin los alt, que describen lo que se lee en las capturas). */
+const visible = (c: LandingV3Copy) => leaves(c).filter(([k]) => !/alt$/i.test(k)).map(([, v]) => v).join(' ');
+
+describe('landing v3 — variantes', () => {
+  it('en y es-US son EE. UU. (calculadora y teléfono); es-intl no', () => {
+    expect([en.variant, en.region, en.showCalc, en.contact]).toEqual(['en', 'us', true, 'phone']);
+    expect([esUS.variant, esUS.region, esUS.showCalc, esUS.contact]).toEqual(['es-us', 'us', true, 'phone']);
+    expect(getLandingV3Copy('es', 'us')).toBe(esUS);
+    expect(getLandingV3Copy('en', 'mx')).toBe(en);
+    for (const c of intl) {
+      expect(c.variant).toBe('es-intl');
+      expect(c.showCalc, c.region).toBe(false);
+      expect(c.contact, c.region).toBe('whatsapp');
+    }
+    expect(intl.map((c) => c.region)).toEqual([...ES_INTL_REGIONS]);
+  });
+
+});
 
 describe('landing v3 — diccionario', () => {
-  it('EN y ES tienen exactamente las mismas claves y ninguna vacía', () => {
-    const keys = (c: LandingV3Copy) => leaves(c).map(([k]) => k);
-    expect(keys(es)).toEqual(keys(en));
-    for (const [k, v] of [...leaves(en), ...leaves(es)]) expect(v.trim(), k).not.toBe('');
+  it('EN, es-US y es-intl tienen exactamente las mismas claves y ninguna vacía', () => {
+    // Los textos con marcas (Rich) se comparan como un todo: en EN las fuentes
+    // llevan links a sitios de EE. UU. y en es-intl no, así que su estructura interna difiere.
+    const RICH = /^(hero\.h1Em|hero\.lead|zero\.p|calc\.assume|calc\.sources|story\.print\.tkIntro|vs\.sources|vs\.also\[\d+\])\[.*$/;
+    const keys = (c: LandingV3Copy) => [...new Set(leaves(c).map(([k]) => k.replace(RICH, '$1')))].sort();
+    for (const c of spanish) expect(keys(c), c.variant + c.region).toEqual(keys(en));
+    for (const c of [en, ...spanish]) for (const [k, v] of leaves(c)) expect(v.trim(), `${c.region}:${k}`).not.toBe('');
   });
 
-  it('el texto es el de la maqueta v11', () => {
+  it('el texto es el de la maqueta v11 (reescrito 2026-12-08)', () => {
     expect(en.hero.h1).toBe('Sell direct.');
-    expect(es.hero.h1).toBe('Vende directo.');
-    expect(en.story.h2).toBe('One order, start to finish.');
-    expect(`${es.closing.h2} ${es.closing.h2Em}`).toBe('El próximo pedido es tuyo.');
-    expect(en.faq.items).toHaveLength(8);
-    expect(en.more.extras).toHaveLength(12);
-    expect(en.vs.rows).toHaveLength(3);
+    expect(en.hero.h1Em).toEqual(['Zero commission.']);
+    expect(en.story.h2).toBe('One system, from order to doorstep.');
+    for (const c of spanish) {
+      expect(c.hero.h1).toBe('Vende directo.');
+      expect(c.hero.h1Em).toEqual(['Sin comisiones.']);
+      expect(`${c.closing.h2} ${c.closing.h2Em}`).toBe('El próximo pedido es tuyo.');
+    }
+    for (const c of [en, ...spanish]) {
+      expect(c.faq.items).toHaveLength(8);
+      expect(c.more.extras).toHaveLength(12);
+      expect(c.vs.rows).toHaveLength(3);
+    }
   });
 
-  it('el español usa tuteo, no voseo', () => {
-    const words = new Set(text(es).toLowerCase().split(/[^a-záéíóúñü]+/));
-    for (const vos of ['probá', 'pedí', 'hablá', 'tenés', 'podés', 'querés', 'mirá', 'elegí', 'empezá', 'cancelá', 'escribinos', 'llamanos', 'sos', 'vos']) {
-      expect(words.has(vos), vos).toBe(false);
+  it('es-US es la traducción del EN: mismas preguntas y comparación con Owner.com y ChowNow', () => {
+    expect(esUS.vs.head).toEqual(en.vs.head);
+    expect(esUS.faq.items.map((q) => q.q)).toEqual([
+      `¿Cómo funciona la prueba de ${TRIAL_DAYS} días?`,
+      '¿Tengo que dejar Uber Eats o DoorDash?',
+      '¿Quién paga el procesamiento de tarjeta?',
+      '¿Qué tablet e impresora necesito?',
+      '¿Hay contrato?',
+      '¿Cuándo recibo el dinero?',
+      '¿Y si se cae internet?',
+      '¿De quién es la lista de clientes?',
+    ]);
+    expect(text(esUS)).toMatch(/Stripe/);
+    expect(text(esUS)).toMatch(/propina/);
+  });
+
+  it('el español (es-US y es-intl) usa tuteo, no voseo', () => {
+    for (const c of spanish) {
+      const words = new Set(text(c).toLowerCase().split(/[^a-záéíóúñü]+/));
+      for (const vos of ['probá', 'pedí', 'hablá', 'tenés', 'podés', 'querés', 'mirá', 'elegí', 'empezá', 'cancelá', 'escribinos', 'llamanos', 'sos', 'vos']) {
+        expect(words.has(vos), `${c.region}: ${vos}`).toBe(false);
+      }
     }
+  });
+
+  it('es-intl no promete tarjeta, Stripe, propina, reembolsos ni nombra competidores de EE. UU.', () => {
+    for (const c of intl) {
+      const t = text(c);
+      expect(t, c.region).not.toMatch(/stripe|apple pay|google pay|doordash|uber eats|owner\.com|chownow|square|reembols|propina|nueva york|\bnyc\b|\bsms\b/i);
+      expect(t, c.region).not.toMatch(/pag\w* con tarjeta|tarjeta \(|con tarjeta o|procesamiento de tarjeta/i);
+    }
+  });
+
+  it('es-intl: configuración por videollamada incluida, nunca el rango de EE. UU.', () => {
+    for (const c of intl) {
+      const t = visible(c);
+      for (const n of SETUP_TIERS) expect(t, `${c.region}: ${n}`).not.toContain(String(n));
+      expect(t, c.region).not.toMatch(/se cobra al|se paga una vez/i);
+      expect(c.zero.slip.setupRange).toBe(c.zero.slip.setupIncluded);
+      expect(c.invest.values.setup).toBe(c.invest.free);
+    }
+  });
+
+  it('el español usa vocabulario neutro (LatAm y España)', () => {
+    for (const c of spanish) {
+      const t = text(c).toLowerCase();
+      for (const w of ['celular', 'ordenador', 'computadora', 'platillo', 'mesero', 'comandera', 'tpv', 'punto de venta', 'domicilios', 'vosotros', 'usted']) {
+        expect(t.includes(w), `${c.region}: ${w}`).toBe(false);
+      }
+    }
+  });
+
+  it('el español nunca usa "$" solo (salvo lo que se lee en las capturas)', () => {
+    for (const c of spanish) {
+      for (const [k, v] of leaves(c)) {
+        if (/alt$/i.test(k)) continue;
+        expect(/(?<!US)\$/.test(v), `${c.region}:${k}: ${v}`).toBe(false);
+      }
+    }
+  });
+
+  it('sin historia con horas ni personajes en texto visible, y sin una sola ciudad', () => {
+    for (const c of [en, ...spanish]) {
+      for (const [k, v] of leaves(c)) {
+        if (/alt$/i.test(k)) continue;
+        expect(v, `${c.region}:${k}`).not.toMatch(/Jordan|#?042|\b\d{1,2}:\d{2}\b|New York|\bNYC\b|Nueva York/);
+      }
+    }
+  });
+});
+
+describe('landing v3 — es-intl con el precio de su región', () => {
+  for (const region of ES_INTL_REGIONS) {
+    it(`${region}: precio, anual, moneda e impuestos de pricing-regions.ts`, () => {
+      const c = getLandingV3Copy('es', region);
+      const p = REGION_PRICES[region];
+      const m = formatRegionAmount(p.monthly, p.currency, 'es');
+      const y = formatRegionAmount(p.annual, p.currency, 'es');
+      expect(JSON.stringify(c.hero.lead)).toContain(`${m} al mes`);
+      expect(JSON.stringify(c.zero.p)).toContain(`${m} al mes`);
+      expect(c.zero.planNote).toContain(y);
+      expect(c.zero.slip.priceM).toBe(m);
+      expect(c.zero.slip.priceY).toBe(y);
+      expect(c.zero.slip.currency).toBe(p.currency);
+      expect(c.invest.values.pro).toEqual([m, y]);
+      expect(c.invest.values.total).toEqual([m, y]);
+      const site = REGION_WEBSITE_PRICE[region];
+      expect(c.site.price).toBe(formatRegionAmount(site.amount, site.currency, 'es'));
+      expect(c.invest.fine).toContain(c.site.price);
+      if (p.taxNote) {
+        expect(JSON.stringify(c.hero.lead)).toContain(p.taxNote.es);
+        expect(c.zero.planNote).toContain(p.taxNote.es);
+      } else {
+        expect(visible(c)).not.toMatch(/IVA/);
+      }
+      // Nunca el precio de EE. UU. (salvo que la región cueste lo mismo, que hoy no pasa).
+      expect(visible(c)).not.toContain(usEs(PRO_MONTHLY));
+      expect(visible(c)).not.toContain(usEs(PRO_ANNUAL));
+      // Todo monto "US$N" visible es el del plan o el del sitio de la región.
+      const okUsd = new Set<number>([0]);
+      if (p.currency === 'USD') [p.monthly, p.annual, Math.round(p.annual / 12)].forEach((n) => okUsd.add(n));
+      if (site.currency === 'USD') okUsd.add(site.amount);
+      for (const mm of visible(c).match(/US\$[\d.,]+/g) ?? []) {
+        expect(okUsd.has(Number(mm.slice(3).replace(/[.,]/g, ''))), `${region}: ${mm}`).toBe(true);
+      }
+    });
+  }
+
+  it('formato: "MXN 1490", "COP 279.000", "99 €", "£89", "US$49"', () => {
+    expect(mx.zero.slip.priceM).toBe('MXN 1490');
+    expect(getLandingV3Copy('es', 'co').zero.slip.priceM).toBe('COP 279.000');
+    expect(getLandingV3Copy('es', 'eu').zero.slip.priceM).toBe('99 €');
+    expect(getLandingV3Copy('es', 'uk').zero.slip.priceM).toBe('£89');
+    expect(getLandingV3Copy('es', 'latam_d').zero.slip.priceM).toBe('US$49');
+  });
+
+  it('buildEsIntl es determinista (la misma región da el mismo texto)', () => {
+    expect(buildEsIntl('cl')).toEqual(getLandingV3Copy('es', 'cl'));
   });
 });
 
 describe('landing v3 — números desde pricing.ts', () => {
   it('el plan Pro, el anual y la prueba salen de plans.ts', () => {
-    const pro = usd(PLANS.pro.price.monthly);
-    for (const c of [en, es]) {
-      expect(JSON.stringify(c.hero.lead)).toContain(pro);
-      expect(c.zero.planNote).toContain(usd(PLANS.pro.price.annual));
+    for (const c of [en, ...spanish]) {
       expect(c.hero.cta).toContain(String(TRIAL_DAYS));
       expect(c.zero.freeLine).toContain(String(FREE_PLAN_MAX_DISHES));
-      expect(c.zero.slip.setupRange).toBe(`${usd(SETUP_TIERS[0])}–${usd(SETUP_TIERS[2])}`);
-      expect(c.site.price).toBe(usd(WEBSITE_ADDON));
-      expect(c.invest.values.total).toEqual([
-        `~${usd(PRO_MONTHLY + SETUP_TIERS[0] + EQUIPMENT_ESTIMATE)}`,
-        `~${usd(PRO_ANNUAL + EQUIPMENT_ESTIMATE)}`,
-      ]);
     }
+    // EN: "$149", "$1,490" (formato en-US)
+    expect(JSON.stringify(en.hero.lead)).toContain(usd(PLANS.pro.price.monthly));
+    expect(en.zero.planNote).toContain(usd(PLANS.pro.price.annual));
+    expect(en.zero.slip.setupRange).toBe(`${usd(SETUP_TIERS[0])}–${usd(SETUP_TIERS[2])}`);
+    expect(en.site.price).toBe(usd(WEBSITE_ADDON));
+    expect(en.invest.values.total).toEqual([
+      `~${usd(PRO_MONTHLY + SETUP_TIERS[0] + EQUIPMENT_ESTIMATE)}`,
+      `~${usd(PRO_ANNUAL + EQUIPMENT_ESTIMATE)}`,
+    ]);
+    // es-US: "US$149", "US$1490" (sin "$" solo ni separador de miles); mismos totales que EN, con equipos
+    expect(usEs(1490)).toBe('US$1490');
+    expect(JSON.stringify(esUS.hero.lead)).toContain(usEs(PLANS.pro.price.monthly));
+    expect(esUS.zero.planNote).toContain(usEs(PLANS.pro.price.annual));
+    expect(esUS.zero.slip.setupRange).toBe(`${usEs(SETUP_TIERS[0])}–${SETUP_TIERS[2]}`);
+    expect(esUS.site.price).toBe(usEs(WEBSITE_ADDON));
+    expect(esUS.invest.values.total).toEqual([
+      `~${usEs(PRO_MONTHLY + SETUP_TIERS[0] + EQUIPMENT_ESTIMATE)}`,
+      `~${usEs(PRO_ANNUAL + EQUIPMENT_ESTIMATE)}`,
+    ]);
   });
 
-  it('una sola tarifa de tarjeta y un solo rango de comisión de apps', () => {
-    for (const c of [en, es]) {
+  it('una sola tarifa de tarjeta y un solo rango de comisión de apps (EN y es-US)', () => {
+    for (const c of [en, esUS]) {
       expect(c.zero.slip.cardFee).toBe(cardFeeLabel());
-      expect(c.vs.rows[0].owner).toContain(usd(OWNER_PRICING.flexMonthly));
-      expect(c.vs.rows[1].owner).toContain(`${OWNER_PRICING.dinerFeePct}%`);
       expect(c.faq.items[2].a).toContain(cardFeeLabel());
-      expect(text(c)).not.toMatch(/up to 30%|hasta el 30%/i);
+      expect(JSON.stringify(c.calc.sources)).toContain(pctRange(APP_COMMISSION_RANGE));
+      expect(c.vs.rows[1].owner).toContain(`${OWNER_PRICING.dinerFeePct}%`);
     }
-    expect(JSON.stringify(en.calc.sources)).toContain(pctRange(APP_COMMISSION_RANGE));
+    expect(en.vs.rows[0].owner).toContain(usd(OWNER_PRICING.flexMonthly));
+    expect(esUS.vs.rows[0].owner).toContain(usEs(OWNER_PRICING.flexMonthly));
+    for (const c of [en, ...spanish]) expect(text(c)).not.toMatch(/up to 30%|hasta el 30%/i);
+  });
+
+  it('no promete Bluetooth ni una cifra fija de cancelación automática', () => {
+    for (const c of [en, ...spanish]) expect(text(c)).not.toMatch(/bluetooth/i);
+    expect(en.story.print.p).not.toMatch(/\d+ minutes/);
+    expect(esUS.story.print.p).not.toMatch(/\d+ minutos/);
   });
 
   // Todo monto en dólares del copy tiene que salir de pricing.ts. Los únicos
@@ -94,6 +270,8 @@ describe('landing v3 — números desde pricing.ts', () => {
     PRO_MONTHLY,
     PRO_ANNUAL,
     Math.round((PRO_ANNUAL / 12) * 100) / 100,
+    Math.round(PRO_ANNUAL / 12),
+    PRO_MONTHLY + SETUP_TIERS[0],
     ...SETUP_TIERS,
     WEBSITE_ADDON,
     CHOWNOW_PRICING.monthlyMin,
@@ -113,9 +291,9 @@ describe('landing v3 — números desde pricing.ts', () => {
     CALC_EXAMPLE_ORDER,
   ]);
   const DEMO_IN_SCREENSHOTS = new Set([49.14, 19.49]);
-  for (const locale of ['en', 'es'] as const) {
-    it(`${locale}: ningún monto fuera de pricing.ts`, () => {
-      for (const [k, v] of leaves(getLandingV3Copy(locale))) {
+  for (const [name, copy] of [['en', en], ['es-US', esUS]] as const) {
+    it(`${name}: ningún monto fuera de pricing.ts`, () => {
+      for (const [k, v] of leaves(copy)) {
         for (const m of v.match(/\$[\d,]+(?:\.\d+)?/g) ?? []) {
           const n = Number(m.slice(1).replace(/,/g, ''));
           const ok = allowed.has(n) || (/alt$/i.test(k) && DEMO_IN_SCREENSHOTS.has(n));
@@ -124,6 +302,21 @@ describe('landing v3 — números desde pricing.ts', () => {
       }
     });
   }
+});
+
+describe('landing v3 — montos de la calculadora por idioma', () => {
+  it('en: "$10,000"; es (es-US): "US$" sin "$" solo, miles con punto desde 10.000 (formatRegionAmount)', () => {
+    expect(money(10000, 'en')).toBe('$10,000');
+    expect(money(10000, 'es')).toBe('US$10.000');
+    expect(money(2000, 'es')).toBe('US$2000');
+    expect(money(-PRO_MONTHLY, 'es')).toBe(`−${usEs(PRO_MONTHLY)}`);
+    expect(moneyCents(1.46, 'es')).toBe('US$1.46');
+    expect(moneyCents(38.54, 'en')).toBe('$38.54');
+    expect(signedMoney(393, 'es')).toBe('+US$393');
+    expect(signedMoney(-104, 'es')).toBe('−US$104');
+    expect(signedMoney(6.54, 'es', true)).toBe('+US$6.54');
+    expect(signedMoney(393, 'en')).toBe(signedUsd(393));
+  });
 });
 
 describe('landing v3 — la cuenta de la maqueta', () => {

@@ -7,10 +7,12 @@ import {
   calcV3,
   exampleOrder,
   fill,
-  signedUsd,
+  money,
+  moneyCents,
+  signedMoney,
   type LandingV3Copy,
 } from '@/lib/landing-v3-copy';
-import { CALC_AVG_ORDER, CALC_SALES_RANGE, PRO_MONTHLY, cardFeeLabel, usd, usdCents } from '@/lib/pricing';
+import { CALC_AVG_ORDER, CALC_SALES_RANGE, PRO_MONTHLY, cardFeeLabel } from '@/lib/pricing';
 import { V3Rich } from './V3Rich';
 import { Pct, PctChips, usePct } from './V3Pct';
 
@@ -58,7 +60,7 @@ export function V3ZeroGrid({ c }: { c: LandingV3Copy }) {
         <div className="rows">
           <div className="row">
             <span className="k">{s.setup}</span><span className="dots" />
-            <span className="v">{m ? s.setupRange : <span className="keep">{s.setupIncluded}</span>}</span>
+            <span className="v">{m && s.setupRange !== s.setupIncluded ? s.setupRange : <span className="keep">{s.setupIncluded}</span>}</span>
           </div>
           <div className="row"><span className="k">{s.equipment}</span><span className="dots" /><span className="v">{s.equipmentValue}</span></div>
         </div>
@@ -77,10 +79,17 @@ export function V3CalcGrid({ c }: { c: LandingV3Copy }) {
   const [sales, setSales] = useState<number>(CALC_SALES_RANGE.initial);
   const [shareIdx, setShareIdx] = useState<number>(CALC_SHARE_DEFAULT_INDEX);
   const share = CALC_SHARES[shareIdx];
+  // en: "$10,000"; español (es-US): "US$10.000", "US$1.46" (nunca "$" a secas).
+  const usd = (n: number) => money(n, c.lang);
+  const usdCents = (n: number) => moneyCents(n, c.lang);
+  const signedUsd = (n: number, cents = false) => signedMoney(n, c.lang, cents);
 
   const x = calcV3(sales, pct, share);
   const ex = exampleOrder(pct);
   const { min, max, step } = CALC_SALES_RANGE;
+  // El primer valor del slider en que el total ya no es negativo (mismo redondeo que lo que se muestra).
+  let paysFrom = sales;
+  while (paysFrom < max && calcV3(paysFrom, pct, share).net < 0) paysFrom += step;
   const sliderStyle = { '--p': `${((sales - min) / (max - min)) * 100}%` } as CSSProperties;
 
   return (
@@ -141,9 +150,18 @@ export function V3CalcGrid({ c }: { c: LandingV3Copy }) {
             <div className="row"><span className="k">{r.pro}</span><span className="v">{usd(-PRO_MONTHLY)}</span></div>
           </div>
           <hr className="rule2" />
-          <div className="total" aria-live="polite"><span className="k">{r.keep}</span><span className={`v ${x.net < 0 ? 'neg' : 'keep'}`}>{signedUsd(x.net)}</span></div>
-          <p className="all">{fill(r.all, { amount: signedUsd(Math.round(x.allNet)) })}</p>
-          <p className="note"><b>{r.note}</b>{fill(r.breakeven, { amount: usd(x.breakeven) })}</p>
+          {/* Pedro, 2026-12-08: nunca un total en negativo en rojo; si no alcanza, desde cuánto se paga solo. */}
+          {x.net < 0 ? (
+            <>
+              <div className="total" aria-live="polite"><span className="k">{r.paysFrom}</span><span className="v">{usd(paysFrom)}</span></div>
+              <p className="all">{fill(r.paysFromNote, { share: k.shares[shareIdx] })}</p>
+            </>
+          ) : (
+            <>
+              <div className="total" aria-live="polite"><span className="k">{r.keep}</span><span className="v keep">{signedUsd(x.net)}</span></div>
+              <p className="all">{fill(r.all, { amount: signedUsd(Math.round(x.allNet)) })}</p>
+            </>
+          )}
         </div>
         <div className="per-order">
           <div className="strip">
