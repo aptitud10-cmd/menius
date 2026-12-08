@@ -2,11 +2,9 @@ import Image, { getImageProps } from 'next/image';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 import type { LandingV3Copy, LandingV3Locale } from '@/lib/landing-v3-copy';
-import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
+import { supportWhatsAppUrl } from '@/lib/support-contact';
 import { V3Rich } from './V3Rich';
 import { V3CalcGrid, V3ZeroGrid } from './V3Interactive';
-
-const TEL = `tel:${SUPPORT_CONTACT.phoneE164}`;
 
 /** Captura del producto en el idioma de la página (public/landing/v3/<name>-<lang>.webp). */
 function shot(name: string, lang: LandingV3Locale): string {
@@ -394,15 +392,14 @@ export function V3Invest({ c }: { c: LandingV3Copy }) {
 }
 
 /**
- * El contacto de la línea de preguntas: el teléfono de EE. UU. (en, es-US) o solo
- * WhatsApp (es-intl). Sin WhatsApp configurado, el correo de soporte.
+ * El contacto de la línea de preguntas: solo WhatsApp, sin mostrar el número.
+ * Sin WhatsApp configurado, el correo de la landing.
  */
 function V3ContactLink({ c }: { c: LandingV3Copy }) {
-  if (c.contact === 'phone') return <a className="nb" href={TEL}>{SUPPORT_CONTACT.phoneDisplay}</a>;
-  const wa = supportWhatsAppUrl();
+  const wa = supportWhatsAppUrl(c.waMessage);
   return wa
     ? <a className="nb" href={wa}>WhatsApp</a>
-    : <a className="nb" href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>;
+    : <a className="nb" href={`mailto:${c.email}`}>{c.email}</a>;
 }
 
 /* ── 9 · Preguntas ── */
@@ -431,7 +428,7 @@ export function V3Faq({ c }: { c: LandingV3Copy }) {
 /* ── 10 · Cierre ── */
 export function V3Closing({ c }: { c: LandingV3Copy }) {
   const k = c.closing;
-  const wa = supportWhatsAppUrl();
+  const wa = supportWhatsAppUrl(c.waMessage);
   return (
     <section className="forest closing">
       <div className="wrap">

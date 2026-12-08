@@ -13,7 +13,7 @@
  *   reembolsos automáticos, SMS, facturación fiscal, instalación presencial ni
  *   competidores de EE. UU. Precio del Pro de la región (pricing-regions.ts) con
  *   su moneda y "+ IVA"; configuración por videollamada incluida; sin calculadora;
- *   contacto solo por WhatsApp.
+ *   sin teléfono de EE. UU.
  *
  * Registro profesional, solo lo respaldado por el inventario de producto
  * (.specify/docs/landing-copy-2026-12/inventario-producto.md). En español nunca
@@ -104,10 +104,12 @@ export interface LandingV3Copy {
   variant: LandingVariant;
   /** Región de precio de la página ('us' en en y es-us). */
   region: PriceRegion;
-  /** Cómo se ofrece hablar con nosotros: teléfono de EE. UU. o solo WhatsApp (es-intl). */
-  contact: 'phone' | 'whatsapp';
   /** "Tus números" (#cuenta): solo donde se cobra con tarjeta (en, es-us). */
   showCalc: boolean;
+  /** Correo de contacto (hello@ en inglés, hola@ en español; todo @menius.app llega al Gmail de Pedro). */
+  email: string;
+  /** Mensaje que el chat de WhatsApp abre ya escrito: así se sabe que viene de la landing. */
+  waMessage: string;
   /** Etiqueta de los datos de demo: no son clientes reales. */
   example: string;
   nav: {
@@ -282,7 +284,6 @@ export interface LandingV3Copy {
   faq: { h2: string; sidePre: string; sidePost: string; items: QA[] };
   closing: { h2: string; h2Em: string; p: string; cta: string; whatsapp: string };
   footer: {
-    talk: string;
     product: string;
     company: string;
     legal: string;
@@ -335,12 +336,17 @@ export function usEs(n: number): string {
 const proEs = usEs(PRO_MONTHLY);
 const proYearEs = usEs(PRO_ANNUAL);
 
+/** Contacto de la landing en español (es-us y es-intl). */
+const ES_EMAIL = 'hola@menius.app';
+const ES_WA_MESSAGE = 'Hola, vengo de menius.app y quiero saber más de MENIUS.';
+
 const en: LandingV3Copy = {
   lang: 'en',
   variant: 'en',
   region: 'us',
-  contact: 'phone',
   showCalc: true,
+  email: 'hello@menius.app',
+  waMessage: 'Hi, I’m on menius.app and I’d like to know more about MENIUS.',
   example: 'Example',
   nav: {
     how: 'How it works',
@@ -651,7 +657,7 @@ const en: LandingV3Copy = {
   },
   faq: {
     h2: 'Questions owners ask.',
-    sidePre: 'Don’t see your question? Call or write to us at ',
+    sidePre: 'Don’t see your question? Message us on ',
     sidePost: ', in English or Spanish.',
     items: [
       { q: `How does the ${TRIAL_DAYS}-day trial work?`, a: 'Create your account and build your menu in the dashboard, or import it from a photo. Run it on the phone, tablet or computer you already have, with no printer. If you subscribe, we handle setup with you.' },
@@ -672,7 +678,6 @@ const en: LandingV3Copy = {
     whatsapp: 'Message us on WhatsApp',
   },
   footer: {
-    talk: 'Talk to a real person, in English or Spanish',
     product: 'Product',
     company: 'Company',
     legal: 'Legal',
@@ -830,7 +835,6 @@ const ES_COMMON = {
     whatsapp: 'Escríbenos por WhatsApp',
   },
   footer: {
-    talk: 'Habla con una persona, en español o en inglés',
     product: 'Producto',
     company: 'Empresa',
     legal: 'Legal',
@@ -920,8 +924,9 @@ const esUS: LandingV3Copy = {
   lang: 'es',
   variant: 'es-us',
   region: 'us',
-  contact: 'phone',
   showCalc: true,
+  email: ES_EMAIL,
+  waMessage: ES_WA_MESSAGE,
   example: 'Ejemplo',
   nav: { ...ES_COMMON.nav },
   hero: esHero([{ nb: `${proEs} al mes` }, ', precio fijo y 0% de comisión por pedido.']),
@@ -1087,7 +1092,7 @@ const esUS: LandingV3Copy = {
   },
   faq: {
     h2: 'Lo que preguntan los dueños.',
-    sidePre: '¿No encuentras tu pregunta? Llámanos o escríbenos al ',
+    sidePre: '¿No encuentras tu pregunta? Escríbenos por ',
     sidePost: ', en español o en inglés.',
     items: [
       { q: `¿Cómo funciona la prueba de ${TRIAL_DAYS} días?`, a: 'Creas tu cuenta y armas tu menú en el panel, o lo importas desde una foto. Lo pruebas con el teléfono, la tablet o cualquier dispositivo con navegador que ya tengas, sin impresora. Si te suscribes, hacemos la configuración contigo.' },
@@ -1139,8 +1144,9 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
     lang: 'es',
     variant: 'es-intl',
     region,
-    contact: 'whatsapp',
     showCalc: false,
+    email: ES_EMAIL,
+    waMessage: ES_WA_MESSAGE,
     example: 'Ejemplo',
     nav: { ...ES_COMMON.nav },
     hero: esHero([{ nb: `${m} al mes` }, `${tax}, precio fijo y 0% de comisión por pedido.`]),

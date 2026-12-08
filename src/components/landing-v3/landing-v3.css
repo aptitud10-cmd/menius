@@ -340,9 +340,12 @@ html:has(.lv3), body:has(.lv3) { background-color: #F6F1E7; }
 .lv3 .foot a{text-decoration:none;color:#d4cec4;font-size:15px}
 .lv3 .foot a:hover{color:#fff}
 .lv3 .foot .phone-big{white-space:nowrap;font-family:var(--serif);font-size:40px;line-height:1;color:#fff;font-variant-numeric:tabular-nums}
-.lv3 .foot .talk{font-size:15px;color:#d4cec4;margin-bottom:12px}
-.lv3 .foot .contact{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
-.lv3 .foot .contact a{text-decoration:underline;text-underline-offset:.25em}
+/* WhatsApp del pie: la flecha dice que es un link (también en táctil, sin hover) y se adelanta al pasar el mouse. */
+.lv3 .foot .wa-big{display:inline-flex;align-items:center;gap:.28em}
+.lv3 .foot .wa-big svg{width:.62em;height:.62em;flex:none;color:var(--mint,#5fd3ae);transition:transform .25s ease}
+.lv3 .foot .wa-big:hover svg,.lv3 .foot .wa-big:focus-visible svg{transform:translateX(6px)}
+.lv3 .foot .mail{display:block;width:fit-content;margin-top:14px;text-decoration:underline;text-underline-offset:.25em}
+@media (prefers-reduced-motion:reduce){.lv3 .foot .wa-big svg{transition:none}}
 .lv3 .foot-bottom{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;margin-top:56px;padding-top:24px;border-top:1px solid #26231f;font-size:13.5px;color:#8d867b}
 .lv3 .lang-t{display:inline-flex;gap:14px}
 .lv3 .lang-t a{font-size:14px;color:#8d867b}
@@ -520,15 +523,11 @@ html:has(.lv3), body:has(.lv3) { background-color: #F6F1E7; }
 @media (max-width:1100px){
   .lv3 .foot-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 32px}
   .lv3 .foot-contact{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 32px;padding-bottom:32px;border-bottom:1px solid #26231f}
-  .lv3 .foot-contact .talk{flex-basis:100%;margin:0}
-  .lv3 .foot-contact .contact{margin-top:0}
 }
 @media (max-width:640px){
   .lv3 .foot-panel{padding-top:32px}
   .lv3 .foot-grid{grid-template-columns:1fr 1fr;gap:28px 20px}
   .lv3 .foot-contact{display:block;padding-bottom:28px}
-  .lv3 .foot-contact .talk{margin-bottom:10px}
-  .lv3 .foot-contact .contact{margin-top:10px}
   .lv3 .foot li{margin:0}
   .lv3 .foot h2{margin-bottom:6px}
   .lv3 .foot-legal{grid-column:1 / -1}

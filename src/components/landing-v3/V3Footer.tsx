@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { LANGUAGE_NAME, type LandingV3Copy, type LandingV3Locale } from '@/lib/landing-v3-copy';
-import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
+import { supportWhatsAppUrl } from '@/lib/support-contact';
 import { V3LangLink } from './V3Nav';
 import { blogIndexPath, comparePath, pricingPath } from '@/lib/blog-slugs';
 
@@ -11,9 +11,10 @@ import { blogIndexPath, comparePath, pricingPath } from '@/lib/blog-slugs';
  */
 export function V3Footer({ c, locale }: { c: LandingV3Copy; locale: LandingV3Locale }) {
   const f = c.footer;
-  const wa = supportWhatsAppUrl();
+  const wa = supportWhatsAppUrl(c.waMessage);
   const year = new Date().getFullYear();
-  // es-intl (Latinoamérica y España): solo WhatsApp, sin el teléfono de EE. UU.;
+  // Contacto (Pedro 2026-12-08): WhatsApp sin mostrar el número, con el
+  // mensaje ya escrito, y debajo el correo hello@/hola@. es-intl (Latinoamérica y España):
   // "Precios" y "Configuración" en la propia landing (/es/precios y
   // /setup-profesional tienen los precios de EE. UU.) y sin las comparativas
   // con Owner.com y ChowNow (competidores de EE. UU.).
@@ -25,14 +26,13 @@ export function V3Footer({ c, locale }: { c: LandingV3Copy; locale: LandingV3Loc
         <div className="wrap">
           <div className="foot-grid">
             <div className="foot-contact">
-              <p className="talk">{f.talk}</p>
-              {c.contact === 'whatsapp' && wa
-                ? <a className="phone-big" href={wa}>WhatsApp</a>
-                : <a className="phone-big" href={`tel:${SUPPORT_CONTACT.phoneE164}`}>{SUPPORT_CONTACT.phoneDisplay}</a>}
-              <div className="contact">
-                {wa && c.contact === 'phone' && <a href={wa}>WhatsApp</a>}
-                <a href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>
-              </div>
+              {wa && (
+                <a className="phone-big wa-big" href={wa} aria-label={c.closing.whatsapp}>
+                  WhatsApp
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+                </a>
+              )}
+              <a className={wa ? 'mail' : 'phone-big'} href={`mailto:${c.email}`}>{c.email}</a>
             </div>
             <div>
               <h2>{f.product}</h2>

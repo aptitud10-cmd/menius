@@ -57,15 +57,18 @@ const text = (c: LandingV3Copy) => leaves(c).map(([, v]) => v).join(' ');
 const visible = (c: LandingV3Copy) => leaves(c).filter(([k]) => !/alt$/i.test(k)).map(([, v]) => v).join(' ');
 
 describe('landing v3 — variantes', () => {
-  it('en y es-US son EE. UU. (calculadora y teléfono); es-intl no', () => {
-    expect([en.variant, en.region, en.showCalc, en.contact]).toEqual(['en', 'us', true, 'phone']);
-    expect([esUS.variant, esUS.region, esUS.showCalc, esUS.contact]).toEqual(['es-us', 'us', true, 'phone']);
+  it('en y es-US son EE. UU. (calculadora); es-intl no', () => {
+    expect([en.variant, en.region, en.showCalc]).toEqual(['en', 'us', true]);
+    expect([esUS.variant, esUS.region, esUS.showCalc]).toEqual(['es-us', 'us', true]);
+    expect([en.email, esUS.email]).toEqual(['hello@menius.app', 'hola@menius.app']);
+    expect(en.waMessage).toContain('menius.app');
+    expect(esUS.waMessage).toContain('menius.app');
     expect(getLandingV3Copy('es', 'us')).toBe(esUS);
     expect(getLandingV3Copy('en', 'mx')).toBe(en);
     for (const c of intl) {
       expect(c.variant).toBe('es-intl');
       expect(c.showCalc, c.region).toBe(false);
-      expect(c.contact, c.region).toBe('whatsapp');
+      expect([c.email, c.waMessage], c.region).toEqual([esUS.email, esUS.waMessage]);
     }
     expect(intl.map((c) => c.region)).toEqual([...ES_INTL_REGIONS]);
   });
