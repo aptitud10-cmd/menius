@@ -252,3 +252,29 @@ describe('Ingredients y "Comes with" sin opción por defecto', () => {
     expect(asItComesLabel('Which onions?')).toBeNull();
   });
 });
+
+describe('planPosSheet: lo gratis después de Add-ons (2026-12-08)', () => {
+  it('waffle: syrup y azúcar bajan debajo de Add-ons; lo de arriba se queda', () => {
+    const remove = group('Remove anything?', [['No Butter', 0]]);
+    const eggs = group('Add eggs', [['2 Eggs', 2.5], ['3 Eggs', 3.75]]);
+    const how = group('How do you want your eggs?', [['Scrambled', 0], ['Over Easy', 0]], { is_required: true, min_select: 1, ...on(eggs, '2 Eggs') });
+    const meat = group('Add meat', [['Bacon', 3], ['Sausage', 3]]);
+    const syrup = group('Syrup', [['Sugar-free syrup', 0]]);
+    const sugar = group('Powdered sugar', [['Powdered sugar', 0]]);
+    const onions = group('Comes with fried onions. Want to change?', [['Raw Onion', 0], ['No Onion', 0]]);
+    const all = [remove, eggs, how, meat, syrup, sugar, onions];
+    const plan = planPosSheet(all, all);
+    expect(plan.basics.map((g) => g.name)).toEqual(['Remove anything?', 'Comes with fried onions. Want to change?']);
+    expect(plan.addons.map((a) => a.group.name)).toEqual(['Add eggs', 'Add meat']);
+    expect(plan.tail.map((g) => g.name)).toEqual(['Syrup', 'Powdered sugar']);
+  });
+
+  it('lo gratis que va antes del primer agregado se queda arriba', () => {
+    const syrup = group('Syrup', [['Sugar-free syrup', 0]]);
+    const eggs = group('Add eggs', [['2 Eggs', 2.5]]);
+    const all = [syrup, eggs];
+    const plan = planPosSheet(all, all);
+    expect(plan.basics.map((g) => g.name)).toEqual(['Syrup']);
+    expect(plan.tail).toEqual([]);
+  });
+});

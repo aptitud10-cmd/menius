@@ -30,6 +30,9 @@ export interface PosAddon {
 export interface PosPlan {
   basics: ModifierGroup[];
   addons: PosAddon[];
+  /** Lo gratis opcional que en los datos va después de los agregados ("Syrup",
+   *  "Powdered sugar"): se dibuja debajo de Add-ons (Pedro, 2026-12-08). */
+  tail: ModifierGroup[];
   sideIds: Set<string>;
   /** Id de cada grupo de los agregados (raíz o hija) → id de su raíz. */
   addonRootOf: Map<string, string>;
@@ -145,7 +148,14 @@ export function planPosSheet(visible: ModifierGroup[], all: ModifierGroup[]): Po
       if (owner && owner.id !== g.id) withDependents.add(owner.id);
     }
   }
-  const plan: PosPlan = { basics: [], addons: [], sideIds: new Set(), addonRootOf: new Map(), withDependents };
+  const plan: PosPlan = {
+    basics: [],
+    addons: [],
+    tail: [],
+    sideIds: new Set(),
+    addonRootOf: new Map(),
+    withDependents,
+  };
   const addonById = new Map<string, PosAddon>();
   for (const g of visible) {
     const b = bucketOf(g);
@@ -174,6 +184,23 @@ export function planPosSheet(visible: ModifierGroup[], all: ModifierGroup[]): Po
       addonById.set(g.id, own);
       plan.addons.push(own);
     }
+  }
+  // French toast, pancakes y waffles: huevos y carne primero, syrup y azúcar al final
+  // (Pedro, 2026-12-08). Lo gratis opcional que en los datos va después del primer
+  // agregado baja debajo de Add-ons. Lo del plato ("Comes with onions…", lo que hay
+  // que contestar, "Remove anything?") y lo que tiene preguntas colgando se queda arriba.
+  const firstAddon = visible.findIndex((g) => bucket.get(g.id) === 'addon');
+  if (firstAddon >= 0) {
+    const toTail = (g: ModifierGroup) =>
+      visible.indexOf(g) > firstAddon &&
+      !isPlateGroup(g) &&
+      !isPaid(g) &&
+      !isRemovalGroup(g) &&
+      !isAsItComesGroup(g) &&
+      dependencyIds(g).length === 0 &&
+      !withDependents.has(g.id);
+    plan.tail = plan.basics.filter(toTail);
+    plan.basics = plan.basics.filter((g) => !toTail(g));
   }
   // Orden de Add-ons: primero lo del plato ("Add cheese", "Extra eggs"), después lo de
   // los acompañantes, al final lo que es otro plato (pancake, lo que va después del

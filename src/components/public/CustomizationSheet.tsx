@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { flushSync } from "react-dom";
 import Image from "next/image";
 import { X, Minus, Plus, Check, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
 import { motion, useDragControls, type PanInfo } from "framer-motion";
@@ -480,12 +481,14 @@ export function CustomizationSheet({
     () => planGroupLayout((posPlan?.basics ?? []).filter((g) => !posLeaveOutIds.has(g.id))),
     [posPlan, posLeaveOutIds],
   );
+  const posTailLayout = useMemo(() => planGroupLayout(posPlan?.tail ?? []), [posPlan]);
   /** Orden en pantalla: la validación busca lo que falta en el mismo orden en que se ve. */
   const posOrder = useMemo(() => {
     if (!posPlan) return null;
     const ids = [
       ...posPlan.basics.map((g) => g.id),
       ...posPlan.addons.flatMap((a) => [a.group.id, ...a.children.map((c) => c.id)]),
+      ...posPlan.tail.map((g) => g.id),
     ];
     const rank = new Map(ids.map((id, i) => [id, i]));
     return [...activeGroups].sort((a, b) => (rank.get(a.id) ?? ids.length) - (rank.get(b.id) ?? ids.length));
@@ -838,6 +841,25 @@ export function CustomizationSheet({
     [dragControls],
   );
 
+  /**
+   * La fila de Add-ons abierta tiene que quedar a la vista (Pedro 2026-12-08, Apple
+   * Crisp: "2 Eggs" abre la cocción y el queso debajo y había que bajar a buscarlos).
+   * Sube lo justo para mostrar la fila entera, sin esconder su título debajo de la
+   * barra de arriba.
+   */
+  const revealAddonRow = (row: HTMLElement | undefined) => {
+    const container = bodyScrollRef.current;
+    if (!container || !row) return;
+    const box = container.getBoundingClientRect();
+    const rowBox = row.getBoundingClientRect();
+    const overflow = rowBox.bottom - (box.bottom - 12);
+    const headroom = rowBox.top - (box.top + COMPACT_HEADER_PX + 8);
+    const by = Math.min(overflow, headroom);
+    if (by <= 0) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    container.scrollBy({ top: by, behavior: reduceMotion ? "auto" : "smooth" });
+  };
+
   // Cierre solo de una fila de Add-ons (ver posAddonTap).
   useEffect(() => {
     const tap = posAddonTap.current;
@@ -846,7 +868,13 @@ export function CustomizationSheet({
     const entry = posPlan.addons.find((a) => a.group.id === tap.root);
     if (!entry) return;
     const rowGroups = [entry.group, ...entry.children];
-    if (entry.children.some((c) => !tap.before.includes(c.id))) return;
+    const row = groupRefs.current.get(tap.root);
+    // Apareció una pregunta adentro ("How do you want your eggs?"): la fila sigue
+    // abierta y se acomoda para que se vea.
+    if (entry.children.some((c) => !tap.before.includes(c.id))) {
+      afterReveal(() => revealAddonRow(row));
+      return;
+    }
     const count = (g: ModifierGroup) => (selections[g.id] ?? []).length;
     const answered = rowGroups.every((g) => count(g) >= Math.max(g.min_select ?? 0, g.is_required ? 1 : 0));
     const tapped = rowGroups.find((g) => g.id === tap.groupId);
@@ -855,17 +883,36 @@ export function CustomizationSheet({
     // Y la raíz de varias respuestas también ("Add meat to your sandwich", hasta 5):
     // contestar "Bacon: how crispy?" adentro no la cierra con 1 de 5.
     if (!answered || !tapped || !full(tapped) || (!isFoldable(entry.group) && !full(entry.group))) return;
+    // Queda una pregunta después de la tocada ("Scrambled" → "Cheese on your eggs"):
+    // cerrar ahí la escondía sin que nadie la viera. La fila sigue abierta y la muestra.
+    const tappedAt = rowGroups.indexOf(tapped);
+    if (rowGroups.slice(tappedAt + 1).some((g) => count(g) === 0)) {
+      afterReveal(() => revealAddonRow(row));
+      return;
+    }
     cancelAddonClose(tap.root);
     posAddonTimers.current.set(tap.root, setTimeout(() => {
       posAddonTimers.current.delete(tap.root);
       const row = groupRefs.current.get(tap.root);
       const hadFocus = !!row?.contains(document.activeElement);
-      setPosAddonOpen((prev) => {
-        if (!prev.has(tap.root)) return prev;
-        const next = new Set(prev);
-        next.delete(tap.root);
-        return next;
-      });
+      // Cerrar quita de golpe todo lo de adentro: si el cliente había bajado hasta
+      // las opciones, lo de más abajo subía de un salto y perdía dónde estaba. Se
+      // cierra y, en el mismo cuadro, la fila queda arriba con la siguiente debajo.
+      const container = bodyScrollRef.current;
+      const head = row?.querySelector<HTMLElement>("[data-pos-addon-head]");
+      const minTop = container ? container.getBoundingClientRect().top + COMPACT_HEADER_PX + 8 : 0;
+      const wasAbove = !!head && head.getBoundingClientRect().top < minTop;
+      flushSync(() =>
+        setPosAddonOpen((prev) => {
+          if (!prev.has(tap.root)) return prev;
+          const next = new Set(prev);
+          next.delete(tap.root);
+          return next;
+        }),
+      );
+      if (container && head && wasAbove) {
+        container.scrollTop += head.getBoundingClientRect().top - minTop;
+      }
       if (hadFocus) {
         afterReveal(() => row?.querySelector<HTMLElement>("[data-pos-addon-head]")?.focus({ preventScroll: true }));
       }
@@ -983,7 +1030,7 @@ export function CustomizationSheet({
     // Un agregado suelto dibujado dentro de otra lista ("Extra cheese?") no
     // tiene bloque propio: se señala la lista que lo contiene.
     let id = groupId;
-    for (const lay of posPlan ? [posLayout, leaveOutLayout] : [layout]) {
+    for (const lay of posPlan ? [posLayout, leaveOutLayout, posTailLayout] : [layout]) {
       lay.guests.forEach((guests, hostId) => {
         if (guests.some((g) => g.id === groupId)) id = hostId;
       });
@@ -2074,6 +2121,7 @@ export function CustomizationSheet({
             </div>
           </div>
         )}
+        {posPlan.tail.map((group) => renderGroupBlock(group, posTailLayout))}
         {sideGroups.map((group) => renderGroupBlock(group, sideLayout))}
       </>
     );
