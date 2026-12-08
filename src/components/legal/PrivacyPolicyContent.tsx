@@ -65,24 +65,69 @@ function ContentEs({ className }: { className: string }) {
           <strong>Fotos de comprobante de entrega:</strong> cuando un
           restaurante utiliza la función de delivery con repartidores propios,
           el repartidor puede subir una fotografía como comprobante de entrega.
-          Esta foto incluye la imagen del exterior del domicilio de entrega. Se
-          almacena de forma segura en Supabase Storage y es accesible únicamente
-          por el restaurante. La foto se retiene junto con el historial del
-          pedido.
-        </li>
-        <li>
-          <strong>Ubicación GPS (repartidores):</strong> cuando el restaurante
-          asigna un repartidor a un pedido de delivery, el repartidor puede
-          optar voluntariamente por compartir su ubicación GPS en tiempo real.
-          Esta ubicación se transmite durante el período de entrega y no se
-          almacena de forma permanente — solo se guarda la última posición
-          conocida mientras el pedido está activo.
+          Esta foto puede incluir el exterior del domicilio de entrega. Se
+          almacena de forma segura en Supabase Storage y solo la ven el
+          restaurante y la persona que hizo el pedido. La foto se conserva
+          junto con el historial del pedido.
         </li>
         <li>
           <strong>Datos técnicos:</strong> dirección IP (para seguridad y rate
           limiting), tipo de navegador, dispositivo.
         </li>
       </ul>
+      <h3>2.4 Datos de Repartidores (app MENIUS Driver)</h3>
+      <p>
+        Los repartidores de un restaurante usan la app MENIUS Driver (iOS y
+        Android) o la página web del repartidor. El restaurante da de alta al
+        repartidor y vincula su teléfono con un código de un solo uso: el
+        repartidor no crea una cuenta ni una contraseña.
+      </p>
+      <ul>
+        <li>
+          <strong>Nombre y teléfono:</strong> los carga el restaurante. La
+          persona que hizo el pedido ve el nombre del repartidor, no su
+          teléfono.
+        </li>
+        <li>
+          <strong>Ubicación precisa:</strong> solo mientras el repartidor tiene
+          un reparto en curso, desde que recoge el pedido hasta que termina la
+          última entrega del viaje. En ese tiempo la app la sigue enviando
+          aunque el teléfono esté bloqueado, y el teléfono lo indica (en
+          Android, con una notificación fija). Sin un reparto en curso, la app
+          no envía la ubicación. La posición en vivo la ven el restaurante y la
+          persona que hizo el pedido. Además guardamos el recorrido de cada
+          reparto (los puntos GPS) junto con el pedido, para resolver reclamos
+          y detectar cortes de señal.
+        </li>
+        <li>
+          <strong>Botón de emergencia:</strong> si el repartidor lo usa, se
+          guarda su ubicación en ese momento y se avisa al restaurante.
+        </li>
+        <li>
+          <strong>Cámara:</strong> para la foto de entrega (ver 2.2) y para
+          escanear el código QR del ticket del pedido. La imagen del código QR
+          no se guarda.
+        </li>
+        <li>
+          <strong>Efectivo y propinas:</strong> lo que el repartidor cobró en
+          efectivo y entregó al restaurante, para que el restaurante lo
+          confirme.
+        </li>
+        <li>
+          <strong>Notas de acceso:</strong> indicaciones que el repartidor deja
+          sobre cómo entrar a una dirección (timbre, portería). Las ven los
+          demás repartidores del mismo restaurante.
+        </li>
+        <li>
+          <strong>Identificador de avisos del teléfono:</strong> el token de
+          notificaciones y el idioma de la app, para avisar al repartidor
+          cuando le asignan un pedido.
+        </li>
+      </ul>
+      <p>
+        No vendemos estos datos ni los usamos para publicidad, y la app no
+        incluye herramientas de publicidad ni rastrea al repartidor entre apps.
+      </p>
       <h3>2.3 Datos Recopilados Automáticamente</h3>
       <ul>
         <li>
@@ -191,7 +236,20 @@ function ContentEs({ className }: { className: string }) {
           <strong>Google Maps Platform:</strong> para autocompletar la
           dirección al hacer un pedido con entrega (y en la configuración del
           restaurante) y para mostrar el mapa de la entrega. Recibe lo que
-          escribes en el campo de dirección y la dirección de entrega.
+          escribes en el campo de dirección y la dirección de entrega. En la
+          app del repartidor, también para la navegación paso a paso: recibe
+          la ubicación del repartidor y el destino mientras navega.
+        </li>
+        <li>
+          <strong>Mapbox:</strong> para mostrar el mapa del viaje en la app del
+          repartidor. Recibe la zona del mapa que se muestra y datos técnicos
+          del teléfono, y puede recibir datos de ubicación anonimizados para
+          mejorar sus mapas.
+        </li>
+        <li>
+          <strong>Expo, Apple y Google (Firebase):</strong> para enviar los
+          avisos de la app del repartidor. Reciben el identificador de avisos
+          del teléfono y el texto del aviso.
         </li>
         <li>
           <strong>Google (Gemini):</strong> para las funciones de IA del panel:
@@ -256,6 +314,16 @@ function ContentEs({ className }: { className: string }) {
           <strong>Pedidos de consumidores:</strong> se conservan como parte del
           historial del restaurante mientras su cuenta exista. Si hiciste un
           pedido y quieres que borremos tus datos, escríbenos a{" "}
+          <a href="mailto:hola@menius.app">hola@menius.app</a>.
+        </li>
+        <li>
+          <strong>Repartidores:</strong> el perfil se conserva mientras el
+          restaurante tenga al repartidor en su equipo. Cuando lo quita,
+          borramos su perfil, el vínculo con su teléfono, sus avisos, sus
+          entregas de efectivo y sus alertas, y la app deja de tener acceso.
+          Los pedidos que entregó (con su nombre, la foto y el recorrido)
+          siguen en el historial del restaurante. Si eres repartidor y quieres
+          que borremos también esos datos, escríbenos a{" "}
           <a href="mailto:hola@menius.app">hola@menius.app</a>.
         </li>
         <li>
@@ -427,21 +495,66 @@ function ContentEn({ className }: { className: string }) {
           delivery feature with their own drivers, the driver may upload a
           photograph as proof of delivery. This photo may include an image of
           the delivery address exterior. It is stored securely in Supabase
-          Storage, accessible only by the restaurant, and retained alongside the
-          order history.
-        </li>
-        <li>
-          <strong>GPS location (drivers):</strong> when the restaurant assigns a
-          driver to a delivery order, the driver may voluntarily choose to share
-          their real-time GPS location. This location is transmitted during the
-          delivery period and is not stored permanently — only the last known
-          position is saved while the order is active.
+          Storage, seen only by the restaurant and the person who placed the
+          order, and retained alongside the order history.
         </li>
         <li>
           <strong>Technical data:</strong> IP address (for security and rate
           limiting), browser type, device.
         </li>
       </ul>
+      <h3>2.4 Driver Data (MENIUS Driver app)</h3>
+      <p>
+        A restaurant&apos;s drivers use the MENIUS Driver app (iOS and
+        Android) or the driver web page. The restaurant adds the driver and
+        links their phone with a one-time code: the driver does not create an
+        account or a password.
+      </p>
+      <ul>
+        <li>
+          <strong>Name and phone number:</strong> entered by the restaurant.
+          The person who placed the order sees the driver&apos;s name, not
+          their phone number.
+        </li>
+        <li>
+          <strong>Precise location:</strong> only while the driver has a
+          delivery in progress, from picking up the order until the last
+          delivery of the trip is completed. During that time the app keeps
+          sending it even when the phone is locked, and the phone shows it (on
+          Android, with an ongoing notification). Without a delivery in
+          progress, the app does not send the location. The live position is
+          seen by the restaurant and the person who placed the order. We also
+          keep the route of each delivery (the GPS points) with the order, to
+          resolve complaints and detect signal gaps.
+        </li>
+        <li>
+          <strong>Emergency button:</strong> if the driver uses it, their
+          location at that moment is saved and the restaurant is alerted.
+        </li>
+        <li>
+          <strong>Camera:</strong> for the proof-of-delivery photo (see 2.2)
+          and to scan the QR code on the order ticket. The QR code image is
+          not stored.
+        </li>
+        <li>
+          <strong>Cash and tips:</strong> what the driver collected in cash
+          and handed in to the restaurant, so the restaurant can confirm it.
+        </li>
+        <li>
+          <strong>Entry notes:</strong> directions the driver leaves on how to
+          get into an address (buzzer, doorman). Other drivers of the same
+          restaurant can see them.
+        </li>
+        <li>
+          <strong>Phone notification identifier:</strong> the push token and
+          the app language, to notify the driver when an order is assigned to
+          them.
+        </li>
+      </ul>
+      <p>
+        We do not sell this data or use it for advertising, and the app does
+        not include advertising tools or track the driver across apps.
+      </p>
       <h3>2.3 Automatically Collected Data</h3>
       <ul>
         <li>
@@ -544,7 +657,19 @@ function ContentEn({ className }: { className: string }) {
           <strong>Google Maps Platform:</strong> to autocomplete the address
           when you place a delivery order (and in the restaurant&apos;s
           settings) and to show the delivery map. It receives what you type in
-          the address field and the delivery address.
+          the address field and the delivery address. In the driver app, also
+          for turn-by-turn navigation: it receives the driver&apos;s location
+          and destination while navigating.
+        </li>
+        <li>
+          <strong>Mapbox:</strong> to show the trip map in the driver app. It
+          receives the map area being shown and technical data about the
+          phone, and may receive anonymized location data to improve its maps.
+        </li>
+        <li>
+          <strong>Expo, Apple and Google (Firebase):</strong> to send the
+          driver app&apos;s notifications. They receive the phone&apos;s
+          notification identifier and the text of the notification.
         </li>
         <li>
           <strong>Google (Gemini):</strong> for the AI features in the
@@ -609,6 +734,16 @@ function ContentEn({ className }: { className: string }) {
           <strong>Consumer orders:</strong> kept as part of the
           restaurant&apos;s order history for as long as its account exists. If
           you placed an order and want us to delete your data, write to us at{" "}
+          <a href="mailto:hello@menius.app">hello@menius.app</a>.
+        </li>
+        <li>
+          <strong>Drivers:</strong> the profile is kept while the restaurant
+          has the driver on its team. When the restaurant removes them, we
+          delete their profile, the link to their phone, their notifications,
+          their cash hand-ins and their alerts, and the app loses access. The
+          orders they delivered (with their name, the photo and the route)
+          remain in the restaurant&apos;s order history. If you are a driver
+          and want us to delete that data too, write to us at{" "}
           <a href="mailto:hello@menius.app">hello@menius.app</a>.
         </li>
         <li>

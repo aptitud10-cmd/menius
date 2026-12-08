@@ -16,11 +16,11 @@ function getHero(locale: LandingV2Locale) {
   if (locale === "en")
     return {
       title: "Privacy Policy",
-      date: "Last updated: November 25, 2026",
+      date: "Last updated: December 8, 2026",
     };
   return {
     title: "Política de Privacidad",
-    date: "Última actualización: 25 de noviembre de 2026",
+    date: "Última actualización: 8 de diciembre de 2026",
   };
 }
 
