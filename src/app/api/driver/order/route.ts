@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
+import { addressKey } from '@/lib/orders/address-key';
 
 const DRINK_RE = /drink|beverage|fountain|soda|juice|coffee|tea\b|shake|smoothie|lemonade|beer|wine|bebida|refresco|jugo|caf[eé]|batido|licuado|limonada|cerveza|vino/i;
 const SAUCE_RE = /sauce|salsa|ketchup|mayo|mustard|mostaza|dressing|aderezo|ranch|gravy|dip\b|syrup|honey|miel|jam\b|mermelada/i;
@@ -60,10 +61,22 @@ export async function GET(req: NextRequest) {
   // "Llegué a la puerta" le llega al cliente solo como aviso del navegador. Si
   // no los activó (iPhone sin la página en la pantalla de inicio) no se entera:
   // la página del repartidor le dice que lo llame.
-  const { count: pushCount } = await supabase
-    .from('push_subscriptions')
-    .select('id', { count: 'exact', head: true })
-    .eq('order_id', data.id);
+  const key = addressKey(data.delivery_address as string | null);
+  const [{ count: pushCount }, { data: entry }] = await Promise.all([
+    supabase
+      .from('push_subscriptions')
+      .select('id', { count: 'exact', head: true })
+      .eq('order_id', data.id),
+    // "Nota de entrada" (maqueta 22) que dejó otro repartidor en esta dirección.
+    key
+      ? supabase
+          .from('address_entry_notes')
+          .select('note, driver_name, updated_at')
+          .eq('restaurant_id', (data as { restaurant_id: string }).restaurant_id)
+          .eq('address_key', key)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
 
   return NextResponse.json({
     orderId: data.id,
@@ -103,6 +116,9 @@ export async function GET(req: NextRequest) {
     locale: (data as any).restaurants?.locale ?? null,
     // Idioma en que el cliente hizo el pedido: la app le manda los SMS rápidos así.
     customerLocale: (data as { customer_locale?: string | null }).customer_locale ?? null,
+    entryNote: entry
+      ? { text: entry.note as string, by: (entry.driver_name as string | null) ?? null, updatedAt: entry.updated_at as string }
+      : null,
     // "Revisa la bolsa" (maqueta 21): las bebidas y las salsas son lo que más
     // se olvida, la app las resalta.
     items: (((data as any).order_items ?? []) as any[]).map((i) => ({

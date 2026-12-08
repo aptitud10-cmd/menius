@@ -1,5 +1,6 @@
 /**
- * POST   /api/driver/push-token  { token, platform }  → registra el teléfono
+ * POST   /api/driver/push-token  { token, platform, locale? }  → registra el teléfono
+ *        (locale 'es'|'en' = idioma del teléfono: los avisos salen en ese idioma)
  * DELETE /api/driver/push-token  { token }            → lo saca (cerrar sesión)
  *
  * La app nativa manda su token de Expo al abrir; el Counter lo usa para que
@@ -25,11 +26,13 @@ async function limited(req: NextRequest): Promise<boolean> {
 export async function POST(req: NextRequest) {
   if (await limited(req)) return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
 
-  const body = (await req.json().catch(() => ({}))) as { token?: unknown; platform?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { token?: unknown; platform?: unknown; locale?: unknown };
   if (!isExpoPushToken(body.token)) return NextResponse.json({ error: 'Invalid token' }, { status: 400 });
   if (body.platform !== 'android' && body.platform !== 'ios') {
     return NextResponse.json({ error: 'Invalid platform' }, { status: 400 });
   }
+  // Opcional: las versiones viejas de la app no lo mandan (avisos en español).
+  const locale = body.locale === 'es' || body.locale === 'en' ? body.locale : null;
 
   const me = await getCurrentDriver(req);
   if (!me.ok) return NextResponse.json({ error: 'Unauthorized' }, { status: me.status });
@@ -37,7 +40,13 @@ export async function POST(req: NextRequest) {
   const { error } = await createAdminClient()
     .from('driver_push_tokens')
     .upsert(
-      { driver_id: me.driver.id, expo_token: body.token, platform: body.platform, updated_at: new Date().toISOString() },
+      {
+        driver_id: me.driver.id,
+        expo_token: body.token,
+        platform: body.platform,
+        ...(locale ? { locale } : {}),
+        updated_at: new Date().toISOString(),
+      },
       { onConflict: 'expo_token' },
     );
   if (error) {

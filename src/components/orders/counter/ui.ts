@@ -166,6 +166,14 @@ const ES = {
     skipped: 'La dejó para el final',
     failed: 'No pudo entregar · vuelve con la bolsa',
   } as Record<string, string>)[k] ?? '',
+  // Motivo que eligió en "No pude entregar" (app nativa).
+  failDetail: (k: string) => ({
+    no_show: 'el cliente no apareció',
+    bad_address: 'dirección equivocada',
+    refused: 'no lo quiso recibir',
+    damaged: 'el pedido se dañó',
+    other: 'otro motivo',
+  } as Record<string, string>)[k] ?? '',
   proofPhoto: 'foto en la puerta',
   proofHand: 'en la mano',
   eventSoundsTitle: 'Avisos',
@@ -379,6 +387,13 @@ const EN: Dict = {
     cant_find: "Can't find the address",
     skipped: 'Left it for last',
     failed: "Couldn't deliver · bringing the bag back",
+  } as Record<string, string>)[k] ?? '',
+  failDetail: (k: string) => ({
+    no_show: "customer didn't show up",
+    bad_address: 'wrong address',
+    refused: 'customer refused it',
+    damaged: 'order got damaged',
+    other: 'other reason',
   } as Record<string, string>)[k] ?? '',
   proofPhoto: 'photo at the door',
   proofHand: 'in hand',

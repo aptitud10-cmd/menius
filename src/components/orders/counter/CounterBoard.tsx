@@ -131,6 +131,7 @@ function driverInfo(order: Order, T: CounterText, routeStop?: { stop: number; of
   if (['delivered', 'completed', 'cancelled'].includes(order.status)) return null;
   const o = order as Order & {
     driver_picked_up_at?: string | null; driver_at_door_at?: string | null; driver_issue?: string | null;
+    driver_failure_detail?: string | null;
     driver_id?: string | null; driver_offered_at?: string | null; driver_accepted_at?: string | null; driver_declined_name?: string | null;
   };
   // Dijo "No puedo" en la app: el pedido quedó sin repartidor, en rojo hasta que asignen otro.
@@ -149,7 +150,8 @@ function driverInfo(order: Order, T: CounterText, routeStop?: { stop: number; of
     : o.driver_id && o.driver_offered_at ? T.driverOffered(name)
     : T.driverWaiting(name);
   // Problema marcado por el repartidor: manda sobre "en camino / en la puerta".
-  const issueText = o.driver_issue ? T.driverIssue(o.driver_issue) || undefined : undefined;
+  const failWhy = o.driver_issue === 'failed' && o.driver_failure_detail ? T.failDetail(o.driver_failure_detail) : '';
+  const issueText = o.driver_issue ? [T.driverIssue(o.driver_issue), failWhy].filter(Boolean).join(' · ') || undefined : undefined;
   const shown = issueText ? `${issueText} · ${name}` : base;
   const text = routeStop ? `${shown} · ${T.routeStop(routeStop.stop, routeStop.of)}` : shown;
   const moving = !!(o.driver_at_door_at || o.driver_picked_up_at || order.status === 'out_for_delivery');

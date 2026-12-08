@@ -8,6 +8,8 @@
  *   - cashTips       = propinas dentro de ese efectivo (son del repartidor)
  *   - cashToHandIn   = cashCollected − cashTips → lo que entrega en caja
  *   - cardTips       = propinas pagadas online: el restaurante se las debe
+ *   - pendingCash    = lo de cashToHandIn que todavía no rindió ("Rendir el efectivo")
+ *   - handins        = sus rendiciones de los últimos días y si el encargado las confirmó
  */
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +20,7 @@ import { getDriverAuthUser } from '@/lib/auth/driver-auth';
 import { businessDayStart } from '@/lib/daily-menu';
 import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
+import { pendingFrom, recentHandins } from '@/lib/orders/cash-handin';
 
 const logger = createLogger('api/driver/shift');
 
@@ -56,7 +59,7 @@ export async function GET(req: NextRequest) {
 
   const { data: orders, error: ordersError } = await admin
     .from('orders')
-    .select('order_number, customer_name, total, tip_amount, payment_method, driver_delivered_at, delivery_address')
+    .select('id, order_number, customer_name, total, tip_amount, payment_method, driver_delivered_at, delivery_address')
     .eq('driver_id', driver.id)
     .eq('restaurant_id', driver.restaurant_id)
     .eq('status', 'delivered')
@@ -92,6 +95,10 @@ export async function GET(req: NextRequest) {
     };
   });
 
+  // Tolerante: si falla, el turno se muestra igual (sin la parte de rendir).
+  const handins = await recentHandins(admin, driver.id as string);
+  const pending = handins ? pendingFrom((orders ?? []) as { id: string; total: unknown; tip_amount: unknown; payment_method: unknown }[], handins.orderIds) : null;
+
   return NextResponse.json({
     since: since.toISOString(),
     currency: (restaurant?.currency as string | undefined) ?? 'USD',
@@ -101,6 +108,9 @@ export async function GET(req: NextRequest) {
     cashToHandIn: (cashCollected - cashTips) / 100,
     cardTips: cardTips / 100,
     tipsTotal: (cashTips + cardTips) / 100,
+    pendingCash: pending ? pending.amount : null,
+    pendingCount: pending ? pending.orderIds.length : 0,
+    handins: handins ? handins.rows : [],
     deliveries,
   });
 }

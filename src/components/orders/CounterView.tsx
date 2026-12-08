@@ -40,6 +40,7 @@ import { CounterBoard, orderTime, type PrimaryKind } from './counter/CounterBoar
 import { NewOrdersAlert } from './counter/NewOrdersAlert';
 import { OrderSheet } from './counter/OrderSheet';
 import { OwnerPanelButton } from './counter/OwnerPanelButton';
+import { DriverInbox } from './counter/DriverInbox';
 import { HelpSheet } from './counter/HelpSheet';
 import { TodayView } from './counter/TodayView';
 import { MenuView } from './counter/MenuView';
@@ -1806,6 +1807,15 @@ export function CounterView({
           <WifiOff className="w-4 h-4" />
           {t.offlineBanner}
         </div>
+      )}
+
+      {/* ── Desde la app del repartidor: emergencia y efectivo entregado ── */}
+      {settingsLive && (
+        <DriverInbox
+          restaurantId={restaurantId}
+          en={!!t.en}
+          onEmergency={() => { if (isLeaderRef.current) playRing('urgent'); }}
+        />
       )}
 
       {/* ── Impresora del mostrador (CloudPRNT, F5): pedidos que no salieron ── */}

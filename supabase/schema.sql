@@ -1,7 +1,7 @@
 -- MENIUS - schema real de produccion (menius-prod)
 -- Generado desde information_schema via MCP de Supabase.
 -- FUENTE DE VERDAD del schema. NO editar a mano: regenerar desde prod.
--- Tablas: 60  (actualizado 2026-11-25: + store_traffic_daily, product_views_daily — migración 20261126_store_traffic; antes: Tablas: 58  (actualizado 2026-11-18: merge de main — + print_jobs, printers, counter_settings))
+-- Tablas: 63 (actualizado 2026-12-08: + address_entry_notes, cash_handins, driver_alerts; + driver_push_tokens.locale, orders.driver_failure_detail — migración 20261208_driver_app_uber; antes: Tablas: 60  (actualizado 2026-11-25: + store_traffic_daily, product_views_daily — migración 20261126_store_traffic; antes: Tablas: 58  (actualizado 2026-11-18: merge de main — + print_jobs, printers, counter_settings))
 --
 -- ESTE ARCHIVO SOLO TIENE COLUMNAS. No sirve para auditar seguridad: no
 -- contiene ni una linea de RLS, POLICY o GRANT. Para eso esta
@@ -17,6 +17,16 @@ CREATE TABLE public.ai_enhance_logs (
   type text NOT NULL DEFAULT 'enhance'::text,
   created_at timestamp with time zone NOT NULL DEFAULT now(),
   action text
+);
+
+CREATE TABLE public.address_entry_notes (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL,
+  address_key text NOT NULL CHECK (char_length(address_key) >= 3 AND char_length(address_key) <= 300),
+  note text NOT NULL CHECK (char_length(note) >= 1 AND char_length(note) <= 280),
+  driver_id uuid,
+  driver_name text,
+  updated_at timestamp with time zone NOT NULL DEFAULT now()
 );
 
 CREATE TABLE public.analytics_daily (
@@ -72,6 +82,21 @@ CREATE TABLE public.campaigns (
   sent_count integer NOT NULL DEFAULT 0,
   failed_count integer NOT NULL DEFAULT 0,
   created_at timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE public.cash_handins (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL,
+  driver_id uuid NOT NULL,
+  amount numeric NOT NULL CHECK (amount >= 0::numeric),
+  collected numeric NOT NULL DEFAULT 0 CHECK (collected >= 0::numeric),
+  tips numeric NOT NULL DEFAULT 0 CHECK (tips >= 0::numeric),
+  currency text NOT NULL DEFAULT 'USD'::text,
+  order_ids uuid[] NOT NULL DEFAULT '{}'::uuid[],
+  handed_at timestamp with time zone NOT NULL DEFAULT now(),
+  confirmed_at timestamp with time zone,
+  confirmed_amount numeric CHECK (confirmed_amount >= 0::numeric),
+  confirmed_by text
 );
 
 CREATE TABLE public.categories (
@@ -221,7 +246,21 @@ CREATE TABLE public.driver_push_tokens (
   expo_token text NOT NULL UNIQUE CHECK (char_length(expo_token) <= 200),
   platform text NOT NULL CHECK (platform = ANY (ARRAY['android'::text, 'ios'::text])),
   created_at timestamp with time zone NOT NULL DEFAULT now(),
-  updated_at timestamp with time zone NOT NULL DEFAULT now()
+  updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  locale text CHECK (locale = ANY (ARRAY['es'::text, 'en'::text]))
+);
+
+CREATE TABLE public.driver_alerts (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL,
+  driver_id uuid NOT NULL,
+  order_id uuid,
+  kind text NOT NULL DEFAULT 'emergency'::text CHECK (kind = ANY (ARRAY['emergency'::text])),
+  lat double precision,
+  lng double precision,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  acknowledged_at timestamp with time zone,
+  acknowledged_by text
 );
 
 CREATE TABLE public.drivers (
@@ -536,7 +575,8 @@ CREATE TABLE public.orders (
   driver_offered_at timestamp with time zone,
   driver_accepted_at timestamp with time zone,
   driver_declined_at timestamp with time zone,
-  driver_declined_name text
+  driver_declined_name text,
+  driver_failure_detail text CHECK (driver_failure_detail = ANY (ARRAY['no_show'::text, 'bad_address'::text, 'refused'::text, 'damaged'::text, 'other'::text]))
 );
 
 CREATE TABLE public.device_pairings (

@@ -46,14 +46,20 @@ export function isExpoPushToken(t: unknown): t is string {
   return typeof t === 'string' && t.length <= 200 && /^Expo(nent)?PushToken\[[A-Za-z0-9_-]+\]$/.test(t);
 }
 
+export type DriverLang = 'es' | 'en';
+
 export async function sendDriverOfferPush(driverId: string, offer: DriverOfferPush): Promise<DriverPushResult> {
   const num = shortOrderNumber(offer.orderNumber);
-  return sendDriverPush(driverId, {
-    title: num ? `Te asignaron el ${num}` : 'Te asignaron un pedido',
-    body: [offer.address, offer.restaurantName].filter(Boolean).join(' · ') || 'Abre la app para aceptarlo',
+  const where = [offer.address, offer.restaurantName].filter(Boolean).join(' · ');
+  return sendDriverPush(driverId, (lang) => ({
+    title:
+      lang === 'en'
+        ? num ? `New order ${num}` : 'New order for you'
+        : num ? `Te asignaron el ${num}` : 'Te asignaron un pedido',
+    body: where || (lang === 'en' ? 'Open the app to accept it' : 'Abre la app para aceptarlo'),
     // La app relee sus pedidos al recibirlo; no confía en este payload.
     data: { type: 'offer', orderId: offer.orderId },
-  });
+  }));
 }
 
 /**
@@ -65,39 +71,53 @@ export async function sendDriverReadyPush(
   ready: { orderId: string; orderNumber: string | null; restaurantName: string | null },
 ): Promise<DriverPushResult> {
   const num = shortOrderNumber(ready.orderNumber);
-  return sendDriverPush(driverId, {
-    title: num ? `${num} está listo` : 'Tu pedido está listo',
-    body: ready.restaurantName ? `Pasa por el mostrador de ${ready.restaurantName} a buscarlo` : 'Pasa por el mostrador a buscarlo',
-    data: { type: 'ready', orderId: ready.orderId },
-  });
+  const r = ready.restaurantName;
+  return sendDriverPush(driverId, (lang) =>
+    lang === 'en'
+      ? {
+          title: num ? `${num} is ready` : 'Your order is ready',
+          body: r ? `Pick it up at the ${r} counter` : 'Pick it up at the counter',
+          data: { type: 'ready', orderId: ready.orderId },
+        }
+      : {
+          title: num ? `${num} está listo` : 'Tu pedido está listo',
+          body: r ? `Pasa por el mostrador de ${r} a buscarlo` : 'Pasa por el mostrador a buscarlo',
+          data: { type: 'ready', orderId: ready.orderId },
+        },
+  );
 }
 
 async function sendDriverPush(
   driverId: string,
-  push: { title: string; body: string; data: Record<string, string> },
+  // Cada teléfono recibe el aviso en su idioma (driver_push_tokens.locale; sin dato = español).
+  build: (lang: DriverLang) => { title: string; body: string; data: Record<string, string> },
 ): Promise<DriverPushResult> {
   try {
     const admin = createAdminClient();
     const { data: rows, error } = await admin
       .from('driver_push_tokens')
-      .select('expo_token')
+      .select('expo_token, locale')
       .eq('driver_id', driverId);
     if (error) {
       logger.error('push tokens read failed', { error: error.message });
       return 'failed';
     }
-    const tokens = (rows ?? []).map((r) => r.expo_token as string).filter(isExpoPushToken);
+    const valid = (rows ?? []).filter((r) => isExpoPushToken(r.expo_token));
+    const tokens = valid.map((r) => r.expo_token as string);
     if (tokens.length === 0) return 'no_device';
 
-    const messages = tokens.map((to) => ({
-      to,
-      title: push.title,
-      body: push.body,
-      sound: 'default',
-      priority: 'high',
-      channelId: DRIVER_OFFER_CHANNEL,
-      data: push.data,
-    }));
+    const messages = valid.map((r) => {
+      const push = build(r.locale === 'en' ? 'en' : 'es');
+      return {
+        to: r.expo_token as string,
+        title: push.title,
+        body: push.body,
+        sound: 'default',
+        priority: 'high',
+        channelId: DRIVER_OFFER_CHANNEL,
+        data: push.data,
+      };
+    });
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',

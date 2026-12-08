@@ -50,9 +50,10 @@ export function OrderSheet({
   const left = minsLeft(order);
   const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
   const phone = order.customer_phone?.trim();
-  const drv = order as Order & { driver_delivered_at?: string | null; delivery_photo_url?: string | null; driver_issue?: string | null; delivery_proof?: string | null; driver_declined_name?: string | null };
+  const drv = order as Order & { driver_delivered_at?: string | null; delivery_photo_url?: string | null; driver_issue?: string | null; delivery_proof?: string | null; driver_declined_name?: string | null; driver_failure_detail?: string | null };
   const drvOpen = !['delivered', 'completed', 'cancelled'].includes(order.status);
-  const drvIssue = drv.driver_issue && drvOpen ? T.driverIssue(drv.driver_issue) || undefined
+  const drvFailWhy = drv.driver_issue === 'failed' && drv.driver_failure_detail ? T.failDetail(drv.driver_failure_detail) : '';
+  const drvIssue = drv.driver_issue && drvOpen ? [T.driverIssue(drv.driver_issue), drvFailWhy].filter(Boolean).join(' · ') || undefined
     // "No puedo" desde la app: queda sin repartidor hasta que asignen otro.
     : !order.driver_name && drv.driver_declined_name && drvOpen ? T.driverDeclined(drv.driver_declined_name)
     : undefined;

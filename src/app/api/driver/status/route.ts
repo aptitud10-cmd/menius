@@ -9,7 +9,8 @@
  * notify_outside → sends "your order is outside" message without changing any DB state
  * issue          → { issue: 'no_answer'|'cant_find'|'skipped'|'failed'|null } lo que eligió en
  *                  "Problema": el Counter lo ve al instante. 'failed' = "No pude entregar".
- *                  null = "me equivoqué" (lo borra).
+ *                  null = "me equivoqué" (lo borra). Con 'failed' acepta
+ *                  { detail: 'no_show'|'bad_address'|'refused'|'damaged'|'other' }: el motivo.
  * delivered acepta { proof: 'photo'|'hand' }: cómo lo entregó.
  */
 export const dynamic = "force-dynamic";
@@ -40,6 +41,8 @@ const ALLOWED_ACTIONS: DriverAction[] = [
 
 type DriverIssue = "no_answer" | "cant_find" | "skipped" | "failed";
 const ISSUES: DriverIssue[] = ["no_answer", "cant_find", "skipped", "failed"];
+type FailDetail = "no_show" | "bad_address" | "refused" | "damaged" | "other";
+const FAIL_DETAILS: FailDetail[] = ["no_show", "bad_address", "refused", "damaged", "other"];
 /** delivery_failure_reason cuando lo marcó el repartidor (el Counter usa 'not_received'). */
 const DRIVER_FAILED = "driver_failed";
 
@@ -54,9 +57,12 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json().catch(() => ({}));
-  const { token, action, driver, at, issue: rawIssue, proof: rawProof } = body as {
-    token?: string; action?: DriverAction; driver?: { id?: unknown; name?: unknown }; at?: unknown; issue?: unknown; proof?: unknown;
+  const { token, action, driver, at, issue: rawIssue, proof: rawProof, detail: rawDetail } = body as {
+    token?: string; action?: DriverAction; driver?: { id?: unknown; name?: unknown }; at?: unknown; issue?: unknown; proof?: unknown; detail?: unknown;
   };
+  // Motivo de "No pude entregar". Opcional (versiones viejas de la app no lo mandan).
+  const failDetail: FailDetail | null =
+    typeof rawDetail === "string" && (FAIL_DETAILS as string[]).includes(rawDetail) ? (rawDetail as FailDetail) : null;
   // undefined = valor inválido (400); null = borrar el problema.
   const issue: DriverIssue | null | undefined = rawIssue === null ? null
     : typeof rawIssue === "string" && (ISSUES as string[]).includes(rawIssue) ? (rawIssue as DriverIssue) : undefined;
@@ -249,8 +255,8 @@ export async function POST(req: NextRequest) {
       // parada antes de los demás) y el reporte de la mañana. Al desmarcarlo se
       // borra solo si la puso el repartidor (no la del Counter).
       ...(issue === "failed"
-        ? { delivery_failed_at: when, delivery_failure_reason: DRIVER_FAILED }
-        : failedByDriver ? { delivery_failed_at: null, delivery_failure_reason: null } : {}),
+        ? { delivery_failed_at: when, delivery_failure_reason: DRIVER_FAILED, driver_failure_detail: failDetail }
+        : failedByDriver ? { delivery_failed_at: null, delivery_failure_reason: null, driver_failure_detail: null } : {}),
       ...pickedUpFill,
     };
   }
@@ -291,7 +297,7 @@ export async function POST(req: NextRequest) {
         // Entregado al final: el problema que hubiera ya no corre.
         driver_issue: null, driver_issue_at: null,
         ...((order as { delivery_failure_reason?: string | null }).delivery_failure_reason === DRIVER_FAILED
-          ? { delivery_failed_at: null, delivery_failure_reason: null } : {}),
+          ? { delivery_failed_at: null, delivery_failure_reason: null, driver_failure_detail: null } : {}),
       })
       .eq("driver_tracking_token", token)
       .eq("id", order.id)
