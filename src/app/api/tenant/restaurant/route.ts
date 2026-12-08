@@ -64,10 +64,6 @@ export async function PATCH(request: NextRequest) {
       if (d && !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d)) {
         return NextResponse.json({ error: 'DOMAIN_INVALID' }, { status: 400 });
       }
-      // El dominio propio es del plan Pro (antes no tenía ningún control de plan).
-      if (d && !(await hasPlanAccess(tenant.restaurantId, 'pro'))) {
-        return NextResponse.json({ error: 'DOMAIN_REQUIRES_PRO' }, { status: 403 });
-      }
       // Otro dominio = hay que volver a verificarlo (antes seguía "Activo" el
       // nuevo dominio con la verificación del viejo). El viejo se libera en Vercel.
       const { data: before } = await supabase
@@ -76,6 +72,12 @@ export async function PATCH(request: NextRequest) {
         .eq('id', tenant.restaurantId)
         .maybeSingle();
       const previous = (before?.custom_domain as string | null) ?? null;
+      // El dominio propio es del plan Pro, pero solo se exige al poner uno nuevo:
+      // el formulario de ajustes siempre manda custom_domain, y una cuenta que bajó
+      // a Free con un dominio ya guardado no podía guardar ningún otro cambio.
+      if (d && d !== previous && !(await hasPlanAccess(tenant.restaurantId, 'pro'))) {
+        return NextResponse.json({ error: 'DOMAIN_REQUIRES_PRO' }, { status: 403 });
+      }
       if (previous !== updates.custom_domain) {
         serverUpdates.domain_verified = false;
         if (previous) domainToRelease = previous;

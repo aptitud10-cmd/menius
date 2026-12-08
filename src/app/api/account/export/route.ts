@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getTenant } from '@/lib/auth/get-tenant';
 import { createLogger } from '@/lib/logger';
 import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
+import { fetchAllRows } from '@/lib/supabase/fetch-all';
 
 const logger = createLogger('account-export');
 
@@ -22,23 +23,55 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient();
     const rid = tenant.restaurantId;
 
+    // Paginado: una respuesta de PostgREST corta en 1000 filas y la exportación
+    // promete una copia completa. Orden estable (created_at + id) para que las
+    // páginas no se pisen.
+    const allRows = (table: 'products' | 'orders' | 'customers') =>
+      fetchAllRows((from, to) =>
+        supabase
+          .from(table)
+          .select('*')
+          .eq('restaurant_id', rid)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to),
+      );
+
     const [
       { data: restaurant },
       { data: categories },
-      { data: products },
-      { data: orders },
-      { data: customers },
+      productsRes,
+      ordersRes,
+      customersRes,
       { data: subscription },
       { data: tables },
     ] = await Promise.all([
       supabase.from('restaurants').select('*').eq('id', rid).maybeSingle(),
       supabase.from('categories').select('*').eq('restaurant_id', rid),
-      supabase.from('products').select('*').eq('restaurant_id', rid),
-      supabase.from('orders').select('*').eq('restaurant_id', rid),
-      supabase.from('customers').select('*').eq('restaurant_id', rid),
+      allRows('products'),
+      allRows('orders'),
+      allRows('customers'),
       supabase.from('subscriptions').select('plan_id, status, trial_end, current_period_end, stripe_price_id, created_at').eq('restaurant_id', rid).maybeSingle(),
       supabase.from('tables').select('*').eq('restaurant_id', rid),
     ]);
+
+    // Una copia a medias no se entrega como si fuera completa.
+    const pageError = productsRes.error ?? ordersRes.error ?? customersRes.error;
+    if (pageError) {
+      logger.error('Export query failed', { error: pageError });
+      return NextResponse.json({ error: 'Error interno' }, { status: 500 });
+    }
+    if (productsRes.truncated || ordersRes.truncated || customersRes.truncated) {
+      logger.warn('Export hit the row cap', {
+        restaurantId: rid,
+        products: productsRes.rows.length,
+        orders: ordersRes.rows.length,
+        customers: customersRes.rows.length,
+      });
+    }
+    const products = productsRes.rows;
+    const orders = ordersRes.rows;
+    const customers = customersRes.rows;
 
     const exportData = {
       exported_at: new Date().toISOString(),
