@@ -21,7 +21,7 @@ import {
   visibleGroups,
   pruneHiddenSelections,
 } from "@/lib/conditional-modifiers";
-import { supabaseLoader, getBlurUrl } from "@/lib/image-loader";
+import { supabaseLoader, getBlurUrl, OPTIMIZED_LG } from "@/lib/image-loader";
 import { hasHours, isOptionAvailableAt, optionHoursLabel } from "@/lib/option-hours";
 import { inTimeZone } from "@/lib/orders/business-hours";
 import { showsAsRow } from "@/lib/product-display";
@@ -610,6 +610,23 @@ export function CustomizationSheet({
     () => pruneHiddenSelections(allGroups, selections),
     [allGroups, selections],
   );
+
+  // Foto de la opción elegida (Pedro 2026-12-08): tocar "Deluxe" en una burger
+  // cambia la foto grande a la del plato con papas, lechuga y tomate; "Regular"
+  // la devuelve. Solo cuentan fotos grandes optimizadas (-lg.jpg): las fotitos
+  // de tamaño de las sopas (WebP de 256 px) son para el carrito, no para acá.
+  const heroOptionImages = useMemo(() => {
+    const urls = new Set<string>();
+    for (const g of allGroups)
+      for (const o of g.options ?? [])
+        if (o.image_url && OPTIMIZED_LG.test(o.image_url)) urls.add(o.image_url);
+    return [...urls];
+  }, [allGroups]);
+  const heroOptionSrc = useMemo(() => {
+    for (const opts of Object.values(effectiveSelections))
+      for (const o of opts) if (o.image_url && heroOptionImages.includes(o.image_url)) return o.image_url;
+    return null;
+  }, [effectiveSelections, heroOptionImages]);
 
   const [qty, setQty] = useState(editItem?.qty ?? 1);
   const [added, setAdded] = useState(false);
@@ -1406,6 +1423,28 @@ export function CustomizationSheet({
                 priority
               />
             </div>
+            {/* Las fotos de opción van encima, ya cargadas desde que abre la
+                ficha (ocultas): al tocar Deluxe el cambio es un fundido, sin
+                esperar la descarga ni pasar por el gris. */}
+            {heroOptionImages.map((src) => (
+              <div
+                key={src}
+                aria-hidden={src !== heroOptionSrc}
+                className={cn(
+                  "absolute inset-0 transition-opacity duration-300",
+                  src === heroOptionSrc ? "opacity-100" : "opacity-0",
+                )}
+              >
+                <Image
+                  src={src}
+                  alt={src === heroOptionSrc ? displayName : ""}
+                  fill
+                  sizes={desktop ? "380px" : "(max-width: 640px) 100vw, 600px"}
+                  loader={supabaseLoader}
+                  className="object-cover"
+                />
+              </div>
+            ))}
           </div>
         ) : desktop ? null : (
           // No photo: a strip for the floating X so it never sits on the title.

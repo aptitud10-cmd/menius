@@ -32,7 +32,13 @@ interface LoaderParams {
 // saltaba de la chica al JPEG grande en CADA tarjeta (medido 2026-11-21:
 // 1,4–1,9 MB por categoría, contra ~0,6 MB). Las fotos anteriores a esa fecha
 // la recibieron con scripts/backfill-md-webp.mjs.
-const OPTIMIZED_LG = /\/product-images\/(?:opt\/.+-lg|.+__lg)\.jpg$/;
+export const OPTIMIZED_LG = /\/product-images\/(?:opt\/.+-lg|.+__lg)\.jpg$/;
+
+/** La versión chica (640 px, WebP) de una foto optimizada; cualquier otra URL, igual. */
+export function smallVariant(src: string): string {
+  if (!OPTIMIZED_LG.test(src)) return src;
+  return src.endsWith('__lg.jpg') ? src.replace(/__lg\.jpg$/, '__sm.webp') : src.replace(/-lg\.jpg$/, '-sm.webp');
+}
 
 export function supabaseLoader({ src, width, quality }: LoaderParams): string {
   if (!src) return '';
