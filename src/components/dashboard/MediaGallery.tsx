@@ -13,7 +13,18 @@ interface MediaFile {
   size: number;
   contentType: string;
   createdAt: string;
+  /** Platos, opciones o logo/portada que usan esta foto (vacío = libre). */
+  usedBy?: PhotoUsage[];
 }
+
+interface PhotoUsage {
+  kind: 'product' | 'option' | 'logo' | 'cover';
+  name: string;
+}
+
+// Vercel corta los cuerpos de más de 4,5 MB con un texto plano (no JSON);
+// se deja margen para lo que agrega el multipart.
+const MAX_UPLOAD_BYTES = 4_400_000;
 
 function formatBytes(bytes: number) {
   if (bytes === 0) return '0 B';
@@ -30,6 +41,12 @@ function formatDate(iso: string) {
 
 export function MediaGallery() {
   const { t } = useDashboardLocale();
+  const usageLabel = (u: PhotoUsage) =>
+    u.kind === 'logo' ? t.media_usageLogo.replace('{name}', u.name)
+    : u.kind === 'cover' ? t.media_usageCover.replace('{name}', u.name)
+    : u.name;
+  const inUseMessage = (usedBy: PhotoUsage[]) =>
+    t.media_inUseBlocked.replace('{names}', usedBy.map(usageLabel).join(', '));
   const { success: toastSuccess, error: toastError } = useToast();
   const [images, setImages] = useState<MediaFile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -60,7 +77,11 @@ export function MediaGallery() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) { toastError(t.media_onlyImages); return; }
-    if (file.size > 10 * 1024 * 1024) { toastError(t.media_maxSize); return; }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      toastError(t.media_maxSize);
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
 
     setUploading(true);
     try {
@@ -68,8 +89,9 @@ export function MediaGallery() {
       fd.append('file', file);
       const res = await fetch('/api/tenant/upload', { method: 'POST', body: fd });
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Error subiendo');
+        // Un 413 de Vercel llega como texto plano: no es JSON.
+        const data: { error?: string } = await res.json().catch(() => ({}));
+        throw new Error(res.status === 413 ? t.media_maxSize : data.error || t.media_errorUploading);
       }
       toastSuccess(t.media_uploaded);
       await fetchImages();
@@ -82,6 +104,7 @@ export function MediaGallery() {
   };
 
   const handleDelete = async (file: MediaFile) => {
+    if (file.usedBy && file.usedBy.length > 0) { toastError(inUseMessage(file.usedBy)); return; }
     if (!confirm(t.media_deleteConfirm)) return;
     setDeleting(file.path);
     try {
@@ -90,6 +113,14 @@ export function MediaGallery() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: file.path }),
       });
+      if (res.status === 409) {
+        // La usa un plato (u opción, logo o portada): no se borra.
+        const data: { usedBy?: PhotoUsage[] } = await res.json().catch(() => ({}));
+        const usedBy = data.usedBy ?? [];
+        setImages(prev => prev.map(f => f.path === file.path ? { ...f, usedBy } : f));
+        toastError(usedBy.length > 0 ? inUseMessage(usedBy) : t.media_errorDeleting);
+        return;
+      }
       if (!res.ok) throw new Error('Error eliminando');
       setImages(prev => prev.filter(f => f.path !== file.path));
       toastSuccess(t.media_deleted);
@@ -214,6 +245,14 @@ export function MediaGallery() {
                   sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                   unoptimized
                 />
+                {file.usedBy && file.usedBy.length > 0 && (
+                  <span
+                    className="absolute top-2 left-2 px-1.5 py-0.5 rounded-md bg-white/90 text-[10px] font-semibold text-gray-700 shadow-sm"
+                    title={file.usedBy.map(usageLabel).join(', ')}
+                  >
+                    {t.media_inUse}
+                  </span>
+                )}
                 {deleting === file.path && (
                   <div className="absolute inset-0 bg-white/80 flex items-center justify-center">
                     <Loader2 className="w-5 h-5 animate-spin text-gray-500" />
