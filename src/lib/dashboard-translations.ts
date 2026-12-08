@@ -31,7 +31,7 @@ export interface DashboardTranslations {
   nav_loyalty: string;
   nav_branches: string;
 
-  // Counter / Caja
+  // Counter
   counter_title: string;
   counter_pending: string;
   counter_inProgress: string;
@@ -1406,13 +1406,13 @@ const es: DashboardTranslations = {
   nav_dataPrivacy: "Datos y Privacidad",
   nav_openMenu: "Abrir menú",
   nav_closeMenu: "Cerrar menú",
-  nav_counter: "Caja / Counter",
+  nav_counter: "Counter",
   nav_inventory: "Inventario",
   nav_loyalty: "Lealtad",
   nav_branches: "Sucursales",
 
-  // Counter / Caja
-  counter_title: "Vista de Caja",
+  // Counter
+  counter_title: "Counter",
   counter_pending: "Pendiente",
   counter_inProgress: "En proceso",
   counter_newOrder: "NUEVA ORDEN",
@@ -2889,13 +2889,13 @@ const en: DashboardTranslations = {
   nav_dataPrivacy: "Data & Privacy",
   nav_openMenu: "Open menu",
   nav_closeMenu: "Close menu",
-  nav_counter: "Counter / Caja",
+  nav_counter: "Counter",
   nav_inventory: "Inventory",
   nav_loyalty: "Loyalty",
   nav_branches: "Branches",
 
-  // Counter / Caja
-  counter_title: "Counter View",
+  // Counter
+  counter_title: "Counter",
   counter_pending: "Pending",
   counter_inProgress: "In Progress",
   counter_newOrder: "NEW ORDER",

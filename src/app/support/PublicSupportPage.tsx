@@ -74,7 +74,7 @@ const T: Record<LandingV2Locale, {
       {
         n: '03',
         title: 'Counter tablet and printer',
-        where: ['Dashboard', 'Counter / Caja'],
+        where: ['Dashboard', 'Counter'],
         desc: 'Install MENIUS Counter from Google Play on an Android tablet and connect it with a code. Pair the printer by Bluetooth and choose it under Printer, inside the app.',
         link: { href: '/start#counter', label: 'Step by step' },
       },
@@ -182,7 +182,7 @@ const T: Record<LandingV2Locale, {
       {
         n: '03',
         title: 'Tablet Counter e impresora',
-        where: ['Panel', 'Caja / Counter'],
+        where: ['Panel', 'Counter'],
         desc: 'Instala MENIUS Counter desde Google Play en una tablet Android y conéctala con un código. Empareja la impresora por Bluetooth y elígela en Impresora, dentro de la app.',
         link: { href: '/start#counter', label: 'Paso a paso' },
       },

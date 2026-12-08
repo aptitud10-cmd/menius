@@ -129,7 +129,7 @@ const T: Record<LandingV2Locale, {
       {
         id: 'counter',
         title: 'Install the Counter app and link the printer',
-        where: ['Dashboard', 'Counter / Caja'],
+        where: ['Dashboard', 'Counter'],
         desc: 'Orders arrive on an Android tablet that rings until someone accepts them, and the ticket prints.',
         tasks: [
           'On the tablet (Android 9 or later), install MENIUS Counter from Google Play',
@@ -224,7 +224,7 @@ const T: Record<LandingV2Locale, {
       {
         id: 'counter',
         title: 'Instala la app Counter y vincula la impresora',
-        where: ['Panel', 'Caja / Counter'],
+        where: ['Panel', 'Counter'],
         desc: 'Los pedidos llegan a una tablet Android que suena hasta que alguien los acepta, y el ticket se imprime.',
         tasks: [
           'En la tablet (Android 9 o superior), instala MENIUS Counter desde Google Play',
