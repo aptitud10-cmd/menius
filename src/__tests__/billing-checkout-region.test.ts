@@ -97,6 +97,16 @@ describe('POST /api/billing/create-checkout — precio por país del restaurante
     expect(params.billing_address_collection).toBe('required');
     expect(params.customer_update).toEqual({ address: 'auto', name: 'auto' });
     expect(params.automatic_tax).toBeUndefined();
+    expect(params.custom_text.submit.message).toMatch(/tarjeta de crédito/);
+  });
+
+  it('Reino Unido: sin aviso de tarjeta de crédito (solo LatAm)', async () => {
+    rows.restaurants = { name: 'Café', country_code: 'GB', locale: 'en' };
+    vi.stubEnv('STRIPE_PRICE_PRO_UK_MONTHLY', 'price_uk_m');
+    vi.stubEnv('STRIPE_PRICE_PRO_UK_ANNUAL', 'price_uk_a');
+    const POST = await loadRoute();
+    await POST(post({ plan_id: 'pro', interval: 'monthly' }) as never);
+    expect(mockSessionCreate.mock.calls[0][0].custom_text).toBeUndefined();
   });
 
   it('EE. UU. (o país fuera del mapa) sigue con el Price de USD 149', async () => {
@@ -104,6 +114,7 @@ describe('POST /api/billing/create-checkout — precio por país del restaurante
     const POST = await loadRoute();
     await POST(post({ plan_id: 'pro', interval: 'monthly' }) as never);
     expect(mockSessionCreate.mock.calls[0][0].line_items).toEqual([{ price: 'price_us_m', quantity: 1 }]);
+    expect(mockSessionCreate.mock.calls[0][0].custom_text).toBeUndefined();
   });
 
   it('Customer bloqueado en otra moneda: 409 con mensaje claro, no un 500', async () => {

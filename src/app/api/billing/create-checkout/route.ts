@@ -12,6 +12,7 @@ import { withRetry } from '@/lib/retry';
 import { createCheckoutSchema } from '@/lib/validations';
 import {
   billingLocale,
+  checkoutCardHint,
   currencyLockMessage,
   isCurrencyLockError,
   priceNotConfiguredMessage,
@@ -176,6 +177,8 @@ export async function POST(request: NextRequest) {
       subscription?.trial_end &&
       new Date(subscription.trial_end) > new Date();
 
+    const cardHint = checkoutCardHint(priceRegion, locale);
+
     logger.info('Creating checkout session', { customerId, hasValidTrial, region: priceRegion });
     let session;
     try {
@@ -198,6 +201,9 @@ export async function POST(request: NextRequest) {
               }
             : {}),
           payment_method_types: ['card'],
+          // LatAm: sugerir crédito sobre débito (muchos bancos rechazan los cobros
+          // mensuales del exterior con débito). Texto sobre el botón de pagar.
+          ...(cardHint ? { custom_text: { submit: { message: cardHint } } } : {}),
           // Require a card even when the subscription starts with a trial.
           // Without this, Stripe skips card collection for trials and customers
           // simply vanish at trial_end with no payment method on file — the root

@@ -62,6 +62,21 @@ export function regionNotActiveMessage(locale: BillingLocale): string {
     : `El precio de MENIUS para tu país todavía no está activo, así que no podemos cobrarte. Escríbenos a ${SUPPORT_CONTACT.email} y activamos tu plan.`;
 }
 
+/** Regiones de Latinoamérica: ahí muchos bancos rechazan con débito el cobro mensual de una empresa extranjera. */
+const LATAM_REGIONS: ReadonlySet<PriceRegion> = new Set(['mx', 'co', 'cl', 'latam', 'latam_d']);
+
+/**
+ * Aviso sobre el botón de pago del Checkout de Stripe (custom_text.submit), solo en
+ * Latinoamérica: con débito el primer pago suele pasar y los mensuales siguientes
+ * se rechazan. null fuera de LatAm (en EE. UU. y Europa el débito funciona bien).
+ */
+export function checkoutCardHint(region: PriceRegion, locale: BillingLocale): string | null {
+  if (!LATAM_REGIONS.has(region)) return null;
+  return locale === 'en'
+    ? 'We recommend paying with a credit card: some banks decline monthly charges from abroad on debit cards.'
+    : 'Te recomendamos pagar con tarjeta de crédito: algunos bancos rechazan con tarjeta de débito los cobros mensuales del exterior.';
+}
+
 export function priceNotConfiguredMessage(locale: BillingLocale): string {
   return locale === 'en' ? 'Price not configured for this plan' : 'Precio no configurado para este plan';
 }
