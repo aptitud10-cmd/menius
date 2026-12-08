@@ -294,17 +294,21 @@ export default function AnalyticsPage() {
             {salesByDay.map((d) => {
               const height = Math.max((d.revenue / maxRevenue) * 100, 6);
               return (
-                <div key={d.date} className="flex-1 flex flex-col items-center gap-1 group relative">
-                  <div className="hidden group-hover:block absolute -top-20 left-1/2 -translate-x-1/2 bg-gray-900 rounded-xl px-3.5 py-2.5 text-xs text-white z-10 whitespace-nowrap shadow-lg">
-                    <p className="font-bold">{formatDayLabel(d.date, locale)}</p>
-                    <p className="text-gray-200">{d.orders} {t.analytics_ordersLegend}</p>
-                    <p className="text-emerald-400 font-semibold">{fmt(d.revenue)}</p>
-                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-full w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900" />
+                <div key={d.date} className="flex-1 h-full flex flex-col items-center gap-1 group">
+                  {/* La barra va absoluta dentro de un área flex-1: un height en % sobre una columna de alto automático vale 0 y el gráfico salía vacío. */}
+                  <div className="relative flex-1 w-full">
+                    <div
+                      className="absolute inset-x-0 bottom-0 bg-emerald-500 rounded-t-lg transition-all duration-300 hover:bg-emerald-400 cursor-pointer"
+                      style={{ height: `${height}%` }}
+                    >
+                      <div className="hidden group-hover:block absolute bottom-full mb-2 left-1/2 -translate-x-1/2 bg-gray-900 rounded-xl px-3.5 py-2.5 text-xs text-white z-10 whitespace-nowrap shadow-lg">
+                        <p className="font-bold">{formatDayLabel(d.date, locale)}</p>
+                        <p className="text-gray-200">{d.orders} {t.analytics_ordersLegend}</p>
+                        <p className="text-emerald-400 font-semibold">{fmt(d.revenue)}</p>
+                        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-full w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900" />
+                      </div>
+                    </div>
                   </div>
-                  <div
-                    className="w-full bg-emerald-500 rounded-t-lg transition-all duration-300 hover:bg-emerald-400 cursor-pointer"
-                    style={{ height: `${height}%` }}
-                  />
                   <span className="text-[10px] text-gray-500 truncate w-full text-center mt-1">
                     {formatDayLabel(d.date, locale)}
                   </span>
@@ -369,15 +373,19 @@ export default function AnalyticsPage() {
               const height = Math.max((count / maxHourly) * 100, 2);
               const isPeak = count === maxHourly && count > 0;
               return (
-                <div key={hour} className="flex-1 flex flex-col items-center gap-1 group relative">
-                  <div className="hidden group-hover:block absolute -top-14 left-1/2 -translate-x-1/2 bg-gray-900 rounded-lg px-2.5 py-1.5 text-xs text-white z-10 whitespace-nowrap shadow-lg">
-                    <p>{hour.toString().padStart(2, '0')}:00 — {count} {t.analytics_ordersLegend}</p>
+                <div key={hour} className="flex-1 h-full flex flex-col items-center gap-1 group">
+                  <div className="relative flex-1 w-full">
+                    <div
+                      className={cn('absolute inset-x-0 bottom-0 rounded-t transition-all duration-300 cursor-pointer', isPeak ? 'bg-amber-400 hover:bg-amber-300' : 'bg-violet-400/60 hover:bg-violet-400')}
+                      style={{ height: `${height}%` }}
+                    >
+                      <div className="hidden group-hover:block absolute bottom-full mb-2 left-1/2 -translate-x-1/2 bg-gray-900 rounded-lg px-2.5 py-1.5 text-xs text-white z-10 whitespace-nowrap shadow-lg">
+                        <p>{hour.toString().padStart(2, '0')}:00 — {count} {t.analytics_ordersLegend}</p>
+                      </div>
+                    </div>
                   </div>
-                  <div
-                    className={cn('w-full rounded-t transition-all duration-300 cursor-pointer', isPeak ? 'bg-amber-400 hover:bg-amber-300' : 'bg-violet-400/60 hover:bg-violet-400')}
-                    style={{ height: `${height}%` }}
-                  />
-                  {hour % 3 === 0 && <span className="text-[9px] text-gray-500">{hour.toString().padStart(2, '0')}</span>}
+                  {/* Etiqueta en todas las columnas (vacía si no toca) para que las barras compartan la misma base. */}
+                  <span className="text-[9px] text-gray-500">{hour % 3 === 0 ? hour.toString().padStart(2, '0') : ' '}</span>
                 </div>
               );
             })}
