@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Image from 'next/image';
 import { Package, AlertTriangle, CheckCircle, ToggleLeft, ToggleRight, Search, TrendingDown } from 'lucide-react';
 import { cn, formatPrice } from '@/lib/utils';
+import { useToast } from '@/components/dashboard/DashToast';
+import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 
 interface ProductRow {
   id: string;
@@ -23,11 +25,58 @@ interface InventoryManagerProps {
   currency: string;
 }
 
+/** Lo que el PATCH devuelve tal como quedó en la base (el trigger puede cambiar in_stock). */
+type SavedStock = Pick<ProductRow, 'in_stock' | 'stock_qty' | 'low_stock_threshold' | 'track_inventory'>;
+
+/**
+ * Número que se guarda al salir del campo o con Enter, no en cada tecla: borrar
+ * el campo para escribir otro número mandaba un 0 y dejaba el plato agotado en
+ * la tienda. Vacío o inválido = vuelve al valor anterior sin guardar.
+ */
+function CommitNumberInput({
+  value,
+  min,
+  onCommit,
+  className,
+}: {
+  value: number | null;
+  min: number;
+  onCommit: (n: number) => Promise<boolean>;
+  className: string;
+}) {
+  const shown = value == null ? '' : String(value);
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => { setDraft(shown); }, [shown]);
+
+  async function commit() {
+    const n = parseInt(draft, 10);
+    if (draft.trim() === '' || Number.isNaN(n)) { setDraft(shown); return; }
+    const next = Math.max(min, n);
+    if (next === value) { setDraft(shown); return; }
+    const ok = await onCommit(next);
+    if (!ok) setDraft(shown);
+  }
+
+  return (
+    <input
+      type="number"
+      min={min}
+      value={draft}
+      onChange={e => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      className={className}
+    />
+  );
+}
+
 export function InventoryManager({ initialProducts, restaurantId, currency }: InventoryManagerProps) {
   const [products, setProducts] = useState<ProductRow[]>(initialProducts);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'tracked' | 'low' | 'out'>('all');
   const [saving, setSaving] = useState<Set<string>>(new Set());
+  const { t } = useDashboardLocale();
+  const { error: toastError } = useToast();
 
   const fmt = (n: number) => formatPrice(n, currency);
 
@@ -47,7 +96,10 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
     out: products.filter(p => !p.in_stock || (p.track_inventory && p.stock_qty !== null && p.stock_qty <= 0)).length,
   }), [products]);
 
-  async function patchProduct(id: string, patch: Partial<ProductRow>) {
+  // Se pinta lo que la base guardó, no lo que se mandó: el trigger
+  // trg_update_stock_status apaga "Disponible" con cantidad <= 0 y lo prende al
+  // pasar de 0 a más. Si falla, no se toca nada (queda el valor anterior) y se avisa.
+  async function patchProduct(id: string, patch: Partial<ProductRow>): Promise<SavedStock | null> {
     setSaving(prev => new Set([...Array.from(prev), id]));
     try {
       const res = await fetch(`/api/tenant/menu/products/${id}`, {
@@ -55,28 +107,43 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...patch, restaurant_id: restaurantId }),
       });
-      if (res.ok) {
-        setProducts(prev => prev.map(p => p.id === id ? { ...p, ...patch } : p));
+      const data: { product?: SavedStock } = await res.json().catch(() => ({}));
+      if (!res.ok || !data.product) {
+        toastError(t.inventory_saveError);
+        return null;
       }
+      const saved = data.product;
+      setProducts(prev => prev.map(p => p.id === id ? {
+        ...p,
+        in_stock: saved.in_stock,
+        stock_qty: saved.stock_qty,
+        low_stock_threshold: saved.low_stock_threshold,
+        track_inventory: saved.track_inventory,
+      } : p));
+      return saved;
+    } catch {
+      toastError(t.inventory_saveError);
+      return null;
     } finally {
       setSaving(prev => { const s = new Set(Array.from(prev)); s.delete(id); return s; });
     }
   }
 
   async function toggleStock(p: ProductRow) {
-    await patchProduct(p.id, { in_stock: !p.in_stock });
+    const saved = await patchProduct(p.id, { in_stock: !p.in_stock });
+    if (saved && !p.in_stock && !saved.in_stock) toastError(t.inventory_noStockToEnable);
   }
 
   async function toggleTracking(p: ProductRow) {
     await patchProduct(p.id, { track_inventory: !p.track_inventory });
   }
 
-  async function updateQty(p: ProductRow, qty: number) {
-    await patchProduct(p.id, { stock_qty: Math.max(0, qty) });
+  async function updateQty(p: ProductRow, qty: number): Promise<boolean> {
+    return (await patchProduct(p.id, { stock_qty: Math.max(0, qty) })) !== null;
   }
 
-  async function updateThreshold(p: ProductRow, threshold: number) {
-    await patchProduct(p.id, { low_stock_threshold: Math.max(1, threshold) });
+  async function updateThreshold(p: ProductRow, threshold: number): Promise<boolean> {
+    return (await patchProduct(p.id, { low_stock_threshold: Math.max(1, threshold) })) !== null;
   }
 
   const getStatus = (p: ProductRow) => {
@@ -183,10 +250,10 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
                         {p.track_inventory ? (
                           <div className="flex items-center gap-1">
                             <button onClick={() => updateQty(p, (p.stock_qty ?? 0) - 1)} className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition-colors text-sm font-bold">−</button>
-                            <input
-                              type="number" min="0"
-                              value={p.stock_qty ?? ''}
-                              onChange={e => updateQty(p, parseInt(e.target.value) || 0)}
+                            <CommitNumberInput
+                              min={0}
+                              value={p.stock_qty}
+                              onCommit={n => updateQty(p, n)}
                               className="w-12 text-center text-sm font-bold text-gray-900 border border-gray-200 rounded-lg py-1 focus:outline-hidden focus:border-gray-900"
                             />
                             <button onClick={() => updateQty(p, (p.stock_qty ?? 0) + 1)} className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition-colors text-sm font-bold">+</button>
@@ -245,7 +312,7 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
                       {p.track_inventory ? (
                         <div className="flex items-center gap-1">
                           <button onClick={() => updateQty(p, (p.stock_qty ?? 0) - 1)} className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition-colors text-sm font-bold">−</button>
-                          <input type="number" min="0" value={p.stock_qty ?? ''} onChange={e => updateQty(p, parseInt(e.target.value) || 0)} className="w-14 text-center text-sm font-bold text-gray-900 border border-gray-200 rounded-lg py-1 focus:outline-hidden focus:border-gray-900" />
+                          <CommitNumberInput min={0} value={p.stock_qty} onCommit={n => updateQty(p, n)} className="w-14 text-center text-sm font-bold text-gray-900 border border-gray-200 rounded-lg py-1 focus:outline-hidden focus:border-gray-900" />
                           <button onClick={() => updateQty(p, (p.stock_qty ?? 0) + 1)} className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition-colors text-sm font-bold">+</button>
                         </div>
                       ) : <span className="text-xs text-gray-400">—</span>}
@@ -253,7 +320,7 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
                     {/* Threshold */}
                     <div className="flex items-center justify-center">
                       {p.track_inventory ? (
-                        <input type="number" min="1" value={p.low_stock_threshold ?? 5} onChange={e => updateThreshold(p, parseInt(e.target.value) || 5)} className="w-16 text-center text-sm font-medium text-gray-900 border border-gray-200 rounded-lg py-1.5 focus:outline-hidden focus:border-gray-900" />
+                        <CommitNumberInput min={1} value={p.low_stock_threshold ?? 5} onCommit={n => updateThreshold(p, n)} className="w-16 text-center text-sm font-medium text-gray-900 border border-gray-200 rounded-lg py-1.5 focus:outline-hidden focus:border-gray-900" />
                       ) : <span className="text-xs text-gray-400">—</span>}
                     </div>
                     {/* Track toggle */}

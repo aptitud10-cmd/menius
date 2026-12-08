@@ -24,15 +24,21 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     }
 
     const supabase = await createClient();
-    const { error } = await supabase
+    // Se devuelve la fila tal como quedó: el trigger trg_update_stock_status
+    // puede cambiar in_stock (cantidad <= 0 → agotado; de 0 a > 0 → disponible),
+    // así que lo que se mandó no es necesariamente lo que se guardó.
+    const { data: product, error } = await supabase
       .from('products')
       .update(patch)
       .eq('id', params.id)
-      .eq('restaurant_id', tenant.restaurantId);
+      .eq('restaurant_id', tenant.restaurantId)
+      .select('id, in_stock, stock_qty, low_stock_threshold, track_inventory')
+      .maybeSingle();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!product) return NextResponse.json({ error: 'Producto no encontrado' }, { status: 404 });
     await revalidatePublicMenuForRestaurant(supabase, tenant.restaurantId);
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, product });
   } catch {
     return NextResponse.json({ error: 'Error interno' }, { status: 500 });
   }
