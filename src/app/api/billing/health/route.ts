@@ -2,6 +2,8 @@ export const dynamic = 'force-dynamic';
 
 import Stripe from 'stripe';
 import { NextRequest, NextResponse } from 'next/server';
+import { PRICE_REGIONS, regionPriceEnvName } from '@/lib/stripe-price-env';
+import { REGION_PRICES, stripeUnitAmount } from '@/lib/pricing-regions';
 
 export async function GET(request: NextRequest) {
   // This endpoint exposes Stripe key presence and config — restrict to internal use only.
@@ -32,6 +34,17 @@ export async function GET(request: NextRequest) {
   for (const v of priceVars) {
     const val = process.env[v] ?? '';
     checks[v] = val ? val.substring(0, 12) + '...' : 'MISSING';
+  }
+
+  // Prices de Pro por país. Opcionales: si faltan, esa región todavía no se
+  // cobra (el checkout responde "precio de tu país no activo"); si están, tienen
+  // que tener la moneda, el monto y el intervalo de pricing-regions.ts.
+  const regionalVars = PRICE_REGIONS.filter((r) => r !== 'us').flatMap((region) =>
+    (['monthly', 'annual'] as const).map((interval) => ({ region, interval, name: regionPriceEnvName(region, interval) })),
+  );
+  for (const { name } of regionalVars) {
+    const val = (process.env[name] ?? '').trim();
+    checks[name] = val ? val.substring(0, 12) + '...' : 'not set (region not billable yet)';
   }
 
   if (!key) {
@@ -70,6 +83,28 @@ export async function GET(request: NextRequest) {
           }
         } catch (e) {
           priceProblems.push(`${v}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }),
+    );
+
+    await Promise.all(
+      regionalVars.map(async ({ region, interval, name }) => {
+        const id = (process.env[name] ?? '').trim();
+        if (!id) return;
+        const expected = REGION_PRICES[region];
+        const expectedAmount = stripeUnitAmount(expected[interval], expected.currency);
+        const expectedInterval = interval === 'monthly' ? 'month' : 'year';
+        try {
+          const price = await stripe.prices.retrieve(id);
+          if (!price.active) priceProblems.push(`${name}: inactive`);
+          else if (!price.recurring) priceProblems.push(`${name}: one-time, not recurring`);
+          else if (price.livemode !== balance.livemode) priceProblems.push(`${name}: live/test mismatch`);
+          else if (price.currency !== expected.currency.toLowerCase()) priceProblems.push(`${name}: currency ${price.currency}, expected ${expected.currency.toLowerCase()}`);
+          else if (price.unit_amount !== expectedAmount) priceProblems.push(`${name}: unit_amount ${price.unit_amount}, expected ${expectedAmount}`);
+          else if (price.recurring.interval !== expectedInterval) priceProblems.push(`${name}: interval ${price.recurring.interval}, expected ${expectedInterval}`);
+          else checks[name] = `${id.substring(0, 12)}... OK ${expected[interval]} ${price.currency} /${price.recurring.interval}`;
+        } catch (e) {
+          priceProblems.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
         }
       }),
     );

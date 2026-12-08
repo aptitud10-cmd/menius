@@ -28,6 +28,8 @@ import {
   type BillingInterval,
 } from '@/lib/plans';
 import { PricingTable } from '@/components/shared/PricingTable';
+import { formatRegionAmount } from '@/lib/pricing-regions';
+import type { BillingPriceInfo } from '@/lib/billing/region-price';
 
 /* ─── Types ─── */
 
@@ -147,6 +149,8 @@ export default function BillingPage() {
   const INV_STATUS = getInvStatus(t);
   const searchParams = useSearchParams();
   const [sub, setSub] = useState<SubscriptionData | null>(null);
+  // Precio de Pro en la región del restaurante (moneda local, "+ IVA"): lo arma el servidor.
+  const [pricing, setPricing] = useState<BillingPriceInfo | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [usage, setUsage] = useState<UsageData | null>(null);
   const [commissions, setCommissions] = useState<{
@@ -190,6 +194,7 @@ export default function BillingPage() {
     ])
       .then(([subData, invData, usageData, commData]) => {
         setSub(subData.subscription ?? null);
+        setPricing(subData.pricing ?? null);
         setInvoices(invData.invoices ?? []);
         setUsage(usageData);
         setCommissions(commData ?? null);
@@ -336,9 +341,14 @@ export default function BillingPage() {
       : sub ? (STATUS_MAP[sub.status] ?? STATUS_MAP.incomplete) : null;
   const isTrialing = sub?.status === 'trialing';
   const isActive = sub?.status === 'active';
-  const billingInterval: BillingInterval = sub?.stripe_price_id
-    ? getIntervalByStripePrice(sub.stripe_price_id)
-    : 'monthly';
+  // El intervalo lo resuelve el servidor (los IDs de Price no llegan al navegador).
+  const billingInterval: BillingInterval = pricing?.interval
+    ?? (sub?.stripe_price_id ? getIntervalByStripePrice(sub.stripe_price_id) : 'monthly');
+  // Pro: monto y moneda de la región. Planes legacy (Starter/Business, plan 4%): USD.
+  const planPricing = resolvedId === 'pro' && pricing
+    ? { currency: pricing.currency, amounts: { monthly: pricing.monthly, annual: pricing.annual }, taxNote: pricing.taxNote }
+    : { currency: 'USD' as const, amounts: planInfo.price, taxNote: null };
+  const planTaxNote = planPricing.taxNote ? ` ${planPricing.taxNote[locale]}` : '';
   const daysLeft = sub?.trial_end
     ? Math.max(0, Math.ceil((new Date(sub.trial_end).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
     : 0;
@@ -448,14 +458,14 @@ export default function BillingPage() {
                   ) : (
                     <>
                       <span className="text-4xl font-extrabold text-gray-900 tracking-tight">
-                        ${planInfo.price[billingInterval]}
+                        {formatRegionAmount(planPricing.amounts[billingInterval], planPricing.currency, locale)}
                       </span>
                       <span className="text-gray-400 ml-1">
-                        /{billingInterval === 'annual' ? t.billing_perYear : t.billing_perMonth}
+                        /{billingInterval === 'annual' ? t.billing_perYear : t.billing_perMonth}{planTaxNote}
                       </span>
                       {billingInterval === 'annual' && (
                         <span className="ml-3 text-sm text-emerald-600 font-medium">
-                          ${Math.round(planInfo.price.annual / 12)}/{t.billing_monthEquiv}
+                          {formatRegionAmount(Math.round(planPricing.amounts.annual / 12), planPricing.currency, locale)}/{t.billing_monthEquiv}
                         </span>
                       )}
                     </>
@@ -598,7 +608,7 @@ export default function BillingPage() {
       {commissions?.isCommissionPlan && (() => {
         const paid = commissions.thisMonth.commissionAmount;
         const currency = (commissions.currency || 'USD').toUpperCase();
-        const isUSD = currency === 'USD';
+        const isUSD = currency === (pricing?.currency ?? 'USD');
 
         const fmtLocal = (n: number) =>
           new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-MX', {
@@ -608,18 +618,13 @@ export default function BillingPage() {
             maximumFractionDigits: 0,
           }).format(n);
 
-        const fmtUSD = (n: number) =>
-          new Intl.NumberFormat('en-US', {
-            style: 'currency',
-            currency: 'USD',
-            minimumFractionDigits: 0,
-            maximumFractionDigits: 0,
-          }).format(n);
+        // Pro se cobra en la moneda de la región del restaurante (USD, MXN, EUR…).
+        const planCurrency = pricing?.currency ?? 'USD';
+        const fmtUSD = (n: number) => formatRegionAmount(Math.round(n), planCurrency, locale);
 
-        // Plan prices are always in USD (Stripe billing). Savings math is only
-        // valid when the restaurant's commission currency is also USD. For all
-        // other currencies we show the plan price in USD and skip the arithmetic.
-        const PLAN_PRICES = { pro: PLANS.pro.price.monthly } as const;
+        // Savings math is only valid when the restaurant's commission currency is
+        // the same as the plan's. Otherwise show the plan price and skip the arithmetic.
+        const PLAN_PRICES = { pro: pricing?.monthly ?? PLANS.pro.price.monthly } as const;
         type UpsellPlan = keyof typeof PLAN_PRICES;
         const upsellPlans: UpsellPlan[] = ['pro'];
 
@@ -767,8 +772,8 @@ export default function BillingPage() {
                 {!isUSD && (
                   <p className="text-xs text-gray-400 mt-3 px-1">
                     {locale === 'en'
-                      ? `Plans are billed in USD via Stripe. Your commissions are in ${currency}.`
-                      : `Los planes se cobran en USD vía Stripe. Tus comisiones están en ${currency}.`}
+                      ? `Plans are billed in ${pricing?.currency ?? 'USD'} via Stripe. Your commissions are in ${currency}.`
+                      : `Los planes se cobran en ${pricing?.currency ?? 'USD'} vía Stripe. Tus comisiones están en ${currency}.`}
                   </p>
                 )}
                 {paid === 0 && (
@@ -1002,6 +1007,7 @@ export default function BillingPage() {
         </div>
         <PricingTable
           onSelect={handlePlanSelect}
+          regionPrice={pricing}
           currentPlan={isFreePlan ? 'free' : (resolvedId ?? undefined)}
           loading={actionLoading}
           hideFree={isActive && !isFreePlan}

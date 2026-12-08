@@ -10,6 +10,14 @@ import { getStripe } from '@/lib/stripe';
 import { captureError } from '@/lib/error-reporting';
 import { withRetry } from '@/lib/retry';
 import { changePlanSchema } from '@/lib/validations';
+import {
+  billingLocale,
+  currencyLockMessage,
+  isCurrencyLockError,
+  priceNotConfiguredMessage,
+  regionNotActiveMessage,
+  resolveProPriceForChange,
+} from '@/lib/billing/region-price';
 
 const logger = createLogger('billing-change-plan');
 
@@ -33,9 +41,6 @@ export async function POST(request: NextRequest) {
     // Un solo plan a la venta (Pro). Starter/Business siguen en el código pero no se contratan.
     if (!isSellablePlan(planId)) return NextResponse.json({ error: 'Plan no longer available' }, { status: 400 });
 
-    const priceId = plan.stripePriceId[interval];
-    if (!priceId) return NextResponse.json({ error: 'Price not configured' }, { status: 400 });
-
     const { data: subscription } = await supabase
       .from('subscriptions')
       .select('stripe_subscription_id, stripe_customer_id, plan_id, status')
@@ -46,9 +51,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'No active subscription to change' }, { status: 400 });
     }
 
-    const stripeSubId = subscription.stripe_subscription_id;
+    const { data: restaurant } = await supabase
+      .from('restaurants')
+      .select('country_code, locale')
+      .eq('id', tenant.restaurantId)
+      .maybeSingle();
+    const locale = billingLocale(restaurant?.locale);
 
-    logger.info('Changing plan', { from: subscription.plan_id, to: planId, interval });
+    const stripeSubId = subscription.stripe_subscription_id;
 
     const stripeSub = await withRetry(
       () => stripe.subscriptions.retrieve(stripeSubId),
@@ -59,18 +69,52 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Subscription has no items' }, { status: 400 });
     }
 
+    // Misma región que el Price actual (misma moneda): cambiar mensual↔anual no
+    // cambia el país del precio. Price legacy o desconocido → país del restaurante.
+    const resolved = resolveProPriceForChange(currentItem.price.id, restaurant?.country_code, interval);
+    if (!resolved.ok) {
+      logger.error('Pro price not configured for region', {
+        planId, interval, region: resolved.region, reason: resolved.reason, restaurantId: tenant.restaurantId,
+      });
+      captureError(new Error(`Pro price not configured for region ${resolved.region} (${interval})`), {
+        route: '/api/billing/change-plan',
+        restaurantId: tenant.restaurantId,
+        region: resolved.region,
+        reason: resolved.reason,
+      });
+      return resolved.reason === 'region_not_configured'
+        ? NextResponse.json({ error: regionNotActiveMessage(locale), code: 'region_price_not_active' }, { status: 409 })
+        : NextResponse.json({ error: priceNotConfiguredMessage(locale), code: 'price_not_configured' }, { status: 400 });
+    }
+    const priceId = resolved.priceId;
+
+    logger.info('Changing plan', { from: subscription.plan_id, to: planId, interval, region: resolved.region });
+
     if (currentItem.price.id === priceId) {
       return NextResponse.json({ error: 'Already on this plan' }, { status: 400 });
     }
 
-    await withRetry(
-      () => stripe.subscriptions.update(stripeSubId, {
-        items: [{ id: currentItem.id, price: priceId }],
-        proration_behavior: 'create_prorations',
-        metadata: { ...stripeSub.metadata, plan_id: planId },
-      }),
-      { context: 'update-subscription' },
-    );
+    try {
+      await withRetry(
+        () => stripe.subscriptions.update(stripeSubId, {
+          items: [{ id: currentItem.id, price: priceId }],
+          proration_behavior: 'create_prorations',
+          metadata: { ...stripeSub.metadata, plan_id: planId },
+        }),
+        { context: 'update-subscription' },
+      );
+    } catch (err: unknown) {
+      // Pasar una suscripción a un Price en otra moneda: Stripe lo bloquea.
+      if (isCurrencyLockError(err)) {
+        logger.error('Stripe currency lock on plan change', { restaurantId: tenant.restaurantId, region: resolved.region });
+        captureError(err, { route: '/api/billing/change-plan', restaurantId: tenant.restaurantId, region: resolved.region });
+        return NextResponse.json(
+          { error: currencyLockMessage(locale, resolved.region), code: 'currency_locked' },
+          { status: 409 },
+        );
+      }
+      throw err;
+    }
 
     // Admin client: owners only have SELECT on subscriptions.
     const { error: dbError } = await createAdminClient()

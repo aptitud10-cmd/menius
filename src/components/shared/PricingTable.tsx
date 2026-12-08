@@ -5,6 +5,10 @@ import { Check, X, Loader2 } from 'lucide-react';
 import { PLANS, SELLABLE_PLAN_IDS, type PlanId, type BillingInterval } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
+import { formatRegionAmount, type RegionPrice } from '@/lib/pricing-regions';
+
+/** Precio de Pro en la región del restaurante (viene de /api/billing/subscription). */
+export type PricingTableRegionPrice = Pick<RegionPrice, 'currency' | 'monthly' | 'annual' | 'taxNote'>;
 
 interface PricingTableProps {
   onSelect: (planId: PlanId, interval: BillingInterval) => void;
@@ -13,17 +17,19 @@ interface PricingTableProps {
   compact?: boolean;
   /** Hide the FREE column (e.g. when shown separately on the landing page) */
   hideFree?: boolean;
+  /** Precio de Pro del país del restaurante; sin él, el de EE. UU. (USD). */
+  regionPrice?: PricingTableRegionPrice | null;
 }
 
 const ALL_PLAN_ORDER: PlanId[] = ['free', ...SELLABLE_PLAN_IDS];
 const PLAN_RANK: Record<PlanId, number> = { free: -1, starter: 0, pro: 1, business: 2 };
 
-export function PricingTable({ onSelect, currentPlan, loading, compact, hideFree }: PricingTableProps) {
+export function PricingTable({ onSelect, currentPlan, loading, compact, hideFree, regionPrice }: PricingTableProps) {
   const PLAN_ORDER = hideFree ? ALL_PLAN_ORDER.filter((p) => p !== 'free') : ALL_PLAN_ORDER;
   const { locale } = useDashboardLocale();
   const [interval, setInterval] = useState<BillingInterval>('annual');
 
-  const { monthly: m, annual: a } = PLANS.pro.price;
+  const { monthly: m, annual: a } = regionPrice ?? PLANS.pro.price;
   const annualSavings = Math.round(((m * 12 - a) / (m * 12)) * 100);
 
   return (
@@ -79,7 +85,11 @@ export function PricingTable({ onSelect, currentPlan, loading, compact, hideFree
           const isFree = !!plan.isFree;
           const isBusiness = id === 'business';
           const isCurrent = currentPlan === id;
-          const price = plan.price[interval];
+          // Pro usa el precio de la región (moneda local + impuestos); los demás, USD.
+          const regional = id === 'pro' && regionPrice ? regionPrice : null;
+          const price = regional ? regional[interval] : plan.price[interval];
+          const currency = regional?.currency ?? 'USD';
+          const taxNote = regional?.taxNote ? ` ${regional.taxNote[locale]}` : '';
           const monthlyEquiv = interval === 'annual' && !isFree ? Math.round(price / 12) : price;
 
           return (
@@ -148,14 +158,14 @@ export function PricingTable({ onSelect, currentPlan, loading, compact, hideFree
                       'text-4xl font-extrabold tracking-tight',
                       isBusiness ? 'text-white' : 'text-gray-900',
                     )}>
-                      {isFree ? (locale === 'en' ? 'Free' : 'Gratis') : `$${monthlyEquiv}`}
+                      {isFree ? (locale === 'en' ? 'Free' : 'Gratis') : formatRegionAmount(monthlyEquiv, currency, locale)}
                     </span>
                     {!isFree && (
                       <span className={cn(
                         'text-sm',
                         isBusiness ? 'text-gray-400' : 'text-gray-500',
                       )}>
-                        /{locale === 'en' ? 'mo' : 'mes'}
+                        /{locale === 'en' ? 'mo' : 'mes'}{taxNote}
                       </span>
                     )}
                   </div>
@@ -164,7 +174,7 @@ export function PricingTable({ onSelect, currentPlan, loading, compact, hideFree
                       'text-xs mt-1',
                       isBusiness ? 'text-gray-500' : 'text-gray-400',
                     )}>
-                      ${price}/{locale === 'en' ? 'yr — billed annually' : 'año — facturado anualmente'}
+                      {formatRegionAmount(price, currency, locale)}/{locale === 'en' ? 'yr — billed annually' : 'año — facturado anualmente'}{taxNote}
                     </p>
                   )}
                   {isFree && (

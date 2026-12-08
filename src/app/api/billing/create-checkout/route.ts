@@ -10,6 +10,15 @@ import { getStripe } from '@/lib/stripe';
 import { captureError } from '@/lib/error-reporting';
 import { withRetry } from '@/lib/retry';
 import { createCheckoutSchema } from '@/lib/validations';
+import {
+  billingLocale,
+  currencyLockMessage,
+  isCurrencyLockError,
+  priceNotConfiguredMessage,
+  regionNotActiveMessage,
+  resolveProPrice,
+} from '@/lib/billing/region-price';
+import type { PriceRegion } from '@/lib/pricing-regions';
 
 const logger = createLogger('billing-checkout');
 
@@ -38,29 +47,53 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Ese plan ya no está disponible' }, { status: 400 });
     }
 
-    const priceId = plan.stripePriceId[interval];
-    if (!priceId) {
-      logger.error('Price ID is empty', { planId, interval });
-      return NextResponse.json({ error: 'Precio no configurado para este plan' }, { status: 400 });
-    }
-
-    logger.info('Creating checkout', { planId, interval, priceId: priceId.substring(0, 12) + '...' });
-
     const { data: subscription } = await supabase
       .from('subscriptions')
       .select('stripe_customer_id, stripe_subscription_id, trial_end, status')
       .eq('restaurant_id', tenant.restaurantId)
       .maybeSingle();
 
+    const { data: restaurant } = await supabase
+      .from('restaurants')
+      .select('name, country_code, locale')
+      .eq('id', tenant.restaurantId)
+      .maybeSingle();
+    const locale = billingLocale(restaurant?.locale);
+
+    const isLiveSubscription =
+      subscription?.stripe_subscription_id &&
+      (subscription.status === 'active' || subscription.status === 'trialing' || subscription.status === 'past_due');
+
+    // Precio por el país del RESTAURANTE (nunca la IP). Con suscripción viva no
+    // se cobra nada acá: se abre el portal (más abajo), así que no hace falta Price.
+    let priceId = '';
+    let priceRegion: PriceRegion = 'us';
+    if (!isLiveSubscription) {
+      const resolved = resolveProPrice(restaurant?.country_code, interval);
+      priceRegion = resolved.region;
+      if (!resolved.ok) {
+        // Nunca caer a USD 149 en silencio para un restaurante de otra región.
+        logger.error('Pro price not configured for region', {
+          planId, interval, region: resolved.region, reason: resolved.reason, restaurantId: tenant.restaurantId,
+        });
+        captureError(new Error(`Pro price not configured for region ${resolved.region} (${interval})`), {
+          route: '/api/billing/create-checkout',
+          restaurantId: tenant.restaurantId,
+          region: resolved.region,
+          reason: resolved.reason,
+        });
+        return resolved.reason === 'region_not_configured'
+          ? NextResponse.json({ error: regionNotActiveMessage(locale), code: 'region_price_not_active' }, { status: 409 })
+          : NextResponse.json({ error: priceNotConfiguredMessage(locale), code: 'price_not_configured' }, { status: 400 });
+      }
+      priceId = resolved.priceId;
+      logger.info('Creating checkout', { planId, interval, region: resolved.region, priceId: priceId.substring(0, 12) + '...' });
+    }
+
     let customerId = subscription?.stripe_customer_id;
+    const isNewCustomer = !customerId;
 
     if (!customerId) {
-      const { data: restaurant } = await supabase
-        .from('restaurants')
-        .select('name')
-        .eq('id', tenant.restaurantId)
-        .maybeSingle();
-
       logger.info('Creating Stripe customer');
       const userEmail = (await supabase.auth.getUser()).data.user?.email;
       const customer = await withRetry(
@@ -128,10 +161,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `APP_URL inválida: ${appUrl}` }, { status: 500 });
     }
 
-    const isLiveSubscription =
-      subscription?.stripe_subscription_id &&
-      (subscription.status === 'active' || subscription.status === 'trialing' || subscription.status === 'past_due');
-
     if (isLiveSubscription) {
       logger.info('Redirecting to billing portal');
       const portalSession = await withRetry(
@@ -147,32 +176,64 @@ export async function POST(request: NextRequest) {
       subscription?.trial_end &&
       new Date(subscription.trial_end) > new Date();
 
-    logger.info('Creating checkout session', { customerId, hasValidTrial });
-    const session = await withRetry(
-      () => stripe.checkout.sessions.create({
-        customer: customerId!,
-        payment_method_types: ['card'],
-        // Require a card even when the subscription starts with a trial.
-        // Without this, Stripe skips card collection for trials and customers
-        // simply vanish at trial_end with no payment method on file — the root
-        // cause of the ~4% trial→paid conversion. With 'always', the card is
-        // captured up front and the first charge fires automatically at trial_end
-        // unless the customer cancels.
-        payment_method_collection: 'always',
-        line_items: [{ price: priceId, quantity: 1 }],
-        mode: 'subscription',
-        success_url: `${appUrl}/app/billing?checkout=success`,
-        cancel_url: `${appUrl}/app/billing?checkout=cancel`,
-        subscription_data: {
-          ...(hasValidTrial
-            ? { trial_end: Math.floor(new Date(subscription!.trial_end!).getTime() / 1000) }
+    logger.info('Creating checkout session', { customerId, hasValidTrial, region: priceRegion });
+    let session;
+    try {
+      session = await withRetry(
+        () => stripe.checkout.sessions.create({
+          customer: customerId!,
+          // Datos fiscales del restaurante (NIF-IVA, VAT, RFC, NIT, RUT) y dirección
+          // completa: los pide la factura de Stripe y los va a necesitar Stripe Tax.
+          // customer_update guarda nombre y dirección en el Customer (Stripe lo exige
+          // para tax_id_collection cuando el Customer ya existe).
+          // automatic_tax NO se activa todavía: falta la consulta al contador sobre
+          // dónde registrarse (informe precios-por-pais.md, sección 5.3).
+          // Solo fuera de EE. UU.: el checkout de EE. UU. sigue igual que antes
+          // (sin pasos extra en el único mercado que hoy vende).
+          ...(priceRegion !== 'us'
+            ? {
+                tax_id_collection: { enabled: true },
+                billing_address_collection: 'required' as const,
+                customer_update: { address: 'auto' as const, name: 'auto' as const },
+              }
             : {}),
+          payment_method_types: ['card'],
+          // Require a card even when the subscription starts with a trial.
+          // Without this, Stripe skips card collection for trials and customers
+          // simply vanish at trial_end with no payment method on file — the root
+          // cause of the ~4% trial→paid conversion. With 'always', the card is
+          // captured up front and the first charge fires automatically at trial_end
+          // unless the customer cancels.
+          payment_method_collection: 'always',
+          line_items: [{ price: priceId, quantity: 1 }],
+          mode: 'subscription',
+          success_url: `${appUrl}/app/billing?checkout=success`,
+          cancel_url: `${appUrl}/app/billing?checkout=cancel`,
+          subscription_data: {
+            ...(hasValidTrial
+              ? { trial_end: Math.floor(new Date(subscription!.trial_end!).getTime() / 1000) }
+              : {}),
+            metadata: { restaurant_id: tenant.restaurantId, plan_id: planId },
+          },
           metadata: { restaurant_id: tenant.restaurantId, plan_id: planId },
-        },
-        metadata: { restaurant_id: tenant.restaurantId, plan_id: planId },
-      }),
-      { context: 'create-checkout-session' },
-    );
+        }),
+        { context: 'create-checkout-session' },
+      );
+    } catch (err: unknown) {
+      // Customer que ya pagó en otra moneda (p. ej. USD 149) y ahora le toca MXN:
+      // Stripe lo bloquea. Mensaje claro en vez del 500 genérico.
+      if (isCurrencyLockError(err)) {
+        logger.error('Stripe currency lock on checkout', {
+          restaurantId: tenant.restaurantId, customerId, region: priceRegion, isNewCustomer,
+        });
+        captureError(err, { route: '/api/billing/create-checkout', restaurantId: tenant.restaurantId, region: priceRegion });
+        return NextResponse.json(
+          { error: currencyLockMessage(locale, priceRegion), code: 'currency_locked' },
+          { status: 409 },
+        );
+      }
+      throw err;
+    }
 
     return NextResponse.json({ url: session.url });
   } catch (err: unknown) {

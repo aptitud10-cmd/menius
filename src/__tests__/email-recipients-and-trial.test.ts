@@ -53,10 +53,11 @@ describe('aviso de fin de prueba', () => {
     const { trialChargeNotice: notice149 } = await import('@/lib/billing/trial-charge');
     const notice = notice149('2026-12-01T15:00:00Z', 'price_pro_m', false, 'America/New_York');
     vi.unstubAllEnvs();
-    expect(notice.amountLabel).toBe('$149/mes');
+    // En español nunca "$" a secas: US$ (en LatAm "$" es peso).
+    expect(notice.amountLabel).toBe('US$149/mes');
     expect(notice.chargeDateLabel).toMatch(/1 de diciembre/);
     const html = buildTrialEndingEmail({ ownerName: 'Buccaneer', restaurantName: 'Buccaneer', daysLeft: 3, billingUrl: 'https://menius.app/app/billing', locale: 'es', subscribed: notice });
-    expect(html).toContain('$149/mes');
+    expect(html).toContain('US$149/mes');
     expect(html).not.toMatch(/Suscríbete|plan Gratis/);
   });
 
@@ -67,5 +68,44 @@ describe('aviso de fin de prueba', () => {
   it('quien no se suscribió sigue recibiendo el email de siempre', () => {
     const html = buildTrialEndingEmail({ ownerName: 'X', restaurantName: 'X', daysLeft: 3, billingUrl: 'u', locale: 'es' });
     expect(html).toContain('Suscribirme a Pro');
+  });
+});
+
+describe('aviso de fin de prueba: precio de la región del restaurante', () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('suscrito con el Price de México: monto en MXN con "+ IVA"', () => {
+    vi.stubEnv('STRIPE_PRICE_PRO_MX_MONTHLY', 'price_mx_m');
+    vi.stubEnv('STRIPE_PRICE_PRO_MX_ANNUAL', 'price_mx_a');
+    expect(trialChargeNotice('2026-12-01T15:00:00Z', 'price_mx_m', false).amountLabel).toBe('MXN 1490/mes + IVA');
+    expect(trialChargeNotice('2026-12-01T15:00:00Z', 'price_mx_a', false).amountLabel).toBe('MXN 14.900/año + IVA');
+  });
+
+  it('suscrito con el anual de Europa, en inglés', () => {
+    vi.stubEnv('STRIPE_PRICE_PRO_EU_ANNUAL', 'price_eu_a');
+    expect(trialChargeNotice('2026-12-01T15:00:00Z', 'price_eu_a', true).amountLabel).toBe('990 €/yr + VAT');
+  });
+
+  it('no suscrito: la pista del plan muestra el precio de su país', () => {
+    const mx = buildTrialEndingEmail({ ownerName: 'X', restaurantName: 'X', daysLeft: 3, billingUrl: 'u', locale: 'es', priceRegion: 'mx' });
+    expect(mx).toContain('Plan Pro · MXN 1490/mes o MXN 14.900/año + IVA');
+    const co = buildTrialEndingEmail({ ownerName: 'X', restaurantName: 'X', daysLeft: 3, billingUrl: 'u', locale: 'es', priceRegion: 'co' });
+    expect(co).toContain('COP 279.000/mes o COP 2.790.000/año + IVA si corresponde');
+  });
+
+  it('sin región: EE. UU., y en español con US$ (nunca "$149" a secas)', () => {
+    const html = buildTrialEndingEmail({ ownerName: 'X', restaurantName: 'X', daysLeft: 3, billingUrl: 'u', locale: 'es' });
+    expect(html).toContain('Plan Pro · US$149/mes o US$1490/año');
+    expect(html).not.toMatch(/(^|[^S])\$149/);
+    const en = buildTrialEndingEmail({ ownerName: 'X', restaurantName: 'X', daysLeft: 3, billingUrl: 'u', locale: 'en' });
+    expect(en).toContain('Pro plan · $149/mo or $1,490/yr');
+  });
+
+  it('email de retención (admin): precio de la región, sin "$149" a secas', async () => {
+    const { buildTrialEndingEmail: buildRetention } = await import('@/lib/notifications/retention-emails');
+    const html = buildRetention({ ownerName: 'Ana', restaurantName: 'X', trialEndDate: '1 dic', dashboardUrl: 'u', pricingUrl: 'u', supportUrl: 'u', priceRegion: 'latam_d' });
+    expect(html).toContain('PRO US$49/mes o US$490/año');
+    expect(html).toContain('Continuar con Pro — US$49/mes');
+    expect(html).not.toMatch(/(^|[^S])\$149/);
   });
 });

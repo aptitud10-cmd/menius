@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { getTenant } from '@/lib/auth/get-tenant';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createLogger } from '@/lib/logger';
+import { billingPriceInfo } from '@/lib/billing/region-price';
 
 const logger = createLogger('billing-subscription');
 
@@ -24,8 +25,20 @@ export async function GET() {
       logger.error('Query failed', { error: error.message });
     }
 
+    // Precio de Pro para mostrar en Facturación (moneda y monto de la región).
+    // Se arma acá porque el cliente no ve los IDs de Price (variables de servidor).
+    const { data: restCountry } = await db
+      .from('restaurants')
+      .select('country_code')
+      .eq('id', tenant.restaurantId)
+      .maybeSingle();
+    const pricing = billingPriceInfo(
+      (subscription?.stripe_price_id as string | null | undefined) ?? null,
+      restCountry?.country_code ?? null,
+    );
+
     if (subscription) {
-      return NextResponse.json({ subscription });
+      return NextResponse.json({ subscription, pricing });
     }
 
     logger.warn('No subscription found — attempting auto-repair', { restaurantId: tenant.restaurantId });
@@ -38,7 +51,7 @@ export async function GET() {
 
     if (!restaurant) {
       console.error('[billing/subscription] Restaurant not found:', tenant.restaurantId);
-      return NextResponse.json({ subscription: null });
+      return NextResponse.json({ subscription: null, pricing });
     }
 
     const payload = {
@@ -69,11 +82,11 @@ export async function GET() {
       }
 
       if (inserted) {
-        return NextResponse.json({ subscription: inserted });
+        return NextResponse.json({ subscription: inserted, pricing });
       }
     }
 
-    return NextResponse.json({ subscription: repaired ?? null });
+    return NextResponse.json({ subscription: repaired ?? null, pricing });
   } catch (err) {
     logger.error('Unexpected error', { error: err instanceof Error ? err.message : String(err) });
     return NextResponse.json({ error: 'Error interno' }, { status: 500 });

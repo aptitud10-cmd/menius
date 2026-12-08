@@ -2,6 +2,10 @@
 // MENIUS — Subscription Plans Configuration
 // ============================================================
 
+// Sin dependencias: pricing-regions.ts importa PLANS, así que este archivo no
+// puede importar pricing-regions (ciclo).
+import { findRegionalPrice } from '@/lib/stripe-price-env';
+
 export type PlanId = 'free' | 'starter' | 'pro' | 'business';
 export type BillingInterval = 'monthly' | 'annual';
 
@@ -286,6 +290,9 @@ export function getPlanByStripePrice(priceId: string): PlanConfig | null {
       return plan;
     }
   }
+  // Prices de Pro por país (MXN, EUR, USD 79…): sin esto una suscripción
+  // regional no activaría Pro en el webhook ni en la reconciliación.
+  if (findRegionalPrice(priceId)) return PLANS.pro;
   return null;
 }
 
@@ -293,7 +300,7 @@ export function getIntervalByStripePrice(priceId: string): BillingInterval {
   for (const plan of Object.values(PLANS)) {
     if (plan.stripePriceId.annual === priceId) return 'annual';
   }
-  return 'monthly';
+  return findRegionalPrice(priceId)?.interval ?? 'monthly';
 }
 
 export function isWithinLimit(value: number, limit: number): boolean {

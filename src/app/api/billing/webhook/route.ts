@@ -12,6 +12,7 @@ import {
   unixToIso,
 } from "@/lib/stripe";
 import { captureError } from "@/lib/error-reporting";
+import { flagPriceArbitrage } from "@/lib/billing/price-arbitrage";
 import { createDashboardNotification } from "@/lib/notifications/dashboard-notifications";
 import { sendTelegramAlert } from "@/lib/notifications/telegram";
 
@@ -278,6 +279,38 @@ export async function POST(request: NextRequest) {
             status,
             { plan_id: plan?.id, interval },
           );
+
+          // Arbitraje: precio de LatAm (niveles C/D) pagado con tarjeta de EE. UU.
+          // Solo se avisa para revisión manual; el cobro sigue. Se mira al crear la
+          // suscripción y cuando cambian el Price o la tarjeta (previous_attributes),
+          // no en cada update. Nunca tira el webhook.
+          const previousAttributes =
+            (event.data as { previous_attributes?: Record<string, unknown> })
+              .previous_attributes ?? {};
+          if (
+            priceId &&
+            (event.type === "customer.subscription.created" ||
+              "items" in previousAttributes ||
+              "default_payment_method" in previousAttributes)
+          ) {
+            await flagPriceArbitrage({
+              stripe,
+              subscriptionId: sub.id as string,
+              priceId,
+              defaultPaymentMethod: sub.default_payment_method as unknown,
+              restaurantId: resolvedId,
+              lookupRestaurant: async (id) => {
+                const { data } = await supabase
+                  .from("restaurants")
+                  .select("name, slug, country_code")
+                  .eq("id", id)
+                  .maybeSingle();
+                return data;
+              },
+              audit: (meta) =>
+                auditLog(resolvedId, "price_arbitrage_review", previousStatus, status, meta),
+            });
+          }
 
           // In-app notification for plan changes
           if (resolvedId && plan && previousStatus !== status) {
@@ -634,3 +667,4 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Webhook error" }, { status: 500 });
   }
 }
+

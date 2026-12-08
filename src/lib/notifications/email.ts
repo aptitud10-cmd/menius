@@ -12,6 +12,7 @@
 
 import { createLogger, maskEmail } from "@/lib/logger";
 import { captureError } from "@/lib/error-reporting";
+import { regionPlanPriceLine, type PriceRegion } from "@/lib/pricing-regions";
 
 const logger = createLogger("email");
 
@@ -660,9 +661,12 @@ export function buildTrialEndingEmail(params: {
    * no se le pide "suscríbete", se le avisa cuándo y cuánto se cobra.
    */
   subscribed?: { chargeDateLabel: string; amountLabel: string };
+  /** Región de precio del restaurante (regionForCountry(country_code)); sin ella, la de EE. UU. */
+  priceRegion?: PriceRegion;
 }): string {
-  const { ownerName, restaurantName, daysLeft, billingUrl, locale, subscribed } = params;
+  const { ownerName, restaurantName, daysLeft, billingUrl, locale, subscribed, priceRegion } = params;
   const en = locale === "en";
+  const planPriceLine = regionPlanPriceLine(priceRegion ?? "us", en ? "en" : "es");
   if (subscribed) return buildTrialEndingSubscribedEmail({ ownerName, restaurantName, billingUrl, en, ...subscribed });
 
   const urgent = daysLeft <= 1;
@@ -719,7 +723,7 @@ export function buildTrialEndingEmail(params: {
     <tr>
       <td style="background-color:#f9fafb;border-radius:12px;padding:16px 20px;text-align:center;">
         <p style="margin:0;font-size:13px;font-weight:700;color:#111827;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-          ${en ? "Pro plan · $149/mo or $1,490/yr" : "Plan Pro · $149/mes o $1,490/año"}
+          ${en ? "Pro plan" : "Plan Pro"} · ${planPriceLine}
         </p>
         <p style="margin:4px 0 0;font-size:12px;color:#6b7280;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
           ${en ? "Pickup & delivery · Online payments (0% MENIUS commission) · Analytics · Up to 5 users" : "Pickup y delivery · Pagos online (0% de comisión de MENIUS) · Analytics · Hasta 5 usuarios"}

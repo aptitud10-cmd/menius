@@ -50,6 +50,30 @@ const RECOMMENDED = [
 ] as const;
 
 /**
+ * Optional: Stripe Price IDs of the Pro plan per country region
+ * (src/lib/pricing-regions.ts). Missing ones are NOT an error and are not
+ * warned about: that region simply isn't billable yet, and checkout answers
+ * "the price for your country isn't active" instead of charging USD 149.
+ * Same names as regionPriceEnvName() — a test keeps both in sync.
+ */
+export const OPTIONAL_REGIONAL_PRICE_VARS = [
+  'STRIPE_PRICE_PRO_EU_MONTHLY',
+  'STRIPE_PRICE_PRO_EU_ANNUAL',
+  'STRIPE_PRICE_PRO_UK_MONTHLY',
+  'STRIPE_PRICE_PRO_UK_ANNUAL',
+  'STRIPE_PRICE_PRO_MX_MONTHLY',
+  'STRIPE_PRICE_PRO_MX_ANNUAL',
+  'STRIPE_PRICE_PRO_CO_MONTHLY',
+  'STRIPE_PRICE_PRO_CO_ANNUAL',
+  'STRIPE_PRICE_PRO_CL_MONTHLY',
+  'STRIPE_PRICE_PRO_CL_ANNUAL',
+  'STRIPE_PRICE_PRO_LATAM_MONTHLY',
+  'STRIPE_PRICE_PRO_LATAM_ANNUAL',
+  'STRIPE_PRICE_PRO_LATAM_D_MONTHLY',
+  'STRIPE_PRICE_PRO_LATAM_D_ANNUAL',
+] as const;
+
+/**
  * Safe to call at module load time — only warns, never throws.
  * Real enforcement happens in requireEnv() at request time.
  */

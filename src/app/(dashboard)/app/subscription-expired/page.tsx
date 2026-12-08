@@ -1,16 +1,25 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Shield, LogOut } from 'lucide-react';
 import { logout } from '@/lib/actions/auth';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
-import { PricingTable } from '@/components/shared/PricingTable';
+import { PricingTable, type PricingTableRegionPrice } from '@/components/shared/PricingTable';
 import type { PlanId, BillingInterval } from '@/lib/plans';
 
 export default function SubscriptionExpiredPage() {
   const { t } = useDashboardLocale();
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Precio de Pro del país del restaurante (MXN, EUR, USD 79…); sin respuesta, el de EE. UU.
+  const [regionPrice, setRegionPrice] = useState<PricingTableRegionPrice | null>(null);
+
+  useEffect(() => {
+    fetch('/api/billing/subscription')
+      .then((r) => r.json())
+      .then((data: { pricing?: PricingTableRegionPrice | null }) => setRegionPrice(data.pricing ?? null))
+      .catch(() => {});
+  }, []);
 
   const handleSelect = async (planId: PlanId, interval: BillingInterval) => {
     setLoading(planId);
@@ -58,7 +67,7 @@ export default function SubscriptionExpiredPage() {
         )}
 
         {/* Plans */}
-        <PricingTable onSelect={handleSelect} loading={loading} />
+        <PricingTable onSelect={handleSelect} loading={loading} regionPrice={regionPrice} />
 
         {/* Footer */}
         <div className="text-center mt-10">

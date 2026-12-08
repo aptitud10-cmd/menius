@@ -5,6 +5,7 @@ import { verifyAdmin } from '@/lib/auth/verify-admin';
 import { sendEmail } from '@/lib/notifications/email';
 import { buildTrialEndingEmail, buildEngagementEmail, buildOnboardingGuideEmail } from '@/lib/notifications/retention-emails';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { regionForCountry } from '@/lib/pricing-regions';
 import { ownerListUnsubscribeHeaders, ownerMarketingOff, withOwnerMarketingFooter } from '@/lib/marketing/owner-marketing';
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app';
@@ -41,7 +42,16 @@ export async function POST(request: NextRequest) {
   let headers: Record<string, string> | undefined;
 
   if (type === 'trial_ending') {
+    // Precio de Pro del país del restaurante (MXN, EUR, USD 79…), no siempre US$149.
+    const { data: restCountry } = restaurantSlug
+      ? await createAdminClient()
+          .from('restaurants')
+          .select('country_code')
+          .eq('slug', restaurantSlug)
+          .maybeSingle()
+      : { data: null };
     html = buildTrialEndingEmail({
+      priceRegion: regionForCountry(restCountry?.country_code ?? null),
       ownerName,
       restaurantName,
       trialEndDate: trialEndDate ?? 'próximamente',

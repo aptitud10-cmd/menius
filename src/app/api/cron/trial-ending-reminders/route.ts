@@ -6,6 +6,7 @@ import { sendEmail, buildTrialEndingEmail } from "@/lib/notifications/email";
 import { createLogger } from "@/lib/logger";
 import { withRestaurants } from "@/lib/billing/with-restaurants";
 import { trialChargeNotice } from "@/lib/billing/trial-charge";
+import { regionForCountry } from "@/lib/pricing-regions";
 
 const logger = createLogger("cron:trial-ending-reminders", { report: true });
 
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
     const { rows: subs, error: restError } = await withRestaurants(
       adminDb,
       rawSubs ?? [],
-      "name, slug, locale, notification_email, timezone",
+      "name, slug, locale, notification_email, timezone, country_code",
     );
     if (restError) {
       logger.error("Failed to fetch restaurants for trial reminders", { error: restError });
@@ -97,6 +98,7 @@ export async function GET(request: NextRequest) {
             locale: string;
             notification_email: string;
             timezone: string | null;
+            country_code: string | null;
           };
           const en = rest.locale === "en";
           // Real remaining days, not a hardcoded 3. The window now spans up to
@@ -130,6 +132,7 @@ export async function GET(request: NextRequest) {
               billingUrl,
               locale: rest.locale,
               subscribed,
+              priceRegion: regionForCountry(rest.country_code),
             }),
           }).then(async (ok) => {
             // sendEmail NEVER rejects — it returns a boolean. Stamping
