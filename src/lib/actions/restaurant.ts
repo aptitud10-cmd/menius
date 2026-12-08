@@ -1928,7 +1928,9 @@ export async function updateTable(id: string, newName: string) {
 
   if (error) return { error: error.message };
   revalidatePath("/app/tables");
-  return { success: true };
+  // El cliente necesita el QR nuevo: si se queda con el viejo, la tarjeta que
+  // descarga apunta a ?table=<nombre viejo>.
+  return { success: true, name, qr_code_value: qrValue };
 }
 
 const VALID_TABLE_STATUSES = ["available", "occupied", "reserved"] as const;

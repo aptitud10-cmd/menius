@@ -126,11 +126,27 @@ export function TablesManager({
   };
 
   const handleEdit = (id: string, newName: string) => {
+    const current = tables.find((tb) => tb.id === id);
+    if (!current || current.name === newName) return;
+    // Un QR viejo sigue abriendo el menú, pero /api/orders busca la mesa por
+    // nombre: el pedido entra con el nombre viejo y sin table_id.
+    if (
+      !confirm(
+        t.tables_renameConfirm
+          .replace("{new}", newName)
+          .replace("{old}", current.name),
+      )
+    )
+      return;
     startTransition(async () => {
       const result = await updateTable(id, newName);
       if (result.error) return;
+      const { name: savedName, qr_code_value: savedQr } = result;
+      if (!savedName || !savedQr) return;
       setTables((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, name: newName } : t)),
+        prev.map((tb) =>
+          tb.id === id ? { ...tb, name: savedName, qr_code_value: savedQr } : tb,
+        ),
       );
     });
   };
@@ -519,7 +535,10 @@ function QRTableCard({
                 </span>
               )}
               <button
-                onClick={() => setEditing(true)}
+                onClick={() => {
+                  setEditName(table.name);
+                  setEditing(true);
+                }}
                 aria-label="Editar mesa"
                 className="p-1 rounded-lg hover:bg-white/20 active:bg-white/30 transition-colors md:opacity-60 md:group-hover:opacity-100"
               >
