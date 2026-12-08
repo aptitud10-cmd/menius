@@ -108,7 +108,8 @@ export interface LandingV3Copy {
     lead: Rich;
     pctQ: string;
     cta: string;
-    call: string;
+    /** Link secundario del hero: la demo en vivo. */
+    demo: string;
     fine: string;
     photoAlt: string;
     caption: string;
@@ -334,7 +335,7 @@ const en: LandingV3Copy = {
     ],
     pctQ: 'What does your delivery app charge you?',
     cta: `Try Pro free for ${TRIAL_DAYS} days`,
-    call: 'Or call us:',
+    demo: 'See the live demo',
     fine: 'No card, no printer. Try it with the phone or computer you already have.',
     photoAlt: 'A tablet on a stand at a restaurant counter showing a new delivery order in the MENIUS Counter, next to a receipt printer printing order 042.',
     caption: 'The tablet rings with the order; when you accept, the ticket prints at your counter. Illustrative photo: the screen and the ticket are real MENIUS.',
@@ -696,7 +697,7 @@ const es: LandingV3Copy = {
     ],
     pctQ: '¿Cuánto te cobra tu app de delivery?',
     cta: `Prueba Pro gratis ${TRIAL_DAYS} días`,
-    call: 'O llámanos:',
+    demo: 'Ver la demo en vivo',
     fine: 'Sin tarjeta y sin impresora. Pruébalo con el celular o la computadora que ya tienes.',
     photoAlt: 'Una tablet en su soporte sobre el mostrador de un restaurante, con un pedido de delivery nuevo en el Counter de MENIUS, junto a una impresora de la que sale el ticket del pedido 042.',
     caption: 'La tablet suena con el pedido; al aceptar, el ticket sale en tu mostrador. Foto ilustrativa: la pantalla y el ticket son reales de MENIUS.',

@@ -55,7 +55,7 @@ export function V3Hero({ c }: { c: LandingV3Copy }) {
           </div>
           <div className="hero-cta">
             <Link className="btn" href="/signup">{h.cta}</Link>
-            <a className="tlink" href={TEL}>{h.call} <span className="nb">{SUPPORT_CONTACT.phoneDisplay}</span></a>
+            <Link className="tlink" href="/demo">{h.demo}</Link>
           </div>
           <p className="hero-fine">{h.fine}</p>
         </div>
