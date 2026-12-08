@@ -1263,6 +1263,7 @@ export interface DashboardTranslations {
   drivers_phone: string;
   drivers_save: string;
   drivers_cancel: string;
+  drivers_edit: string;
   drivers_deleteConfirm: string;
   drivers_active: string;
   drivers_inactive: string;
@@ -2657,6 +2658,7 @@ const es: DashboardTranslations = {
   drivers_phone: "Teléfono",
   drivers_save: "Guardar",
   drivers_cancel: "Cancelar",
+  drivers_edit: "Editar",
   drivers_deleteConfirm: "¿Eliminar este repartidor?",
   drivers_active: "Activo",
   drivers_inactive: "Inactivo",
@@ -4044,6 +4046,7 @@ const en: DashboardTranslations = {
   drivers_phone: "Phone",
   drivers_save: "Save",
   drivers_cancel: "Cancel",
+  drivers_edit: "Edit",
   drivers_deleteConfirm: "Delete this driver?",
   drivers_active: "Active",
   drivers_inactive: "Inactive",

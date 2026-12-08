@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Users, Plus, Trash2, Loader2, Mail, Shield, ChefHat, UserCheck, UserX, UserPlus, Bike, Phone, ToggleLeft, ToggleRight, Smartphone, X, Check } from 'lucide-react';
+import { Users, Plus, Trash2, Loader2, Mail, Shield, ChefHat, UserCheck, UserX, UserPlus, Bike, Phone, ToggleLeft, ToggleRight, Smartphone, X, Check, Pencil } from 'lucide-react';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 import type { DashboardTranslations } from '@/lib/dashboard-translations';
 import { PAIRING_ALPHABET, PAIRING_CODE_LENGTH } from '@/lib/device-pairing-alphabet';
@@ -141,6 +141,9 @@ function DriversSection({ t }: { t: DashboardTranslations }) {
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
 
   const fetch_ = useCallback(async () => {
     setLoading(true);
@@ -170,6 +173,23 @@ function DriversSection({ t }: { t: DashboardTranslations }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: d.id, is_active: !d.is_active }),
     });
+    fetch_();
+  };
+
+  const startEdit = (d: Driver) => {
+    setEditId(d.id); setEditName(d.name); setEditPhone(d.phone ?? '');
+  };
+
+  const saveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editId || !editName.trim()) return;
+    setSaving(true);
+    await fetch('/api/tenant/drivers', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: editId, name: editName, phone: editPhone }),
+    });
+    setSaving(false); setEditId(null);
     fetch_();
   };
 
@@ -229,7 +249,26 @@ function DriversSection({ t }: { t: DashboardTranslations }) {
         </div>
       ) : (
         <div className="space-y-2">
-          {drivers.map(d => (
+          {drivers.map(d => editId === d.id ? (
+            <form key={d.id} onSubmit={saveEdit} className="bg-white border border-emerald-300 rounded-xl p-3 flex gap-3 flex-wrap items-end">
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">{t.drivers_name}</label>
+                <input value={editName} onChange={e => setEditName(e.target.value)} required maxLength={100} autoFocus
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm" placeholder="John Doe" />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">{t.drivers_phone}</label>
+                <input value={editPhone} onChange={e => setEditPhone(e.target.value)} maxLength={30}
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm" placeholder="+1 555 123 4567" />
+              </div>
+              <button type="submit" disabled={saving}
+                className="flex items-center gap-1 px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold disabled:opacity-50">
+                {saving && <Loader2 className="w-3 h-3 animate-spin" />}
+                {t.drivers_save}
+              </button>
+              <button type="button" onClick={() => setEditId(null)} className="px-3 py-2 bg-gray-100 text-gray-500 rounded-lg text-sm">{t.drivers_cancel}</button>
+            </form>
+          ) : (
             <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 bg-white border border-gray-200 rounded-xl p-3">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-700 font-bold text-sm">
@@ -259,6 +298,9 @@ function DriversSection({ t }: { t: DashboardTranslations }) {
                 </span>
                 <button onClick={() => toggle(d)} className="p-1 hover:bg-gray-100 rounded-lg transition">
                   {d.is_active ? <ToggleRight className="w-5 h-5 text-emerald-500" /> : <ToggleLeft className="w-5 h-5 text-gray-400" />}
+                </button>
+                <button onClick={() => startEdit(d)} aria-label={t.drivers_edit} title={t.drivers_edit} className="p-1 hover:bg-gray-100 text-gray-400 hover:text-gray-700 rounded-lg transition">
+                  <Pencil className="w-4 h-4" />
                 </button>
                 <button onClick={() => del(d.id)} className="p-1 hover:bg-red-50 text-gray-400 hover:text-red-400 rounded-lg transition">
                   <Trash2 className="w-4 h-4" />
