@@ -104,6 +104,7 @@ interface ReviewItem {
   rating: number;
   comment: string;
   created_at: string;
+  owner_response?: string | null;
 }
 
 interface LimitedMode {
@@ -4445,6 +4446,18 @@ export function MenuShell({
                               <p className="text-sm text-gray-600 line-clamp-3 leading-relaxed">
                                 {review.comment}
                               </p>
+                              {review.owner_response && (
+                                <div className="mt-2.5 pl-2.5 border-l-2 border-gray-200">
+                                  <p className="text-[12px] font-semibold text-gray-700">
+                                    {locale === "en"
+                                      ? "Response from the restaurant"
+                                      : "Respuesta del restaurante"}
+                                  </p>
+                                  <p className="text-[13px] text-gray-600 line-clamp-2 leading-relaxed">
+                                    {review.owner_response}
+                                  </p>
+                                </div>
+                              )}
                             </div>
                           );
                         })}

@@ -118,6 +118,8 @@ export interface ReviewItem {
   rating: number;
   comment: string;
   created_at: string;
+  /** Respuesta pública del dueño (panel Reseñas); null si no respondió. */
+  owner_response: string | null;
 }
 
 export interface LimitedMode {
@@ -213,7 +215,7 @@ async function fetchMenuDataFromDB(slug: string): Promise<MenuData | null> {
       // Most recent 10 reviews for display cards
       db
         .from('reviews')
-        .select('id, customer_name, rating, comment, created_at')
+        .select('id, customer_name, rating, comment, created_at, owner_response')
         .eq('restaurant_id', restaurant.id)
         .eq('is_visible', true)
         .not('order_id', 'is', null)
@@ -408,6 +410,7 @@ async function fetchMenuDataFromDB(slug: string): Promise<MenuData | null> {
         rating: r.rating,
         comment: r.comment,
         created_at: r.created_at,
+        owner_response: typeof r.owner_response === 'string' && r.owner_response.trim() ? r.owner_response.trim() : null,
       }));
 
     // The row comes from select('*') and is passed as a PROP to client

@@ -177,7 +177,8 @@ export const staffSchema = z.object({
 export const campaignSchema = z.object({
   subject: z.string().min(1).max(200),
   body: z.string().min(1).max(10000),
-  recipient_filter: z.enum(['all', 'recent', 'inactive']).default('all'),
+  // Los mismos públicos que ofrece EmailCampaigns.tsx y filtra /api/tenant/campaigns.
+  recipient_filter: z.enum(['all', 'recent', 'inactive', 'vip', 'big_spenders']).default('all'),
 });
 
 export const smsCampaignSchema = z.object({

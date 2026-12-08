@@ -11,6 +11,17 @@ import { UUID_RE } from "@/lib/constants";
 const logger = createLogger("api:ai:review-reply");
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
+/** Mismo tope que /api/tenant/reviews (owner_response) y el textarea del panel. */
+const REPLY_MAX_CHARS = 500;
+
+/** Recorta a REPLY_MAX_CHARS sin cortar una palabra a la mitad. */
+function clampReply(text: string): string {
+  if (text.length <= REPLY_MAX_CHARS) return text;
+  const cut = text.slice(0, REPLY_MAX_CHARS - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > REPLY_MAX_CHARS * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
 function buildPrompt(params: {
   rating: number;
   comment: string;
@@ -37,7 +48,7 @@ function buildPrompt(params: {
 
 ${langInstruction}
 ${toneGuide}
-Máximo 100 palabras. No menciones el nombre de ninguna plataforma de software. Sé específico respecto al comentario del cliente, no genérico.
+La respuesta se publica en el menú público, debajo de la reseña. Máximo 60 palabras y nunca más de ${REPLY_MAX_CHARS} caracteres. No menciones el nombre de ninguna plataforma de software. Sé específico respecto al comentario del cliente, no genérico.
 
 Cliente: ${customerName}
 Calificación: ${rating}/5
@@ -130,9 +141,9 @@ export async function POST(request: NextRequest) {
       messages: [{ role: "user", content: prompt }],
     });
 
-    const suggestion = (
-      msg.content[0] as { type: string; text: string }
-    ).text.trim();
+    const suggestion = clampReply(
+      (msg.content[0] as { type: string; text: string }).text.trim(),
+    );
 
     return NextResponse.json({ suggestion });
   } catch (err) {

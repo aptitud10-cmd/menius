@@ -76,6 +76,8 @@ export function TablesManager({
     open: boolean;
     reason?: string;
     suggestedPlan?: "pro";
+    /** Ya tiene Pro (tope 50): no hay plan que vender, se ofrece contacto. */
+    contact?: boolean;
   }>({ open: false });
   const [isPending, startTransition] = useTransition();
   const { t } = useDashboardLocale();
@@ -107,11 +109,15 @@ export function TablesManager({
     startTransition(async () => {
       const result = await createTable({ name: name.trim() });
       if (result.error) {
-        if ((result as any).limitReached) {
+        if ("limitReached" in result && result.limitReached) {
+          // createTable sugiere 'business' solo cuando se pasa de 50 mesas, o
+          // sea, cuando el plan actual ya es Pro: ofrecer "Sube a Pro" ahí era
+          // venderle lo que ya tiene.
           setUpgradeModal({
             open: true,
             reason: result.error,
             suggestedPlan: "pro",
+            contact: result.suggestedPlan === "business",
           });
           return;
         }
@@ -292,6 +298,11 @@ export function TablesManager({
         onClose={() => setUpgradeModal({ open: false })}
         reason={upgradeModal.reason}
         suggestedPlan={upgradeModal.suggestedPlan}
+        contact={upgradeModal.contact ? {
+          title: t.limitContact_tablesTitle,
+          text: t.limitContact_tablesText,
+          whatsAppMessage: t.limitContact_tablesWaMsg.replace("{name}", restaurantName || restaurantSlug || ""),
+        } : undefined}
       />
     </div>
   );

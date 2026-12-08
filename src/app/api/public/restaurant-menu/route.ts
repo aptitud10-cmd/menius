@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
 
       adminDb
         .from('reviews')
-        .select('id, rating, comment, customer_name, created_at, is_visible')
+        .select('id, rating, comment, customer_name, created_at, is_visible, owner_response')
         .eq('restaurant_id', restaurantId)
         .eq('is_visible', true)
         .order('created_at', { ascending: false })

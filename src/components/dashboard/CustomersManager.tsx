@@ -189,41 +189,45 @@ export function CustomersManager({ currency }: Props) {
             className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-500 focus:outline-hidden focus:ring-1 focus:ring-emerald-500/30"
           />
         </div>
-        <div className="relative">
-          <select
-            value={sortBy}
-            onChange={e => { setSortBy(e.target.value as SortKey); setPage(1); }}
-            className="appearance-none bg-white border border-gray-200 rounded-xl px-4 py-2.5 pr-10 text-sm text-gray-700 focus:outline-hidden focus:ring-1 focus:ring-emerald-500/30"
+        {/* Orden + CSV en una fila: en el teléfono el select ocupa el ancho que
+            queda; desde sm vuelve a su ancho natural al lado del buscador. */}
+        <div className="flex gap-3">
+          <div className="relative flex-1 min-w-0 sm:flex-none">
+            <select
+              value={sortBy}
+              onChange={e => { setSortBy(e.target.value as SortKey); setPage(1); }}
+              className="w-full sm:w-auto appearance-none bg-white border border-gray-200 rounded-xl px-4 py-2.5 pr-10 text-sm text-gray-700 focus:outline-hidden focus:ring-1 focus:ring-emerald-500/30"
+            >
+              <option value="last_order_at">{t.customers_sortLastOrder}</option>
+              <option value="total_spent">{t.customers_sortMostSpent}</option>
+              <option value="total_orders">{t.customers_sortMostOrders}</option>
+              <option value="name">{t.customers_sortNameAZ}</option>
+            </select>
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
+          </div>
+          <button
+            onClick={() => {
+              import('@/lib/export-csv').then(({ downloadCSV }) => {
+                const rows = customers.map(c => ({
+                  nombre: c.name || '',
+                  email: c.email || '',
+                  telefono: c.phone || '',
+                  direccion: c.address || '',
+                  ordenes: c.total_orders,
+                  total_gastado: c.total_spent,
+                  ultima_orden: c.last_order_at ? new Date(c.last_order_at).toLocaleDateString('es-MX') : '',
+                  tags: (c.tags || []).join('; '),
+                  notas: c.notes || '',
+                }));
+                downloadCSV(rows, `clientes-${new Date().toISOString().slice(0, 10)}`);
+              });
+            }}
+            className="shrink-0 flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-gray-200 text-sm text-gray-700 font-medium hover:bg-gray-50 transition-colors"
           >
-            <option value="last_order_at">{t.customers_sortLastOrder}</option>
-            <option value="total_spent">{t.customers_sortMostSpent}</option>
-            <option value="total_orders">{t.customers_sortMostOrders}</option>
-            <option value="name">{t.customers_sortNameAZ}</option>
-          </select>
-          <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
+            <FileDown className="w-4 h-4" />
+            CSV
+          </button>
         </div>
-        <button
-          onClick={() => {
-            import('@/lib/export-csv').then(({ downloadCSV }) => {
-              const rows = customers.map(c => ({
-                nombre: c.name || '',
-                email: c.email || '',
-                telefono: c.phone || '',
-                direccion: c.address || '',
-                ordenes: c.total_orders,
-                total_gastado: c.total_spent,
-                ultima_orden: c.last_order_at ? new Date(c.last_order_at).toLocaleDateString('es-MX') : '',
-                tags: (c.tags || []).join('; '),
-                notas: c.notes || '',
-              }));
-              downloadCSV(rows, `clientes-${new Date().toISOString().slice(0, 10)}`);
-            });
-          }}
-          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-gray-200 text-sm text-gray-700 font-medium hover:bg-gray-50 transition-colors"
-        >
-          <FileDown className="w-4 h-4" />
-          CSV
-        </button>
       </div>
 
       {/* Tag filter chips */}

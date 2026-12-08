@@ -21,22 +21,15 @@ export async function GET() {
 
     const supabase = await createClient();
 
-    // Get all restaurants owned by this user
+    // Get all restaurants owned by this user. Sin business_id: esa columna no
+    // existe en prod (supabase/schema.sql); pedirla daba 42703 en cada carga y
+    // la página mostraba un aviso técnico de "migración requerida" al dueño.
     const { data: branches, error } = await supabase
       .from('restaurants')
-      .select('id, name, slug, address, phone, is_active, logo_url, currency, locale, created_at, business_id')
+      .select('id, name, slug, address, phone, is_active, logo_url, currency, locale, created_at')
       .eq('owner_user_id', tenant.userId)
       .order('created_at', { ascending: true });
 
-    if (error?.code === '42703') {
-      // business_id column doesn't exist yet — return without it
-      const { data: branchesBasic } = await supabase
-        .from('restaurants')
-        .select('id, name, slug, address, phone, is_active, logo_url, currency, locale, created_at')
-        .eq('owner_user_id', tenant.userId)
-        .order('created_at', { ascending: true });
-      return NextResponse.json({ branches: branchesBasic ?? [], needsMigration: true });
-    }
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
     return NextResponse.json({ branches: branches ?? [] });

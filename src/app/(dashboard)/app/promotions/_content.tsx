@@ -123,14 +123,15 @@ export default function PromotionsContent({ currency, timezone }: { currency: st
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Ticket className="w-7 h-7 text-amber-500" />
+      {/* flex-wrap: a 375 px el botón baja a su propia línea en vez de apretarse. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <Ticket className="w-7 h-7 text-amber-500 shrink-0" />
           <h1 className="dash-heading">{t.promo_title}</h1>
         </div>
         <button
           onClick={() => setShowForm(!showForm)}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white font-semibold rounded-xl hover:bg-emerald-700 transition"
+          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white font-semibold rounded-xl hover:bg-emerald-700 transition shrink-0 whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
           {t.promo_newPromotion}

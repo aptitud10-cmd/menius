@@ -1196,6 +1196,17 @@ export interface DashboardTranslations {
   staff_statusPending: string;
   staff_statusActive: string;
   staff_statusInactive: string;
+  staff_soonTitle: string;
+  staff_soonBadge: string;
+  staff_soonDesc: string;
+  staff_soonToday: string;
+  branches_billingNote: string;
+  home_freeOnlinePaymentsPro: string;
+  limitContact_tablesTitle: string;
+  limitContact_tablesText: string;
+  limitContact_tablesWaMsg: string;
+  limitContact_whatsapp: string;
+  limitContact_email: string;
 
   // Promotions
   promo_title: string;
@@ -1332,7 +1343,7 @@ const es: DashboardTranslations = {
   nav_products: "Productos",
   nav_tables: "Mesas & QRs",
   nav_promotions: "Promociones",
-  nav_staff: "Equipo",
+  nav_staff: "Repartidores",
   nav_analytics: "Analytics",
   nav_billing: "Facturación",
   nav_settings: "Configuración",
@@ -1521,7 +1532,7 @@ const es: DashboardTranslations = {
   // Upsell banner
   home_upsellTitle: "Tu negocio está creciendo — sin límites",
   home_upsellDesc:
-    "Estás en el plan gratuito. Acepta delivery, pickup y pagos online con el plan Pro.",
+    "Con Pro, tus clientes pagan con tarjeta al pedir y MENIUS no cobra comisión.",
   home_upsellCta: "Ver planes",
 
   // Health score
@@ -2604,6 +2615,21 @@ const es: DashboardTranslations = {
   staff_statusPending: "Pendiente",
   staff_statusActive: "Activo",
   staff_statusInactive: "Inactivo",
+  staff_soonTitle: "Cuentas para tu equipo",
+  staff_soonBadge: "Próximamente",
+  staff_soonDesc:
+    "Pronto vas a poder darle a cada persona de tu equipo su propio acceso al panel, con permisos según lo que hace (gerente, mesero, cocina). Todavía no está disponible.",
+  staff_soonToday:
+    "Hoy no necesitas crear cuentas: la tablet del Counter se conecta con un código desde Counter → Conectar una tablet, y cada repartidor vincula su teléfono con un código aquí arriba.",
+  branches_billingNote:
+    "Entras a todas con tu misma cuenta, pero cada sucursal tiene su propio plan: una sucursal nueva empieza en el plan gratuito y su plan se activa en Facturación, con esa sucursal elegida.",
+  home_freeOnlinePaymentsPro: "Los pagos online con tarjeta están en Pro.",
+  limitContact_tablesTitle: "¿Necesitas más de 50 mesas?",
+  limitContact_tablesText:
+    "Tu plan Pro incluye hasta 50 mesas con QR. Escríbenos y lo resolvemos para tu restaurante.",
+  limitContact_tablesWaMsg: "Hola, tengo el plan Pro y necesito más de 50 mesas. Restaurante: {name}",
+  limitContact_whatsapp: "Escríbenos por WhatsApp",
+  limitContact_email: "Escribir a",
 
   // Promotions
   promo_title: "Promociones y Cupones",
@@ -2752,7 +2778,7 @@ const en: DashboardTranslations = {
   nav_products: "Products",
   nav_tables: "Tables & QRs",
   nav_promotions: "Promotions",
-  nav_staff: "Team",
+  nav_staff: "Drivers",
   nav_analytics: "Analytics",
   nav_billing: "Billing",
   nav_settings: "Settings",
@@ -2939,7 +2965,7 @@ const en: DashboardTranslations = {
   // Upsell banner
   home_upsellTitle: "Your business is growing — no limits",
   home_upsellDesc:
-    "You're on the free plan. Accept delivery, pickup, and online payments with the Pro plan.",
+    "With Pro, customers pay by card when they order, with no MENIUS commission.",
   home_upsellCta: "View plans",
 
   // Health score
@@ -4012,6 +4038,21 @@ const en: DashboardTranslations = {
   staff_statusPending: "Pending",
   staff_statusActive: "Active",
   staff_statusInactive: "Inactive",
+  staff_soonTitle: "Accounts for your team",
+  staff_soonBadge: "Coming soon",
+  staff_soonDesc:
+    "Soon you'll be able to give each person on your team their own access to the dashboard, with permissions based on their job (manager, server, kitchen). It isn't available yet.",
+  staff_soonToday:
+    "Today you don't need to create accounts: the Counter tablet connects with a code from Counter → Connect a tablet, and each driver links their phone with a code above.",
+  branches_billingNote:
+    "You sign in to all of them with the same account, but each branch has its own plan: a new branch starts on the free plan and you activate its plan in Billing with that branch selected.",
+  home_freeOnlinePaymentsPro: "Online card payments are on Pro.",
+  limitContact_tablesTitle: "Need more than 50 tables?",
+  limitContact_tablesText:
+    "Your Pro plan includes up to 50 tables with QR. Message us and we'll sort it out for your restaurant.",
+  limitContact_tablesWaMsg: "Hi, I'm on the Pro plan and I need more than 50 tables. Restaurant: {name}",
+  limitContact_whatsapp: "Message us on WhatsApp",
+  limitContact_email: "Email",
 
   // Promotions
   promo_title: "Promotions & Coupons",

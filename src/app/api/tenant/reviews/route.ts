@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 import { getTenant } from "@/lib/auth/get-tenant";
 import { createLogger } from "@/lib/logger";
+import { revalidatePublicMenuForRestaurant } from "@/lib/revalidate-public-menu";
 
 const logger = createLogger("api:reviews");
 
@@ -40,6 +41,8 @@ export async function POST(request: NextRequest) {
 
     if (error)
       return NextResponse.json({ error: error.message }, { status: 500 });
+    // La respuesta se publica en el menú debajo de la reseña: refrescar el ISR.
+    await revalidatePublicMenuForRestaurant(supabase, tenant.restaurantId);
     return NextResponse.json({ success: true });
   } catch (err) {
     logger.error("reviews POST error", {
@@ -76,6 +79,8 @@ export async function PATCH(request: NextRequest) {
 
     if (error)
       return NextResponse.json({ error: error.message }, { status: 500 });
+    // Ocultar/mostrar cambia lo que ve el menú público (reseña + respuesta).
+    await revalidatePublicMenuForRestaurant(supabase, tenant.restaurantId);
     return NextResponse.json({ success: true });
   } catch (err) {
     logger.error("reviews error", {

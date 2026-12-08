@@ -27,7 +27,7 @@ function slugify(name: string) {
 }
 
 export default function BranchesContent() {
-  const { locale } = useDashboardLocale();
+  const { locale, t } = useDashboardLocale();
   const en = locale === 'en';
 
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -36,14 +36,12 @@ export default function BranchesContent() {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ name: '', slug: '', address: '', phone: '' });
   const [error, setError] = useState('');
-  const [needsMigration, setNeedsMigration] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch('/api/tenant/branches');
       const data = await res.json();
-      if (data.needsMigration) setNeedsMigration(true);
       setBranches(data.branches ?? []);
     } catch { /* noop */ } finally {
       setLoading(false);
@@ -86,8 +84,8 @@ export default function BranchesContent() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="dash-heading">{en ? 'Branches' : 'Sucursales'}</h1>
           <p className="text-sm text-gray-500 mt-1">
             {en ? 'Manage multiple locations under one account.' : 'Gestiona múltiples ubicaciones bajo una misma cuenta.'}
@@ -95,18 +93,11 @@ export default function BranchesContent() {
         </div>
         <button
           onClick={() => setShowCreate(true)}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-900 text-white text-sm font-semibold hover:bg-gray-700 transition-colors"
+          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-900 text-white text-sm font-semibold hover:bg-gray-700 transition-colors shrink-0 whitespace-nowrap"
         >
           <Plus className="w-4 h-4" /> {en ? 'New branch' : 'Nueva sucursal'}
         </button>
       </div>
-
-      {needsMigration && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
-          <p className="font-bold mb-1">{en ? 'Migration required for advanced multi-branch' : 'Migración requerida para multi-sucursales avanzado'}</p>
-          <p className="text-xs">{en ? 'Run' : 'Ejecuta'} <code className="font-mono bg-amber-100 px-1 rounded-sm">supabase/migration-multi-location.sql</code> {en ? 'to enable branch linking.' : 'para habilitar la vinculación de sucursales.'}</p>
-        </div>
-      )}
 
       {/* Create form */}
       {showCreate && (
@@ -117,7 +108,7 @@ export default function BranchesContent() {
               <X className="w-5 h-5" />
             </button>
           </div>
-          <div className="grid sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5 block">{en ? 'Name *' : 'Nombre *'}</label>
               <input
@@ -130,7 +121,7 @@ export default function BranchesContent() {
             <div>
               <label className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5 block">Slug (URL) *</label>
               <div className="flex items-center gap-1 px-4 py-2.5 rounded-xl border border-gray-200 focus-within:border-gray-900 bg-white">
-                <span className="text-xs text-gray-400 shrink-0">{appUrl}/</span>
+                <span className="text-xs text-gray-400 truncate max-w-[55%]">{appUrl}/</span>
                 <input
                   value={form.slug}
                   onChange={e => setForm(f => ({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }))}
@@ -219,7 +210,9 @@ export default function BranchesContent() {
         <p className="text-xs font-bold text-blue-800 mb-1">{en ? 'How does multi-branch work?' : '¿Cómo funciona multi-sucursales?'}</p>
         <ul className="text-xs text-blue-700 space-y-1 list-disc list-inside">
           <li>{en ? 'Each branch has its own menu, schedule and orders' : 'Cada sucursal tiene su propio menú, horario y órdenes'}</li>
-          <li>{en ? 'All branches share the same account and billing' : 'Todas comparten la misma cuenta y facturación'}</li>
+          {/* Antes decía "misma cuenta y facturación", pero la sucursal nueva se
+              crea sin suscripción: queda en el plan gratuito hasta activarla. */}
+          <li>{t.branches_billingNote}</li>
           <li>{en ? 'Access the Counter and KDS of each branch separately' : 'Puedes acceder al Counter y KDS de cada una por separado'}</li>
           <li>{en ? 'Coming soon: consolidated reports across all branches' : 'Próximamente: reportes consolidados de todas las sucursales'}</li>
         </ul>

@@ -1,33 +1,144 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Clock, Users, CheckCircle } from 'lucide-react';
 import { getTranslations } from '@/lib/translations';
+import {
+  DEFAULT_RESERVATION_CONFIG,
+  RESERVATION_DAY_KEYS,
+  availableSlotsFor,
+  dayKeyOf,
+  partySizeOptions,
+  restaurantToday,
+  type ReservationConfig,
+  type ReservationDayKey,
+} from '@/lib/reservations/booking';
 
 interface ReservationWidgetProps {
   restaurantId: string;
   locale?: string;
 }
 
+/** Lo que devuelve GET /api/reservations. */
+interface PublicReservationConfig extends ReservationConfig {
+  enabled: boolean;
+  timezone: string;
+}
+
+function isDayKeyList(v: unknown): v is ReservationDayKey[] {
+  return Array.isArray(v) && v.every((d) => (RESERVATION_DAY_KEYS as readonly string[]).includes(d));
+}
+
+function parseConfig(raw: unknown): PublicReservationConfig | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (
+    typeof r.timezone !== 'string' ||
+    typeof r.openTime !== 'string' ||
+    typeof r.closeTime !== 'string' ||
+    typeof r.slotMinutes !== 'number' ||
+    typeof r.maxPartySize !== 'number' ||
+    !isDayKeyList(r.openDays)
+  ) return null;
+  return {
+    enabled: r.enabled === true,
+    timezone: r.timezone,
+    openTime: r.openTime,
+    closeTime: r.closeTime,
+    slotMinutes: r.slotMinutes,
+    maxPartySize: r.maxPartySize,
+    openDays: r.openDays,
+  };
+}
+
+function format12h(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+
 export function ReservationWidget({ restaurantId, locale = 'es' }: ReservationWidgetProps) {
   const t = getTranslations(locale);
+  const en = locale === 'en';
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [partySize, setPartySize] = useState(2);
+  const [pickedPartySize, setPartySize] = useState(2);
   const [date, setDate] = useState('');
-  const [time, setTime] = useState('');
+  const [pickedTime, setTime] = useState('');
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
 
-  const today = new Date().toISOString().split('T')[0];
+  // Configuración real del restaurante (horarios, días, máximo de personas y
+  // su zona horaria). Mientras no llega, el formulario no ofrece horarios.
+  const [config, setConfig] = useState<PublicReservationConfig | null>(null);
+  const [today, setToday] = useState('');
+  // El reloj avanza: los horarios de hoy que ya pasaron se van escondiendo.
+  const [now, setNow] = useState<Date | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const browserTz = (() => {
+      try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      } catch {
+        return 'UTC';
+      }
+    })();
+    fetch(`/api/reservations?restaurant_id=${encodeURIComponent(restaurantId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((raw: unknown) => parseConfig(raw))
+      .catch(() => null)
+      .then((cfg) => {
+        if (cancelled) return;
+        // Si falla la consulta, valores por defecto: la API valida igual al enviar.
+        const resolved = cfg ?? { ...DEFAULT_RESERVATION_CONFIG, enabled: true, timezone: browserTz };
+        setConfig(resolved);
+        setToday(restaurantToday(resolved.timezone));
+        setNow(new Date());
+      });
+    return () => { cancelled = true; };
+  }, [restaurantId]);
+
+  useEffect(() => {
+    if (!config) return;
+    const id = setInterval(() => {
+      setNow(new Date());
+      setToday(restaurantToday(config.timezone));
+    }, 60_000);
+    return () => clearInterval(id);
+  }, [config]);
+
+  const partyOptions = useMemo(
+    () => partySizeOptions(config?.maxPartySize ?? DEFAULT_RESERVATION_CONFIG.maxPartySize),
+    [config?.maxPartySize],
+  );
+
+  const dayClosed = !!(config && date && !config.openDays.includes(dayKeyOf(date)));
+
+  const slots = useMemo(() => {
+    if (!config || !date || !now || dayClosed) return [];
+    return availableSlotsFor(date, config, config.timezone, now);
+  }, [config, date, now, dayClosed]);
+
+  // Un horario elegido que dejó de existir (otro día, ya pasó) cuenta como sin elegir,
+  // y el grupo nunca pasa del máximo del restaurante.
+  const time = slots.includes(pickedTime) ? pickedTime : '';
+  const partySize = Math.min(pickedPartySize, partyOptions.length);
+
+  const hasContact = phone.trim() !== '' || email.trim() !== '';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !date || !time) return;
+    if (!hasContact) {
+      setError(en
+        ? 'Leave a phone number or email so the restaurant can confirm.'
+        : 'Deja un teléfono o un correo para que el restaurante pueda confirmarte.');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -43,11 +154,16 @@ export function ReservationWidget({ restaurantId, locale = 'es' }: ReservationWi
           reserved_date: date,
           reserved_time: time,
           notes: notes.trim() || undefined,
+          locale,
         }),
       });
-      const data = await res.json();
-      if (data.error) {
-        setError(data.error);
+      const data: unknown = await res.json().catch(() => null);
+      const apiError = data && typeof data === 'object' && typeof (data as { error?: unknown }).error === 'string'
+        ? (data as { error: string }).error
+        : '';
+      if (!res.ok || apiError) {
+        // La API ya responde en el idioma del menú; si no hay texto, uno genérico.
+        setError(apiError || (en ? 'We could not save your reservation. Please try again.' : 'No pudimos guardar tu reservación. Intenta de nuevo.'));
       } else {
         setDone(true);
       }
@@ -73,6 +189,17 @@ export function ReservationWidget({ restaurantId, locale = 'es' }: ReservationWi
       </section>
     );
   }
+
+  // El dueño la apagó después de que se cacheara el menú: no se ofrece el formulario.
+  if (config && !config.enabled) return null;
+
+  const timeHint = !date
+    ? null
+    : dayClosed
+      ? (en ? 'No reservations this day. Choose another date.' : 'Ese día no se reciben reservaciones. Elige otra fecha.')
+      : config && now && slots.length === 0
+        ? (en ? 'No times left this day. Choose another date.' : 'Ya no quedan horarios ese día. Elige otra fecha.')
+        : null;
 
   return (
     <section className="mt-8 mb-6">
@@ -109,7 +236,7 @@ export function ReservationWidget({ restaurantId, locale = 'es' }: ReservationWi
               onChange={e => setPartySize(Number(e.target.value))}
               className="w-full px-3 py-3 rounded-xl border-2 border-gray-200 text-base text-gray-900 focus:outline-hidden focus:border-gray-900 bg-white"
             >
-              {[1,2,3,4,5,6,7,8,10,12,15,20].map(n => (
+              {partyOptions.map(n => (
                 <option key={n} value={n}>{n}</option>
               ))}
             </select>
@@ -122,7 +249,7 @@ export function ReservationWidget({ restaurantId, locale = 'es' }: ReservationWi
             <input
               type="date"
               value={date}
-              min={today}
+              min={today || undefined}
               onChange={e => setDate(e.target.value)}
               required
               className="w-full px-3 py-3 rounded-xl border-2 border-gray-200 text-base text-gray-900 focus:outline-hidden focus:border-gray-900"
@@ -137,25 +264,20 @@ export function ReservationWidget({ restaurantId, locale = 'es' }: ReservationWi
               value={time}
               onChange={e => setTime(e.target.value)}
               required
-              className="w-full px-3 py-3 rounded-xl border-2 border-gray-200 text-base text-gray-900 focus:outline-hidden focus:border-gray-900 bg-white"
+              disabled={!date || slots.length === 0}
+              className="w-full px-3 py-3 rounded-xl border-2 border-gray-200 text-base text-gray-900 focus:outline-hidden focus:border-gray-900 bg-white disabled:bg-gray-50 disabled:text-gray-400"
             >
               <option value="">{t.labelTimeSelect}</option>
-              {Array.from({ length: 28 }, (_, i) => {
-                const totalMin = 12 * 60 + i * 30;
-                const h = Math.floor(totalMin / 60);
-                const m = totalMin % 60;
-                const val = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-                const ampm = h >= 12 ? 'PM' : 'AM';
-                const h12 = h % 12 || 12;
-                return (
-                  <option key={val} value={val}>
-                    {h12}:{String(m).padStart(2, '0')} {ampm}
-                  </option>
-                );
-              })}
+              {slots.map(val => (
+                <option key={val} value={val}>{format12h(val)}</option>
+              ))}
             </select>
           </div>
         </div>
+
+        {timeHint && (
+          <p className="text-sm text-amber-700 bg-amber-50 px-3 py-2 rounded-lg">{timeHint}</p>
+        )}
 
         {/* Phone + Email */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -179,11 +301,16 @@ export function ReservationWidget({ restaurantId, locale = 'es' }: ReservationWi
               type="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
-              placeholder="correo@ejemplo.com"
+              placeholder={en ? 'you@example.com' : 'correo@ejemplo.com'}
               className="w-full px-4 py-3 rounded-xl border-2 border-gray-200 text-base text-gray-900 placeholder-gray-400 focus:outline-hidden focus:border-gray-900 transition-colors"
             />
           </div>
         </div>
+        <p className="-mt-2 text-xs text-gray-500">
+          {en
+            ? 'Phone or email, so the restaurant can confirm. With an email you also get the confirmation in your inbox.'
+            : 'Teléfono o correo, para que el restaurante pueda confirmarte. Con correo te llega también la confirmación.'}
+        </p>
 
         {/* Notes */}
         <div>
@@ -200,7 +327,7 @@ export function ReservationWidget({ restaurantId, locale = 'es' }: ReservationWi
         </div>
 
         {error && (
-          <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">{error}</p>
+          <p role="alert" className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">{error}</p>
         )}
 
         <button

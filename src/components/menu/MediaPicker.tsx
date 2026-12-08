@@ -112,7 +112,7 @@ export function MediaPicker({ open, onClose, onSelect }: MediaPickerProps) {
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Buscar..."
-              className="dash-input pl-9 text-sm"
+              className="dash-input !pl-9 text-sm"
             />
           </div>
           <input ref={fileRef} type="file" accept="image/*" onChange={handleUpload} className="hidden" />

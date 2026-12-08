@@ -1,6 +1,7 @@
 import Link from "next/link";
 import CrispChat from "@/components/CrispChat";
 import { getDashboardContext } from "@/lib/get-dashboard-context";
+import { getEffectivePlanId } from "@/lib/auth/check-plan";
 import { DashboardNav } from "@/components/dashboard/DashboardNav";
 import { DashboardLocaleProvider } from "@/hooks/use-dashboard-locale";
 import { AIChatWidget } from "@/components/dashboard/AIChatWidget";
@@ -35,6 +36,7 @@ export default async function DashboardLayout({
     { data: profile },
     { data: restaurant },
     { data: subscription },
+    resolvedPlanId,
   ] = await Promise.all([
     supabase
       .from("profiles")
@@ -51,20 +53,12 @@ export default async function DashboardLayout({
       .select("plan_id, status, trial_end, stripe_subscription_id")
       .eq("restaurant_id", restaurantId)
       .maybeSingle(),
+    // El plan del menú lateral sale de la misma fuente que los gates del
+    // backend (commission_plan, gracia de past_due, trial vigente): así el
+    // dueño no ve candados que el servidor no aplica, ni al revés.
+    // `subscription` se sigue leyendo aparte solo para TrialBanner.
+    getEffectivePlanId(restaurantId),
   ]);
-
-  const resolvedPlanId: string = (() => {
-    if (!subscription) return "free";
-    if (subscription.status === "active" || subscription.status === "past_due")
-      return subscription.plan_id ?? "free";
-    if (
-      subscription.status === "trialing" &&
-      subscription.trial_end &&
-      new Date(subscription.trial_end) > new Date()
-    )
-      return subscription.plan_id ?? "pro"; // el trial es del único plan a la venta
-    return "free";
-  })();
 
   if (!restaurant) redirect("/onboarding/create-restaurant");
 

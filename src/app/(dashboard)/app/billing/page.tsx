@@ -826,8 +826,10 @@ export default function BillingPage() {
       {/* ─── Commission card (subscription plans) ─── */}
       {commissions && !commissions.isCommissionPlan && (
         <div className="rounded-2xl border border-gray-200 bg-white p-6 mb-6">
-          <div className="flex items-start justify-between gap-4 mb-5">
-            <div>
+          {/* En el teléfono la píldora de tasa va debajo del texto: al lado le
+              robaba el ancho a la columna y el título quedaba en tres renglones. */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4 mb-5">
+            <div className="min-w-0">
               <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-wider">
                 {locale === 'en' ? 'MENIUS commission' : 'Comisión de MENIUS'}
               </h3>
@@ -839,7 +841,7 @@ export default function BillingPage() {
             </div>
             {/* Current rate badge */}
             <span className={cn(
-              'shrink-0 text-xs font-bold px-3 py-1.5 rounded-full border',
+              'self-start shrink-0 text-xs font-bold px-3 py-1.5 rounded-full border',
               commissions.commissionBps === 0
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 : commissions.commissionBps <= 100

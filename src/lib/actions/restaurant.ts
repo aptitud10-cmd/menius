@@ -392,8 +392,9 @@ export async function updateCategory(id: string, data: CategoryInput) {
     sort_order: data.sort_order,
     is_active: data.is_active,
   };
-  if (data.translations !== undefined) payload.translations = data.translations;
-  if (data.image_url !== undefined) payload.image_url = data.image_url;
+  // categories NO tiene image_url ni translations en prod (supabase/schema.sql):
+  // mandarlas da 42703 y la edición entera falla. CategoryInput las sigue
+  // aceptando (validations.ts) pero aquí no se escriben.
   if (data.available_from !== undefined)
     payload.available_from = data.available_from || null;
   if (data.available_to !== undefined)

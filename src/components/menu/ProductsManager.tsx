@@ -455,7 +455,7 @@ export function ProductsManager({
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder={t.general_search}
-              className="dash-input pl-9 pr-8 w-44"
+              className="dash-input !pl-9 !pr-8 w-44"
             />
             {search && (
               <button

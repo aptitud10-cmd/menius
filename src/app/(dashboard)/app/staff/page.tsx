@@ -5,7 +5,9 @@ import { PlanUpgradeWall } from '@/components/dashboard/PlanUpgradeWall';
 import StaffContent from './_content';
 
 export default async function StaffPage() {
-  const { restaurantId } = await getDashboardContext();
+  // ownerOnly: una tablet con el panel abierto por PIN no gestiona repartidores
+  // desde aquí (lo hace desde el Counter, con su propia hoja de repartidores).
+  const { restaurantId } = await getDashboardContext(false, true);
   const hasAccess = await checkPlanAccess('starter');
   if (!hasAccess) {
     const supabase = await createClient();

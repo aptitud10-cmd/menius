@@ -11,6 +11,7 @@ import { captureError } from '@/lib/error-reporting';
 import { cleanSenderName } from '@/lib/notifications/customer-email';
 import { OPT_IN_TAG } from '@/lib/marketing/lifecycle';
 import { listUnsubscribeHeaders, unsubscribeUrl } from '@/lib/marketing/unsubscribe-token';
+import { personalizeCampaignHtml, personalizeCampaignText, type CampaignPersonalization } from '@/lib/marketing/campaign-personalize';
 
 const logger = createLogger('tenant-campaigns');
 
@@ -94,12 +95,12 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' }, { status: 400 });
     }
-    const { subject, filter } = body;
-    const message = body.message;
-    const { ctaText } = body;
+    // Valores ya validados por el schema (antes se usaba body.filter crudo).
+    const { subject, body: message, recipient_filter: filter } = parsed.data;
+    const ctaText = typeof body.ctaText === 'string' ? body.ctaText : undefined;
 
     // Validate CTA URL — only allow http/https to prevent javascript: or data: injection
-    let ctaUrl: string | undefined = body.ctaUrl;
+    let ctaUrl: string | undefined = typeof body.ctaUrl === 'string' ? body.ctaUrl : undefined;
     if (ctaUrl) {
       try {
         const parsed = new URL(ctaUrl);
@@ -185,21 +186,22 @@ export async function POST(request: NextRequest) {
     let sent = 0;
     let failed = 0;
 
-    const personalizedSubject = subject.replace('{restaurante}', restaurant.name);
-
     for (const customer of recipients) {
       try {
-        const personalizedHtml = html
-          .replace(/\{nombre\}/g, escapeHtml(customer.name || 'Cliente'))
-          .replace(/\{total_gastado\}/g, formatPrice(customer.total_spent, restaurant.currency ?? 'USD'))
-          .replace(/\{total_ordenes\}/g, String(customer.total_orders))
-          .replace(/\{unsubscribeUrl\}/g, unsubscribeUrl(appUrl, customer.id).replace(/&/g, '&amp;'));
+        const vars: CampaignPersonalization = {
+          customerName: customer.name || (en ? 'Customer' : 'Cliente'),
+          restaurantName: restaurant.name,
+          totalOrders: customer.total_orders,
+          totalSpent: formatPrice(customer.total_spent, restaurant.currency ?? 'USD'),
+        };
+        const personalizedHtml = personalizeCampaignHtml(html, vars)
+          .replace(/\{unsubscribeUrl\}/g, () => unsubscribeUrl(appUrl, customer.id).replace(/&/g, '&amp;'));
 
         const success = await sendEmail({
           to: customer.email,
           from: `"${cleanSenderName(restaurant.name)}" <orders@menius.app>`,
           replyTo: replyTo ?? undefined,
-          subject: personalizedSubject.replace('{nombre}', customer.name || 'Cliente'),
+          subject: personalizeCampaignText(subject, vars),
           html: personalizedHtml,
           headers: listUnsubscribeHeaders(appUrl, customer.id),
           tags: [{ name: 'category', value: 'campaign' }, { name: 'restaurant_id', value: tenant.restaurantId }],

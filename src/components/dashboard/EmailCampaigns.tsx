@@ -36,7 +36,7 @@ const TEMPLATES_ES = [
   {
     nameKey: 'email_tplVipThanks' as const,
     subject: '⭐ Gracias por ser cliente frecuente, {nombre}',
-    body: 'Hola {nombre},\n\nQueremos agradecerte por tu lealtad. Con {total_ordenes} órdenes y ${total_gastado} en compras, eres uno de nuestros clientes más valiosos.\n\nComo agradecimiento, te tenemos una sorpresa especial en tu próxima visita.',
+    body: 'Hola {nombre},\n\nQueremos agradecerte por tu lealtad. Con {total_ordenes} órdenes y {total_gastado} en compras, eres uno de nuestros clientes más valiosos.\n\nComo agradecimiento, te tenemos una sorpresa especial en tu próxima visita.',
     cta: 'Reclamar mi sorpresa',
   },
 ];
@@ -63,13 +63,13 @@ const TEMPLATES_EN = [
   {
     nameKey: 'email_tplVipThanks' as const,
     subject: '⭐ Thanks for being a loyal customer, {nombre}',
-    body: 'Hi {nombre},\n\nWe want to thank you for your loyalty. With {total_ordenes} orders and ${total_gastado} in purchases, you\'re one of our most valued customers.\n\nAs a thank you, we have a special surprise for your next visit.',
+    body: 'Hi {nombre},\n\nWe want to thank you for your loyalty. With {total_ordenes} orders and {total_gastado} in purchases, you\'re one of our most valued customers.\n\nAs a thank you, we have a special surprise for your next visit.',
     cta: 'Claim my surprise',
   },
 ];
 
 export function EmailCampaigns({ restaurantName, menuSlug, restaurantLocale, totalCustomers, customersWithEmail, customersOptedIn }: Props) {
-  const { t } = useDashboardLocale();
+  const { t, locale } = useDashboardLocale();
   const en = restaurantLocale === 'en';
   const TEMPLATES = en ? TEMPLATES_EN : TEMPLATES_ES;
 
@@ -78,7 +78,9 @@ export function EmailCampaigns({ restaurantName, menuSlug, restaurantLocale, tot
     { value: 'vip', label: t.email_filterVip, desc: t.email_filterVipDesc },
     { value: 'inactive', label: t.email_filterInactive, desc: t.email_filterInactiveDesc },
     { value: 'recent', label: t.email_filterRecent, desc: t.email_filterRecentDesc },
-    { value: 'big_spenders', label: t.email_filterBigSpenders, desc: t.email_filterBigSpendersDesc },
+    // El servidor filtra total_spent >= 100 en la moneda de la tienda (sin
+    // conversión): la descripción no promete "$100" fijo.
+    { value: 'big_spenders', label: t.email_filterBigSpenders, desc: locale === 'en' ? 'Your top spenders' : 'Los que más gastaron' },
   ];
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
@@ -275,7 +277,7 @@ export function EmailCampaigns({ restaurantName, menuSlug, restaurantLocale, tot
             placeholder={en ? '🎉 Special offer at your restaurant!' : '🎉 ¡Oferta especial en tu restaurante!'}
             className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-900 placeholder-gray-500 focus:outline-hidden focus:ring-1 focus:ring-emerald-500/30"
           />
-          <p className="text-[10px] text-gray-600 mt-1">{en ? `Use {'{nombre}'} for customer name, {'{restaurante}'} for your restaurant` : `Usa {'{nombre}'} para personalizar con el nombre del cliente, {'{restaurante}'} para tu restaurante`}</p>
+          <p className="text-[10px] text-gray-600 mt-1">{en ? 'Use {nombre} for the customer name and {restaurante} for your restaurant' : 'Usa {nombre} para el nombre del cliente y {restaurante} para tu restaurante'}</p>
         </div>
 
         <div>

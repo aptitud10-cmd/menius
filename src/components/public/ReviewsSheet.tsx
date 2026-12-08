@@ -11,6 +11,8 @@ export interface SheetReview {
   rating: number;
   comment: string;
   created_at: string;
+  /** Respuesta pública del dueño; solo llegan reseñas visibles (menu-data). */
+  owner_response?: string | null;
 }
 
 /** "Today", "3 days ago", "Nov 2026" — same wording as the menu's review cards. */
@@ -141,6 +143,14 @@ export function ReviewsSheet({
                     </div>
                   </div>
                   <p className="mt-2 text-[15px] leading-relaxed text-gray-800 whitespace-pre-line">{r.comment}</p>
+                  {r.owner_response && (
+                    <div className="mt-3 ml-1 pl-3 border-l-2 border-gray-200">
+                      <p className="text-[13px] font-semibold text-gray-700">
+                        {en ? 'Response from the restaurant' : 'Respuesta del restaurante'}
+                      </p>
+                      <p className="mt-0.5 text-[14px] leading-relaxed text-gray-600 whitespace-pre-line">{r.owner_response}</p>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

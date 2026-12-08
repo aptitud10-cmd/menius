@@ -6,6 +6,7 @@ import {
   publicOrderSchema,
   categorySchema,
   productSchema,
+  campaignSchema,
 } from '@/lib/validations';
 
 describe('signupSchema', () => {
@@ -201,5 +202,24 @@ describe('promotionSchema (form del panel)', () => {
   it('el vencimiento 23:59 de Nueva York queda a las 04:59 UTC del día siguiente', async () => {
     const { localDateTimeToUTC } = await import('@/lib/date-utils');
     expect(localDateTimeToUTC('2026-12-31', '23:59', 'America/New_York')?.toISOString()).toBe('2027-01-01T04:59:00.000Z');
+  });
+});
+
+describe('campaignSchema.recipient_filter', () => {
+  const base = { subject: 'Hola', body: 'Mensaje' };
+
+  it.each(['all', 'recent', 'inactive', 'vip', 'big_spenders'])('acepta el público %s', (filter) => {
+    const result = campaignSchema.safeParse({ ...base, recipient_filter: filter });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.recipient_filter).toBe(filter);
+  });
+
+  it('default all', () => {
+    const result = campaignSchema.safeParse(base);
+    expect(result.success && result.data.recipient_filter).toBe('all');
+  });
+
+  it('rechaza un público desconocido', () => {
+    expect(campaignSchema.safeParse({ ...base, recipient_filter: 'everyone' }).success).toBe(false);
   });
 });

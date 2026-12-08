@@ -66,13 +66,13 @@ export async function POST(request: NextRequest) {
       vip: 'VIP customers (5+ orders)',
       inactive: 'Inactive customers (30+ days without ordering)',
       recent: 'Recent customers (last 7 days)',
-      big_spenders: 'Big spenders ($100+ spent)',
+      big_spenders: 'Big spenders (your top spenders)',
     } : {
       all: 'Todos los clientes',
       vip: 'Clientes VIP (5+ pedidos)',
       inactive: 'Clientes inactivos (30+ días sin ordenar)',
       recent: 'Clientes recientes (últimos 7 días)',
-      big_spenders: 'Grandes compradores ($100+ gastados)',
+      big_spenders: 'Grandes compradores (los que más gastaron)',
     };
 
     const typeLabels: Record<string, string> = en ? {
@@ -148,7 +148,7 @@ CTA RULES (Joanna Wiebe's "I want to ___" formula):
 RESPONSE FORMAT (strict JSON, no markdown):
 {
   "subject": "Subject line (max 50 chars, 1 emoji, include {nombre} or {restaurante})",
-  "body": "Email body (3-4 short paragraphs separated by \\n\\n, use {nombre}, {restaurante}, {total_ordenes}, {total_gastado} as personalization variables)",
+  "body": "Email body (3-4 short paragraphs separated by \\n\\n, use {nombre}, {restaurante}, {total_ordenes}, {total_gastado} as personalization variables; {total_gastado} already includes the currency symbol, never put $ before it)",
   "cta": "CTA button text (max 4 words, customer-first voice)"
 }`
       : `Eres el/la mejor copywriter de email marketing para restaurantes del mundo — una fusión de la disciplina research-first de David Ogilvy, la psicología de conversión de Joanna Wiebe y la calidez humana de Ann Handley.
@@ -195,7 +195,7 @@ REGLAS DEL CTA (fórmula "Quiero ___" de Joanna Wiebe):
 FORMATO DE RESPUESTA (JSON estricto, sin markdown):
 {
   "subject": "Asunto del email (máx 50 caracteres, 1 emoji, incluye {nombre} o {restaurante})",
-  "body": "Cuerpo del email (3-4 párrafos cortos separados por \\n\\n, usa {nombre}, {restaurante}, {total_ordenes}, {total_gastado} como variables de personalización)",
+  "body": "Cuerpo del email (3-4 párrafos cortos separados por \\n\\n, usa {nombre}, {restaurante}, {total_ordenes}, {total_gastado} como variables de personalización; {total_gastado} ya incluye el símbolo de moneda, nunca le pongas $ adelante)",
   "cta": "Texto del botón CTA (máx 4 palabras, voz centrada en el cliente)"
 }`;
 

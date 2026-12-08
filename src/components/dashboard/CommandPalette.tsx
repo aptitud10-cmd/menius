@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Search, LayoutDashboard, ClipboardList, Monitor, Tag, ShoppingBag,
-  QrCode, Contact2, Ticket, Users, BarChart3, Megaphone, CreditCard,
+  QrCode, Contact2, Ticket, Bike, BarChart3, Megaphone, CreditCard,
   Settings, Plus, ExternalLink,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -32,7 +32,7 @@ export function CommandPalette({ slug }: { slug: string }) {
     { id: 'tables', label: t.nav_tables, section: t.cmd_sectionNav, icon: QrCode, href: '/app/tables' },
     { id: 'customers', label: t.nav_customers, section: t.cmd_sectionNav, icon: Contact2, href: '/app/customers' },
     { id: 'promotions', label: t.nav_promotions, section: t.cmd_sectionNav, icon: Ticket, href: '/app/promotions', keywords: 'descuentos cupones' },
-    { id: 'staff', label: t.nav_staff, section: t.cmd_sectionNav, icon: Users, href: '/app/staff', keywords: 'empleados personal' },
+    { id: 'staff', label: t.nav_staff, section: t.cmd_sectionNav, icon: Bike, href: '/app/staff', keywords: 'repartidores drivers delivery equipo empleados' },
     { id: 'analytics', label: t.nav_analytics, section: t.cmd_sectionNav, icon: BarChart3, href: '/app/analytics', keywords: 'estadisticas reportes' },
     { id: 'marketing', label: t.nav_marketing, section: t.cmd_sectionNav, icon: Megaphone, href: '/app/marketing' },
     { id: 'reviews', label: t.nav_reviews, section: t.cmd_sectionNav, icon: ClipboardList, href: '/app/reviews', keywords: 'opiniones calificaciones' },

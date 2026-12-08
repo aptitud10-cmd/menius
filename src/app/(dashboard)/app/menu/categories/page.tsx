@@ -12,7 +12,7 @@ export default async function CategoriesPage() {
       .order('sort_order'),
     supabase
       .from('restaurants')
-      .select('locale, available_locales')
+      .select('locale')
       .eq('id', restaurantId)
       .maybeSingle(),
   ]);
@@ -20,11 +20,7 @@ export default async function CategoriesPage() {
   return (
     <div>
       <h1 className="dash-heading mb-6">{restaurant?.locale === 'en' ? 'Categories' : 'Categorías'}</h1>
-      <CategoriesManager
-        initialCategories={categories ?? []}
-        defaultLocale={restaurant?.locale ?? 'es'}
-        availableLocales={restaurant?.available_locales ?? []}
-      />
+      <CategoriesManager initialCategories={categories ?? []} />
     </div>
   );
 }

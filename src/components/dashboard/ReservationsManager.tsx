@@ -3,8 +3,21 @@
 import { useState, useCallback, useMemo } from 'react';
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
+import { useToast } from '@/components/dashboard/DashToast';
 import { cn } from '@/lib/utils';
-import { CalendarDays, Clock, Users, Phone, Mail, Check, X, AlertCircle, ChevronLeft, ChevronRight, Settings, List, Grid3X3, Bell } from 'lucide-react';
+import { addDaysToDateString } from '@/lib/date-utils';
+import {
+  MAX_PARTY_SIZE_LIMIT,
+  RESERVATION_DAY_KEYS,
+  SLOT_MINUTES_OPTIONS,
+  buildTimeSlots,
+  normalizeReservationConfig,
+  timeToMinutes,
+  toHHMM,
+  type ReservationDayKey,
+  type ReservationSettingsRow,
+} from '@/lib/reservations/booking';
+import { CalendarDays, Clock, Users, Phone, Mail, Check, X, AlertCircle, ChevronLeft, ChevronRight, Settings, List, Grid3X3, Bell, Loader2 } from 'lucide-react';
 
 type ReservationStatus = 'pending' | 'confirmed' | 'cancelled' | 'no_show';
 
@@ -21,10 +34,69 @@ interface Reservation {
   created_at: string;
 }
 
+export interface ReservationSettings extends ReservationSettingsRow {
+  reservations_enabled: boolean;
+}
+
 interface ReservationsManagerProps {
   restaurantId: string;
   initialReservations: Reservation[];
-  settings: Record<string, any>;
+  settings: ReservationSettings;
+  /** "Hoy" (YYYY-MM-DD) en la zona del restaurante, calculado en el servidor. */
+  today: string;
+}
+
+const DAY_LABELS: Record<ReservationDayKey, { es: string; en: string }> = {
+  sun: { es: 'Dom', en: 'Sun' },
+  mon: { es: 'Lun', en: 'Mon' },
+  tue: { es: 'Mar', en: 'Tue' },
+  wed: { es: 'Mié', en: 'Wed' },
+  thu: { es: 'Jue', en: 'Thu' },
+  fri: { es: 'Vie', en: 'Fri' },
+  sat: { es: 'Sáb', en: 'Sat' },
+};
+
+/** Lunes primero, como se lee la semana en el panel. */
+const DAY_ORDER: ReservationDayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+interface SettingsForm {
+  enabled: boolean;
+  openDays: ReservationDayKey[];
+  openTime: string;
+  closeTime: string;
+  slotMinutes: number;
+  maxPartySize: string;
+}
+
+/** Mensaje de error del formulario de Ajustes, o null si se puede guardar. */
+function settingsFormError(f: SettingsForm, isEs: boolean): string | null {
+  const open = toHHMM(f.openTime);
+  const close = toHHMM(f.closeTime);
+  if (!open || !close) return isEs ? 'Elige la hora del primer y del último horario.' : 'Choose the first and last booking time.';
+  if (timeToMinutes(close) <= timeToMinutes(open)) {
+    return isEs ? 'El último horario tiene que ser después del primero.' : 'The last booking time must be after the first one.';
+  }
+  if (f.openDays.length === 0) return isEs ? 'Elige al menos un día.' : 'Choose at least one day.';
+  const max = Number(f.maxPartySize);
+  if (!Number.isInteger(max) || max < 1 || max > MAX_PARTY_SIZE_LIMIT) {
+    return isEs ? `El máximo de personas va de 1 a ${MAX_PARTY_SIZE_LIMIT}.` : `Max guests must be between 1 and ${MAX_PARTY_SIZE_LIMIT}.`;
+  }
+  if (!Number.isInteger(f.slotMinutes) || f.slotMinutes < 5 || f.slotMinutes > 240) {
+    return isEs ? 'Elige cada cuánto se ofrecen los horarios.' : 'Choose the time between slots.';
+  }
+  return null;
+}
+
+function formFromSettings(s: ReservationSettings): SettingsForm {
+  const cfg = normalizeReservationConfig(s);
+  return {
+    enabled: s.reservations_enabled === true,
+    openDays: cfg.openDays,
+    openTime: cfg.openTime,
+    closeTime: cfg.closeTime,
+    slotMinutes: cfg.slotMinutes,
+    maxPartySize: String(cfg.maxPartySize),
+  };
 }
 
 const STATUS_CONFIG: Record<ReservationStatus, { label_es: string; label_en: string; color: string; bg: string }> = {
@@ -48,23 +120,46 @@ function formatTime(timeStr: string) {
   return `${hour}:${String(m).padStart(2, '0')} ${ampm}`;
 }
 
-export function ReservationsManager({ restaurantId, initialReservations, settings }: ReservationsManagerProps) {
+export function ReservationsManager({ restaurantId, initialReservations, settings, today }: ReservationsManagerProps) {
   const { locale } = useDashboardLocale();
   const isEs = locale === 'es';
   const supabase = getSupabaseBrowser();
+  const { success: toastSuccess, error: toastError } = useToast();
 
   const [reservations, setReservations] = useState<Reservation[]>(initialReservations);
   const [updating, setUpdating] = useState<string | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [sendingReminder, setSendingReminder] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string>(today);
   const [view, setView] = useState<'list' | 'calendar'>('list');
   const [showSettings, setShowSettings] = useState(false);
-  const [enabled, setEnabled] = useState<boolean>(settings.reservations_enabled ?? false);
+  // Lo último guardado: "Cancelar" vuelve a esto.
+  const [savedForm, setSavedForm] = useState<SettingsForm>(() => formFromSettings(settings));
+  const [form, setForm] = useState<SettingsForm>(savedForm);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
 
   const todayReservations = reservations.filter(r => r.reserved_date === selectedDate);
 
   const pendingCount = reservations.filter(r => r.status === 'pending').length;
-  const todayCount = reservations.filter(r => r.reserved_date === new Date().toISOString().split('T')[0]).length;
+  const todayCount = reservations.filter(r => r.reserved_date === today && r.status !== 'cancelled').length;
+  const weekEnd = addDaysToDateString(today, 7);
+  const next7Count = reservations.filter(
+    r => r.reserved_date >= today && r.reserved_date <= weekEnd && r.status !== 'cancelled',
+  ).length;
+
+  /** Email de confirmación o recordatorio. Devuelve si salió. */
+  const sendNotification = useCallback(async (id: string, status: 'confirmed' | 'reminder'): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/reservations/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reservationId: id, status, restaurantId }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }, [restaurantId]);
 
   const updateStatus = useCallback(async (id: string, status: ReservationStatus) => {
     setUpdating(id);
@@ -74,54 +169,106 @@ export function ReservationsManager({ restaurantId, initialReservations, setting
       .eq('id', id)
       .eq('restaurant_id', restaurantId);
 
-    if (!error) {
-      setReservations(prev => prev.map(r => r.id === id ? { ...r, status } : r));
+    if (error) {
+      toastError(isEs ? 'No se pudo actualizar la reservación' : 'Could not update the reservation');
+      setUpdating(null);
+      return;
+    }
+    setReservations(prev => prev.map(r => r.id === id ? { ...r, status } : r));
 
-      // Auto-send confirmation notification when status becomes 'confirmed'
-      if (status === 'confirmed') {
-        const reservation = reservations.find(r => r.id === id);
-        if (reservation && (reservation.customer_email || reservation.customer_phone)) {
-          fetch('/api/reservations/notify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              reservationId: id,
-              status: 'confirmed',
-              restaurantId,
-              customerName: reservation.customer_name,
-              customerEmail: reservation.customer_email,
-              customerPhone: reservation.customer_phone,
-              date: reservation.reserved_date,
-              time: reservation.reserved_time,
-              partySize: reservation.party_size,
-            }),
-          }).catch(() => {});
+    // Al confirmar se avisa por email (es el único canal que manda la ruta).
+    if (status === 'confirmed') {
+      const reservation = reservations.find(r => r.id === id);
+      if (reservation?.customer_email) {
+        const sent = await sendNotification(id, 'confirmed');
+        if (sent) {
+          toastSuccess(isEs ? 'Confirmada. Le enviamos la confirmación por correo.' : 'Confirmed. We emailed the guest.');
+        } else {
+          toastError(isEs ? 'Confirmada, pero no se pudo enviar el correo al cliente.' : 'Confirmed, but the email to the guest could not be sent.');
         }
       }
     }
     setUpdating(null);
-  }, [supabase, restaurantId, reservations]);
+  }, [supabase, restaurantId, reservations, sendNotification, toastSuccess, toastError, isEs]);
+
+  const sendReminder = useCallback(async (r: Reservation) => {
+    if (!r.customer_email) return;
+    setSendingReminder(r.id);
+    const sent = await sendNotification(r.id, 'reminder');
+    setSendingReminder(null);
+    if (sent) {
+      toastSuccess(isEs ? `Recordatorio enviado a ${r.customer_email}` : `Reminder sent to ${r.customer_email}`);
+    } else {
+      toastError(isEs ? 'No se pudo enviar el recordatorio. Intenta de nuevo.' : 'Could not send the reminder. Please try again.');
+    }
+  }, [sendNotification, toastSuccess, toastError, isEs]);
+
+  const previewSlots = useMemo(() => {
+    const open = toHHMM(form.openTime);
+    const close = toHHMM(form.closeTime);
+    if (!open || !close || timeToMinutes(close) <= timeToMinutes(open)) return [];
+    return buildTimeSlots({ openTime: open, closeTime: close, slotMinutes: form.slotMinutes });
+  }, [form.openTime, form.closeTime, form.slotMinutes]);
 
   const saveSettings = useCallback(async () => {
+    const invalid = settingsFormError(form, isEs);
+    if (invalid) {
+      setSettingsError(invalid);
+      return;
+    }
+    setSettingsError(null);
     setSavingSettings(true);
-    await supabase
+    const { data, error } = await supabase
       .from('restaurants')
-      .update({ reservations_enabled: enabled })
-      .eq('id', restaurantId);
+      .update({
+        reservations_enabled: form.enabled,
+        reservation_open_days: RESERVATION_DAY_KEYS.filter(k => form.openDays.includes(k)),
+        reservation_open_time: toHHMM(form.openTime),
+        reservation_close_time: toHHMM(form.closeTime),
+        reservation_slot_minutes: form.slotMinutes,
+        reservation_max_party_size: Number(form.maxPartySize),
+      })
+      .eq('id', restaurantId)
+      .select('id');
     setSavingSettings(false);
-    setShowSettings(false);
-  }, [supabase, restaurantId, enabled]);
 
-  const prevDay = () => {
-    const d = new Date(selectedDate);
-    d.setDate(d.getDate() - 1);
-    setSelectedDate(d.toISOString().split('T')[0]);
+    // RLS que no deja escribir devuelve 0 filas sin error: también es un fallo.
+    if (error || !data || data.length === 0) {
+      const msg = isEs ? 'No se pudieron guardar los ajustes. Intenta de nuevo.' : 'Could not save the settings. Please try again.';
+      setSettingsError(msg);
+      toastError(msg);
+      return;
+    }
+    setSavedForm(form);
+    setShowSettings(false);
+    toastSuccess(isEs ? 'Ajustes de reservaciones guardados' : 'Reservation settings saved');
+  }, [supabase, restaurantId, form, isEs, toastSuccess, toastError]);
+
+  const openSettings = () => {
+    if (showSettings) {
+      setShowSettings(false);
+      return;
+    }
+    setForm(savedForm);
+    setSettingsError(null);
+    setShowSettings(true);
   };
-  const nextDay = () => {
-    const d = new Date(selectedDate);
-    d.setDate(d.getDate() + 1);
-    setSelectedDate(d.toISOString().split('T')[0]);
+
+  const cancelSettings = () => {
+    setForm(savedForm);
+    setSettingsError(null);
+    setShowSettings(false);
   };
+
+  const toggleDay = (key: ReservationDayKey) => {
+    setForm(f => ({
+      ...f,
+      openDays: f.openDays.includes(key) ? f.openDays.filter(d => d !== key) : [...f.openDays, key],
+    }));
+  };
+
+  const prevDay = () => setSelectedDate(d => addDaysToDateString(d, -1));
+  const nextDay = () => setSelectedDate(d => addDaysToDateString(d, 1));
 
   return (
     <div className="space-y-6">
@@ -154,7 +301,7 @@ export function ReservationsManager({ restaurantId, initialReservations, setting
             </button>
           </div>
           <button
-            onClick={() => setShowSettings(!showSettings)}
+            onClick={openSettings}
             className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
           >
             <Settings className="w-4 h-4" />
@@ -167,7 +314,7 @@ export function ReservationsManager({ restaurantId, initialReservations, setting
       {showSettings && (
         <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
           <h3 className="font-semibold text-gray-900">{isEs ? 'Configuración de Reservaciones' : 'Reservation Settings'}</h3>
-          <label className="flex items-center justify-between gap-3 cursor-pointer">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-gray-900">{isEs ? 'Activar reservaciones' : 'Enable reservations'}</p>
               <p className="text-xs text-gray-500 mt-0.5">
@@ -175,14 +322,112 @@ export function ReservationsManager({ restaurantId, initialReservations, setting
               </p>
             </div>
             <button
-              onClick={() => setEnabled(!enabled)}
-              className={cn('relative w-11 h-6 rounded-full transition-colors', enabled ? 'bg-emerald-500' : 'bg-gray-200')}
+              type="button"
+              role="switch"
+              aria-checked={form.enabled}
+              aria-label={isEs ? 'Activar reservaciones' : 'Enable reservations'}
+              onClick={() => setForm(f => ({ ...f, enabled: !f.enabled }))}
+              className={cn('relative w-11 h-6 shrink-0 rounded-full transition-colors', form.enabled ? 'bg-emerald-500' : 'bg-gray-200')}
             >
-              <span className={cn('absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform', enabled && 'translate-x-5')} />
+              <span className={cn('absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform', form.enabled && 'translate-x-5')} />
             </button>
-          </label>
+          </div>
+
+          <div className={cn('space-y-4 border-t border-gray-100 pt-4', !form.enabled && 'opacity-60')}>
+            <div>
+              <p className="text-sm font-medium text-gray-900">{isEs ? 'Días que se aceptan reservas' : 'Days you take reservations'}</p>
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {DAY_ORDER.map(key => {
+                  const on = form.openDays.includes(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => toggleDay(key)}
+                      className={cn(
+                        'min-w-[48px] px-3 py-2 rounded-lg text-xs font-semibold border transition-colors',
+                        on ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-500 border-gray-200 hover:border-gray-400',
+                      )}
+                    >
+                      {isEs ? DAY_LABELS[key].es : DAY_LABELS[key].en}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-gray-500 mt-1.5">
+                {isEs
+                  ? 'Los días que tu horario de atención marca como cerrados tampoco se ofrecen.'
+                  : 'Days marked closed in your business hours are not offered either.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block">
+                <span className="text-sm font-medium text-gray-900">{isEs ? 'Primer horario' : 'First booking time'}</span>
+                <input
+                  type="time"
+                  value={form.openTime}
+                  onChange={e => setForm(f => ({ ...f, openTime: e.target.value }))}
+                  className="mt-1.5 w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-hidden focus:border-gray-400"
+                />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-gray-900">{isEs ? 'Último horario' : 'Last booking time'}</span>
+                <input
+                  type="time"
+                  value={form.closeTime}
+                  onChange={e => setForm(f => ({ ...f, closeTime: e.target.value }))}
+                  className="mt-1.5 w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-hidden focus:border-gray-400"
+                />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-gray-900">{isEs ? 'Un horario cada' : 'Time between slots'}</span>
+                <select
+                  value={form.slotMinutes}
+                  onChange={e => setForm(f => ({ ...f, slotMinutes: Number(e.target.value) }))}
+                  className="mt-1.5 w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-hidden focus:border-gray-400"
+                >
+                  {Array.from(new Set<number>([...SLOT_MINUTES_OPTIONS, form.slotMinutes])).sort((a, b) => a - b).map(m => (
+                    <option key={m} value={m}>{m} min</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-gray-900">{isEs ? 'Máximo de personas por reserva' : 'Max guests per booking'}</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={MAX_PARTY_SIZE_LIMIT}
+                  value={form.maxPartySize}
+                  onChange={e => setForm(f => ({ ...f, maxPartySize: e.target.value }))}
+                  className="mt-1.5 w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-hidden focus:border-gray-400"
+                />
+              </label>
+            </div>
+
+            <div className="bg-gray-50 rounded-lg px-3 py-2.5">
+              <p className="text-xs font-medium text-gray-600">
+                {isEs ? 'Horarios que verá el cliente' : 'Times your guests will see'}
+                {previewSlots.length > 0 && <span className="text-gray-400"> · {previewSlots.length}</span>}
+              </p>
+              <p className="text-xs text-gray-500 mt-1 leading-relaxed">
+                {previewSlots.length === 0
+                  ? '—'
+                  : previewSlots.length <= 8
+                    ? previewSlots.map(formatTime).join(' · ')
+                    : `${previewSlots.slice(0, 4).map(formatTime).join(' · ')} … ${previewSlots.slice(-2).map(formatTime).join(' · ')}`}
+              </p>
+            </div>
+          </div>
+
+          {settingsError && (
+            <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{settingsError}</p>
+          )}
+
           <div className="flex justify-end gap-2 pt-2">
-            <button onClick={() => setShowSettings(false)} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-900">
+            <button onClick={cancelSettings} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-900">
               {isEs ? 'Cancelar' : 'Cancel'}
             </button>
             <button
@@ -208,14 +453,7 @@ export function ReservationsManager({ restaurantId, initialReservations, setting
         </div>
         <div className="bg-white rounded-xl border border-gray-200 p-4 col-span-2 sm:col-span-1">
           <p className="text-xs text-gray-500 font-medium">{isEs ? 'Próximas (7 días)' : 'Next 7 days'}</p>
-          <p className="text-2xl font-bold text-emerald-600 mt-1">
-            {reservations.filter(r => {
-              const d = new Date(r.reserved_date);
-              const now = new Date();
-              const diff = (d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
-              return diff >= 0 && diff <= 7 && r.status !== 'cancelled';
-            }).length}
-          </p>
+          <p className="text-2xl font-bold text-emerald-600 mt-1">{next7Count}</p>
         </div>
       </div>
 
@@ -226,6 +464,7 @@ export function ReservationsManager({ restaurantId, initialReservations, setting
           selectedDate={selectedDate}
           onSelectDate={setSelectedDate}
           locale={locale}
+          today={today}
         />
       )}
 
@@ -238,7 +477,7 @@ export function ReservationsManager({ restaurantId, initialReservations, setting
           <p className="text-sm font-semibold text-gray-900">
             {formatDate(selectedDate, locale)}
           </p>
-          {selectedDate === new Date().toISOString().split('T')[0] && (
+          {selectedDate === today && (
             <p className="text-xs text-emerald-600 font-medium">{isEs ? 'Hoy' : 'Today'}</p>
           )}
         </div>
@@ -325,29 +564,18 @@ export function ReservationsManager({ restaurantId, initialReservations, setting
                   )}
                   {r.status === 'confirmed' && (
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {(r.customer_email || r.customer_phone) && (
+                      {/* El recordatorio sale solo por email: sin email no hay campanita. */}
+                      {r.customer_email && (
                         <button
-                          onClick={() => {
-                            fetch('/api/reservations/notify', {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                reservationId: r.id,
-                                status: 'reminder',
-                                restaurantId,
-                                customerName: r.customer_name,
-                                customerEmail: r.customer_email,
-                                customerPhone: r.customer_phone,
-                                date: r.reserved_date,
-                                time: r.reserved_time,
-                                partySize: r.party_size,
-                              }),
-                            }).catch(() => {});
-                          }}
-                          className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold rounded-lg hover:bg-blue-100 transition-colors"
-                          title={isEs ? 'Enviar recordatorio' : 'Send reminder'}
+                          onClick={() => sendReminder(r)}
+                          disabled={sendingReminder === r.id}
+                          className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold rounded-lg hover:bg-blue-100 disabled:opacity-50 transition-colors"
+                          title={isEs ? 'Enviar recordatorio por correo' : 'Email a reminder'}
+                          aria-label={isEs ? 'Enviar recordatorio por correo' : 'Email a reminder'}
                         >
-                          <Bell className="w-3.5 h-3.5" />
+                          {sendingReminder === r.id
+                            ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            : <Bell className="w-3.5 h-3.5" />}
                         </button>
                       )}
                       <button
@@ -408,15 +636,17 @@ export function ReservationsManager({ restaurantId, initialReservations, setting
 
 // ── Calendar Grid component ─────────────────────────────────────────────────
 
-function CalendarGrid({ reservations, selectedDate, onSelectDate, locale }: {
+function CalendarGrid({ reservations, selectedDate, onSelectDate, locale, today }: {
   reservations: Reservation[];
   selectedDate: string;
   onSelectDate: (d: string) => void;
   locale: string;
+  today: string;
 }) {
   const [calMonth, setCalMonth] = useState(() => {
-    const d = new Date(selectedDate);
-    return new Date(d.getFullYear(), d.getMonth(), 1);
+    // Del texto YYYY-MM-DD: new Date('2026-12-01') es UTC y en América cae en noviembre.
+    const [y, m] = selectedDate.split('-').map(Number);
+    return new Date(y, m - 1, 1);
   });
 
   const days = useMemo(() => {
@@ -442,7 +672,6 @@ function CalendarGrid({ reservations, selectedDate, onSelectDate, locale }: {
     return map;
   }, [reservations]);
 
-  const today = new Date().toISOString().split('T')[0];
   const dayNames = locale === 'es'
     ? ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
     : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

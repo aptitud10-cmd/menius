@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Users, Plus, Trash2, Loader2, Mail, Shield, ChefHat, UserCheck, UserX, UserPlus, Bike, Phone, ToggleLeft, ToggleRight, Smartphone, X, Check, Pencil } from 'lucide-react';
+import { Users, Plus, Trash2, Loader2, Bike, Phone, ToggleLeft, ToggleRight, Smartphone, X, Check, Pencil, Tablet } from 'lucide-react';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 import type { DashboardTranslations } from '@/lib/dashboard-translations';
 import { PAIRING_ALPHABET, PAIRING_CODE_LENGTH } from '@/lib/device-pairing-alphabet';
@@ -204,15 +204,15 @@ function DriversSection({ t }: { t: DashboardTranslations }) {
   };
 
   return (
-    <div className="mt-10">
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2">
-          <Bike className="w-6 h-6 text-emerald-500" />
-          <h2 className="text-lg font-bold text-gray-900">{t.drivers_title}</h2>
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <Bike className="w-7 h-7 text-emerald-500 shrink-0" />
+          <h1 className="dash-heading">{t.drivers_title}</h1>
         </div>
         <button
           onClick={() => setShowForm(!showForm)}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white font-semibold rounded-xl hover:bg-emerald-700 transition text-sm"
+          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white font-semibold rounded-xl hover:bg-emerald-700 transition text-sm shrink-0"
         >
           <Plus className="w-4 h-4" />
           {t.drivers_add}
@@ -316,253 +316,43 @@ function DriversSection({ t }: { t: DashboardTranslations }) {
   );
 }
 
-interface StaffMember {
-  id: string;
-  email: string;
-  full_name: string;
-  role: 'admin' | 'manager' | 'staff' | 'kitchen';
-  status: 'pending' | 'active' | 'inactive';
-  invited_at: string;
-  accepted_at: string | null;
-}
-
+/**
+ * Equipo: las cuentas para empleados todavía no existen. "Invitar miembro" solo
+ * guardaba una fila en staff_members que nadie leía (sin correo, sin acceso, sin
+ * roles aplicados), así que se reemplazó por este aviso. La API y la tabla se
+ * quedan (api/ai/chat las lee). Lo que sí funciona en esta página son los
+ * repartidores.
+ */
 export default function StaffContent() {
   const { t } = useDashboardLocale();
 
-  const ROLE_LABELS: Record<string, { label: string; color: string; icon: any }> = {
-    admin: { label: t.staff_roleAdmin, color: 'bg-purple-500/10 text-purple-400', icon: Shield },
-    manager: { label: t.staff_roleManager, color: 'bg-blue-500/10 text-blue-400', icon: Shield },
-    staff: { label: t.staff_roleStaff, color: 'bg-green-500/10 text-green-400', icon: UserCheck },
-    kitchen: { label: t.staff_roleKitchen, color: 'bg-orange-500/10 text-orange-400', icon: ChefHat },
-  };
-
-  const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-    pending: { label: t.staff_statusPending, color: 'text-amber-500' },
-    active: { label: t.staff_statusActive, color: 'text-emerald-500' },
-    inactive: { label: t.staff_statusInactive, color: 'text-zinc-500' },
-  };
-  const [members, setMembers] = useState<StaffMember[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const [email, setEmail] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [role, setRole] = useState('staff');
-  const [formError, setFormError] = useState('');
-
-  const fetchStaff = useCallback(async () => {
-    setLoading(true);
-    const res = await fetch('/api/tenant/staff');
-    const data = await res.json();
-    setMembers(data.staff ?? []);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => { fetchStaff(); }, [fetchStaff]);
-
-  const resetForm = () => {
-    setEmail(''); setFullName(''); setRole('staff'); setFormError(''); setShowForm(false);
-  };
-
-  const API_ERROR_MAP: Record<string, keyof typeof t> = {
-    DUPLICATE_EMAIL: 'error_duplicateEmail',
-    MEMBER_NOT_FOUND: 'error_memberNotFound',
-    ID_REQUIRED: 'error_idRequired',
-    ID_INVALID: 'error_idInvalid',
-    INVALID_ROLE: 'error_invalidRole',
-    INVALID_STATUS: 'error_invalidStatus',
-  };
-
-  const handleInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setFormError('');
-    const res = await fetch('/api/tenant/staff', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, full_name: fullName, role }),
-    });
-    if (res.ok) { resetForm(); fetchStaff(); }
-    else {
-      const d = await res.json();
-      const key = API_ERROR_MAP[d.error];
-      setFormError(key ? String(t[key]) : (d.error ?? t.settings_errorSaving));
-    }
-    setSaving(false);
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!confirm(t.staff_deleteConfirm)) return;
-    await fetch('/api/tenant/staff', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id }),
-    });
-    fetchStaff();
-  };
-
-  const handleToggleStatus = async (member: StaffMember) => {
-    if (!confirm(`${member.status === 'active' ? t.staff_toggleDeactivate : t.staff_toggleActivate} ${member.full_name || member.email}?`)) return;
-    const newStatus = member.status === 'active' ? 'inactive' : 'active';
-    await fetch('/api/tenant/staff', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: member.id, status: newStatus }),
-    });
-    fetchStaff();
-  };
-
-  const handleChangeRole = async (id: string, newRole: string) => {
-    if (!confirm(t.staff_changeRoleConfirm)) return;
-    await fetch('/api/tenant/staff', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, role: newRole }),
-    });
-    fetchStaff();
-  };
-
   return (
     <div className="space-y-6 pb-10">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Users className="w-7 h-7 text-blue-500" />
-          <h1 className="dash-heading">{t.staff_title}</h1>
-        </div>
-        <button
-          onClick={() => setShowForm(!showForm)}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white font-semibold rounded-xl hover:bg-emerald-700 transition"
-        >
-          <Plus className="w-4 h-4" />
-          {t.staff_inviteMember}
-        </button>
-      </div>
-
-      {showForm && (
-        <form onSubmit={handleInvite} className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm text-gray-500 mb-1">{t.staff_fullName}</label>
-              <input
-                value={fullName}
-                onChange={e => setFullName(e.target.value)}
-                placeholder="Juan Pérez"
-                required
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-900"
-              />
-            </div>
-            <div>
-              <label className="block text-sm text-gray-500 mb-1">{t.staff_email}</label>
-              <input
-                type="email"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="juan@correo.com"
-                required
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-900"
-              />
-            </div>
-            <div>
-              <label className="block text-sm text-gray-500 mb-1">{t.staff_role}</label>
-              <select
-                value={role}
-                onChange={e => setRole(e.target.value)}
-                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-900"
-              >
-                <option value="admin">{t.staff_roleAdmin}</option>
-                <option value="manager">{t.staff_roleManager}</option>
-                <option value="staff">{t.staff_roleStaff}</option>
-                <option value="kitchen">{t.staff_roleKitchen}</option>
-              </select>
-            </div>
-          </div>
-          {formError && <p className="text-red-400 text-sm">{formError}</p>}
-          <div className="flex gap-3 pt-2">
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex items-center gap-2 px-6 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition disabled:opacity-50"
-            >
-              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-              {t.staff_invite}
-            </button>
-            <button type="button" onClick={resetForm} className="px-4 py-2 bg-gray-100 text-gray-500 rounded-lg hover:bg-gray-200 transition">
-              {t.staff_cancel}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
-        </div>
-      ) : members.length === 0 ? (
-        <div className="text-center py-20 text-gray-500">
-          <Users className="w-12 h-12 mx-auto mb-3 opacity-40" />
-          <p className="font-semibold text-gray-700">{t.staff_noMembers}</p>
-          <p className="text-sm mt-1">{t.staff_noMembersDesc}</p>
-          <button
-            onClick={() => setShowForm(true)}
-            className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white text-sm font-semibold rounded-xl hover:bg-emerald-700 transition-colors"
-          >
-            <UserPlus className="w-4 h-4" />
-            {t.staff_inviteMember ?? 'Invitar miembro'}
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {members.map(m => {
-            const roleInfo = ROLE_LABELS[m.role] || ROLE_LABELS.staff;
-            const statusInfo = STATUS_LABELS[m.status] || STATUS_LABELS.pending;
-            return (
-              <div key={m.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white border border-gray-200 rounded-xl p-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-sm shrink-0">
-                    {m.full_name.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-gray-900 font-medium truncate">{m.full_name}</h3>
-                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full shrink-0 ${roleInfo.color}`}>{roleInfo.label}</span>
-                      <span className={`text-xs font-medium shrink-0 ${statusInfo.color}`}>{statusInfo.label}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-gray-500 text-sm mt-0.5 truncate">
-                      <Mail className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{m.email}</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 sm:shrink-0">
-                  <select
-                    value={m.role}
-                    onChange={e => handleChangeRole(m.id, e.target.value)}
-                    className="flex-1 sm:flex-none text-xs bg-gray-50 border border-gray-200 rounded-lg px-2 py-1.5 text-gray-700"
-                  >
-                    <option value="admin">{t.staff_roleAdmin}</option>
-                    <option value="manager">{t.staff_roleManager}</option>
-                    <option value="staff">{t.staff_roleStaff}</option>
-                    <option value="kitchen">{t.staff_roleKitchen}</option>
-                  </select>
-                  <button
-                    onClick={() => handleToggleStatus(m)}
-                    title={m.status === 'active' ? t.staff_toggleDeactivate : t.staff_toggleActivate}
-                    className={`p-1.5 rounded-lg transition shrink-0 ${m.status === 'active' ? 'text-emerald-600 hover:bg-emerald-50' : 'text-gray-500 hover:bg-gray-100'}`}
-                  >
-                    {m.status === 'active' ? <UserCheck className="w-4 h-4" /> : <UserX className="w-4 h-4" />}
-                  </button>
-                  <button onClick={() => handleDelete(m.id)} className="text-gray-500 hover:text-red-400 p-1.5 rounded-lg transition shrink-0">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
       <DriversSection t={t} />
+
+      <section
+        aria-labelledby="team-soon-title"
+        className="bg-white border border-gray-200 rounded-xl p-5 sm:p-6"
+      >
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-lg bg-gray-100 text-gray-500 flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="team-soon-title" className="text-base font-bold text-gray-900">{t.staff_soonTitle}</h2>
+              <span className="text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                {t.staff_soonBadge}
+              </span>
+            </div>
+            <p className="mt-1.5 text-sm text-gray-600">{t.staff_soonDesc}</p>
+            <div className="mt-4 flex items-start gap-2.5 rounded-lg bg-gray-50 border border-gray-100 p-3">
+              <Tablet className="w-4 h-4 text-gray-500 mt-0.5 shrink-0" />
+              <p className="text-sm text-gray-700">{t.staff_soonToday}</p>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

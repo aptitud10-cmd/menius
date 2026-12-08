@@ -1,8 +1,7 @@
 'use client';
 
-import { useState, useTransition, useRef } from 'react';
-import { Plus, Pencil, Trash2, Eye, EyeOff, Tag, GripVertical, Languages, X, Camera, ImageIcon, Clock, ChefHat, Store, LayoutGrid, List, Wand2, Loader2 } from 'lucide-react';
-import Image from 'next/image';
+import { useState, useTransition } from 'react';
+import { Plus, Pencil, Trash2, Eye, EyeOff, Tag, GripVertical, X, Clock, ChefHat, Store, LayoutGrid, List, Wand2 } from 'lucide-react';
 import {
   DndContext,
   closestCenter,
@@ -24,48 +23,33 @@ import { createCategory, updateCategory, deleteCategory, reorderCategories } fro
 import { UpgradePromptModal } from '@/components/dashboard/UpgradePromptModal';
 import { useToast } from '@/components/dashboard/DashToast';
 import { cn } from '@/lib/utils';
-import { SUPPORTED_LOCALES, getLocaleFlag } from '@/lib/i18n';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
-import type { Category, ContentTranslation } from '@/types';
+import type { Category } from '@/types';
 
 // 44x44 tap target on touch screens; desktop keeps the compact icon button.
 const TOUCH_TARGET =
   'pointer-coarse:p-0 pointer-coarse:w-11 pointer-coarse:h-11 inline-flex items-center justify-center';
 
-// Vercel rejects request bodies above ~4.5 MB before the upload route runs.
-const MAX_IMAGE_BYTES = 4.5 * 1024 * 1024;
-
 interface CategoriesManagerProps {
   initialCategories: Category[];
-  defaultLocale: string;
-  availableLocales: string[];
 }
 
 function SortableCategoryRow({
   cat,
-  hasMultiLang,
   onToggle,
   onToggleKitchen,
   onCycleDisplay,
   onEdit,
   onDelete,
-  onTranslate,
-  onImageUpload,
-  uploading,
 }: {
   cat: Category;
-  hasMultiLang: boolean;
   onToggle: () => void;
   onToggleKitchen: () => void;
   onCycleDisplay: () => void;
   onEdit: () => void;
   onDelete: () => void;
-  onTranslate: () => void;
-  onImageUpload: (file: File) => void;
-  uploading: boolean;
 }) {
   const { t, locale } = useDashboardLocale();
-  const imgRef = useRef<HTMLInputElement>(null);
   const {
     attributes,
     listeners,
@@ -100,47 +84,6 @@ function SortableCategoryRow({
         >
           <GripVertical className="w-4 h-4" />
         </button>
-        <input
-          ref={imgRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            // Reset so picking the same file again after an error retries.
-            e.target.value = '';
-            if (f) onImageUpload(f);
-          }}
-        />
-        {cat.image_url ? (
-          <button
-            onClick={() => imgRef.current?.click()}
-            disabled={uploading}
-            className="relative w-7 h-7 pointer-coarse:w-11 pointer-coarse:h-11 rounded-md overflow-hidden bg-gray-100 shrink-0 group/img"
-            title={t.editor_changeImage}
-            aria-label={t.editor_changeImage}
-          >
-            <Image src={cat.image_url} alt="" aria-hidden="true" fill sizes="44px" className="object-cover" />
-            <div className={cn(
-              'absolute inset-0 flex items-center justify-center transition-colors',
-              uploading ? 'bg-black/40' : 'bg-black/0 group-hover/img:bg-black/30 [@media(hover:none)]:bg-black/20',
-            )}>
-              {uploading
-                ? <Loader2 className="w-3.5 h-3.5 text-white animate-spin" />
-                : <Camera className="w-3 h-3 text-white opacity-0 group-hover/img:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity" />}
-            </div>
-          </button>
-        ) : (
-          <button
-            onClick={() => imgRef.current?.click()}
-            disabled={uploading}
-            className="w-7 h-7 pointer-coarse:w-11 pointer-coarse:h-11 rounded-md bg-gray-50 flex items-center justify-center text-gray-300 hover:text-gray-400 hover:bg-gray-100 transition-colors shrink-0"
-            title={t.categories_uploadImage}
-            aria-label={t.categories_uploadImage}
-          >
-            {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin text-gray-400" /> : <ImageIcon className="w-3.5 h-3.5" />}
-          </button>
-        )}
         <div className="min-w-0">
           <span className={cn('text-sm font-medium', cat.is_active ? 'text-gray-900' : 'text-gray-500 line-through')}>
             {cat.name}
@@ -197,11 +140,6 @@ function SortableCategoryRow({
       {/* Always visible on touch screens (phone, tablet); with a mouse they
           appear on hover. 44x44 targets on coarse pointers. */}
       <div className="flex items-center gap-0.5 ml-auto transition-opacity focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100">
-        {hasMultiLang && (
-          <button onClick={onTranslate} className={cn('p-1.5 rounded-md hover:bg-gray-100 text-gray-400', TOUCH_TARGET)} title={t.categories_translate} aria-label={t.categories_translate}>
-            <Languages className="w-3.5 h-3.5 pointer-coarse:w-4 pointer-coarse:h-4" />
-          </button>
-        )}
         <button onClick={onToggle} className={cn('p-1.5 rounded-md hover:bg-gray-100 text-gray-400', TOUCH_TARGET)} title={cat.is_active ? t.products_hide : t.products_show} aria-label={cat.is_active ? t.products_hide : t.products_show}>
           {cat.is_active ? <EyeOff className="w-3.5 h-3.5 pointer-coarse:w-4 pointer-coarse:h-4" /> : <Eye className="w-3.5 h-3.5 pointer-coarse:w-4 pointer-coarse:h-4" />}
         </button>
@@ -216,7 +154,7 @@ function SortableCategoryRow({
   );
 }
 
-export function CategoriesManager({ initialCategories, defaultLocale, availableLocales }: CategoriesManagerProps) {
+export function CategoriesManager({ initialCategories }: CategoriesManagerProps) {
   const [categories, setCategories] = useState(initialCategories);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -225,15 +163,10 @@ export function CategoriesManager({ initialCategories, defaultLocale, availableL
   const [availableTo, setAvailableTo] = useState('');
   const [error, setError] = useState('');
   const [upgradeModal, setUpgradeModal] = useState<{ open: boolean; reason?: string; suggestedPlan?: 'pro' }>({ open: false });
-  const [translatingCat, setTranslatingCat] = useState<Category | null>(null);
-  const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const { t, locale } = useDashboardLocale();
   const { success: toastSuccess, error: toastError } = useToast();
   const L = (es: string, en: string) => (locale === 'en' ? en : es);
-
-  const extraLocales = availableLocales.filter((l) => l !== defaultLocale);
-  const hasMultiLang = extraLocales.length > 0;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -359,36 +292,6 @@ export function CategoriesManager({ initialCategories, defaultLocale, availableL
     });
   };
 
-  const handleImageUpload = async (catId: string, file: File) => {
-    if (!file.type.startsWith('image/')) {
-      toastError(L('Ese archivo no es una imagen.', 'That file is not an image.'));
-      return;
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-      toastError(L('La foto pesa más de 4,5 MB. Elegí una más liviana.', 'The photo is larger than 4.5 MB. Pick a smaller one.'));
-      return;
-    }
-    const cat = categories.find((c) => c.id === catId);
-    if (!cat) return;
-    const fd = new FormData();
-    fd.append('file', file);
-    setUploadingId(catId);
-    try {
-      const res = await fetch('/api/tenant/upload', { method: 'POST', body: fd });
-      // Oversized bodies come back as plain text, not JSON.
-      const data: { url?: string; error?: string } = await res.json().catch(() => ({}));
-      if (!res.ok || !data.url) throw new Error(data.error ?? `HTTP ${res.status}`);
-      const saved = await updateCategory(catId, { name: cat.name, sort_order: cat.sort_order, is_active: cat.is_active, image_url: data.url });
-      if (saved?.error) throw new Error(saved.error);
-      setCategories((prev) => prev.map((c) => c.id === catId ? { ...c, image_url: data.url } : c));
-      toastSuccess(L('Foto guardada', 'Photo saved'));
-    } catch {
-      toastError(L('No se pudo subir la foto. Probá de nuevo.', 'Couldn’t upload the photo. Please try again.'));
-    } finally {
-      setUploadingId(null);
-    }
-  };
-
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
@@ -499,34 +402,16 @@ export function CategoriesManager({ initialCategories, defaultLocale, availableL
                 <SortableCategoryRow
                   key={cat.id}
                   cat={cat}
-                  hasMultiLang={hasMultiLang}
                   onToggle={() => handleToggle(cat)}
                   onToggleKitchen={() => handleToggleKitchen(cat)}
                   onCycleDisplay={() => handleCycleDisplay(cat)}
                   onEdit={() => handleEdit(cat)}
                   onDelete={() => handleDelete(cat.id)}
-                  onTranslate={() => setTranslatingCat(cat)}
-                  onImageUpload={(file) => handleImageUpload(cat.id, file)}
-                  uploading={uploadingId === cat.id}
                 />
               ))}
             </div>
           </SortableContext>
         </DndContext>
-      )}
-
-      {/* Translation modal */}
-      {translatingCat && (
-        <TranslationModal
-          category={translatingCat}
-          defaultLocale={defaultLocale}
-          extraLocales={extraLocales}
-          onClose={() => setTranslatingCat(null)}
-          onSave={(id, translations) => {
-            setCategories((prev) => prev.map((c) => c.id === id ? { ...c, translations } : c));
-            setTranslatingCat(null);
-          }}
-        />
       )}
 
       <UpgradePromptModal
@@ -536,98 +421,5 @@ export function CategoriesManager({ initialCategories, defaultLocale, availableL
         suggestedPlan={upgradeModal.suggestedPlan}
       />
     </div>
-  );
-}
-
-function TranslationModal({
-  category, defaultLocale, extraLocales, onClose, onSave,
-}: {
-  category: Category;
-  defaultLocale: string;
-  extraLocales: string[];
-  onClose: () => void;
-  onSave: (id: string, translations: Record<string, ContentTranslation>) => void;
-}) {
-  const existing = category.translations ?? {};
-  const [translations, setTranslations] = useState<Record<string, ContentTranslation>>(() => {
-    const init: Record<string, ContentTranslation> = {};
-    for (const locale of extraLocales) {
-      init[locale] = { name: existing[locale]?.name ?? '' };
-    }
-    return init;
-  });
-  const [isPending, startTransition] = useTransition();
-  const [saveError, setSaveError] = useState('');
-  const { t, locale } = useDashboardLocale();
-
-  const handleSave = () => {
-    setSaveError('');
-    startTransition(async () => {
-      try {
-        const res = await updateCategory(category.id, {
-          name: category.name,
-          sort_order: category.sort_order,
-          is_active: category.is_active,
-          translations,
-        });
-        if (res?.error) throw new Error(res.error);
-        onSave(category.id, translations);
-      } catch {
-        // Keep the modal open with the typed text so nothing is lost.
-        setSaveError(locale === 'en' ? 'Couldn’t save the translation. Please try again.' : 'No se pudo guardar la traducción. Probá de nuevo.');
-      }
-    });
-  };
-
-  return (
-    <>
-      <div className="fixed inset-0 bg-black/30 z-50" onClick={onClose} />
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
-            <div>
-              <h2 className="font-bold text-gray-900">{t.categories_translate}</h2>
-              <p className="text-xs text-gray-500 mt-0.5">{category.name}</p>
-            </div>
-            <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100 text-gray-400">
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <div className="p-5 space-y-4 max-h-[60vh] overflow-y-auto">
-            {extraLocales.map((locale) => {
-              const localeInfo = SUPPORTED_LOCALES.find((l) => l.code === locale);
-              const flag = getLocaleFlag(locale);
-              return (
-                <div key={locale}>
-                  <label className="text-xs font-semibold text-gray-700 mb-1 flex items-center gap-1.5">
-                    <span>{flag}</span>
-                    {localeInfo?.label ?? locale}
-                  </label>
-                  <input
-                    type="text"
-                    value={translations[locale]?.name ?? ''}
-                    onChange={(e) => setTranslations((prev) => ({
-                      ...prev,
-                      [locale]: { ...prev[locale], name: e.target.value },
-                    }))}
-                    placeholder={category.name}
-                    className="dash-input"
-                  />
-                </div>
-              );
-            })}
-          </div>
-
-          {saveError && <p className="px-5 pb-2 text-sm text-red-600" role="alert">{saveError}</p>}
-          <div className="flex justify-end gap-2 px-5 py-3 border-t border-gray-200">
-            <button onClick={onClose} className="dash-btn-secondary">{t.general_cancel}</button>
-            <button onClick={handleSave} disabled={isPending} className="dash-btn-primary">
-              {isPending ? t.editor_saving : t.categories_translationSave}
-            </button>
-          </div>
-        </div>
-      </div>
-    </>
   );
 }

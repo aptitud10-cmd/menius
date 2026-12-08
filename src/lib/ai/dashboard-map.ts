@@ -146,8 +146,8 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
   },
   {
     path: "staff",
-    label: "Team",
-    what: "Two lists: delivery drivers (add them, turn them on or off, and link each one's driver app with a code) and a team list with roles. Adding someone to the team list does not give them a login: the dashboard has a single owner account.",
+    label: "Drivers",
+    what: "Delivery drivers: add them, turn them on or off, and link each one's driver app with a code. Team accounts (separate logins for employees) do not exist yet: the page shows them as 'coming soon'. The dashboard has a single owner account; the Counter tablet connects with a code, no account needed.",
     plan: "pro",
   },
   {

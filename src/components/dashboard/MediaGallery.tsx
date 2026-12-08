@@ -162,7 +162,7 @@ export function MediaGallery() {
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder={t.media_search}
-              className="dash-input pl-9 pr-8 text-sm"
+              className="dash-input !pl-9 !pr-8 text-sm"
             />
             {search && (
               <button

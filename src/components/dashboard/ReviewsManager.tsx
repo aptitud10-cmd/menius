@@ -13,6 +13,10 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useDashboardLocale } from "@/hooks/use-dashboard-locale";
+import { useToast } from "@/components/dashboard/DashToast";
+
+/** Mismo tope que /api/tenant/reviews y /api/ai/review-reply. */
+const REPLY_MAX_CHARS = 500;
 
 interface Review {
   id: string;
@@ -45,7 +49,9 @@ export function ReviewsManager({
   restaurantName = "",
   locale = "es",
 }: Props) {
-  const { t } = useDashboardLocale();
+  const { t, locale: dashLocale } = useDashboardLocale();
+  const isEn = dashLocale === "en";
+  const { success: toastSuccess, error: toastError } = useToast();
   const [reviews, setReviews] = useState(initialReviews);
   const [isPending, startTransition] = useTransition();
   const [replyStates, setReplyStates] = useState<Record<string, ReplyState>>(
@@ -121,7 +127,7 @@ export function ReviewsManager({
         ...prev,
         [review.id]: {
           generating: false,
-          draft: data.suggestion!,
+          draft: data.suggestion!.slice(0, REPLY_MAX_CHARS),
           saved: false,
         },
       }));
@@ -130,6 +136,11 @@ export function ReviewsManager({
         ...prev,
         [review.id]: { generating: false, draft: "", saved: false },
       }));
+      toastError(
+        isEn
+          ? "Couldn't generate a reply. Write it yourself or try again."
+          : "No se pudo generar la respuesta. Escríbela tú o reintenta.",
+      );
     }
   };
 
@@ -143,7 +154,16 @@ export function ReviewsManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, owner_response: state.draft.trim() }),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        toastError(
+          data?.error ??
+            (isEn ? "Couldn't save your reply" : "No se pudo guardar la respuesta"),
+        );
+        return;
+      }
       // Actualizar el review en estado local con la respuesta guardada
       setReviews((prev) =>
         prev.map((r) =>
@@ -151,8 +171,13 @@ export function ReviewsManager({
         ),
       );
       setReplyStates((prev) => ({ ...prev, [id]: { ...state, saved: true } }));
+      toastSuccess(isEn ? "Reply saved" : "Respuesta guardada");
     } catch {
-      // sin-op: el usuario puede reintentar
+      toastError(
+        isEn
+          ? "Connection error: your reply was not saved"
+          : "Error de conexión: la respuesta no se guardó",
+      );
     }
   };
 
@@ -300,17 +325,26 @@ export function ReviewsManager({
                     {hasResponse && (
                       <div className="bg-gray-50 rounded-lg p-3 border border-gray-100">
                         <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-1">
-                          Tu respuesta:
+                          {isEn ? "Your reply:" : "Tu respuesta:"}
                         </p>
                         <p className="text-sm text-gray-600 leading-relaxed">
                           {r.owner_response}
+                        </p>
+                        <p className="mt-1 text-[11px] text-gray-500">
+                          {r.is_visible
+                            ? isEn
+                              ? "Shown on your menu, below this review."
+                              : "Se muestra en tu menú, debajo de esta reseña."
+                            : isEn
+                              ? "This review is hidden, so the reply isn't shown on your menu."
+                              : "Esta reseña está oculta: la respuesta no se muestra en tu menú."}
                         </p>
                         <button
                           type="button"
                           onClick={() => startEdit(r)}
                           className="mt-2 text-[11px] text-purple-600 hover:text-purple-700 font-medium transition-colors"
                         >
-                          Editar
+                          {isEn ? "Edit" : "Editar"}
                         </button>
                       </div>
                     )}
@@ -323,7 +357,7 @@ export function ReviewsManager({
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-purple-700 border border-purple-300 rounded-lg hover:bg-purple-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
-                        Generar respuesta IA
+                        {isEn ? "Generate AI reply" : "Generar respuesta IA"}
                       </button>
                     )}
 
@@ -334,7 +368,9 @@ export function ReviewsManager({
                         ) : (
                           <>
                             <textarea
-                              rows={3}
+                              rows={5}
+                              maxLength={REPLY_MAX_CHARS}
+                              aria-describedby={`reply-help-${r.id}`}
                               value={reply.draft}
                               onChange={(e) =>
                                 setReplyStates((prev) => ({
@@ -346,8 +382,35 @@ export function ReviewsManager({
                                 }))
                               }
                               className="w-full text-sm text-gray-700 border border-purple-300 rounded-lg px-3 py-2 focus:outline-hidden focus:ring-2 focus:ring-purple-400 resize-none"
-                              placeholder="Escribe tu respuesta..."
+                              placeholder={
+                                isEn
+                                  ? "Write your reply..."
+                                  : "Escribe tu respuesta..."
+                              }
                             />
+                            <div
+                              id={`reply-help-${r.id}`}
+                              className="flex items-start justify-between gap-3 text-[11px] text-gray-500"
+                            >
+                              <span>
+                                {r.is_visible
+                                  ? isEn
+                                    ? "Published on your menu, below this review."
+                                    : "Se publica en tu menú, debajo de esta reseña."
+                                  : isEn
+                                    ? "This review is hidden: the reply won't show on your menu."
+                                    : "Esta reseña está oculta: la respuesta no se mostrará en tu menú."}
+                              </span>
+                              <span
+                                className={cn(
+                                  "tabular-nums shrink-0",
+                                  reply.draft.length >= REPLY_MAX_CHARS &&
+                                    "text-amber-600 font-semibold",
+                                )}
+                              >
+                                {reply.draft.length}/{REPLY_MAX_CHARS}
+                              </span>
+                            </div>
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
@@ -355,7 +418,7 @@ export function ReviewsManager({
                                 disabled={!reply.draft.trim()}
                                 className="px-3 py-1.5 text-xs font-semibold bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                               >
-                                Guardar respuesta
+                                {isEn ? "Save reply" : "Guardar respuesta"}
                               </button>
                               <button
                                 type="button"
@@ -368,7 +431,7 @@ export function ReviewsManager({
                                 }
                                 className="px-3 py-1.5 text-xs font-medium text-gray-500 hover:text-gray-700 transition-colors"
                               >
-                                Cancelar
+                                {isEn ? "Cancel" : "Cancelar"}
                               </button>
                             </div>
                           </>

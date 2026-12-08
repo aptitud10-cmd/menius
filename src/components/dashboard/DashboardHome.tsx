@@ -190,7 +190,7 @@ export function DashboardHome({ restaurant, lowStockProducts, stats, recentOrder
                   {isLimit
                     ? (isEn ? 'Upgrade to receive unlimited orders.' : 'Mejora tu plan para recibir pedidos ilimitados.')
                     : isUnlimited
-                      ? (isEn ? 'Pickup, delivery and online payments are on Pro.' : 'Pickup, delivery y pagos online están en Pro.')
+                      ? t.home_freeOnlinePaymentsPro
                     : isEn
                       ? `${remaining} orders remaining · Upgrade for unlimited orders & delivery`
                       : `${remaining} pedidos restantes · Mejora para pedidos ilimitados y delivery`

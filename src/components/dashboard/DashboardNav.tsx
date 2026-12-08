@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   ClipboardList, Tag, ShoppingBag, QrCode, Settings, LogOut, Menu, X,
-  ExternalLink, LayoutDashboard, Ticket, Users, BarChart3, CreditCard, Monitor, Contact2, Megaphone, Shield, Image, Star, Store, Boxes, Key, Gift, Building2, LifeBuoy, CalendarDays, Globe, Lock, Sparkles, Printer, Bot,
+  ExternalLink, LayoutDashboard, Ticket, Bike, BarChart3, CreditCard, Monitor, Contact2, Megaphone, Shield, Image, Star, Store, Boxes, Key, Gift, Building2, LifeBuoy, CalendarDays, Globe, Lock, Sparkles, Printer, Bot,
 } from 'lucide-react';
 import { OPEN_AI_CHAT_EVENT } from '@/components/dashboard/AIChatWidget';
 import { useState, useEffect, useMemo } from 'react';
@@ -60,7 +60,9 @@ function buildNavSections(t: DashboardTranslations, locale: string): { title: st
         { href: '/app/reviews', label: t.nav_reviews, icon: Star, minPlan: 'pro', badge: 'Pro' },
         { href: '/app/promotions', label: t.nav_promotions, icon: Ticket, minPlan: 'pro', badge: 'Pro' },
         { href: '/app/loyalty', label: t.nav_loyalty, icon: Gift, minPlan: 'pro', badge: 'Pro' },
-        { href: '/app/staff', label: t.nav_staff, icon: Users, minPlan: 'starter', badge: 'Pro' },
+        // /app/staff: hoy solo funcionan los repartidores; las cuentas de equipo
+        // están en "Próximamente" dentro de la página (nav_staff = Repartidores).
+        { href: '/app/staff', label: t.nav_staff, icon: Bike, minPlan: 'starter', badge: 'Pro' },
       ],
     },
     {
