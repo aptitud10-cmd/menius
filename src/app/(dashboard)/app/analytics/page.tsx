@@ -284,7 +284,6 @@ export default function AnalyticsPage() {
           <h2 className="font-semibold text-sm text-gray-900">{t.analytics_salesByDay}</h2>
           <div className="flex items-center gap-4 text-xs text-gray-500">
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" /> {t.analytics_income}</span>
-            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-xs bg-emerald-500/40" /> {t.analytics_ordersLegend}</span>
           </div>
         </div>
         {salesByDay.length === 0 ? (
