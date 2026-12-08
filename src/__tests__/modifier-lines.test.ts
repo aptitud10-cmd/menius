@@ -79,7 +79,7 @@ describe('buildModLines — el pedido de Pedro (Two Eggs, Any Style)', () => {
 describe('buildModLines — condicionales', () => {
   it('un grupo condicional va con sangría debajo de la opción que lo abre (cena: Potato & Vegetable)', () => {
     const lines = buildModLines([
-      { group: g('Served With', 4), options: [o('Potato & Vegetable')] },
+      { group: g('Potato & vegetable, linguine or rice?', 4), options: [o('Potato & Vegetable')] },
       { group: g('Potato', 5, { depends_on_option_id: 'Potato & Vegetable' }), options: [o('Mashed Potatoes')] },
       { group: g('Vegetable', 6, { depends_on_option_id: 'Potato & Vegetable' }), options: [o('Broccoli')] },
       { group: g('Soup or Salad', 3), options: [o('Caesar Salad')] },
@@ -311,12 +311,62 @@ describe('buildModLines — lo que el plato ya trae no se escribe (ORD-261202-00
       { group: onFries, options: [o('American', 1.5)] },
       { group: meat, options: [def('Bacon')] },
       { group: crispy, options: [o('Crispy')] },
-    ]).map((l) => l.text)).toEqual(['Deluxe', 'French Fries', 'with American cheese', 'Meat: Bacon / Crispy']);
+    ]).map((l) => l.text)).toEqual(['Deluxe', 'Meat: Bacon / Crispy', 'French Fries', 'with American cheese']);
   });
 
   it('las preguntas sin estándar ("Which dressing?") siguen escribiendo la elegida', () => {
     expect(buildModLines([
       { group: g('Which dressing? It comes on the side', 0, { ticket_label: '{option} dressing' }), options: [def('Italian')] },
     ]).map((l) => l.text)).toEqual(['Italian dressing']);
+  });
+});
+
+// Pedro 2026-12-08: "si un plato lleva queso, que no diga queso bien abajo sino justo debajo".
+// El ticket va en el orden en que la cocina arma el plato.
+describe('buildModLines — orden de cocina', () => {
+  const opt = (n: string) => o(n);
+  const req = (name: string, sort: number, extra: Partial<LineSelection['group']> = {}) => g(name, sort, { is_required: true, ...extra });
+  const add = (name: string, sort: number, extra: Partial<LineSelection['group']> = {}) => g(name, sort, { is_required: false, ...extra });
+  const show = (lines: ReturnType<typeof buildModLines>) => lines.map((l) => `${l.indent ? '  ' : ''}${l.text}`);
+
+  it('Two Eggs with Meat: el queso va debajo de los huevos, no del huevo extra (pedido del 2026-12-05)', () => {
+    expect(show(buildModLines([
+      { group: req('Which meat?', 0, { ticket_label: '{option}' }), options: [opt('Bacon')] },
+      { group: req('How do you want your eggs?', 4, { ticket_label: 'Eggs: {option}' }), options: [opt('Scrambled')] },
+      { group: add('Extra eggs', 5), options: [opt('Add 1 Egg (3 total)')] },
+      { group: add('Make it egg whites', 6), options: [opt('Egg Whites')] },
+      { group: add('Cheese on your eggs', 7, { ticket_label: 'with {option} cheese', ticket_layout: 'indent' }), options: [opt('American')] },
+      { group: add('Comes with white toast. Want to swap?', 9), options: [opt('Rye Toast')] },
+      { group: add('Comes with home fries. Want to swap?', 11), options: [opt('French Fries')] },
+    ]))).toEqual(['Bacon', 'Eggs: Scrambled', '  with American cheese', 'Add 1 Egg (3 total)', 'Egg Whites', 'French Fries', 'Rye Toast']);
+  });
+
+  it('burger Deluxe: el punto de la carne arriba, las papas con su queso abajo', () => {
+    const lines = buildModLines([
+      { group: req('Regular or Deluxe?', 1, { ticket_layout: 'inline' }), options: [opt('Deluxe')] },
+      { group: req('How do you want it cooked?', 2), options: [opt('Medium Well')] },
+      { group: req('Comes with French fries. Want to swap?', 6, { depends_on_option_id: 'Deluxe' }), options: [opt('Waffle Fries')] },
+      { group: add('Cheese on your fries', 7, { depends_on_option_id: 'Waffle Fries', ticket_label: 'with {option} cheese', ticket_layout: 'indent' }), options: [opt('Cheddar')] },
+      { group: add('Anything extra?', 90, { ticket_label: 'Add {option}' }), options: [opt('Avocado')] },
+    ]);
+    expect(show(lines)).toEqual(['Deluxe', 'Medium Well', 'Add Avocado', 'Waffle Fries', '  with Cheddar cheese']);
+  });
+
+  it('omelette: lo de adentro primero (egg whites arriba), después papa, pan y lo aparte', () => {
+    expect(show(buildModLines([
+      { group: add('Comes with home fries. Want to swap?', 10), options: [opt('Mashed Potatoes')] },
+      { group: add('Comes with white toast. Want to swap?', 20), options: [opt('7 Grain Toast')] },
+      { group: add('Add vegetables', 41, { ticket_label: 'Add {option}' }), options: [opt('Onions')] },
+      { group: add('Make it egg whites', 61), options: [opt('Egg Whites')] },
+      { group: add('Add a pancake or French toast', 200, { ticket_label: '1 Piece of {option}' }), options: [opt('Pancake')] },
+    ]))).toEqual(['Egg Whites', 'Add Onions', 'Mashed Potatoes', '7 Grain Toast', '1 Piece of Pancake']);
+  });
+
+  it('"Cheese on your fries" sin depender de nada cuelga de las papas aunque sean las de siempre', () => {
+    expect(show(buildModLines([
+      { group: req('Comes with French fries. Want to swap?', 5), options: [{ id: 'ff', name: 'French Fries', is_default: true }] },
+      { group: req('How do you want it cooked?', 2), options: [opt('Medium')] },
+      { group: add('Cheese on your fries', 10, { ticket_label: 'with {option} cheese', ticket_layout: 'indent' }), options: [opt('Swiss')] },
+    ]))).toEqual(['Medium', 'French Fries', '  with Swiss cheese']);
   });
 });

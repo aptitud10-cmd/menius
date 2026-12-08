@@ -113,6 +113,8 @@ interface Node {
   choice?: ModLine['choice'];
   /** Lo que el plato ya trae y no se cambió: no se escribe (salvo que algo cuelgue de ella). */
   hidden?: boolean;
+  /** Dónde va en el ticket (ver kitchenStage). */
+  rank?: Rank;
 }
 
 /** La cocción estándar de una carne ("Regular") no se escribe en la cocina. */
@@ -130,20 +132,92 @@ const SWAP_GROUP_RE = /^\s*(comes with|viene con)\b/i;
 const isUnchangedStandard = (group: LineGroup, o: LineOption) =>
   SWAP_GROUP_RE.test(group.name) && o.is_default === true && !(Number(o.price_delta) > 0);
 
+/**
+ * El orden del ticket = el orden en que la cocina arma el plato (Pedro 2026-12-08: "si un
+ * plato lleva queso, que no diga queso bien abajo sino justo debajo"):
+ *   0. cómo va el plato: la carne y su punto, los huevos (con su queso, huevos extra y
+ *      egg whites pegados debajo), el pan del sandwich, el queso que trae
+ *   1. lo que va dentro o encima: agregados, vegetales, lo que se quita
+ *   2. los acompañamientos: sopa o ensalada, después la papa, después el pan
+ *   3. lo que va aparte: pancake o French toast, la carne en su propio plato
+ * Lo que no se reconoce queda como antes: lo obligatorio en 0 y lo opcional en 1.
+ * Dentro de cada parte manda el orden del menú.
+ */
+const SOUP_SALAD_RE = /\bsoup\b.*\bsalad\b|\bsalad\b.*\bsoup\b|\bcomes with a house salad\b|\bsopa\b.*\bensalada\b|\bensalada\b.*\bsopa\b/i;
+const POTATO_RE = /\b(fries|potato(es)?|hash browns?|grits|rice|linguine|penne|fettuccine|papas?|arroz)\b/i;
+const BREAD_SIDE_RE = /\bcomes with (?:a |an )?(?:[\w-]+ )?(?:toast|bagel)\b|^\s*which toast\b|^\s*add bread\b/i;
+const APART_RE = /\bpancakes?\b|\bfrench toast\b|\bside of\b/i;
+const EGGS_RE = /\beggs?\b|\bhuevos?\b/i;
+/** "Cheese on your eggs" → "eggs": lo que dice la pregunta sobre qué va. */
+const SUBJECT_RE = /\b(?:on|in) (?:your |the )?([\p{L}]+)/iu;
+
+type Rank = number[];
+const compareRank = (a: Rank, b: Rank) => {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+};
+
+function kitchenStage(g: LineGroup): [number, number] {
+  if (g.ticket_layout === 'plate' || APART_RE.test(g.name)) return [3, 0];
+  if (SOUP_SALAD_RE.test(g.name)) return [2, 0];
+  if (POTATO_RE.test(g.name)) return [2, 1];
+  if (BREAD_SIDE_RE.test(g.name)) return [2, 2];
+  // Egg whites / huevo extra en un plato sin pregunta de huevos (omelette): cambia la base,
+  // va arriba. Con pregunta de huevos se pegan debajo de ella (anchorFor).
+  if (EGGS_RE.test(g.name)) return [0, 0];
+  return [g.is_required === false ? 1 : 0, 0];
+}
+
 export function buildModLines(selections: LineSelection[]): ModLine[] {
-  // Primero cómo va el plato (lo obligatorio: huevos, pan, papas) y después lo agregado
-  // (opcional: "Add Bacon"), aunque en el menú la pregunta del agregado vaya primero
-  // (Pedro 2026-11-28, Two Egg Sandwich). Dentro de cada parte, el orden del menú.
-  const extraRank = (s: LineSelection) => (s.group.is_required === false ? 1 : 0);
-  const sorted = [...selections]
-    .filter((s) => s.options.length > 0)
-    .sort((a, b) => extraRank(a) - extraRank(b) || (a.group.sort_order ?? 0) - (b.group.sort_order ?? 0));
+  const chosen = selections.filter((s) => s.options.length > 0);
+  const isConditional = (s: LineSelection) => dependencyIds(s.group).length > 0;
+  const top = chosen.filter((s) => !isConditional(s));
+
+  // Lo que la pregunta dice que es de otra cosa ("Cheese on your eggs", "Extra eggs") va
+  // pegado debajo de esa cosa, no donde caiga por el orden del menú: en el Two Eggs with
+  // Meat el queso salía debajo de "Add 1 Egg (3 total)" (ORD del 2026-12-05).
+  const subjectMatches = (s: LineSelection, word: RegExp) =>
+    word.test(s.group.name) || s.options.some((o) => word.test(o.name));
+  const anchorFor = (sel: LineSelection): LineSelection | undefined => {
+    let word: RegExp | null = null;
+    if (sel.group.ticket_layout === 'indent') {
+      const m = SUBJECT_RE.exec(sel.group.name);
+      if (m) {
+        const stem = m[1].toLowerCase().replace(/(es|s)$/, '');
+        word = new RegExp(`\\b${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s|es)?\\b`, 'iu');
+      }
+    } else if (sel.group.is_required === false && EGGS_RE.test(sel.group.name)) {
+      word = EGGS_RE; // huevos extra, egg whites: debajo de los huevos del plato
+    }
+    if (!word) return undefined;
+    const others = top.filter((s) => s !== sel && s.group.ticket_layout !== 'indent');
+    const pool = sel.group.ticket_layout === 'indent' ? others : others.filter((s) => s.group.is_required !== false);
+    return pool.find((s) => s.group.is_required !== false && subjectMatches(s, word as RegExp))
+      ?? pool.find((s) => subjectMatches(s, word as RegExp));
+  };
+
+  const ownRank = (s: LineSelection): Rank => [...kitchenStage(s.group), s.group.sort_order ?? 0, 0, s.group.sort_order ?? 0];
+  const anchorOf = new Map<LineSelection, LineSelection>();
+  const rankOf = new Map<LineSelection, Rank>();
+  for (const s of chosen) {
+    const a = isConditional(s) ? undefined : anchorFor(s);
+    if (a) {
+      anchorOf.set(s, a);
+      const r = ownRank(a);
+      rankOf.set(s, [r[0], r[1], r[2], s.group.ticket_layout === 'indent' ? 1 : 2, s.group.sort_order ?? 0]);
+    } else rankOf.set(s, ownRank(s));
+  }
+  const sorted = [...chosen].sort((a, b) => compareRank(rankOf.get(a) as Rank, rankOf.get(b) as Rank));
 
   const roots: Node[] = [];
   const titles: Node[] = [];
   const nodeByOption = new Map<string, Node>();
 
   const place = (sel: LineSelection, parent: Node | null, top = false) => {
+    const rank = rankOf.get(sel);
     const layout = sel.group.ticket_layout ?? 'line';
     const addon = sel.group.is_required === false;
     for (const o of sel.options) {
@@ -165,7 +239,7 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
           }
           continue;
         }
-        const node: Node = { text, price, indent: false, ...(addon && price > 0 ? { addon: true } : {}), children: [] };
+        const node: Node = { text, price, indent: false, ...(addon && price > 0 ? { addon: true } : {}), rank, children: [] };
         (parent ? parent.children : roots).push(node);
         nodeByOption.set(o.id, node);
         continue;
@@ -202,7 +276,7 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
         nodeByOption.set(o.id, parent);
         continue;
       }
-      const node: Node = { text, price, indent: layout === 'indent', addon, ...(layout === 'plate' ? { plate: true } : {}), children: [] };
+      const node: Node = { text, price, indent: layout === 'indent', addon, ...(layout === 'plate' ? { plate: true } : {}), rank, children: [] };
       // Lo estándar sin cambiar queda en el árbol (lo que dependa de ella, "Cheese on
       // your fries", la sigue encontrando y entonces sí se escribe) pero no se imprime.
       if (layout !== 'plate' && isUnchangedStandard(sel.group, o)) node.hidden = true;
@@ -224,14 +298,23 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
     }
     return undefined;
   };
-  const isConditional = (s: LineSelection) => dependencyIds(s.group).length > 0;
-
-  for (const sel of sorted) if (!isConditional(sel)) place(sel, null, true);
+  for (const sel of sorted) {
+    if (isConditional(sel)) continue;
+    // "Cheese on your fries" con las papas estándar: cuelga de ellas y entonces sí se
+    // escriben ("French Fries" / "with Swiss cheese"), igual que el condicional.
+    const a = anchorOf.get(sel);
+    const host = a && sel.group.ticket_layout === 'indent' ? nodeByOption.get(a.options[0].id) : undefined;
+    if (host && !titles.includes(host) && !host.plate) place(sel, host);
+    else place(sel, null, true);
+  }
 
   // Condicionales: debajo de la opción que los abre. Puede haber cadenas (un condicional
   // que depende de otro), así que se repite hasta que no se pueda ubicar nada más; lo
   // que quede sin padre (datos raros) va como línea suelta, nunca se pierde.
-  let pending = sorted.filter(isConditional);
+  // Debajo de su opción van en el orden del menú (Potato & Vegetable → papa, después vegetal).
+  const extraRank = (s: LineSelection) => (s.group.is_required === false ? 1 : 0);
+  let pending = chosen.filter(isConditional)
+    .sort((a, b) => extraRank(a) - extraRank(b) || (a.group.sort_order ?? 0) - (b.group.sort_order ?? 0));
   while (pending.length > 0) {
     // Ubicar y decidir qué queda pendiente en la MISMA pasada. Antes la lista de
     // pendientes se armaba antes de ubicar: en Deluxe → French Fries → Cheese on
@@ -260,8 +343,11 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
   };
   // Un título vacío es la cocción estándar con recargo: suma al plato sin escribir nada.
   for (const t of titles) out.push({ text: t.text, price: t.price, indent: false, title: true, ...(t.rename ? { rename: true } : {}) });
-  for (const t of titles) for (const c of t.children) walk(c, 0);
-  for (const r of roots) walk(r, 0);
+  // Lo que cuelga del nombre del plato (el side del Deluxe) se ordena junto con el resto:
+  // antes salía primero y las papas quedaban arriba del punto de la carne.
+  const body = [...titles.flatMap((t) => t.children), ...roots];
+  body.sort((a, b) => compareRank(a.rank ?? [1], b.rank ?? [1]));
+  for (const n of body) walk(n, 0);
   return out;
 }
 
