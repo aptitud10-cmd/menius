@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import { X, Bell, CheckCircle, Printer, History, AlertTriangle, WifiOff, ChevronRight, ChevronDown, Settings2, Plus, Ban, BellOff, Palette, Wallet, LifeBuoy, Languages, QrCode } from 'lucide-react';
+import { X, Bell, CheckCircle, Printer, History, AlertTriangle, WifiOff, ChevronRight, ChevronDown, Settings2, Plus, Ban, BellOff, Palette, Wallet, LifeBuoy, Languages, QrCode, Bike, Lock } from 'lucide-react';
 import { useRealtimeOrders } from '@/hooks/use-realtime-orders';
 import { useLeaderTab } from '@/hooks/use-leader-tab';
 import {
@@ -42,6 +42,7 @@ import { OrderSheet } from './counter/OrderSheet';
 import { OwnerPanelButton } from './counter/OwnerPanelButton';
 import { DriverInbox } from './counter/DriverInbox';
 import { HelpSheet } from './counter/HelpSheet';
+import { DriversSheet } from './counter/DriversSheet';
 import { TodayView } from './counter/TodayView';
 import { MenuView } from './counter/MenuView';
 import { shortOrderNumber } from '@/lib/orders/short-number';
@@ -594,6 +595,8 @@ export function CounterView({
   const [statusOpen, setStatusOpen] = useState(false);
   // Ayuda: null = cerrada; orderNumber cuando se abre desde un pedido.
   const [help, setHelp] = useState<{ orderNumber: string | null } | null>(null);
+  /** Repartidores (☰): agregar, editar y vincular teléfonos. En la tablet, detrás del PIN del dueño. */
+  const [driversOpen, setDriversOpen] = useState(false);
   const [appVersion, setAppVersion] = useState<string | null>(null);
   // Pedidos que suenan: la alerta NO se calla tocando la pantalla ni cerrándola con
   // "Ver todos" — suena hasta que cada uno se acepta o se rechaza (como Uber Eats;
@@ -1994,6 +1997,15 @@ export function CounterView({
         />
       )}
 
+      {driversOpen && (
+        <DriversSheet
+          lang={screenLang}
+          needsPin={isDevice}
+          onClose={() => setDriversOpen(false)}
+          onChanged={(list) => setDriverPool(list.filter(d => d.is_active).map(d => ({ id: d.id, name: d.name, phone: d.phone ?? '' })))}
+        />
+      )}
+
       {statusOpen && (
         <StoreStatusSheet
           T={T}
@@ -2111,6 +2123,28 @@ export function CounterView({
                   />
                 </div>
                 )}
+              </SidebarSection>
+
+              {/* Repartidores: agregar y vincular teléfonos sin el panel (maquetas 33-38).
+                  En la tablet pide el PIN del dueño; borrar queda en el panel. */}
+              <SidebarSection title={t.en ? 'Drivers' : 'Repartidores'} icon={<Bike className="w-4 h-4" />}>
+                <button
+                  type="button"
+                  onClick={() => { setSidebarOpen(false); setDriversOpen(true); }}
+                  className="w-full flex items-center gap-3 px-3 py-2 min-h-[56px] rounded-xl border border-(--kds-line) hover:border-(--kds-line-strong) transition-colors text-left"
+                >
+                  {isDevice ? <Lock className="w-5 h-5 shrink-0 text-(--kds-sub)" /> : <Bike className="w-5 h-5 shrink-0 text-(--kds-sub)" />}
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[16px] font-semibold text-(--kds-ink)">{t.en ? 'Drivers' : 'Repartidores'}</span>
+                    <span className="block text-[14px] text-(--kds-sub)">
+                      {driverPool.length > 0
+                        ? (t.en ? `${driverPool.length} active · add and link phones` : `${driverPool.length} ${driverPool.length === 1 ? 'activo' : 'activos'} · agregar y vincular teléfonos`)
+                        : (t.en ? 'Add and link phones' : 'Agregar y vincular teléfonos')}
+                    </span>
+                  </span>
+                  {isDevice && <span className="text-[13px] font-medium text-(--kds-sub)">PIN</span>}
+                  <ChevronRight className="w-5 h-5 shrink-0 text-(--kds-sub)" />
+                </button>
               </SidebarSection>
 
               {/* 86 / Stock: ahora es la pestaña "Menú" a pantalla completa (antes, una caja de 256 px acá). */}
