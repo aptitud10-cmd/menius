@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
 import { captureError } from '@/lib/error-reporting';
 import { normalizePairingCode, deviceSecretMatches } from '@/lib/device-pairing';
+import { issueDriverSession } from '@/lib/driver-session';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -15,10 +16,7 @@ const NO_STORE = { 'Cache-Control': 'no-store' };
  *   approved → la fila se consume y vuelve { status: 'connected', tokenHash, driverName }.
  *              La app canjea tokenHash con verifyOtp({ token_hash, type: 'magiclink' }).
  *
- * Cada repartidor tiene su propia cuenta de Auth con un email interno que no existe
- * (driver-<id>@drivers.menius.app): nunca recibe correo y no puede entrar al panel —
- * getTenant() no le encuentra tienda. Solo habilita /api/driver/me|orders y el RLS
- * driver_read_own_row / driver_read_assigned_orders. generateLink NO envía email.
+ * La cuenta del repartidor y el token: ver issueDriverSession (lib/driver-session).
  */
 export async function POST(request: Request) {
   const ip = getClientIP(request);
@@ -78,31 +76,11 @@ export async function POST(request: Request) {
   // Lo desactivaron o borraron entre la aprobación y el canje.
   if (!driver || !driver.is_active) return NextResponse.json({ status: 'expired' }, { headers: NO_STORE });
 
-  const email = `driver-${driver.id}@drivers.menius.app`;
-
-  // Primera vinculación: crear la cuenta. Si ya existe (se vinculó antes), seguir.
-  const { error: createErr } = await db.auth.admin.createUser({
-    email,
-    email_confirm: true,
-    user_metadata: { full_name: String(driver.name ?? '') },
-    app_metadata: { role: 'driver', driver_id: driver.id, restaurant_id: row.restaurant_id },
-  });
-  if (createErr && createErr.code !== 'email_exists') return fail('createUser', createErr);
-
-  const { data: link, error: linkErr } = await db.auth.admin.generateLink({ type: 'magiclink', email });
-  const tokenHash = link?.properties?.hashed_token;
-  const authUserId = link?.user?.id;
-  if (linkErr || !tokenHash || !authUserId) return fail('generateLink', linkErr);
-
-  const { error: updErr } = await db
-    .from('drivers')
-    .update({ auth_user_id: authUserId })
-    .eq('id', driver.id)
-    .eq('restaurant_id', row.restaurant_id);
-  if (updErr) return fail('link-driver', updErr);
+  const session = await issueDriverSession(db, driver, row.restaurant_id);
+  if (!('tokenHash' in session)) return fail(session.step, session.error);
 
   return NextResponse.json(
-    { status: 'connected', tokenHash, driverName: driver.name ?? null },
+    { status: 'connected', tokenHash: session.tokenHash, driverName: driver.name ?? null },
     { headers: NO_STORE },
   );
 }
