@@ -633,6 +633,20 @@ export function CustomizationSheet({
 
   const [qty, setQty] = useState(editItem?.qty ?? 1);
   const [added, setAdded] = useState(false);
+  // Entre "Add" y el cierre (350 ms) el botón sigue en pantalla: un doble toque
+  // agregaba el plato dos veces. Una vez mandado, no se manda de nuevo.
+  const submittedRef = useRef(false);
+  // El cierre diferido se cancela si la ficha se desmonta antes (p. ej. se abrió
+  // otra): si no, ese onClose cerraba la ficha nueva.
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+  }, []);
+  const closeSoon = () => {
+    submittedRef.current = true;
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(onClose, 350);
+  };
   const dragControls = useDragControls();
 
   // Scrollable body + one wrapper per modifier group, so a tap on an
@@ -1095,7 +1109,7 @@ export function CustomizationSheet({
   };
 
   const handleSubmit = () => {
-    if (unavailable) return;
+    if (unavailable || submittedRef.current) return;
     // Opciones todavía sin llegar (4G lento) o con error: los grupos están
     // vacíos e isValid da true, así que se agregaba el plato pelado — y al
     // EDITAR se borraban Deluxe, side y los "No …". Esperar o reintentar.
@@ -1141,7 +1155,7 @@ export function CustomizationSheet({
         modifierSelections,
       );
       // Close immediately after editing — user expects to return to menu
-      setTimeout(onClose, 350);
+      closeSoon();
     } else {
       addItem(
         product,
@@ -1162,7 +1176,7 @@ export function CustomizationSheet({
       // aparecía donde estaba "Add": un segundo toque mandaba al carrito sin
       // querer (Pedro, 2026-12-01). Si hay un plato en cola, MenuShell abre ese.
       if (queued.length === 0) {
-        setTimeout(onClose, 350);
+        closeSoon();
         return;
       }
     }
