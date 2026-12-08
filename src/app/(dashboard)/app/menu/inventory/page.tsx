@@ -1,5 +1,6 @@
 import { getDashboardContext } from '@/lib/get-dashboard-context';
 import { InventoryManager } from '@/components/menu/InventoryManager';
+import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,13 +20,14 @@ export default async function InventoryPage() {
       .eq('id', rid)
       .maybeSingle(),
   ]);
+  const lang = await getServerDashboardLocale(restaurant?.locale);
 
   return (
     <div>
       <div className="mb-6">
-        <h1 className="dash-heading">{restaurant?.locale === 'en' ? 'Inventory' : 'Inventario'}</h1>
+        <h1 className="dash-heading">{lang === 'en' ? 'Inventory' : 'Inventario'}</h1>
         <p className="text-sm text-gray-500 mt-1">
-          {restaurant?.locale === 'en'
+          {lang === 'en'
             ? 'Track stock quantities and receive low-stock alerts.'
             : 'Controla las existencias y recibe alertas de stock bajo.'}
         </p>

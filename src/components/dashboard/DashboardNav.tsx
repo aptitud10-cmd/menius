@@ -100,8 +100,24 @@ export function DashboardNav({ slug, mobile, planId = 'free' }: DashboardNavProp
     setOpen(false);
   }, [pathname]);
 
-  const isActive = (href: string, exact?: boolean) =>
-    exact ? pathname === href : pathname.startsWith(href);
+  // Solo se resalta el ítem más específico: en /app/settings/printers antes se
+  // prendían a la vez "Configuración" y "Impresoras" (startsWith).
+  const activeHref = useMemo(() => {
+    const matches = (item: NavItem) =>
+      item.exact
+        ? pathname === item.href
+        : pathname === item.href || pathname.startsWith(`${item.href}/`);
+    let best: string | null = null;
+    for (const section of navSections) {
+      for (const item of section.items) {
+        if (item.hiddenUnlessPlan && !meetsMin(planId, item.hiddenUnlessPlan)) continue;
+        if (matches(item) && (!best || item.href.length > best.length)) best = item.href;
+      }
+    }
+    return best;
+  }, [navSections, pathname, planId]);
+
+  const isActive = (href: string) => href === activeHref;
 
   const navContent = (
     <div className="flex flex-col h-full">
@@ -117,7 +133,7 @@ export function DashboardNav({ slug, mobile, planId = 'free' }: DashboardNavProp
               {section.items
                 .filter((item) => !item.hiddenUnlessPlan || meetsMin(planId, item.hiddenUnlessPlan))
                 .map((item) => {
-                const active = isActive(item.href, item.exact);
+                const active = isActive(item.href);
                 const locked = item.minPlan ? !meetsMin(planId, item.minPlan) : false;
                 if (locked) {
                   return (

@@ -61,12 +61,15 @@ interface TablesManagerProps {
   initialTables: Table[];
   restaurantSlug?: string;
   restaurantName?: string;
+  /** La tienda cobra online (Stripe listo o Wompi): solo así se promete "paga desde tu celular". */
+  acceptsOnlinePayment?: boolean;
 }
 
 export function TablesManager({
   initialTables,
   restaurantSlug,
   restaurantName,
+  acceptsOnlinePayment = false,
 }: TablesManagerProps) {
   const [tables, setTables] = useState(initialTables);
   const [name, setName] = useState("");
@@ -80,18 +83,19 @@ export function TablesManager({
     contact?: boolean;
   }>({ open: false });
   const [isPending, startTransition] = useTransition();
-  const { t } = useDashboardLocale();
+  const { t, locale } = useDashboardLocale();
 
   const getNextTableName = () => {
+    // Cuenta "Mesa N" y "Table N": el dueño puede haber cambiado de idioma.
     const numbers = tables
-      .map((t) => {
-        const match = t.name.match(/^Mesa\s+(\d+)$/i);
+      .map((tb) => {
+        const match = tb.name.match(/^(?:Mesa|Table)\s+(\d+)$/i);
         return match ? parseInt(match[1], 10) : 0;
       })
       .filter((n) => n > 0);
     const next =
       numbers.length > 0 ? Math.max(...numbers) + 1 : tables.length + 1;
-    return `Mesa ${next}`;
+    return t.tables_defaultName.replace("{n}", String(next));
   };
 
   const handleShowForm = () => {
@@ -115,7 +119,8 @@ export function TablesManager({
           // venderle lo que ya tiene.
           setUpgradeModal({
             open: true,
-            reason: result.error,
+            // Texto en el idioma del panel (el server action lo manda en español).
+            reason: t.tables_limitReached.replace("{max}", String(result.maxTables)),
             suggestedPlan: "pro",
             contact: result.suggestedPlan === "business",
           });
@@ -243,7 +248,8 @@ export function TablesManager({
       {restaurantSlug && (
         <GeneralQRCard
           slug={restaurantSlug}
-          name={restaurantName || "Mi Restaurante"}
+          name={restaurantName || restaurantSlug}
+          acceptsOnlinePayment={acceptsOnlinePayment}
         />
       )}
 
@@ -257,7 +263,7 @@ export function TablesManager({
         </div>
         {tables.length > 1 && (
           <button
-            onClick={() => handlePrintAll(tables, restaurantName ?? "")}
+            onClick={() => handlePrintAll(tables, restaurantName ?? "", locale)}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-gray-600 text-xs font-medium hover:bg-gray-100 transition-colors"
           >
             <Printer className="w-3.5 h-3.5" />
@@ -310,12 +316,14 @@ export function TablesManager({
 
 // ── Print helpers ────────────────────────────────────────────────────────────
 
+// La hoja sale en el idioma del panel (antes leía document.documentElement.lang,
+// que es la cookie del sitio público, no la del panel).
 function buildPrintHtml(
   cards: Array<{ dataUrl: string; tableName: string; url: string }>,
   restaurantName: string,
+  lang: "es" | "en",
 ) {
-  const isEn =
-    typeof document !== "undefined" && document.documentElement.lang === "en";
+  const isEn = lang === "en";
   const scanLabel = isEn ? "Scan to order" : "Escanea para ordenar";
   const items = cards
     .map(
@@ -362,10 +370,13 @@ function buildPrintHtml(
 </html>`;
 }
 
-async function handlePrintAll(tables: Table[], restaurantName: string) {
+async function handlePrintAll(
+  tables: Table[],
+  restaurantName: string,
+  lang: "es" | "en",
+) {
   const { generateBrandedCard } = await import("@/lib/styled-qr");
-  const isEn =
-    typeof document !== "undefined" && document.documentElement.lang === "en";
+  const isEn = lang === "en";
   const scanLabel = isEn ? "Scan to order" : "Escanea para ordenar";
 
   const cards = await Promise.all(
@@ -386,7 +397,7 @@ async function handlePrintAll(tables: Table[], restaurantName: string) {
 
   const win = window.open("", "_blank");
   if (!win) return;
-  win.document.write(buildPrintHtml(cards, restaurantName));
+  win.document.write(buildPrintHtml(cards, restaurantName, lang));
   win.document.close();
   win.onload = () => {
     win.focus();
@@ -409,7 +420,7 @@ function QRTableCard({
   onCapacityChange: (id: string, capacity: number) => void;
   restaurantName?: string;
 }) {
-  const { t } = useDashboardLocale();
+  const { t, locale } = useDashboardLocale();
   const qrContainerRef = useRef<HTMLDivElement>(null);
   const brandedCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [qrReady, setQrReady] = useState(false);
@@ -462,8 +473,8 @@ function QRTableCard({
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `Menú - ${table.name}`,
-          text: `Escanea o visita el enlace para ver el menú`,
+          title: t.tables_shareTableTitle.replace("{table}", table.name),
+          text: t.tables_shareTableText,
           url: table.qr_code_value,
         });
       } catch {
@@ -483,6 +494,7 @@ function QRTableCard({
       buildPrintHtml(
         [{ dataUrl, tableName: table.name, url: table.qr_code_value ?? "" }],
         restaurantName ?? "",
+        locale,
       ),
     );
     win.document.close();
@@ -522,6 +534,7 @@ function QRTableCard({
                   setEditing(false);
                 }
               }}
+              aria-label={t.general_save}
               className="p-1 rounded-lg bg-white/20 hover:bg-white/30 transition-colors"
             >
               <Check className="w-3.5 h-3.5 text-white" />
@@ -531,6 +544,7 @@ function QRTableCard({
                 setEditName(table.name);
                 setEditing(false);
               }}
+              aria-label={t.general_cancel}
               className="p-1 rounded-lg bg-white/20 hover:bg-white/30 transition-colors"
             >
               <X className="w-3.5 h-3.5 text-white" />
@@ -550,7 +564,7 @@ function QRTableCard({
                   setEditName(table.name);
                   setEditing(true);
                 }}
-                aria-label="Editar mesa"
+                aria-label={t.tables_editTable}
                 className="p-1 rounded-lg hover:bg-white/20 active:bg-white/30 transition-colors md:opacity-60 md:group-hover:opacity-100"
               >
                 <Pencil className="w-3 h-3 text-white/70" />
@@ -715,8 +729,20 @@ function StatusBadge({
 
 /* ─── General QR Card (Pickup / Delivery / Sharing) ─── */
 
-function GeneralQRCard({ slug, name }: { slug: string; name: string }) {
-  const { t } = useDashboardLocale();
+function GeneralQRCard({
+  slug,
+  name,
+  acceptsOnlinePayment,
+}: {
+  slug: string;
+  name: string;
+  acceptsOnlinePayment: boolean;
+}) {
+  const { t, locale } = useDashboardLocale();
+  // "Paga desde tu celular" solo si la tienda cobra online de verdad.
+  const orderLine = acceptsOnlinePayment
+    ? t.tables_orderFromPhone
+    : t.tables_orderOnlyFromPhone;
   const qrContainerRef = useRef<HTMLDivElement>(null);
   const brandedCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [qrReady, setQrReady] = useState(false);
@@ -739,13 +765,13 @@ function GeneralQRCard({ slug, name }: { slug: string; name: string }) {
           menuUrl,
           name,
           name,
-          t.tables_orderFromPhone,
+          orderLine,
         );
         brandedCanvasRef.current = card;
         setQrReady(true);
       },
     );
-  }, [menuUrl, name, t.tables_orderFromPhone]);
+  }, [menuUrl, name, orderLine]);
 
   const downloadQR = () => {
     if (!brandedCanvasRef.current) return;
@@ -769,8 +795,10 @@ function GeneralQRCard({ slug, name }: { slug: string; name: string }) {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `Menú de ${name}`,
-          text: `¡Mira nuestro menú digital! Pide y paga desde tu celular.`,
+          title: t.tables_shareMenuTitle.replace("{name}", name),
+          text: acceptsOnlinePayment
+            ? t.tables_shareMenuTextPay
+            : t.tables_shareMenuText,
           url: menuUrl,
         });
       } catch {
@@ -787,7 +815,7 @@ function GeneralQRCard({ slug, name }: { slug: string; name: string }) {
     const win = window.open("", "_blank");
     if (!win) return;
     win.document.write(
-      buildPrintHtml([{ dataUrl, tableName: name, url: menuUrl }], name),
+      buildPrintHtml([{ dataUrl, tableName: name, url: menuUrl }], name, locale),
     );
     win.document.close();
     win.onload = () => {

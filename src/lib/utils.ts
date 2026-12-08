@@ -44,13 +44,56 @@ export function transitionNavigate(navigate: () => void): void {
   }
 }
 
-export const ORDER_STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
-  pending: { label: 'Pendiente', color: 'text-amber-300', bg: 'bg-amber-500/[0.12]' },
-  confirmed: { label: 'Confirmada', color: 'text-blue-300', bg: 'bg-blue-500/[0.12]' },
-  preparing: { label: 'Preparando', color: 'text-violet-300', bg: 'bg-violet-500/[0.12]' },
-  ready: { label: 'Lista', color: 'text-emerald-300', bg: 'bg-emerald-500/[0.12]' },
-  served: { label: 'Servida', color: 'text-teal-300', bg: 'bg-teal-500/[0.12]' },
-  delivered: { label: 'Entregada', color: 'text-gray-400', bg: 'bg-white/[0.06]' },
-  completed: { label: 'Completada', color: 'text-gray-400', bg: 'bg-white/[0.06]' },
-  cancelled: { label: 'Cancelada', color: 'text-red-300', bg: 'bg-red-500/[0.12]' },
+type OrderStatusStyle = { label: string; color: string; bg: string };
+
+const ORDER_STATUS_STYLES: Record<string, Omit<OrderStatusStyle, 'label'>> = {
+  pending: { color: 'text-amber-300', bg: 'bg-amber-500/[0.12]' },
+  confirmed: { color: 'text-blue-300', bg: 'bg-blue-500/[0.12]' },
+  preparing: { color: 'text-violet-300', bg: 'bg-violet-500/[0.12]' },
+  almost_ready: { color: 'text-violet-300', bg: 'bg-violet-500/[0.12]' },
+  ready: { color: 'text-emerald-300', bg: 'bg-emerald-500/[0.12]' },
+  out_for_delivery: { color: 'text-sky-300', bg: 'bg-sky-500/[0.12]' },
+  served: { color: 'text-teal-300', bg: 'bg-teal-500/[0.12]' },
+  delivered: { color: 'text-gray-400', bg: 'bg-white/[0.06]' },
+  completed: { color: 'text-gray-400', bg: 'bg-white/[0.06]' },
+  cancelled: { color: 'text-red-300', bg: 'bg-red-500/[0.12]' },
 };
+
+const ORDER_STATUS_LABELS: Record<'es' | 'en', Record<string, string>> = {
+  es: {
+    pending: 'Pendiente',
+    confirmed: 'Confirmada',
+    preparing: 'Preparando',
+    almost_ready: 'Casi lista',
+    ready: 'Lista',
+    out_for_delivery: 'En camino',
+    served: 'Servida',
+    delivered: 'Entregada',
+    completed: 'Completada',
+    cancelled: 'Cancelada',
+  },
+  en: {
+    pending: 'Pending',
+    confirmed: 'Confirmed',
+    preparing: 'Preparing',
+    almost_ready: 'Almost ready',
+    ready: 'Ready',
+    out_for_delivery: 'On the way',
+    served: 'Served',
+    delivered: 'Delivered',
+    completed: 'Completed',
+    cancelled: 'Cancelled',
+  },
+};
+
+/** Etiqueta y colores de cada estado de pedido, en el idioma pedido (por defecto español). */
+export function getOrderStatusConfig(locale: 'es' | 'en' = 'es'): Record<string, OrderStatusStyle> {
+  const labels = ORDER_STATUS_LABELS[locale] ?? ORDER_STATUS_LABELS.es;
+  const out: Record<string, OrderStatusStyle> = {};
+  for (const [status, style] of Object.entries(ORDER_STATUS_STYLES)) {
+    out[status] = { label: labels[status] ?? status, ...style };
+  }
+  return out;
+}
+
+export const ORDER_STATUS_CONFIG: Record<string, OrderStatusStyle> = getOrderStatusConfig('es');

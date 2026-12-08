@@ -9,7 +9,24 @@ import {
   ArrowUpRight, ArrowDownRight, XCircle, DollarSign, Target,
   Heart, ChevronRight,
 } from 'lucide-react';
-import { formatPrice, timeAgo, ORDER_STATUS_CONFIG, cn } from '@/lib/utils';
+import { formatPrice, timeAgo, getOrderStatusConfig, cn } from '@/lib/utils';
+
+// Status pills for "Recent orders" on a white card. ORDER_STATUS_CONFIG colors are
+// made for the dark Orders board (300 tones, translucent backgrounds) and are
+// unreadable here.
+const RECENT_STATUS_STYLE: Record<string, string> = {
+  pending: 'bg-amber-50 text-amber-700',
+  confirmed: 'bg-blue-50 text-blue-700',
+  preparing: 'bg-violet-50 text-violet-700',
+  almost_ready: 'bg-violet-50 text-violet-700',
+  ready: 'bg-emerald-50 text-emerald-700',
+  out_for_delivery: 'bg-sky-50 text-sky-700',
+  served: 'bg-teal-50 text-teal-700',
+  delivered: 'bg-gray-100 text-gray-600',
+  completed: 'bg-gray-100 text-gray-600',
+  cancelled: 'bg-red-50 text-red-700',
+};
+import { getDashboardTranslations } from '@/lib/dashboard-translations';
 import { OnboardingChecklist } from './OnboardingChecklist';
 import { ActivationBanner } from './ActivationBanner';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
@@ -71,6 +88,7 @@ export function DashboardHome({ restaurant, lowStockProducts, stats, recentOrder
     ? ((stats.ordersToday - stats.ordersYesterday) / stats.ordersYesterday) * 100
     : stats.ordersToday > 0 ? 100 : 0;
   const cancelRate = stats.ordersToday > 0 ? (stats.cancelledToday / stats.ordersToday) * 100 : 0;
+  const orderStatusConfig = getOrderStatusConfig(isEn ? 'en' : 'es');
 
   // Quien se suscribió durante la prueba (Stripe cobra al terminar) no ve el aviso de "suscríbete".
   const isTrialing = subscription?.status === 'trialing' && !subscription.stripe_subscription_id;
@@ -87,7 +105,7 @@ export function DashboardHome({ restaurant, lowStockProducts, stats, recentOrder
           <p className="text-sm text-gray-500 mt-1">{t.home_subtitle}</p>
         </div>
         <div className="flex items-center gap-2">
-          <ShareMenuButton slug={restaurant.slug} name={restaurant.name} />
+          <ShareMenuButton slug={restaurant.slug} name={restaurant.name} storeLocale={restaurant.locale} />
           <Link
             href={`/${restaurant.slug}`}
             target="_blank"
@@ -249,7 +267,7 @@ export function DashboardHome({ restaurant, lowStockProducts, stats, recentOrder
       )}
 
       {/* Revenue Goal */}
-      <RevenueGoal salesToday={stats.salesToday} currency={restaurant.currency} />
+      <RevenueGoal salesToday={stats.salesToday} currency={restaurant.currency} restaurantId={restaurant.id} />
 
       {/* Health Score */}
       {healthScore && <HealthScoreWidget score={healthScore.score} checks={healthScore.checks} />}
@@ -366,7 +384,7 @@ export function DashboardHome({ restaurant, lowStockProducts, stats, recentOrder
         ) : (
           <div className="divide-y divide-gray-100">
             {recentOrders.map((order) => {
-              const statusCfg = ORDER_STATUS_CONFIG[order.status];
+              const statusCfg = orderStatusConfig[order.status];
               return (
                 <div key={order.id} className="flex items-center justify-between px-5 py-3.5 hover:bg-gray-50/60 transition-colors">
                   <div className="flex items-center gap-3 min-w-0">
@@ -376,7 +394,7 @@ export function DashboardHome({ restaurant, lowStockProducts, stats, recentOrder
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
-                    <span className={cn('px-2.5 py-0.5 rounded-full text-xs font-medium', statusCfg?.bg, statusCfg?.color)}>
+                    <span className={cn('px-2.5 py-0.5 rounded-full text-xs font-medium', RECENT_STATUS_STYLE[order.status] ?? 'bg-gray-100 text-gray-600')}>
                       {statusCfg?.label ?? order.status}
                     </span>
                     <span className="font-semibold text-sm text-gray-900">{formatPrice(Number(order.total), restaurant.currency)}</span>
@@ -433,18 +451,44 @@ function KPICard({
   );
 }
 
-function RevenueGoal({ salesToday, currency }: { salesToday: number; currency: string }) {
+/** Old single key shared by every branch; now each restaurant has its own. */
+const LEGACY_DAILY_GOAL_KEY = 'menius-daily-goal';
+
+/** "$", "€", "S/"… for the currency input prefix. Falls back to the ISO code. */
+function currencySymbol(currency: string): string {
+  try {
+    const part = new Intl.NumberFormat('en-US', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
+      .formatToParts(0)
+      .find((p) => p.type === 'currency');
+    return part?.value ?? currency;
+  } catch {
+    return currency;
+  }
+}
+
+function RevenueGoal({ salesToday, currency, restaurantId }: { salesToday: number; currency: string; restaurantId: string }) {
   const { t } = useDashboardLocale();
+  const storageKey = `menius-daily-goal-${restaurantId}`;
   const [goal, setGoal] = useState(() => {
     if (typeof window === 'undefined') return 0;
-    return parseFloat(localStorage.getItem('menius-daily-goal') ?? '0');
+    const own = localStorage.getItem(storageKey);
+    if (own !== null) return parseFloat(own) || 0;
+    // Migrate the old shared goal to the first branch that opens Home, then drop it
+    // so the other branches don't inherit it.
+    const legacy = localStorage.getItem(LEGACY_DAILY_GOAL_KEY);
+    if (legacy !== null) {
+      localStorage.setItem(storageKey, legacy);
+      localStorage.removeItem(LEGACY_DAILY_GOAL_KEY);
+      return parseFloat(legacy) || 0;
+    }
+    return 0;
   });
   const [editing, setEditing] = useState(false);
   const [input, setInput] = useState('');
 
   const save = () => {
     const v = parseFloat(input);
-    if (v > 0) { setGoal(v); localStorage.setItem('menius-daily-goal', String(v)); }
+    if (v > 0) { setGoal(v); localStorage.setItem(storageKey, String(v)); }
     setEditing(false);
   };
 
@@ -465,7 +509,7 @@ function RevenueGoal({ salesToday, currency }: { salesToday: number; currency: s
         </div>
         {editing ? (
           <div className="flex items-center gap-1.5">
-            <span className="text-sm text-gray-400">$</span>
+            <span className="text-sm text-gray-400">{currencySymbol(currency)}</span>
             <input value={input} onChange={e => setInput(e.target.value)} type="number" min="1" autoFocus
               onKeyDown={e => e.key === 'Enter' && save()}
               className="w-24 px-2 py-1 rounded-lg border border-gray-200 text-sm text-right focus:outline-hidden focus:ring-1 focus:ring-emerald-500" />
@@ -667,26 +711,33 @@ function AnalyticsSection({ analytics, currency }: { analytics: AnalyticsData; c
           </div>
 
           {/* Bar chart */}
-          <div className="mt-4 flex items-end gap-2 h-40">
-            {chartData.map((d) => {
+          <div className="mt-4 flex gap-1.5 sm:gap-2 h-40">
+            {chartData.map((d, i) => {
               const val = chartMode === 'revenue' ? d.revenue : d.orders;
               const pct = maxVal > 0 ? (val / maxVal) * 100 : 0;
-              const isToday = d.date === new Date().toISOString().slice(0, 10);
+              // The server builds the 7 days in the restaurant's timezone ending today,
+              // so today is always the last bar (comparing with the browser's UTC date
+              // left no bar highlighted in the evening in the Americas).
+              const isToday = i === chartData.length - 1;
               return (
-                <div key={d.date} className="flex-1 flex flex-col items-center gap-1.5 group">
-                  <span className="text-[11px] font-medium text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity">
-                    {chartMode === 'revenue' ? formatPrice(val, currency) : val}
-                  </span>
-                  <div className="w-full relative">
-                    <div
-                      className={cn(
-                        'w-full rounded-t-md transition-all duration-300 min-h-[4px]',
-                        isToday ? 'bg-emerald-500' : 'bg-emerald-200 group-hover:bg-emerald-400'
-                      )}
-                      style={{ height: `${Math.max(pct, 3)}%`, maxHeight: '128px', minHeight: `${Math.max(pct * 1.28, 4)}px` }}
-                    />
+                <div key={d.date} className="flex-1 min-w-0 flex flex-col group">
+                  {/* Bar zone: shared baseline; the hover value floats on top and never
+                      widens the column (a long price used to push the last bar out at 375). */}
+                  <div className="relative flex-1 pt-5">
+                    <span className="absolute top-0 left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] font-medium text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                      {chartMode === 'revenue' ? formatPrice(val, currency) : val}
+                    </span>
+                    <div className="h-full flex items-end">
+                      <div
+                        className={cn(
+                          'w-full rounded-t-md transition-all duration-300 min-h-[4px]',
+                          isToday ? 'bg-emerald-500' : 'bg-emerald-200 group-hover:bg-emerald-400'
+                        )}
+                        style={{ height: `${Math.max(pct, 3)}%` }}
+                      />
+                    </div>
                   </div>
-                  <span className={cn('text-[11px] font-medium', isToday ? 'text-emerald-600' : 'text-gray-400')}>
+                  <span className={cn('mt-1.5 block h-4 leading-4 text-center truncate text-[11px] font-medium', isToday ? 'text-emerald-600' : 'text-gray-400')}>
                     {d.label}
                   </span>
                 </div>
@@ -775,31 +826,40 @@ function AnalyticsSection({ analytics, currency }: { analytics: AnalyticsData; c
               </span>
             )}
           </div>
-          <div className="flex items-end gap-px h-28">
+          {/* Each column: space for the hover count on top, a bar area whose bottom is
+              the shared baseline, and a fixed-height label row (empty on most hours) so
+              labelled hours don't push their bar up. Bars are % of the bar area: the
+              tallest one fills it exactly and never leaves the card. */}
+          <div className="flex gap-px h-32">
             {hourlyData.map((h) => {
               const pct = maxHourly > 0 ? (h.count / maxHourly) * 100 : 0;
               const hour = parseInt(h.hour);
               const isActive = hour >= 8 && hour <= 22;
               if (!isActive && h.count === 0) return null;
               return (
-                <div key={h.hour} className="flex-1 flex flex-col items-center gap-1 group min-w-0">
-                  <span className="text-[9px] font-medium text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity">
-                    {h.count}
+                <div key={h.hour} className="flex-1 flex flex-col group min-w-0">
+                  <div className="relative flex-1 mt-3.5">
+                    <span
+                      className="absolute inset-x-0 text-center text-[9px] leading-3 font-medium text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                      style={{ bottom: `calc(${pct}% + 2px)` }}
+                    >
+                      {h.count}
+                    </span>
+                    <div
+                      className={cn(
+                        'absolute inset-x-0 bottom-0 rounded-t transition-all duration-200 min-h-[2px]',
+                        h.count === peakHour?.count && h.count > 0
+                          ? 'bg-emerald-500'
+                          : h.count > 0
+                            ? 'bg-emerald-200 group-hover:bg-emerald-400'
+                            : 'bg-gray-100'
+                      )}
+                      style={{ height: `${pct}%` }}
+                    />
+                  </div>
+                  <span className="mt-1 h-3.5 text-center text-[9px] leading-3.5 text-gray-400">
+                    {hour % 3 === 0 ? hour : ''}
                   </span>
-                  <div
-                    className={cn(
-                      'w-full rounded-t transition-all duration-200 min-h-[2px]',
-                      h.count === peakHour?.count && h.count > 0
-                        ? 'bg-emerald-500'
-                        : h.count > 0
-                          ? 'bg-emerald-200 group-hover:bg-emerald-400'
-                          : 'bg-gray-100'
-                    )}
-                    style={{ height: `${Math.max(pct * 1.12, 2)}px` }}
-                  />
-                  {hour % 3 === 0 && (
-                    <span className="text-[9px] text-gray-400">{hour}</span>
-                  )}
                 </div>
               );
             })}
@@ -909,8 +969,11 @@ function HealthScoreWidget({ score, checks }: { score: number; checks: { label: 
   );
 }
 
-function ShareMenuButton({ slug, name }: { slug: string; name: string }) {
+function ShareMenuButton({ slug, name, storeLocale }: { slug: string; name: string; storeLocale?: string | null }) {
   const { t } = useDashboardLocale();
+  // What gets posted is read by the restaurant's customers: it follows the store's
+  // language, while the modal itself follows the panel's.
+  const storeT = getDashboardTranslations(storeLocale === 'en' ? 'en' : 'es');
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const menuUrl = typeof window !== 'undefined' ? `${window.location.origin}/${slug}` : `https://menius.app/${slug}`;
@@ -930,13 +993,13 @@ function ShareMenuButton({ slug, name }: { slug: string; name: string }) {
   };
 
   const shareX = () => {
-    const text = encodeURIComponent(`Ordena en línea en ${name} 🍽️`);
+    const text = encodeURIComponent(storeT.t3a_shareTweet.replace('{name}', name));
     window.open(`https://x.com/intent/tweet?text=${text}&url=${encodeURIComponent(menuUrl)}`, '_blank');
   };
 
   const shareNative = async () => {
     if (typeof navigator !== 'undefined' && navigator.share) {
-      try { await navigator.share({ title: name, text: `¡Ordena en línea en ${name}!`, url: menuUrl }); }
+      try { await navigator.share({ title: name, text: storeT.t3a_shareNative.replace('{name}', name), url: menuUrl }); }
       catch { /* user cancelled */ }
     } else {
       copyLink();
@@ -963,7 +1026,7 @@ function ShareMenuButton({ slug, name }: { slug: string; name: string }) {
       ),
       onClick: shareFacebook,
       accent: 'hover:bg-[#1877F2]/5',
-      sub: 'Publicar en tu página',
+      sub: t.t3a_shareFacebookSub,
       closesModal: true,
     },
     {
@@ -975,7 +1038,7 @@ function ShareMenuButton({ slug, name }: { slug: string; name: string }) {
       ),
       onClick: shareX,
       accent: 'hover:bg-gray-50',
-      sub: 'Tuitear tu menú',
+      sub: t.t3a_shareXSub,
       closesModal: true,
     },
     {
@@ -983,7 +1046,7 @@ function ShareMenuButton({ slug, name }: { slug: string; name: string }) {
       icon: <Share2 className="w-4 h-4 text-gray-400" />,
       onClick: shareNative,
       accent: 'hover:bg-gray-50',
-      sub: 'Email, SMS, AirDrop…',
+      sub: t.t3a_shareMoreSub,
       closesModal: true,
     },
   ];
@@ -1009,7 +1072,7 @@ function ShareMenuButton({ slug, name }: { slug: string; name: string }) {
             <div className="px-5 pt-5 pb-4 border-b border-gray-100">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-0.5">Comparte tu menú</p>
+                  <p className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-0.5">{t.t3a_shareTitle}</p>
                   <p className="text-base font-semibold text-gray-900 leading-snug">{name}</p>
                 </div>
                 <button
@@ -1046,7 +1109,7 @@ function ShareMenuButton({ slug, name }: { slug: string; name: string }) {
             {/* Footer hint */}
             <div className="px-5 pb-5 pt-1">
               <p className="text-[11px] text-gray-300 text-center leading-relaxed">
-                Tu menú es público · cualquiera con el link puede ordenar
+                {t.t3a_shareFooter}
               </p>
             </div>
           </div>

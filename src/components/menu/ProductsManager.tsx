@@ -188,7 +188,7 @@ export function ProductsManager({
         if (res?.error) throw new Error(res.error);
       } catch {
         setProducts(prev);
-        toastError(L('No se pudo borrar el plato. Probá de nuevo.', 'Couldn’t delete the dish. Please try again.'));
+        toastError(L('No se pudo borrar el plato. Inténtalo de nuevo.', 'Couldn’t delete the dish. Please try again.'));
       }
     });
   };
@@ -242,11 +242,11 @@ export function ProductsManager({
       setProducts(prev => [...prev, copy]);
       setExpanded(prev => new Set(prev).add(p.category_id));
       toastSuccess(L(
-        'Copia creada y oculta. Revisala y mostrala cuando esté lista.',
+        'Copia creada y oculta. Revísala y muéstrala cuando esté lista.',
         'Copy created and hidden. Review it and show it when it’s ready.',
       ));
     } catch {
-      toastError(L('No se pudo duplicar el plato. Revisá la conexión.', 'Couldn’t duplicate the dish. Check your connection.'));
+      toastError(L('No se pudo duplicar el plato. Revisa la conexión.', 'Couldn’t duplicate the dish. Check your connection.'));
     } finally {
       setDuplicatingId(null);
     }
@@ -403,8 +403,11 @@ export function ProductsManager({
             onClick={() => setShowBulkAI(true)}
             className="dash-btn-secondary"
             title={products.filter(p => !p.image_url).length > 0
-              ? `${products.filter(p => !p.image_url).length} productos sin imagen`
-              : 'Todos los productos tienen imagen'}
+              ? L(
+                  `${products.filter(p => !p.image_url).length} productos sin imagen`,
+                  `${products.filter(p => !p.image_url).length} products without an image`,
+                )
+              : L('Todos los productos tienen imagen', 'Every product has an image')}
           >
             <Sparkles className="w-4 h-4 text-purple-500" />
             <span className="hidden sm:inline">{t.products_bulkAI}</span>

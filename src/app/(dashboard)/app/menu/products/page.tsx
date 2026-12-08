@@ -1,5 +1,6 @@
 import { getDashboardContext } from '@/lib/get-dashboard-context';
 import { ProductsManager } from '@/components/menu/ProductsManager';
+import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
 
 export default async function ProductsPage() {
   const { supabase, restaurantId: rid } = await getDashboardContext();
@@ -17,6 +18,8 @@ export default async function ProductsPage() {
     supabase.from('restaurants').select('id, currency, locale, available_locales').eq('id', rid).maybeSingle(),
   ]);
 
+  const lang = await getServerDashboardLocale(restaurant?.locale);
+
   const mappedProducts = (products ?? []).map((p: any) => {
     // Supabase devuelve el count agregado como [{ count: N }]; lo normalizamos a
     // un array de largo N para que `modifier_groups.length` (el badge) siga válido
@@ -32,7 +35,7 @@ export default async function ProductsPage() {
 
   return (
     <div>
-      <h1 className="dash-heading mb-6">{restaurant?.locale === 'en' ? 'Products' : 'Productos'}</h1>
+      <h1 className="dash-heading mb-6">{lang === 'en' ? 'Products' : 'Productos'}</h1>
       <ProductsManager
         initialProducts={mappedProducts}
         categories={categories ?? []}

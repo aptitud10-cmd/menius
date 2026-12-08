@@ -122,7 +122,7 @@ export function OnboardingChecklist({
       title: t.onboarding_setSchedule,
       description: t.onboarding_setScheduleDesc,
       completed: steps.hasHours,
-      href: "/app/settings#profile",
+      href: "/app/settings#hours",
       icon: <Clock className="w-4 h-4" />,
     },
     {

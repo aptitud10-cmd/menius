@@ -34,13 +34,13 @@ function formatBytes(bytes: number) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i] ?? 'B'}`;
 }
 
-function formatDate(iso: string) {
+function formatDate(iso: string, locale: string) {
   const d = new Date(iso);
-  return d.toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 export function MediaGallery() {
-  const { t } = useDashboardLocale();
+  const { t, locale } = useDashboardLocale();
   const usageLabel = (u: PhotoUsage) =>
     u.kind === 'logo' ? t.media_usageLogo.replace('{name}', u.name)
     : u.kind === 'cover' ? t.media_usageCover.replace('{name}', u.name)
@@ -266,7 +266,7 @@ export function MediaGallery() {
                   {file.name}
                 </p>
                 <p className="text-[11px] text-gray-400 mt-0.5">
-                  {formatBytes(file.size)} &middot; {formatDate(file.createdAt)}
+                  {formatBytes(file.size)} &middot; {formatDate(file.createdAt, locale)}
                 </p>
 
                 {/* Actions */}

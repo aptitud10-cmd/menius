@@ -914,6 +914,38 @@ export interface DashboardTranslations {
   inventory_saveError: string;
   inventory_noStockToEnable: string;
 
+  // tanda3B
+  inventory_statProducts: string;
+  inventory_statTracked: string;
+  inventory_lowStock: string;
+  inventory_outOfStock: string;
+  inventory_inStock: string;
+  inventory_manual: string;
+  inventory_searchPlaceholder: string;
+  inventory_colProduct: string;
+  inventory_colPrice: string;
+  inventory_colQty: string;
+  inventory_colThreshold: string;
+  inventory_track: string;
+  inventory_available: string;
+  inventory_empty: string;
+  inventory_footer: string;
+  tables_defaultName: string;
+  tables_editTable: string;
+  tables_limitReached: string;
+  tables_shareTableTitle: string;
+  tables_shareTableText: string;
+  tables_shareMenuTitle: string;
+  tables_shareMenuText: string;
+  tables_shareMenuTextPay: string;
+  tables_orderOnlyFromPhone: string;
+  notif_newOrdersMany: string;
+  notif_orderBody: string;
+  notif_bell_daysAgo: string;
+  drivers_addError: string;
+  drivers_saveError: string;
+  // /tanda3B
+
   // Marketing
   marketing_title: string;
   marketing_subtitle: string;
@@ -1309,6 +1341,20 @@ export interface DashboardTranslations {
   drivers_linkError: string;
   drivers_linkSuccess: string;
   drivers_linkDone: string;
+
+  // tanda3A
+  t3a_shareTitle: string;
+  t3a_shareFacebookSub: string;
+  t3a_shareXSub: string;
+  t3a_shareMoreSub: string;
+  t3a_shareFooter: string;
+  /** Texto que se publica al compartir; {name} = nombre del restaurante. */
+  t3a_shareTweet: string;
+  /** Texto del menú nativo de compartir; {name} = nombre del restaurante. */
+  t3a_shareNative: string;
+  t3a_verifyResendError: string;
+  t3a_verifyResendWait: string;
+  // /tanda3A
 
   // Settings page extras
   settings_kds: string;
@@ -2308,6 +2354,42 @@ const es: DashboardTranslations = {
   inventory_saveError: "No se pudo guardar el cambio. Quedó el valor anterior.",
   inventory_noStockToEnable: "Este plato no tiene stock. Súbele la cantidad para que vuelva a estar disponible.",
 
+  // tanda3B
+  inventory_statProducts: "Productos",
+  inventory_statTracked: "Rastreados",
+  inventory_lowStock: "Stock bajo",
+  inventory_outOfStock: "Sin stock",
+  inventory_inStock: "En stock",
+  inventory_manual: "Manual",
+  inventory_searchPlaceholder: "Buscar producto...",
+  inventory_colProduct: "Producto",
+  inventory_colPrice: "Precio",
+  inventory_colQty: "Cantidad",
+  inventory_colThreshold: "Mín. alerta",
+  inventory_track: "Rastrear",
+  inventory_available: "Disponible",
+  inventory_empty: "Sin productos",
+  inventory_footer:
+    "Los cambios se guardan automáticamente. Al activar \"Rastrear\", el inventario se descuenta con cada pedido.",
+  tables_defaultName: "Mesa {n}",
+  tables_editTable: "Editar mesa",
+  tables_limitReached:
+    "Tu plan permite hasta {max} mesas. Actualiza tu plan para agregar más.",
+  tables_shareTableTitle: "Menú - {table}",
+  tables_shareTableText: "Escanea o visita el enlace para ver el menú",
+  tables_shareMenuTitle: "Menú de {name}",
+  tables_shareMenuText: "¡Mira nuestro menú digital! Pide desde tu celular.",
+  tables_shareMenuTextPay:
+    "¡Mira nuestro menú digital! Pide y paga desde tu celular.",
+  tables_orderOnlyFromPhone: "Pide desde tu celular",
+  notif_newOrdersMany: "Nuevas órdenes",
+  notif_orderBody: "Orden #{number} — {total}",
+  notif_bell_daysAgo: "d",
+  drivers_addError:
+    "No se pudo agregar el repartidor. Revisa los datos e inténtalo de nuevo.",
+  drivers_saveError: "No se pudieron guardar los cambios. Inténtalo de nuevo.",
+  // /tanda3B
+
   // Marketing
   marketing_title: "Marketing",
   marketing_subtitle:
@@ -2740,6 +2822,18 @@ const es: DashboardTranslations = {
   drivers_linkError: "No se pudo vincular. Intenta de nuevo.",
   drivers_linkSuccess: "ya puede repartir con la app.",
   drivers_linkDone: "Listo",
+
+  // tanda3A
+  t3a_shareTitle: "Comparte tu menú",
+  t3a_shareFacebookSub: "Publicar en tu página",
+  t3a_shareXSub: "Publicar tu menú en X",
+  t3a_shareMoreSub: "Email, SMS, AirDrop…",
+  t3a_shareFooter: "Tu menú es público · cualquiera con el link puede ordenar",
+  t3a_shareTweet: "Ordena en línea en {name} 🍽️",
+  t3a_shareNative: "¡Ordena en línea en {name}!",
+  t3a_verifyResendError: "No se pudo reenviar el correo. Intenta de nuevo.",
+  t3a_verifyResendWait: "Ya te enviamos un correo hace poco. Espera un minuto y vuelve a intentarlo.",
+  // /tanda3A
 
   // Settings page extras
   settings_kds: "Display de Cocina",
@@ -3734,6 +3828,42 @@ const en: DashboardTranslations = {
   inventory_saveError: "Couldn't save the change. The previous value was kept.",
   inventory_noStockToEnable: "This item is out of stock. Raise the quantity to make it available again.",
 
+  // tanda3B
+  inventory_statProducts: "Products",
+  inventory_statTracked: "Tracked",
+  inventory_lowStock: "Low stock",
+  inventory_outOfStock: "Out of stock",
+  inventory_inStock: "In stock",
+  inventory_manual: "Manual",
+  inventory_searchPlaceholder: "Search products...",
+  inventory_colProduct: "Product",
+  inventory_colPrice: "Price",
+  inventory_colQty: "Quantity",
+  inventory_colThreshold: "Alert at",
+  inventory_track: "Track",
+  inventory_available: "Available",
+  inventory_empty: "No products",
+  inventory_footer:
+    "Changes save automatically. With \"Track\" on, stock goes down with every order.",
+  tables_defaultName: "Table {n}",
+  tables_editTable: "Edit table",
+  tables_limitReached:
+    "Your plan allows up to {max} tables. Upgrade your plan to add more.",
+  tables_shareTableTitle: "Menu - {table}",
+  tables_shareTableText: "Scan the code or open the link to see the menu",
+  tables_shareMenuTitle: "{name} menu",
+  tables_shareMenuText: "Check out our digital menu! Order from your phone.",
+  tables_shareMenuTextPay:
+    "Check out our digital menu! Order and pay from your phone.",
+  tables_orderOnlyFromPhone: "Order from your phone",
+  notif_newOrdersMany: "New orders",
+  notif_orderBody: "Order #{number} — {total}",
+  notif_bell_daysAgo: "d",
+  drivers_addError:
+    "Couldn't add the driver. Check the details and try again.",
+  drivers_saveError: "Couldn't save the changes. Please try again.",
+  // /tanda3B
+
   // Marketing
   marketing_title: "Marketing",
   marketing_subtitle: "Email campaigns, social media and automations",
@@ -4164,6 +4294,18 @@ const en: DashboardTranslations = {
   drivers_linkError: "Could not link. Please try again.",
   drivers_linkSuccess: "can now deliver with the app.",
   drivers_linkDone: "Done",
+
+  // tanda3A
+  t3a_shareTitle: "Share your menu",
+  t3a_shareFacebookSub: "Post on your page",
+  t3a_shareXSub: "Post your menu on X",
+  t3a_shareMoreSub: "Email, SMS, AirDrop…",
+  t3a_shareFooter: "Your menu is public · anyone with the link can order",
+  t3a_shareTweet: "Order online at {name} 🍽️",
+  t3a_shareNative: "Order online at {name}!",
+  t3a_verifyResendError: "We couldn't resend the email. Please try again.",
+  t3a_verifyResendWait: "We just sent you an email. Wait a minute and try again.",
+  // /tanda3A
 
   // Settings page extras
   settings_kds: "Kitchen Display",

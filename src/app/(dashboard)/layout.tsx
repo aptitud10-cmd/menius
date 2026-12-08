@@ -2,6 +2,7 @@ import Link from "next/link";
 import CrispChat from "@/components/CrispChat";
 import { getDashboardContext } from "@/lib/get-dashboard-context";
 import { getEffectivePlanId } from "@/lib/auth/check-plan";
+import { getServerDashboardLocale } from "@/lib/dashboard-locale-server";
 import { DashboardNav } from "@/components/dashboard/DashboardNav";
 import { DashboardLocaleProvider } from "@/hooks/use-dashboard-locale";
 import { AIChatWidget } from "@/components/dashboard/AIChatWidget";
@@ -69,9 +70,7 @@ export default async function DashboardLayout({
     .toUpperCase()
     .slice(0, 2);
 
-  const defaultLocale = (restaurant?.locale === "en" ? "en" : "es") as
-    | "es"
-    | "en";
+  const defaultLocale = await getServerDashboardLocale(restaurant?.locale);
 
   return (
     <DashboardLocaleProvider defaultLocale={defaultLocale}>
@@ -98,7 +97,7 @@ export default async function DashboardLayout({
               <RestaurantSwitcher
                 currentRestaurantId={restaurantId}
                 currentName={restaurant?.name ?? "Mi Restaurante"}
-                isEn={restaurant?.locale === "en"}
+                isEn={defaultLocale === "en"}
               />
             </div>
 
@@ -146,7 +145,7 @@ export default async function DashboardLayout({
                 <RestaurantSwitcher
                   currentRestaurantId={restaurantId}
                   currentName={restaurant?.name ?? "Mi Restaurante"}
-                  isEn={restaurant?.locale === "en"}
+                  isEn={defaultLocale === "en"}
                 />
               </div>
               <div className="flex items-center gap-2">
@@ -169,7 +168,7 @@ export default async function DashboardLayout({
               stripeOnboardingComplete={
                 restaurant?.stripe_onboarding_complete ?? false
               }
-              isEn={restaurant?.locale === "en"}
+              isEn={defaultLocale === "en"}
             />
 
             <main
@@ -197,7 +196,7 @@ export default async function DashboardLayout({
           <WelcomeQRModal
             slug={restaurant?.slug ?? ""}
             restaurantName={restaurant?.name ?? "Mi Restaurante"}
-            locale={(restaurant?.locale === "en" ? "en" : "es") as "es" | "en"}
+            locale={defaultLocale}
           />
           <IdentifyUser
             userId={userId}

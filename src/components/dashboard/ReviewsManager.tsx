@@ -307,7 +307,7 @@ export function ReviewsManager({
                       ))}
                     </div>
                     <span className="text-[11px] text-gray-400 ml-auto">
-                      {new Date(r.created_at).toLocaleDateString("es", {
+                      {new Date(r.created_at).toLocaleDateString(dashLocale, {
                         day: "numeric",
                         month: "short",
                         year: "numeric",

@@ -6,6 +6,7 @@ import { resolveTimezone, localDateString, localDayStartUTC, addDaysToDateString
 import { isSale, isReceivedOrder, SALE_FIELDS, type SaleFields } from '@/lib/sales';
 import { fetchAllRows } from '@/lib/supabase/fetch-all';
 import { FREE_MONTHLY_ORDER_LIMIT } from '@/lib/plans';
+import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
 
 interface HomeOrderRow extends SaleFields {
   id: string;
@@ -52,6 +53,8 @@ export default async function DashboardPage() {
   if (!restaurant) redirect('/onboarding/create-restaurant');
 
   const timezone = resolveTimezone(restaurant.timezone as string | null);
+  // Textos armados en el servidor (gráfico semanal, salud): idioma del panel, no el de la tienda.
+  const panelLocale = await getServerDashboardLocale(restaurant.locale as string | null);
 
   // Compute today/weekAgo boundaries in the restaurant's local timezone
   const todayDate = localDateString(new Date(), timezone);
@@ -157,13 +160,15 @@ export default async function DashboardPage() {
   const activeProducts = productsRes.data?.length ?? 0;
   const activeTables = tablesRes.data?.length ?? 0;
 
-  // Yesterday comparison — boundaries computed in restaurant timezone
+  // Yesterday comparison — boundaries computed in restaurant timezone.
+  // Same rules as today on each side: "Pedidos" = every order received (pending
+  // and cancelled included, like ordersToday); "Ventas" = only sales (isSale).
   const weekOrders = weekOrdersRes.rows.filter(isReceivedOrder);
   const yesterdayOrders = weekOrders.filter((o) => {
     const d = new Date(o.created_at);
-    return d >= yesterdayStart && d < todayStart && isSale(o);
+    return d >= yesterdayStart && d < todayStart;
   });
-  const salesYesterday = yesterdayOrders.reduce((s, o) => s + Number(o.total), 0);
+  const salesYesterday = yesterdayOrders.filter(isSale).reduce((s, o) => s + Number(o.total), 0);
 
   // Revenue by order type (today) — solo órdenes cobradas
   const revenueByType = { dine_in: 0, pickup: 0, delivery: 0 };
@@ -204,10 +209,12 @@ export default async function DashboardPage() {
       if (isSale(o)) entry.revenue += Number(o.total);
     }
   }
-  const chartLocale = restaurant.locale === 'en' ? 'en-US' : 'es';
+  const chartLocale = panelLocale === 'en' ? 'en-US' : 'es';
   const chartData = Array.from(dailyMap.entries()).map(([date, data]) => ({
     date,
-    label: new Date(date + 'T12:00:00Z').toLocaleDateString(chartLocale, { timeZone: timezone, weekday: 'short', day: 'numeric' }),
+    // `date` is already the restaurant's local calendar day: format it in UTC so
+    // zones far from UTC (±12 h) don't shift the label to the neighbouring day.
+    label: new Date(date + 'T12:00:00Z').toLocaleDateString(chartLocale, { timeZone: 'UTC', weekday: 'short', day: 'numeric' }),
     ...data,
   }));
 
@@ -258,8 +265,8 @@ export default async function DashboardPage() {
     return true;                                                    // any other unknown status → free
   })();
   if (isFreePlan) {
-    // Count orders this calendar month
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    // Count orders this calendar month (month of the restaurant's timezone, not the server's)
+    const monthStart = localDayStartUTC(`${todayDate.slice(0, 8)}01`, timezone);
     const { count: monthCount } = await supabase
       .from('orders')
       .select('id', { count: 'exact', head: true })
@@ -293,8 +300,7 @@ export default async function DashboardPage() {
   const atRiskCustomers = atRiskRes.count ?? 0;
   const photoRatio = activeProducts > 0 ? productsWithPhoto / activeProducts : 0;
 
-  const locale = restaurant.locale ?? 'es';
-  const en = locale === 'en';
+  const en = panelLocale === 'en';
   const healthChecks: { label: string; ok: boolean; weight: number }[] = [
     {
       label: en ? 'Restaurant has a logo' : 'Restaurante tiene logo',

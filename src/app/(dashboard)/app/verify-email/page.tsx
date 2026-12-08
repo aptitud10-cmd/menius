@@ -10,17 +10,33 @@ export default function VerifyEmailPage() {
   const { t } = useDashboardLocale();
   const [resending, setResending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [error, setError] = useState('');
 
   const handleResend = async () => {
     setResending(true);
+    setError('');
     try {
       const supabase = getSupabaseBrowser();
       const { data: { user } } = await supabase.auth.getUser();
-      if (user?.email) {
-        await supabase.auth.resend({ type: 'signup', email: user.email });
-        setSent(true);
+      if (!user?.email) {
+        setError(t.t3a_verifyResendError);
+        return;
       }
-    } catch { /* ignore */ } finally {
+      const { error: resendError } = await supabase.auth.resend({ type: 'signup', email: user.email });
+      if (resendError) {
+        // Supabase lets you ask again only every 60 s (429 / over_email_send_rate_limit).
+        const rateLimited =
+          resendError.status === 429 ||
+          resendError.code === 'over_email_send_rate_limit' ||
+          /security purposes|rate limit|seconds/i.test(resendError.message);
+        setError(rateLimited ? t.t3a_verifyResendWait : t.t3a_verifyResendError);
+        return;
+      }
+      setSent(true);
+    } catch (err: unknown) {
+      console.error('[verify-email] resend', err);
+      setError(t.t3a_verifyResendError);
+    } finally {
       setResending(false);
     }
   };
@@ -37,6 +53,12 @@ export default function VerifyEmailPage() {
         <p className="text-gray-500 mb-8">
           {t.verify_desc}
         </p>
+
+        {error && !sent && (
+          <div role="alert" className="bg-red-50 border border-red-200 rounded-xl px-5 py-3 mb-4 text-red-700 text-sm">
+            {error}
+          </div>
+        )}
 
         {sent ? (
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-5 py-4 mb-6 text-emerald-700 text-sm font-medium">

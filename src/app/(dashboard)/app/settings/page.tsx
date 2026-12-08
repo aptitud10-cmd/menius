@@ -9,6 +9,7 @@ import { WidgetCode } from './WidgetCode';
 import { getDashboardTranslations } from '@/lib/dashboard-translations';
 import { onlinePaymentsAllowedByPlan } from '@/lib/payments/online-ready';
 import { stripRestaurantSecrets } from '@/lib/restaurant-owner-fields';
+import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
 
 export default async function SettingsPage() {
   const { supabase, restaurantId } = await getDashboardContext();
@@ -29,7 +30,8 @@ export default async function SettingsPage() {
   const restaurant = stripRestaurantSecrets(restaurantRow);
 
   const isMxn = restaurant?.currency === 'MXN';
-  const locale = (restaurant?.locale === 'en' ? 'en' : 'es') as 'es' | 'en';
+  // Textos del panel (títulos, impresoras, widget, Mercado Pago): idioma del panel, no el de la tienda.
+  const locale = await getServerDashboardLocale(restaurant?.locale);
   // MercadoPago operates in LatAm only — not in US, CA, GB, EU, AU
   const MP_COUNTRIES = new Set(['MX','AR','CO','PE','CL','UY','BR','BO','DO','EC','GT','HN','NI','CR','PA','VE','PY']);
   const showMercadoPago = MP_COUNTRIES.has((restaurant?.country_code ?? '').toUpperCase());
@@ -47,7 +49,7 @@ export default async function SettingsPage() {
         <RestaurantSettings initialData={restaurant} onlinePaymentsAllowed={onlinePaymentsAllowed} />
       </div>
       <div id="printer" className="scroll-mt-20">
-        <PrinterSettingsSection locale={restaurant?.locale ?? 'es'} />
+        <PrinterSettingsSection locale={locale} />
       </div>
       <div id="kds-stations">
         <h2 className="dash-heading mb-4">{t.settings_kds}</h2>

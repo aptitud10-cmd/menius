@@ -157,12 +157,12 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
   return (
     <div className="space-y-5">
       {/* Stats cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { label: 'Productos', value: stats.total, icon: Package, color: 'bg-gray-100 text-gray-600', key: 'all' },
-          { label: 'Rastreados', value: stats.tracked, icon: ToggleRight, color: 'bg-blue-50 text-blue-600', key: 'tracked' },
-          { label: 'Stock bajo', value: stats.low, icon: TrendingDown, color: 'bg-amber-50 text-amber-600', key: 'low' },
-          { label: 'Sin stock', value: stats.out, icon: AlertTriangle, color: 'bg-red-50 text-red-600', key: 'out' },
+          { label: t.inventory_statProducts, value: stats.total, icon: Package, color: 'bg-gray-100 text-gray-600', key: 'all' },
+          { label: t.inventory_statTracked, value: stats.tracked, icon: ToggleRight, color: 'bg-blue-50 text-blue-600', key: 'tracked' },
+          { label: t.inventory_lowStock, value: stats.low, icon: TrendingDown, color: 'bg-amber-50 text-amber-600', key: 'low' },
+          { label: t.inventory_outOfStock, value: stats.out, icon: AlertTriangle, color: 'bg-red-50 text-red-600', key: 'out' },
         ].map(s => (
           <button
             key={s.key}
@@ -189,7 +189,7 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Buscar producto..."
+          placeholder={t.inventory_searchPlaceholder}
           className="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-hidden focus:border-gray-900 bg-white"
         />
       </div>
@@ -197,19 +197,19 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
       {/* Table */}
       <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
         {/* Table header */}
-        <div className="hidden sm:grid grid-cols-[auto_80px_120px_100px_100px_80px] gap-4 px-5 py-3 bg-gray-50 border-b border-gray-100">
-          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">Producto</p>
-          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide text-center">Precio</p>
-          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide text-center">Cantidad</p>
-          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide text-center">Mín. alerta</p>
-          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide text-center">Rastrear</p>
-          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide text-center">Disponible</p>
+        <div className="hidden xl:grid grid-cols-[minmax(0,1fr)_80px_120px_100px_100px_80px] gap-4 px-5 py-3 bg-gray-50 border-b border-gray-100">
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide">{t.inventory_colProduct}</p>
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide text-center">{t.inventory_colPrice}</p>
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide text-center">{t.inventory_colQty}</p>
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide text-center">{t.inventory_colThreshold}</p>
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide text-center">{t.inventory_track}</p>
+          <p className="text-xs font-bold text-gray-500 uppercase tracking-wide text-center">{t.inventory_available}</p>
         </div>
 
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-gray-400">
             <Package className="w-10 h-10 mb-3 opacity-30" />
-            <p className="text-sm">Sin productos</p>
+            <p className="text-sm">{t.inventory_empty}</p>
           </div>
         ) : (
           <div className="divide-y divide-gray-100">
@@ -219,7 +219,7 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
               return (
                 <div key={p.id} className={cn('transition-colors', isSaving && 'opacity-60')}>
                   {/* ── Mobile card ── */}
-                  <div className="sm:hidden flex items-start gap-3 px-4 py-3.5 border-b border-gray-50 last:border-0">
+                  <div className="xl:hidden flex items-start gap-3 px-4 py-3.5 border-b border-gray-50 last:border-0">
                     {p.image_url ? (
                       <div className="relative w-10 h-10 rounded-lg overflow-hidden bg-gray-100 shrink-0 mt-0.5">
                         <Image src={p.image_url} alt={p.name} fill sizes="40px" className="object-cover" />
@@ -238,10 +238,10 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
                           'bg-emerald-100 text-emerald-600': status === 'ok',
                           'bg-gray-100 text-gray-500': status === 'manual',
                         })}>
-                          {status === 'out' && <><AlertTriangle className="w-2.5 h-2.5" />Sin stock</>}
-                          {status === 'low' && <><TrendingDown className="w-2.5 h-2.5" />Stock bajo</>}
-                          {status === 'ok' && <><CheckCircle className="w-2.5 h-2.5" />En stock</>}
-                          {status === 'manual' && <>Manual</>}
+                          {status === 'out' && <><AlertTriangle className="w-2.5 h-2.5" />{t.inventory_outOfStock}</>}
+                          {status === 'low' && <><TrendingDown className="w-2.5 h-2.5" />{t.inventory_lowStock}</>}
+                          {status === 'ok' && <><CheckCircle className="w-2.5 h-2.5" />{t.inventory_inStock}</>}
+                          {status === 'manual' && <>{t.inventory_manual}</>}
                         </span>
                       </div>
                       <p className="text-xs text-gray-400 mt-0.5">{fmt(Number(p.price))}</p>
@@ -261,15 +261,15 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
                         ) : null}
                         {/* Track toggle */}
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[11px] text-gray-400">Rastrear</span>
-                          <button onClick={() => toggleTracking(p)} className={cn('transition-colors', p.track_inventory ? 'text-emerald-500' : 'text-gray-300')}>
+                          <span className="text-[11px] text-gray-400">{t.inventory_track}</span>
+                          <button onClick={() => toggleTracking(p)} aria-label={`${t.inventory_track}: ${p.name}`} aria-pressed={p.track_inventory} className={cn('transition-colors', p.track_inventory ? 'text-emerald-500' : 'text-gray-300')}>
                             {p.track_inventory ? <ToggleRight className="w-6 h-6" /> : <ToggleLeft className="w-6 h-6" />}
                           </button>
                         </div>
                         {/* Available toggle */}
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[11px] text-gray-400">Disponible</span>
-                          <button onClick={() => toggleStock(p)} className={cn('transition-colors', p.in_stock ? 'text-emerald-500' : 'text-gray-300')}>
+                          <span className="text-[11px] text-gray-400">{t.inventory_available}</span>
+                          <button onClick={() => toggleStock(p)} aria-label={`${t.inventory_available}: ${p.name}`} aria-pressed={p.in_stock} className={cn('transition-colors', p.in_stock ? 'text-emerald-500' : 'text-gray-300')}>
                             {p.in_stock ? <ToggleRight className="w-6 h-6" /> : <ToggleLeft className="w-6 h-6" />}
                           </button>
                         </div>
@@ -278,7 +278,7 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
                   </div>
 
                   {/* ── Desktop row ── */}
-                  <div className="hidden sm:grid sm:grid-cols-[auto_80px_120px_100px_100px_80px] gap-4 px-5 py-3.5 items-center">
+                  <div className="hidden xl:grid xl:grid-cols-[minmax(0,1fr)_80px_120px_100px_100px_80px] gap-4 px-5 py-3.5 items-center">
                     {/* Product */}
                     <div className="flex items-center gap-3">
                       {p.image_url ? (
@@ -298,10 +298,10 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
                           'bg-emerald-100 text-emerald-600': status === 'ok',
                           'bg-gray-100 text-gray-500': status === 'manual',
                         })}>
-                          {status === 'out' && <><AlertTriangle className="w-2.5 h-2.5" /> Sin stock</>}
-                          {status === 'low' && <><TrendingDown className="w-2.5 h-2.5" /> Stock bajo</>}
-                          {status === 'ok' && <><CheckCircle className="w-2.5 h-2.5" /> En stock</>}
-                          {status === 'manual' && <>Manual</>}
+                          {status === 'out' && <><AlertTriangle className="w-2.5 h-2.5" /> {t.inventory_outOfStock}</>}
+                          {status === 'low' && <><TrendingDown className="w-2.5 h-2.5" /> {t.inventory_lowStock}</>}
+                          {status === 'ok' && <><CheckCircle className="w-2.5 h-2.5" /> {t.inventory_inStock}</>}
+                          {status === 'manual' && <>{t.inventory_manual}</>}
                         </span>
                       </div>
                     </div>
@@ -325,13 +325,13 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
                     </div>
                     {/* Track toggle */}
                     <div className="flex items-center justify-center">
-                      <button onClick={() => toggleTracking(p)} className={cn('transition-colors', p.track_inventory ? 'text-emerald-500' : 'text-gray-300 hover:text-gray-400')}>
+                      <button onClick={() => toggleTracking(p)} aria-label={`${t.inventory_track}: ${p.name}`} aria-pressed={p.track_inventory} className={cn('transition-colors', p.track_inventory ? 'text-emerald-500' : 'text-gray-300 hover:text-gray-400')}>
                         {p.track_inventory ? <ToggleRight className="w-7 h-7" /> : <ToggleLeft className="w-7 h-7" />}
                       </button>
                     </div>
                     {/* In stock toggle */}
                     <div className="flex items-center justify-center">
-                      <button onClick={() => toggleStock(p)} className={cn('transition-colors', p.in_stock ? 'text-emerald-500' : 'text-gray-300 hover:text-gray-400')}>
+                      <button onClick={() => toggleStock(p)} aria-label={`${t.inventory_available}: ${p.name}`} aria-pressed={p.in_stock} className={cn('transition-colors', p.in_stock ? 'text-emerald-500' : 'text-gray-300 hover:text-gray-400')}>
                         {p.in_stock ? <ToggleRight className="w-7 h-7" /> : <ToggleLeft className="w-7 h-7" />}
                       </button>
                     </div>
@@ -344,7 +344,7 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
       </div>
 
       <p className="text-xs text-gray-400 text-center pb-2">
-        Los cambios se guardan automáticamente. Al activar &quot;Rastrear&quot; el inventario se descuenta con cada orden.
+        {t.inventory_footer}
       </p>
     </div>
   );

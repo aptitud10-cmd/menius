@@ -3,6 +3,10 @@ export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { getTenant } from '@/lib/auth/get-tenant';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { resolveTimezone, localDateString, localDayStartUTC } from '@/lib/date-utils';
+
+/** Pagos online del restaurante: tarjeta ('online') y Apple Pay / Google Pay ('wallet'). */
+const ONLINE_PAYMENT_METHODS = ['online', 'wallet'];
 
 // Subscription-based commission rates (bps).
 // All paid plans (starter/pro/business) = 0%. Only commission_plan = 4% (handled separately).
@@ -24,7 +28,7 @@ export async function GET() {
 
     // Single parallel fetch — avoids the extra sequential queries that getEffectivePlanId would add.
     const [restaurantRes, subRes] = await Promise.all([
-      db.from('restaurants').select('currency, commission_plan, country_code').eq('id', restaurantId).maybeSingle(),
+      db.from('restaurants').select('currency, commission_plan, country_code, timezone').eq('id', restaurantId).maybeSingle(),
       db.from('subscriptions').select('status, trial_end, plan_id').eq('restaurant_id', restaurantId).maybeSingle(),
     ]);
 
@@ -58,12 +62,20 @@ export async function GET() {
     }
     const commissionRate = commissionBps / 10000; // e.g. 200 bps → 0.02
 
-    // Current month boundaries (UTC)
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const monthEnd   = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+    // Month boundaries in the restaurant's timezone: cutting in UTC moved the last
+    // evening of the month (Americas) into the next one.
+    const timezone = resolveTimezone((restaurantRes.data as { timezone?: string | null } | null)?.timezone);
+    const [year, month] = localDateString(now, timezone).split('-').map(Number);
+    const firstOfMonth = (y: number, m: number) => {
+      // m is 1-based and may be 0 or 13 (previous / next year).
+      const d = new Date(Date.UTC(y, m - 1, 1));
+      return localDayStartUTC(d.toISOString().slice(0, 10), timezone);
+    };
+    const monthStart = firstOfMonth(year, month);
+    const monthEnd   = firstOfMonth(year, month + 1);
 
     // Previous month boundaries
-    const prevStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+    const prevStart = firstOfMonth(year, month - 1);
     const prevEnd   = monthStart;
 
     // Online paid orders for this month and last month
@@ -72,7 +84,7 @@ export async function GET() {
         .from('orders')
         .select('total')
         .eq('restaurant_id', restaurantId)
-        .eq('payment_method', 'online')
+        .in('payment_method', ONLINE_PAYMENT_METHODS)
         .eq('payment_status', 'paid')
         .neq('status', 'cancelled')
         .gte('created_at', monthStart.toISOString())
@@ -81,7 +93,7 @@ export async function GET() {
         .from('orders')
         .select('total')
         .eq('restaurant_id', restaurantId)
-        .eq('payment_method', 'online')
+        .in('payment_method', ONLINE_PAYMENT_METHODS)
         .eq('payment_status', 'paid')
         .neq('status', 'cancelled')
         .gte('created_at', prevStart.toISOString())

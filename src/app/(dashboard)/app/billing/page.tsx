@@ -835,8 +835,8 @@ export default function BillingPage() {
               </h3>
               <p className="text-xs text-gray-400 mt-1">
                 {locale === 'en'
-                  ? 'Applies to online payments via Stripe Connect only. Stripe processing (2.9% + 30¢ per card payment) is paid by your restaurant and deducted automatically from each payment.'
-                  : 'Solo aplica a pagos online con Stripe Connect. El procesamiento de Stripe (2.9% + 30¢ por pago con tarjeta) lo paga tu restaurante y se descuenta automáticamente de cada pago.'}
+                  ? 'Applies to online payments only. Your payment processor charges its own fee per card payment, which is deducted automatically from each payment.'
+                  : 'Solo aplica a pagos online. Tu procesador de pagos cobra su propia tarifa por cada pago con tarjeta, y se descuenta automáticamente de cada pago.'}
               </p>
             </div>
             {/* Current rate badge */}
@@ -888,7 +888,7 @@ export default function BillingPage() {
                 }).format(commissions.thisMonth.onlineRevenue)}
               </p>
               <p className="text-xs text-gray-400 mt-1">
-                {locale === 'en' ? 'via Stripe Connect' : 'vía Stripe Connect'}
+                {locale === 'en' ? 'Orders paid online' : 'Pedidos pagados en línea'}
               </p>
             </div>
 
@@ -901,8 +901,8 @@ export default function BillingPage() {
                   </p>
                   <p className="text-xs text-emerald-600 leading-relaxed">
                     {locale === 'en'
-                      ? 'With Pro, MENIUS charges 0% per order. Stripe processing still applies.'
-                      : 'Con Pro, MENIUS cobra 0% por pedido. El procesamiento de Stripe sigue aplicando.'}
+                      ? "With Pro, MENIUS charges 0% per order. Your payment processor's fee still applies."
+                      : 'Con Pro, MENIUS cobra 0% por pedido. La tarifa de tu procesador de pagos sigue aplicando.'}
                   </p>
                 </div>
                 <button
@@ -922,7 +922,7 @@ export default function BillingPage() {
                     {locale === 'en' ? '0% MENIUS commission' : '0% de comisión de MENIUS'}
                   </p>
                   <p className="text-xs text-emerald-600">
-                    {locale === 'en' ? 'MENIUS charges nothing per order. Stripe processing is paid by your restaurant.' : 'MENIUS no cobra nada por pedido. El procesamiento de Stripe lo paga tu restaurante.'}
+                    {locale === 'en' ? "MENIUS charges nothing per order. Your payment processor's fee is paid by your restaurant." : 'MENIUS no cobra nada por pedido. La tarifa de tu procesador de pagos la paga tu restaurante.'}
                   </p>
                 </div>
               </div>

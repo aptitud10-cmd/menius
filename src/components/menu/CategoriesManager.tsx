@@ -110,7 +110,7 @@ function SortableCategoryRow({
           )}
           title={locale === 'en'
             ? (cat.send_to_kitchen === false ? 'Made at the counter — not shown in the kitchen. Tap to send to the kitchen.' : 'Shown in the kitchen display and ticket. Tap if it’s made at the counter.')
-            : (cat.send_to_kitchen === false ? 'Se arma en el mostrador: no sale en cocina. Tocá para mandarla a cocina.' : 'Sale en la pantalla y el ticket de cocina. Tocá si se arma en el mostrador.')}
+            : (cat.send_to_kitchen === false ? 'Se arma en el mostrador: no sale en cocina. Toca para mandarla a cocina.' : 'Sale en la pantalla y el ticket de cocina. Toca si se arma en el mostrador.')}
         >
           {cat.send_to_kitchen === false
             ? <><Store className="w-3 h-3" />{locale === 'en' ? 'Counter' : 'Mostrador'}</>
@@ -128,7 +128,7 @@ function SortableCategoryRow({
           )}
           title={locale === 'en'
             ? 'How this category looks on phones. Grid = big photos, for dishes chosen by how they look (desserts). List = small photo, for dishes that look alike (burgers). Auto = grid on small menus, list on large ones. Tap to change.'
-            : 'Cómo se ve esta categoría en el teléfono. Grilla = fotos grandes, para platos que se eligen por la foto (postres). Lista = foto chica, para platos que se parecen (hamburguesas). Auto = grilla en menús chicos, lista en grandes. Tocá para cambiar.'}
+            : 'Cómo se ve esta categoría en el teléfono. Grilla = fotos grandes, para platos que se eligen por la foto (postres). Lista = foto chica, para platos que se parecen (hamburguesas). Auto = grilla en menús chicos, lista en grandes. Toca para cambiar.'}
         >
           {cat.display_mode === 'grid'
             ? <><LayoutGrid className="w-3 h-3" />{locale === 'en' ? 'Grid' : 'Grilla'}</>
@@ -242,7 +242,7 @@ export function CategoriesManager({ initialCategories }: CategoriesManagerProps)
         if (res?.error) throw new Error(res.error);
       } catch {
         setCategories(snapshot);
-        toastError(L('No se pudo borrar la categoría. Probá de nuevo.', 'Couldn’t delete the category. Please try again.'));
+        toastError(L('No se pudo borrar la categoría. Inténtalo de nuevo.', 'Couldn’t delete the category. Please try again.'));
       }
     });
   };
@@ -272,7 +272,7 @@ export function CategoriesManager({ initialCategories }: CategoriesManagerProps)
         if (res?.error) throw new Error(res.error);
       } catch {
         setCategories((prev) => prev.map((c) => c.id === cat.id ? { ...c, send_to_kitchen: !next } : c));
-        toastError(L('No se pudo cambiar Cocina/Mostrador. Probá de nuevo.', 'Couldn’t change Kitchen/Counter. Please try again.'));
+        toastError(L('No se pudo cambiar Cocina/Mostrador. Inténtalo de nuevo.', 'Couldn’t change Kitchen/Counter. Please try again.'));
       }
     });
   };
@@ -287,7 +287,7 @@ export function CategoriesManager({ initialCategories }: CategoriesManagerProps)
         if (res?.error) throw new Error(res.error);
       } catch {
         setCategories((all) => all.map((c) => c.id === cat.id ? { ...c, display_mode: prev } : c));
-        toastError(L('No se pudo cambiar el formato. Probá de nuevo.', 'Couldn’t change the layout. Please try again.'));
+        toastError(L('No se pudo cambiar el formato. Inténtalo de nuevo.', 'Couldn’t change the layout. Please try again.'));
       }
     });
   };
@@ -339,7 +339,7 @@ export function CategoriesManager({ initialCategories }: CategoriesManagerProps)
           <div>
             <label className="text-xs font-medium text-gray-500 flex items-center gap-1.5 mb-2">
               <Clock className="w-3.5 h-3.5" />
-              Disponibilidad por horario (opcional)
+              {L('Disponibilidad por horario (opcional)', 'Available hours (optional)')}
             </label>
             <div className="flex items-center gap-2">
               <input
@@ -347,7 +347,8 @@ export function CategoriesManager({ initialCategories }: CategoriesManagerProps)
                 value={availableFrom}
                 onChange={(e) => setAvailableFrom(e.target.value)}
                 className="dash-input flex-1 text-sm"
-                placeholder="Desde"
+                placeholder={L('Desde', 'From')}
+                aria-label={L('Desde', 'From')}
               />
               <span className="text-gray-400 text-sm shrink-0">–</span>
               <input
@@ -355,21 +356,26 @@ export function CategoriesManager({ initialCategories }: CategoriesManagerProps)
                 value={availableTo}
                 onChange={(e) => setAvailableTo(e.target.value)}
                 className="dash-input flex-1 text-sm"
-                placeholder="Hasta"
+                placeholder={L('Hasta', 'To')}
+                aria-label={L('Hasta', 'To')}
               />
               {(availableFrom || availableTo) && (
                 <button
                   type="button"
                   onClick={() => { setAvailableFrom(''); setAvailableTo(''); }}
                   className="p-2 text-gray-400 hover:text-red-500 transition-colors shrink-0"
-                  title="Quitar horario"
+                  title={L('Quitar horario', 'Remove hours')}
+                  aria-label={L('Quitar horario', 'Remove hours')}
                 >
                   <X className="w-4 h-4" />
                 </button>
               )}
             </div>
             <p className="text-[11px] text-gray-400 mt-1">
-              Dejar en blanco para mostrar siempre. Ejemplo: Desayunos de 07:00 a 11:00.
+              {L(
+                'Déjalo en blanco para mostrarla siempre. Ejemplo: Desayunos de 07:00 a 11:00.',
+                'Leave blank to always show it. Example: Breakfast from 7:00 to 11:00.',
+              )}
             </p>
           </div>
           <div className="flex gap-2">

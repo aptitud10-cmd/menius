@@ -3,6 +3,7 @@ import { BusinessOverview } from '@/components/dashboard/BusinessOverview';
 import { getStartOfDayUTC } from '@/lib/date-utils';
 import { isReceivedOrder, isSale, SALE_FIELDS } from '@/lib/sales';
 import { checkPlanAccess } from '@/lib/plan-access';
+import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
 
 export const metadata = {
   title: 'Business Overview — MENIUS',
@@ -54,7 +55,8 @@ export default async function BusinessPage() {
     };
   });
 
-  const locale = (branches?.find(b => b.id === restaurantId)?.locale ?? 'es') as 'es' | 'en';
+  // Idioma del panel (cookie del selector); si no hay, el de la tienda activa.
+  const locale = await getServerDashboardLocale(branches?.find(b => b.id === restaurantId)?.locale);
 
   return <BusinessOverview branches={branchStats} currentRestaurantId={restaurantId} locale={locale} canAddBranches={canAddBranches} />;
 }

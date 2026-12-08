@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSoundStore } from '@/store/sound';
+import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 
 let audioCtx: AudioContext | null = null;
 
@@ -64,6 +65,13 @@ export function useNotifications(opts: UseNotificationsOptions = {}) {
   const { defaultTitle = 'MENIUS', watchAudio = false } = opts;
   const soundEnabled = useSoundStore((s) => s.soundEnabled);
   const setSoundEnabled = useSoundStore((s) => s.setSoundEnabled);
+  // Idioma del panel (fuera del provider, p. ej. KDS, cae a español como antes).
+  const { t } = useDashboardLocale();
+  const pendingTitle = useCallback(
+    (count: number, base: string) =>
+      `(${count}) ${count > 1 ? t.notif_newOrdersMany : t.notif_newOrder} — ${base}`,
+    [t],
+  );
 
   // Sonido bloqueado: con el sonido prendido pero el contexto sin correr, los
   // pedidos que entran a cocina no suenan y nada lo decía.
@@ -136,11 +144,11 @@ export function useNotifications(opts: UseNotificationsOptions = {}) {
     if (typeof document === 'undefined') return;
 
     if (count > 0) {
-      document.title = `(${count}) Nueva${count > 1 ? 's' : ''} orden${count > 1 ? 'es' : ''} — ${originalTitleRef.current}`;
+      document.title = pendingTitle(count, originalTitleRef.current);
     } else {
       document.title = originalTitleRef.current;
     }
-  }, []);
+  }, [pendingTitle]);
 
   const flashTabTitle = useCallback((message: string, durationMs = 8000) => {
     if (typeof document === 'undefined') return;
@@ -159,12 +167,12 @@ export function useNotifications(opts: UseNotificationsOptions = {}) {
         intervalRef.current = null;
       }
       if (pendingCount > 0) {
-        document.title = `(${pendingCount}) Nueva${pendingCount > 1 ? 's' : ''} orden${pendingCount > 1 ? 'es' : ''} — ${originalTitleRef.current}`;
+        document.title = pendingTitle(pendingCount, originalTitleRef.current);
       } else {
         document.title = originalTitleRef.current;
       }
     }, durationMs);
-  }, [pendingCount]);
+  }, [pendingCount, pendingTitle]);
 
   const sendBrowserNotification = useCallback((title: string, body: string, onClick?: () => void) => {
     if (!hasPermission) return;
@@ -188,12 +196,12 @@ export function useNotifications(opts: UseNotificationsOptions = {}) {
 
   const notifyNewOrder = useCallback((orderNumber: string, total: string, orderType?: string) => {
     playSound(orderType === 'delivery' ? 'urgent' : 'normal');
-    flashTabTitle(`🔔 Nueva orden #${orderNumber}`);
+    flashTabTitle(`🔔 ${t.notif_newOrder} #${orderNumber}`);
     sendBrowserNotification(
-      orderType === 'delivery' ? '🚚 Delivery' : '🍽️ Nueva orden',
-      `Orden #${orderNumber} — ${total}`,
+      orderType === 'delivery' ? '🚚 Delivery' : `🍽️ ${t.notif_newOrder}`,
+      t.notif_orderBody.replace('{number}', orderNumber).replace('{total}', total),
     );
-  }, [playSound, flashTabTitle, sendBrowserNotification]);
+  }, [playSound, flashTabTitle, sendBrowserNotification, t]);
 
   useEffect(() => {
     const originalTitle = originalTitleRef.current;

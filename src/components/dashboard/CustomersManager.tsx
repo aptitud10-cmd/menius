@@ -131,7 +131,7 @@ export function CustomersManager({ currency }: Props) {
 
   const formatDate = (d: string | null) => {
     if (!d) return '—';
-    return new Date(d).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
+    return new Date(d).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
   };
 
   const totalPages = Math.ceil(total / limit);
@@ -208,18 +208,37 @@ export function CustomersManager({ currency }: Props) {
           <button
             onClick={() => {
               import('@/lib/export-csv').then(({ downloadCSV }) => {
-                const rows = customers.map(c => ({
-                  nombre: c.name || '',
-                  email: c.email || '',
-                  telefono: c.phone || '',
-                  direccion: c.address || '',
-                  ordenes: c.total_orders,
-                  total_gastado: c.total_spent,
-                  ultima_orden: c.last_order_at ? new Date(c.last_order_at).toLocaleDateString('es-MX') : '',
-                  tags: (c.tags || []).join('; '),
-                  notas: c.notes || '',
-                }));
-                downloadCSV(rows, `clientes-${new Date().toISOString().slice(0, 10)}`);
+                // Encabezados y fechas en el idioma del panel.
+                const rows = customers.map(c => {
+                  const lastOrder = c.last_order_at
+                    ? new Date(c.last_order_at).toLocaleDateString(en ? 'en-US' : 'es-MX')
+                    : '';
+                  const tags = (c.tags || []).join('; ');
+                  return en
+                    ? {
+                        name: c.name || '',
+                        email: c.email || '',
+                        phone: c.phone || '',
+                        address: c.address || '',
+                        orders: c.total_orders,
+                        total_spent: c.total_spent,
+                        last_order: lastOrder,
+                        tags,
+                        notes: c.notes || '',
+                      }
+                    : {
+                        nombre: c.name || '',
+                        email: c.email || '',
+                        telefono: c.phone || '',
+                        direccion: c.address || '',
+                        ordenes: c.total_orders,
+                        total_gastado: c.total_spent,
+                        ultima_orden: lastOrder,
+                        etiquetas: tags,
+                        notas: c.notes || '',
+                      };
+                });
+                downloadCSV(rows, `${en ? 'customers' : 'clientes'}-${new Date().toISOString().slice(0, 10)}`);
               });
             }}
             className="shrink-0 flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-gray-200 text-sm text-gray-700 font-medium hover:bg-gray-50 transition-colors"

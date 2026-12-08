@@ -205,10 +205,14 @@ function OrderNotifierInner({ restaurantId, currency }: OrderNotifierProps) {
   }, [restaurantId, handleNewOrder]);
 
   return (
-    <>
+    // Banner y avisos en una sola pila: antes iban los dos fijos en la misma esquina
+    // y un pedido nuevo tapaba el banner. Safe area: instalado como app en iPhone
+    // (viewport-fit=cover + barra translúcida) top-4 quedaba bajo el notch; en
+    // desktop y Android el inset es 0 y queda en 1rem como antes.
+    <div className="fixed top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-80 flex flex-col gap-2 max-w-sm pointer-events-none">
       {/* Notification permission banner */}
       {showPermBanner && !hasPermission && (
-        <div className="fixed top-4 right-4 z-80 max-w-sm animate-in slide-in-from-right">
+        <div className="pointer-events-auto animate-in slide-in-from-right">
           <div className="bg-white rounded-xl border border-gray-200 shadow-lg p-4 flex items-start gap-3">
             <div className="w-9 h-9 rounded-lg bg-emerald-50 flex items-center justify-center shrink-0">
               <Bell className="w-4 h-4 text-emerald-600" />
@@ -234,7 +238,7 @@ function OrderNotifierInner({ restaurantId, currency }: OrderNotifierProps) {
                 </button>
               </div>
             </div>
-            <button onClick={() => setShowPermBanner(false)} className="p-1 text-gray-400 hover:text-gray-600">
+            <button onClick={() => setShowPermBanner(false)} aria-label={t.general_close} className="p-1 text-gray-400 hover:text-gray-600">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -242,7 +246,6 @@ function OrderNotifierInner({ restaurantId, currency }: OrderNotifierProps) {
       )}
 
       {/* Order toasts */}
-      <div className="fixed top-4 right-4 z-80 flex flex-col gap-2 max-w-sm pointer-events-none">
         {toasts.map((toast) => (
           <div
             key={toast.id}
@@ -268,13 +271,13 @@ function OrderNotifierInner({ restaurantId, currency }: OrderNotifierProps) {
             </div>
             <button
               onClick={() => dismissToast(toast.id)}
+              aria-label={t.general_close}
               className="p-1 text-gray-400 hover:text-gray-600 transition-colors shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         ))}
-      </div>
-    </>
+    </div>
   );
 }

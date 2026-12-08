@@ -114,7 +114,7 @@ export function BusinessOverview({ branches, currentRestaurantId, locale, canAdd
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-bold text-gray-900">{isEn ? 'Locations' : 'Sucursales'}</h2>
           <a
-            href="/app/settings"
+            href="/app/branches"
             className="text-xs font-semibold text-brand-500 hover:underline flex items-center gap-1"
           >
             {isEn ? 'Manage' : 'Gestionar'}
@@ -212,7 +212,7 @@ export function BusinessOverview({ branches, currentRestaurantId, locale, canAdd
           {/* Add branch card */}
           {canAddBranches && (
           <a
-            href="/app/settings#branches"
+            href="/app/branches"
             className="bg-white rounded-2xl border-2 border-dashed border-gray-200 p-5 flex flex-col items-center justify-center gap-3 text-center hover:border-brand-500 hover:bg-brand-500/5 transition-colors group min-h-[180px]"
           >
             <div className="w-10 h-10 rounded-xl bg-gray-100 group-hover:bg-brand-500/10 flex items-center justify-center transition-colors">

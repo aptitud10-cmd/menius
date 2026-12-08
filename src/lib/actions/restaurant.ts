@@ -1874,10 +1874,13 @@ export async function createTable(data: TableInput) {
     let suggestedPlan: "starter" | "pro" | "business" = "starter";
     if (targetCount > 15) suggestedPlan = "pro";
     if (targetCount > 50) suggestedPlan = "business";
+    // El panel arma el texto en su idioma con maxTables (tables_limitReached);
+    // `error` queda en español para quien no lo traduzca.
     return {
       error: `Tu plan permite hasta ${effective.limits.maxTables} mesas. Actualiza tu plan para agregar más.`,
       limitReached: true,
       limitType: "tables" as const,
+      maxTables: effective.limits.maxTables,
       suggestedPlan,
     };
   }

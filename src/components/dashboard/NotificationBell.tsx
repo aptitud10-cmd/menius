@@ -67,12 +67,15 @@ function timeAgo(
     notif_bell_justNow: string;
     notif_bell_minutesAgo: string;
     notif_bell_hoursAgo: string;
+    notif_bell_daysAgo: string;
   },
 ) {
   const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
   if (diff < 60) return t.notif_bell_justNow;
   if (diff < 3600) return `${Math.floor(diff / 60)} ${t.notif_bell_minutesAgo}`;
-  return `${Math.floor(diff / 3600)} ${t.notif_bell_hoursAgo}`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} ${t.notif_bell_hoursAgo}`;
+  // Antes seguía en horas para siempre ("72 h").
+  return `${Math.floor(diff / 86400)} ${t.notif_bell_daysAgo}`;
 }
 
 interface NotificationBellProps {
@@ -82,7 +85,10 @@ interface NotificationBellProps {
 export function NotificationBell({ restaurantId }: NotificationBellProps) {
   const { t } = useDashboardLocale();
   const [open, setOpen] = useState(false);
-  const [panelPos, setPanelPos] = useState<{ top: number; right: number }>({
+  // Where the fixed panel opens. Phone: the bell is in the top bar (open below,
+  // right-aligned). Desktop: it sits at the bottom of the left sidebar, so the
+  // panel opens upward and left-aligned (before, it opened off-screen).
+  const [panelPos, setPanelPos] = useState<{ top?: number; bottom?: number; left?: number; right?: number }>({
     top: 0,
     right: 16,
   });
@@ -172,9 +178,18 @@ export function NotificationBell({ restaurantId }: NotificationBellProps) {
         markAllRead();
         if (buttonRef.current) {
           const rect = buttonRef.current.getBoundingClientRect();
+          const vw = window.innerWidth;
+          const vh = window.innerHeight;
+          const PANEL_H = 420;
+          const openUp = vh - rect.bottom - 8 < Math.min(PANEL_H, vh / 2) && rect.top > vh - rect.bottom;
+          const alignLeft = rect.left + rect.width / 2 < vw / 2;
           setPanelPos({
-            top: rect.bottom + 8,
-            right: Math.max(16, window.innerWidth - rect.right),
+            ...(openUp
+              ? { bottom: Math.max(16, vh - rect.top + 8) }
+              : { top: rect.bottom + 8 }),
+            ...(alignLeft
+              ? { left: Math.max(16, rect.left) }
+              : { right: Math.max(16, vw - rect.right) }),
           });
         }
       }
@@ -236,8 +251,10 @@ export function NotificationBell({ restaurantId }: NotificationBellProps) {
           className="fixed w-80 bg-white rounded-2xl border border-gray-100 shadow-xl z-50 overflow-hidden"
           style={{
             top: panelPos.top,
+            bottom: panelPos.bottom,
+            left: panelPos.left,
             right: panelPos.right,
-            maxHeight: "420px",
+            maxHeight: "min(420px, calc(100dvh - 2rem))",
             maxWidth: "calc(100vw - 2rem)",
           }}
         >

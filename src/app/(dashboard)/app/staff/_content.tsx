@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Users, Plus, Trash2, Loader2, Bike, Phone, ToggleLeft, ToggleRight, Smartphone, X, Check, Pencil, Tablet } from 'lucide-react';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
+import { useToast } from '@/components/dashboard/DashToast';
 import type { DashboardTranslations } from '@/lib/dashboard-translations';
 import { PAIRING_ALPHABET, PAIRING_CODE_LENGTH } from '@/lib/device-pairing-alphabet';
 
@@ -133,7 +134,12 @@ function DriverLinkModal({ driver, t, onClose }: { driver: Driver; t: DashboardT
   );
 }
 
+// Mismos topes que valida /api/tenant/drivers (POST: 400 si se pasan).
+const DRIVER_NAME_MAX = 100;
+const DRIVER_PHONE_MAX = 30;
+
 function DriversSection({ t }: { t: DashboardTranslations }) {
+  const { error: toastError } = useToast();
   const [linking, setLinking] = useState<Driver | null>(null);
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [loading, setLoading] = useState(true);
@@ -155,16 +161,28 @@ function DriversSection({ t }: { t: DashboardTranslations }) {
 
   useEffect(() => { fetch_(); }, [fetch_]);
 
+  // Si el alta falla, el formulario queda abierto con lo escrito y se avisa
+  // (antes se cerraba siempre y el repartidor no aparecía, sin ningún aviso).
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    await fetch('/api/tenant/drivers', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, phone }),
-    });
-    setName(''); setPhone(''); setShowForm(false); setSaving(false);
-    fetch_();
+    try {
+      const res = await fetch('/api/tenant/drivers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, phone }),
+      });
+      if (!res.ok) {
+        toastError(t.drivers_addError);
+        return;
+      }
+      setName(''); setPhone(''); setShowForm(false);
+      fetch_();
+    } catch {
+      toastError(t.drivers_addError);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const toggle = async (d: Driver) => {
@@ -184,13 +202,23 @@ function DriversSection({ t }: { t: DashboardTranslations }) {
     e.preventDefault();
     if (!editId || !editName.trim()) return;
     setSaving(true);
-    await fetch('/api/tenant/drivers', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: editId, name: editName, phone: editPhone }),
-    });
-    setSaving(false); setEditId(null);
-    fetch_();
+    try {
+      const res = await fetch('/api/tenant/drivers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: editId, name: editName, phone: editPhone }),
+      });
+      if (!res.ok) {
+        toastError(t.drivers_saveError);
+        return;
+      }
+      setEditId(null);
+      fetch_();
+    } catch {
+      toastError(t.drivers_saveError);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const del = async (id: string) => {
@@ -223,12 +251,12 @@ function DriversSection({ t }: { t: DashboardTranslations }) {
         <form onSubmit={handleAdd} className="bg-white border border-gray-200 rounded-xl p-4 mb-4 flex gap-3 flex-wrap items-end">
           <div>
             <label className="block text-xs text-gray-500 mb-1">{t.drivers_name}</label>
-            <input value={name} onChange={e => setName(e.target.value)} required
+            <input value={name} onChange={e => setName(e.target.value)} required maxLength={DRIVER_NAME_MAX}
               className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm" placeholder="John Doe" />
           </div>
           <div>
             <label className="block text-xs text-gray-500 mb-1">{t.drivers_phone}</label>
-            <input value={phone} onChange={e => setPhone(e.target.value)}
+            <input value={phone} onChange={e => setPhone(e.target.value)} maxLength={DRIVER_PHONE_MAX} type="tel"
               className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm" placeholder="+1 555 123 4567" />
           </div>
           <button type="submit" disabled={saving}
@@ -253,12 +281,12 @@ function DriversSection({ t }: { t: DashboardTranslations }) {
             <form key={d.id} onSubmit={saveEdit} className="bg-white border border-emerald-300 rounded-xl p-3 flex gap-3 flex-wrap items-end">
               <div>
                 <label className="block text-xs text-gray-500 mb-1">{t.drivers_name}</label>
-                <input value={editName} onChange={e => setEditName(e.target.value)} required maxLength={100} autoFocus
+                <input value={editName} onChange={e => setEditName(e.target.value)} required maxLength={DRIVER_NAME_MAX} autoFocus
                   className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm" placeholder="John Doe" />
               </div>
               <div>
                 <label className="block text-xs text-gray-500 mb-1">{t.drivers_phone}</label>
-                <input value={editPhone} onChange={e => setEditPhone(e.target.value)} maxLength={30}
+                <input value={editPhone} onChange={e => setEditPhone(e.target.value)} maxLength={DRIVER_PHONE_MAX}
                   className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm" placeholder="+1 555 123 4567" />
               </div>
               <button type="submit" disabled={saving}

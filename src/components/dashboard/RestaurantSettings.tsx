@@ -153,15 +153,19 @@ export function RestaurantSettings({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
-  const [initialFormSnapshot] = useState(() => JSON.stringify(form));
-  const [initialHoursSnapshot] = useState(() => JSON.stringify(hours));
-  const [initialLogoSnapshot] = useState(() => logoUrl);
-  const [initialCoverSnapshot] = useState(() => coverUrl);
+  // Last state the server has. Moves forward on every successful save (and on the
+  // logo/cover auto-save), so after saving the "unsaved changes" warning goes away.
+  const [savedSnapshot, setSavedSnapshot] = useState(() => ({
+    form: JSON.stringify(form),
+    hours: JSON.stringify(hours),
+    logo: logoUrl,
+    cover: coverUrl,
+  }));
   const isDirty =
-    JSON.stringify(form) !== initialFormSnapshot ||
-    JSON.stringify(hours) !== initialHoursSnapshot ||
-    logoUrl !== initialLogoSnapshot ||
-    coverUrl !== initialCoverSnapshot;
+    JSON.stringify(form) !== savedSnapshot.form ||
+    JSON.stringify(hours) !== savedSnapshot.hours ||
+    logoUrl !== savedSnapshot.logo ||
+    coverUrl !== savedSnapshot.cover;
 
   const handleCountryChange = (code: string) => {
     const cfg = COUNTRY_CONFIGS[code];
@@ -478,7 +482,10 @@ export function RestaurantSettings({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ [field]: url }),
       });
-      if (res.ok) setSaved(true);
+      if (res.ok) {
+        setSaved(true);
+        setSavedSnapshot((prev) => ({ ...prev, [field === 'logo_url' ? 'logo' : 'cover']: url }));
+      }
     } catch {
       // silent — user can still save manually
     }
@@ -596,6 +603,9 @@ export function RestaurantSettings({
         };
         throw new Error(API_ERROR_MAP[data.error] ?? data.error ?? t.settings_errorSaving);
       }
+      // What was just sent (values captured when Guardar was pressed): edits made
+      // while the request was in flight stay "unsaved".
+      setSavedSnapshot({ form: JSON.stringify(form), hours: JSON.stringify(hours), logo: logoUrl, cover: coverUrl });
       setSaved(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t.settings_errorSaving);
@@ -1713,8 +1723,8 @@ export function RestaurantSettings({
         )}
       </div>
 
-      {/* Operating hours */}
-      <div className="bg-white rounded-2xl border border-gray-200 p-5">
+      {/* Operating hours — target of the onboarding step "Configura tu horario" */}
+      <div id="hours" className="bg-white rounded-2xl border border-gray-200 p-5 scroll-mt-20">
         <h2 className="font-semibold text-sm mb-1 text-gray-900">{t.settings_schedule}</h2>
         <p className="text-[11px] text-gray-500 mb-4">
           {locale === 'en'
