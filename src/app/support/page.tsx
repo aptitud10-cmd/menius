@@ -27,13 +27,13 @@ export async function generateMetadata({
     ? {
         title: "Support",
         description:
-          "Call, WhatsApp or email us, in English or Spanish. Quick guides for your menu, AI photos, the Counter tablet and card payments.",
+          "Message us on WhatsApp or email us, in English or Spanish. Quick guides for your menu, AI photos, the Counter tablet and card payments.",
         alternates: { canonical: "/support" },
       }
     : {
         title: "Soporte",
         description:
-          "Llámanos, escríbenos por WhatsApp o por email, en inglés o en español. Guías rápidas para tu menú, las fotos con IA, la tablet Counter y los pagos con tarjeta.",
+          "Escríbenos por WhatsApp o por email, en inglés o en español. Guías rápidas para tu menú, las fotos con IA, la tablet Counter y los pagos con tarjeta.",
         alternates: { canonical: "/support" },
       };
 }

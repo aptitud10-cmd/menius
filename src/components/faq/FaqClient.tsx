@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
+import { SUPPORT_CONTACT } from '@/lib/support-contact';
 import type { FaqCategory } from '@/lib/faq-data';
 import { CategoryFilter } from '@/components/ui/CategoryFilter';
 import { useScrollPosition } from '@/hooks/use-scroll-position';
@@ -93,10 +94,10 @@ export function FaqClient({ categories, pt }: FaqClientProps) {
             <p className="text-gray-400 mb-8 max-w-md mx-auto leading-relaxed font-light">{pt.ctaSubtitle}</p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <a
-                href="mailto:soporte@menius.app"
+                href={`mailto:${SUPPORT_CONTACT.email}`}
                 className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-white text-black font-medium text-[15px] hover:bg-gray-100 transition-all btn-glow"
               >
-                soporte@menius.app
+                {SUPPORT_CONTACT.email}
               </a>
               <Link
                 href="/demo"

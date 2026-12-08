@@ -5,6 +5,7 @@
  */
 
 import { regionPlanPriceLine, regionPriceLabel, type PriceRegion } from '@/lib/pricing-regions';
+import { SUPPORT_EMAIL } from '@/lib/support-contact';
 
 function esc(s: string | null | undefined): string {
   return String(s ?? '')
@@ -15,7 +16,8 @@ function esc(s: string | null | undefined): string {
     .replace(/'/g, '&#39;');
 }
 
-function emailShell(accentGradient: string, content: string): string {
+/** `contactEmail`: correo de contacto del pie (hola@ en español, hello@ en inglés). */
+function emailShell(accentGradient: string, content: string, contactEmail: string = SUPPORT_EMAIL.es): string {
   return `<!DOCTYPE html>
 <html lang="es" xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -64,7 +66,7 @@ function emailShell(accentGradient: string, content: string): string {
               &nbsp;·&nbsp;
               <a href="https://menius.app" style="color:#7c3aed;text-decoration:none;">menius.app</a>
               &nbsp;·&nbsp;
-              <span>soporte@menius.app</span>
+              <span>${contactEmail}</span>
             </p>
           </td>
         </tr>
@@ -347,7 +349,7 @@ export function buildOnboardingGuideEmail(params: {
           <p style="margin:0;font-size:14px;color:#374151;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;line-height:1.7;">
             ¡Éxito con <strong>${safeRestaurantName}</strong>! 🎉<br/><br/>
             — Pedro<br/>
-            <span style="color:#9ca3af;font-size:13px;">Fundador, MENIUS · soporte@menius.app</span>
+            <span style="color:#9ca3af;font-size:13px;">Fundador, MENIUS · ${SUPPORT_EMAIL.es}</span>
           </p>
         </td>
       </tr>
@@ -533,13 +535,13 @@ export function buildWeeklyDigestEmail(params: {
           <p style="margin:0;font-size:14px;color:#374151;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;line-height:1.7;">
             ${en ? `Keep it up, ${firstName}! 🚀` : `¡Sigue así, ${firstName}! 🚀`}<br/><br/>
             — Pedro<br/>
-            <span style="color:#9ca3af;font-size:13px;">${en ? 'Founder, MENIUS' : 'Fundador, MENIUS'} · soporte@menius.app</span>
+            <span style="color:#9ca3af;font-size:13px;">${en ? 'Founder, MENIUS' : 'Fundador, MENIUS'} · ${en ? SUPPORT_EMAIL.en : SUPPORT_EMAIL.es}</span>
           </p>
         </td>
       </tr>
     </table>`;
 
-  return emailShell('linear-gradient(90deg, #059669, #10b981)', content);
+  return emailShell('linear-gradient(90deg, #059669, #10b981)', content, en ? SUPPORT_EMAIL.en : SUPPORT_EMAIL.es);
 }
 
 // ─────────────────────────────────────────────
@@ -625,7 +627,7 @@ export function buildEngagementEmail(params: {
           <p style="margin:0;font-size:14px;color:#374151;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;line-height:1.7;">
             ¡Mucho éxito con <strong>${safeRestaurantName}</strong>! 🍽️<br/><br/>
             — Pedro<br/>
-            <span style="color:#9ca3af;font-size:13px;">Fundador, MENIUS · soporte@menius.app</span>
+            <span style="color:#9ca3af;font-size:13px;">Fundador, MENIUS · ${SUPPORT_EMAIL.es}</span>
           </p>
         </td>
       </tr>

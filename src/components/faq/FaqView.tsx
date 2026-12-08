@@ -5,7 +5,7 @@ import {
   getFaqPageText,
   extractFaqText,
 } from "@/lib/faq-data";
-import { SUPPORT_CONTACT } from "@/lib/support-contact";
+import { supportEmail, supportWhatsAppLink } from "@/lib/support-contact";
 import { V2Page } from "@/components/landing-v2/V2Page";
 import { V2ScrollSpy } from "@/components/landing-v2/V2ScrollSpy";
 import { faqPath, type SiteLocale } from "@/lib/blog-slugs";
@@ -42,6 +42,9 @@ export function faqMetadata(locale: SiteLocale): Metadata {
 export function FaqView({ locale }: { locale: SiteLocale }) {
   const categories = getFaqCategories(locale);
   const pt = getFaqPageText(locale);
+  // Contacto: WhatsApp con el mensaje ya escrito, sin mostrar el número, y el correo.
+  const wa = supportWhatsAppLink(locale);
+  const email = supportEmail(locale);
   const totalQuestions = categories.reduce(
     (acc, cat) => acc + cat.questions.length,
     0,
@@ -124,7 +127,8 @@ export function FaqView({ locale }: { locale: SiteLocale }) {
                   <p>{pt.ctaSubtitle}</p>
                 </div>
                 <div className="acts">
-                  <a className="big" href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>
+                  {wa && <a className="big" href={wa}>WhatsApp</a>}
+                  <a className={wa ? "tlink" : "big"} href={`mailto:${email}`}>{email}</a>
                   <Link className="tlink" href="/demo">{pt.ctaDemo}</Link>
                 </div>
               </section>

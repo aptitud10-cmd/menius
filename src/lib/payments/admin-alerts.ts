@@ -1,7 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createLogger } from '@/lib/logger';
 import { sendEmail } from '@/lib/notifications/email';
-import { SUPPORT_CONTACT } from '@/lib/support-contact';
+import { supportEmail } from '@/lib/support-contact';
 
 const logger = createLogger('payments-admin-alerts');
 
@@ -118,7 +118,7 @@ export async function emailRestaurantOwner(orderId: string, build: (en: boolean)
         ${msg.rows.map(row).join('')}
       </table>
     </div>`;
-    const sent = await sendEmail({ to, replyTo: SUPPORT_CONTACT.email, subject: msg.subject, html });
+    const sent = await sendEmail({ to, replyTo: supportEmail(rest.locale === 'en' ? 'en' : 'es'), subject: msg.subject, html });
     if (!sent) logger.error('Owner alert email not sent', { orderId });
   } catch (err) {
     logger.error('Owner alert email threw', { orderId, error: err instanceof Error ? err.message : String(err) });

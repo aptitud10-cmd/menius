@@ -248,7 +248,7 @@ function ContentEs({ className }: { className: string }) {
           <strong>Cuentas cerradas:</strong> si un restaurante cierra su cuenta,
           conservamos sus datos para que pueda recuperarla si vuelve. Puede
           pedirnos que los borremos en cualquier momento escribiendo a{" "}
-          <a href="mailto:soporte@menius.app">soporte@menius.app</a>; los
+          <a href="mailto:hola@menius.app">hola@menius.app</a>; los
           borraremos, salvo lo que debamos conservar por obligación legal (por
           ejemplo, registros fiscales).
         </li>
@@ -256,7 +256,7 @@ function ContentEs({ className }: { className: string }) {
           <strong>Pedidos de consumidores:</strong> se conservan como parte del
           historial del restaurante mientras su cuenta exista. Si hiciste un
           pedido y quieres que borremos tus datos, escríbenos a{" "}
-          <a href="mailto:soporte@menius.app">soporte@menius.app</a>.
+          <a href="mailto:hola@menius.app">hola@menius.app</a>.
         </li>
         <li>
           <strong>Logs de seguridad:</strong> se retienen por 30 días.
@@ -310,7 +310,7 @@ function ContentEs({ className }: { className: string }) {
       </ul>
       <p>
         Para ejercer cualquiera de estos derechos, contáctanos en{" "}
-        <a href="mailto:soporte@menius.app">soporte@menius.app</a>.
+        <a href="mailto:hola@menius.app">hola@menius.app</a>.
       </p>
 
       <h2>8. Residentes de California (CCPA)</h2>
@@ -329,7 +329,7 @@ function ContentEs({ className }: { className: string }) {
         portabilidad de datos, así como el derecho a optar por no recibir
         publicidad dirigida o la venta de datos personales. Para ejercer estos
         derechos, contáctanos en{" "}
-        <a href="mailto:soporte@menius.app">soporte@menius.app</a>.
+        <a href="mailto:hola@menius.app">hola@menius.app</a>.
       </p>
 
       <h2>10. Menores de Edad</h2>
@@ -362,7 +362,7 @@ function ContentEs({ className }: { className: string }) {
         </li>
         <li>
           <strong>Email:</strong>{" "}
-          <a href="mailto:soporte@menius.app">soporte@menius.app</a>
+          <a href="mailto:hola@menius.app">hola@menius.app</a>
         </li>
         <li>
           <strong>Sitio web:</strong>{" "}
@@ -601,7 +601,7 @@ function ContentEn({ className }: { className: string }) {
           <strong>Closed accounts:</strong> if a restaurant closes its account,
           we keep its data so it can recover the account if it comes back. It
           can ask us to delete the data at any time by writing to{" "}
-          <a href="mailto:soporte@menius.app">soporte@menius.app</a>; we will
+          <a href="mailto:hello@menius.app">hello@menius.app</a>; we will
           delete it, except for what we must keep to meet legal obligations
           (tax records, for example).
         </li>
@@ -609,7 +609,7 @@ function ContentEn({ className }: { className: string }) {
           <strong>Consumer orders:</strong> kept as part of the
           restaurant&apos;s order history for as long as its account exists. If
           you placed an order and want us to delete your data, write to us at{" "}
-          <a href="mailto:soporte@menius.app">soporte@menius.app</a>.
+          <a href="mailto:hello@menius.app">hello@menius.app</a>.
         </li>
         <li>
           <strong>Security logs:</strong> retained for 30 days.
@@ -658,7 +658,7 @@ function ContentEn({ className }: { className: string }) {
       </ul>
       <p>
         To exercise any of these rights, contact us at{" "}
-        <a href="mailto:soporte@menius.app">soporte@menius.app</a>.
+        <a href="mailto:hello@menius.app">hello@menius.app</a>.
       </p>
 
       <h2>8. California Residents (CCPA)</h2>
@@ -676,7 +676,7 @@ function ContentEn({ className }: { className: string }) {
         including the right to access, correct, delete, and port your personal
         data, as well as the right to opt out of targeted advertising or the
         sale of personal data. To exercise these rights, contact us at{" "}
-        <a href="mailto:soporte@menius.app">soporte@menius.app</a>.
+        <a href="mailto:hello@menius.app">hello@menius.app</a>.
       </p>
 
       <h2>10. Minors</h2>
@@ -708,7 +708,7 @@ function ContentEn({ className }: { className: string }) {
         </li>
         <li>
           <strong>Email:</strong>{" "}
-          <a href="mailto:soporte@menius.app">soporte@menius.app</a>
+          <a href="mailto:hello@menius.app">hello@menius.app</a>
         </li>
         <li>
           <strong>Website:</strong> <a href="https://menius.app">menius.app</a>

@@ -70,7 +70,7 @@ describe('POST /api/billing/create-checkout — precio por país del restaurante
     const body = await res.json();
     expect(body.code).toBe('region_price_not_active');
     expect(body.error).toMatch(/precio de MENIUS para tu país todavía no está activo/);
-    expect(body.error).toContain('soporte@menius.app');
+    expect(body.error).toContain('hola@menius.app');
     expect(mockSessionCreate).not.toHaveBeenCalled();
     expect(mockCaptureError).toHaveBeenCalled();
   });

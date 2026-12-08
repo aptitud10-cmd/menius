@@ -15,7 +15,7 @@ import { PhoneField } from '@/components/ui/PhoneField';
 import { AddressAutocomplete } from '@/components/ui/AddressAutocomplete';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 import { normalizeBrandColor, trackerBrand } from '@/lib/tracker-brand';
-import { SUPPORT_CONTACT } from '@/lib/support-contact';
+import { SUPPORT_CONTACT, supportEmail, supportWhatsAppUrl } from '@/lib/support-contact';
 
 const DAYS = [
   { key: 'monday' },
@@ -1657,13 +1657,27 @@ export function RestaurantSettings({
                     <span className="text-xs">{stripeDueNote}</span>
                   </div>
                 )}
-                {stripeState === 'rejected' && (
-                  <p className="text-xs text-gray-600">
-                    {en ? 'Write to us at ' : 'Escríbenos a '}
-                    <a href={`mailto:${SUPPORT_CONTACT.email}`} className="font-medium text-violet-700 underline">{SUPPORT_CONTACT.email}</a>
-                    {SUPPORT_CONTACT.phoneDisplay ? (en ? ` or call ${SUPPORT_CONTACT.phoneDisplay}.` : ` o llama al ${SUPPORT_CONTACT.phoneDisplay}.`) : '.'}
-                  </p>
-                )}
+                {stripeState === 'rejected' && (() => {
+                  // Panel del dueño: WhatsApp primero (con el mensaje ya escrito), luego el correo y llamar.
+                  const wa = supportWhatsAppUrl(en
+                    ? `Hi, this is ${initialData.name ?? 'my restaurant'} about my Stripe account. `
+                    : `Hola, escribo desde ${initialData.name ?? 'mi restaurante'} por mi cuenta de Stripe. `);
+                  const mail = supportEmail(en ? 'en' : 'es');
+                  const link = 'font-medium text-violet-700 underline';
+                  return (
+                    <p className="text-xs text-gray-600">
+                      {wa ? (
+                        <>
+                          {en ? 'Message us on ' : 'Escríbenos por '}
+                          <a href={wa} target="_blank" rel="noopener noreferrer" className={link}>WhatsApp</a>
+                          {en ? ', write to ' : ', a '}
+                        </>
+                      ) : (en ? 'Write to us at ' : 'Escríbenos a ')}
+                      <a href={`mailto:${mail}`} className={link}>{mail}</a>
+                      {SUPPORT_CONTACT.phoneDisplay ? (en ? ` or call ${SUPPORT_CONTACT.phoneDisplay}.` : ` o llama al ${SUPPORT_CONTACT.phoneDisplay}.`) : '.'}
+                    </p>
+                  );
+                })()}
                 {onlinePaymentsAllowed && (stripeState === 'incomplete' || stripeDueNote) && (
                   <button
                     onClick={handleConnectStripe}

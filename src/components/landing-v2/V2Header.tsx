@@ -1,11 +1,9 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { LANDING_PATHS, type LandingV2Copy, type LandingV2Locale } from '@/lib/landing-v2-copy';
-import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
+import { supportEmail, supportWhatsAppLink } from '@/lib/support-contact';
 import { V2MobileMenu } from './V2MobileMenu';
 import { V2NavLang } from './V2LocaleSwitch';
-
-const TEL = `tel:${SUPPORT_CONTACT.phoneE164}`;
 
 export function Logo({ locale = 'en' }: { locale?: LandingV2Locale }) {
   return (
@@ -38,6 +36,8 @@ export function V2Nav({
   const home = base ? LANDING_PATHS[locale] : '';
   const how = `${home}#how`;
   const pricing = `${home}#pricing`;
+  // Contacto: WhatsApp con el mensaje ya escrito, sin mostrar el número.
+  const wa = supportWhatsAppLink(locale);
   return (
     <header className="nav">
       <div className="wrap">
@@ -49,7 +49,7 @@ export function V2Nav({
         </nav>
         <div className="nav-right">
           <V2NavLang locale={locale} href={alt} />
-          <a className="nav-phone" href={TEL}>{SUPPORT_CONTACT.phoneDisplay}</a>
+          {wa && <a className="nav-phone" href={wa}>WhatsApp</a>}
           {ctaSlot ?? <Link className="btn btn-primary btn-sm" href="/signup">{c.nav.tryPro}</Link>}
           <V2MobileMenu
             locale={locale}
@@ -66,9 +66,8 @@ export function V2Nav({
             cta={ctaSlot ? null : { href: '/signup', label: c.nav.tryPro }}
             contact={{
               label: c.hero.talk,
-              phoneDisplay: SUPPORT_CONTACT.phoneDisplay,
-              tel: TEL,
-              whatsapp: supportWhatsAppUrl(),
+              whatsapp: wa,
+              email: supportEmail(locale),
             }}
           />
         </div>

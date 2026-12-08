@@ -283,7 +283,7 @@ function ContentEs() {
       <ul>
         <li>
           <strong>Email:</strong>{" "}
-          <a href="mailto:soporte@menius.app">soporte@menius.app</a>
+          <a href="mailto:hola@menius.app">hola@menius.app</a>
         </li>
         <li>
           <strong>Sitio web:</strong>{" "}
@@ -554,7 +554,7 @@ function ContentEn() {
       <ul>
         <li>
           <strong>Email:</strong>{" "}
-          <a href="mailto:soporte@menius.app">soporte@menius.app</a>
+          <a href="mailto:hello@menius.app">hello@menius.app</a>
         </li>
         <li>
           <strong>Website:</strong> <a href="https://menius.app">menius.app</a>

@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
   }
 
   const html = customBody
-    ? `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;"><p style="white-space:pre-wrap;">${customBody.replace(/</g, '&lt;')}</p><hr style="margin:20px 0;border:none;border-top:1px solid #eee;"><p style="color:#999;font-size:12px;">Enviado desde MENIUS Admin · soporte@menius.app</p></div>`
+    ? `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;"><p style="white-space:pre-wrap;">${customBody.replace(/</g, '&lt;')}</p><hr style="margin:20px 0;border:none;border-top:1px solid #eee;"><p style="color:#999;font-size:12px;">Enviado desde MENIUS Admin · hola@menius.app</p></div>`
     : '<p>This is a test email from MENIUS. If you received this, email is working correctly.</p>';
 
   try {

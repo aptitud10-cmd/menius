@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import { Alert, Spinner } from '@/components/landing-v2/auth-bits';
-import { SUPPORT_CONTACT } from '@/lib/support-contact';
 
 export type SupportFormText = {
+  /** Correo de contacto en el idioma de la página (hola@ / hello@). */
+  contactEmail: string;
   title: string;
   topic: string;
   topicNone: string;
@@ -112,7 +113,7 @@ export function SupportForm({ t }: { t: SupportFormText }) {
         {state === 'error' && (
           <Alert>
             {err}{' '}
-            <a href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>
+            <a href={`mailto:${t.contactEmail}`}>{t.contactEmail}</a>
           </Alert>
         )}
         <button type="submit" className="btn btn-primary btn-block" disabled={state === 'loading'}>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef, type CSSProperties } from 'react';
 import type { LandingLocale } from '@/lib/landing-translations';
+import { supportEmail } from '@/lib/support-contact';
 
 type ServiceStatus = 'operational' | 'degraded' | 'outage';
 
@@ -22,6 +23,7 @@ const REFRESH_INTERVAL = 60;
 
 export function StatusClient({ locale }: { locale: LandingLocale }) {
   const en = locale === 'en';
+  const email = supportEmail(en ? 'en' : 'es');
   const [data, setData] = useState<StatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -197,7 +199,7 @@ export function StatusClient({ locale }: { locale: LandingLocale }) {
           </p>
           <p className="stat-contact">
             {en ? 'Have an issue? Contact us at ' : '¿Tienes un problema? Contáctanos en '}
-            <a href="mailto:soporte@menius.app">soporte@menius.app</a>
+            <a href={`mailto:${email}`}>{email}</a>
           </p>
         </div>
       </div>

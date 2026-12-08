@@ -4,13 +4,13 @@ import { V2Page } from '@/components/landing-v2/V2Page';
 import '@/components/landing-v2/lv2-help.css';
 import type { LandingV2Locale } from '@/lib/landing-v2-copy';
 import { TRIAL_DAYS } from '@/lib/plans';
-import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
+import { SUPPORT_EMAIL, SUPPORT_WA_LABEL, supportEmail, supportWhatsAppLink } from '@/lib/support-contact';
 import { SupportForm, type SupportFormText } from './SupportForm';
 
 /**
- * /support (fase 3 del rediseño): soporte de una persona real. Arriba el
- * teléfono, WhatsApp, email y el horario (el mismo que figuraba antes en esta
- * página); el asistente del panel queda como canal secundario para quien ya
+ * /support (fase 3 del rediseño): soporte de una persona real. Arriba
+ * WhatsApp (sin mostrar el número, con el mensaje ya escrito), el correo y el
+ * horario (el mismo que figuraba antes en esta página); el asistente del panel queda como canal secundario para quien ya
  * tiene cuenta. Las guías rápidas solo nombran lo que existe hoy en el panel.
  */
 
@@ -48,10 +48,10 @@ const T: Record<LandingV2Locale, {
     badge: 'Support',
     h1: 'Talk to us.',
     h1Voice: 'In English or Spanish.',
-    lead: 'Call us, send a WhatsApp or write an email. We help with your menu, the Counter tablet, the printer and card payments.',
+    lead: 'Send us a WhatsApp or write an email. We help with your menu, the Counter tablet, the printer and card payments.',
     ctaWrite: 'Send us a message',
     myDashboard: 'Go to my dashboard',
-    cardK: 'Call or WhatsApp',
+    cardK: 'Talk to us',
     hours: 'Monday to Friday, 9 am to 7 pm ET',
     weekends: 'Weekends, by email.',
     guidesTitle: 'Quick guides',
@@ -87,7 +87,7 @@ const T: Record<LandingV2Locale, {
       },
     ],
     assistB: 'Already have an account?',
-    assistT: ' The assistant in your dashboard explains how to do things in MENIUS and answers questions about your sales. For everything else, call or write to us.',
+    assistT: ' The assistant in your dashboard explains how to do things in MENIUS and answers questions about your sales. For everything else, write to us.',
     assistCta: 'Open the assistant',
     faqTitle: 'Common questions',
     faqAll: 'See all questions',
@@ -120,6 +120,7 @@ const T: Record<LandingV2Locale, {
       { b: 'Your information is private', t: ' and never shared.' },
     ],
     form: {
+      contactEmail: SUPPORT_EMAIL.en,
       title: 'Write to us',
       topic: 'Topic',
       topicNone: 'Choose a topic',
@@ -149,16 +150,16 @@ const T: Record<LandingV2Locale, {
     },
     statusQ: 'Something not loading?',
     statusLink: 'Check the system status',
-    talkQ: 'Rather talk?',
+    talkQ: 'Rather chat?',
   },
   es: {
     badge: 'Soporte',
     h1: 'Habla con nosotros.',
     h1Voice: 'En inglés o en español.',
-    lead: 'Llámanos, escríbenos por WhatsApp o mándanos un email. Te ayudamos con tu menú, la tablet Counter, la impresora y los pagos con tarjeta.',
+    lead: 'Escríbenos por WhatsApp o mándanos un email. Te ayudamos con tu menú, la tablet Counter, la impresora y los pagos con tarjeta.',
     ctaWrite: 'Envíanos un mensaje',
     myDashboard: 'Ir a mi panel',
-    cardK: 'Llámanos o escríbenos por WhatsApp',
+    cardK: 'Habla con nosotros',
     hours: 'Lunes a viernes, de 9 am a 7 pm, hora del Este',
     weekends: 'Fines de semana, por email.',
     guidesTitle: 'Guías rápidas',
@@ -194,7 +195,7 @@ const T: Record<LandingV2Locale, {
       },
     ],
     assistB: '¿Ya tienes cuenta?',
-    assistT: ' El asistente de tu panel te explica cómo hacer cada cosa en MENIUS y responde preguntas sobre tus ventas. Para todo lo demás, llámanos o escríbenos.',
+    assistT: ' El asistente de tu panel te explica cómo hacer cada cosa en MENIUS y responde preguntas sobre tus ventas. Para todo lo demás, escríbenos.',
     assistCta: 'Abrir el asistente',
     faqTitle: 'Preguntas comunes',
     faqAll: 'Ver todas las preguntas',
@@ -227,6 +228,7 @@ const T: Record<LandingV2Locale, {
       { b: 'Tu información es privada', t: ' y nunca se comparte.' },
     ],
     form: {
+      contactEmail: SUPPORT_EMAIL.es,
       title: 'Escríbenos',
       topic: 'Tema',
       topicNone: 'Elige un tema',
@@ -256,13 +258,15 @@ const T: Record<LandingV2Locale, {
     },
     statusQ: '¿Algo no carga?',
     statusLink: 'Revisa el estado del sistema',
-    talkQ: '¿Prefieres hablar?',
+    talkQ: '¿Prefieres chatear?',
   },
 };
 
 export default function PublicSupportPage({ locale }: { locale: LandingV2Locale }) {
   const t = T[locale];
-  const wa = supportWhatsAppUrl();
+  // Contacto: WhatsApp con el mensaje ya escrito, sin mostrar el número.
+  const wa = supportWhatsAppLink(locale);
+  const email = supportEmail(locale);
 
   return (
     <V2Page locale={locale}>
@@ -282,12 +286,11 @@ export default function PublicSupportPage({ locale }: { locale: LandingV2Locale 
             </div>
             <aside className="contact" aria-label={t.cardK}>
               <p className="k">{t.cardK}</p>
-              <a className="big" href={`tel:${SUPPORT_CONTACT.phoneE164}`}>{SUPPORT_CONTACT.phoneDisplay}</a>
+              {wa && (
+                <a className="big" href={wa} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+              )}
               <div className="alt">
-                {wa && (
-                  <a className="tlink" href={wa} target="_blank" rel="noopener noreferrer">WhatsApp</a>
-                )}
-                <a className="tlink" href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>
+                <a className="tlink" href={`mailto:${email}`}>{email}</a>
               </div>
               <p className="hours">
                 <b>{t.hours}</b>
@@ -357,10 +360,12 @@ export default function PublicSupportPage({ locale }: { locale: LandingV2Locale 
                 {t.points.map((p) => (
                   <li key={p.b}><b>{p.b}</b>{p.t}</li>
                 ))}
-                <li>
-                  <b>{t.talkQ}</b>{' '}
-                  <a className="sup-tel" href={`tel:${SUPPORT_CONTACT.phoneE164}`}>{SUPPORT_CONTACT.phoneDisplay}</a>
-                </li>
+                {wa && (
+                  <li>
+                    <b>{t.talkQ}</b>{' '}
+                    <a className="sup-tel" href={wa} target="_blank" rel="noopener noreferrer">{SUPPORT_WA_LABEL[locale]}</a>
+                  </li>
+                )}
                 <li>
                   <b>{t.statusQ}</b>{' '}
                   <Link className="sup-tel" href="/status">{t.statusLink}</Link>

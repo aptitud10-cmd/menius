@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import Image from "next/image";
 import { V2Page } from "@/components/landing-v2/V2Page";
 import { resolveLandingV2Locale } from "@/lib/landing-v2-copy";
-import { SUPPORT_CONTACT, supportWhatsAppUrl } from "@/lib/support-contact";
+import { supportEmail, supportWhatsAppLink } from "@/lib/support-contact";
 import { SetupForm } from "./SetupForm";
 
 export const metadata: Metadata = {
@@ -310,7 +310,9 @@ export default async function SetupProfesionalPage() {
   const s = t[locale];
   const tiers = s.packages.filter((p) => p.id !== "sitio-web");
   const site = s.packages.find((p) => p.id === "sitio-web");
-  const wa = supportWhatsAppUrl();
+  // Contacto: WhatsApp con el mensaje ya escrito, sin mostrar el número.
+  const wa = supportWhatsAppLink(locale);
+  const email = supportEmail(locale);
 
   return (
     <V2Page locale={locale}>
@@ -331,12 +333,11 @@ export default async function SetupProfesionalPage() {
             {/* Tarjeta oscura del pliegue: solo contacto + "gratis con el plan anual" (los precios van en los paquetes). */}
             <aside className="contact">
               <p className="k">{s.talk}</p>
-              <a className="big" href={`tel:${SUPPORT_CONTACT.phoneE164}`}>{SUPPORT_CONTACT.phoneDisplay}</a>
+              {wa && (
+                <a className="big" href={wa} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+              )}
               <div className="alt">
-                {wa && (
-                  <a className="tlink" href={wa} target="_blank" rel="noopener noreferrer">WhatsApp</a>
-                )}
-                <a className="tlink" href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>
+                <a className="tlink" href={`mailto:${email}`}>{email}</a>
               </div>
               <p className="free">{s.freeAnnual}</p>
             </aside>

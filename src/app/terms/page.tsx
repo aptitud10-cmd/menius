@@ -94,7 +94,7 @@ function ContentEs() {
         Eres responsable de mantener la confidencialidad de tus credenciales de
         acceso. Debes notificarnos inmediatamente si sospechas de un acceso no
         autorizado a tu cuenta en{" "}
-        <a href="mailto:soporte@menius.app">soporte@menius.app</a>.
+        <a href="mailto:hola@menius.app">hola@menius.app</a>.
       </p>
       <h3>3.3 Una Cuenta por Restaurante</h3>
       <p>
@@ -332,7 +332,7 @@ function ContentEs() {
           <strong>Efecto de la terminación:</strong> al terminar, perderás
           acceso al dashboard. Conservamos tus datos para que puedas recuperar la
           cuenta si vuelves. Puedes pedirnos que los borremos escribiendo a{" "}
-          <a href="mailto:soporte@menius.app">soporte@menius.app</a>, salvo lo
+          <a href="mailto:hola@menius.app">hola@menius.app</a>, salvo lo
           que debamos conservar por obligación legal (ver nuestra Política de
           Privacidad).
         </li>
@@ -389,7 +389,7 @@ function ContentEs() {
         </li>
         <li>
           <strong>Email:</strong>{" "}
-          <a href="mailto:soporte@menius.app">soporte@menius.app</a>
+          <a href="mailto:hola@menius.app">hola@menius.app</a>
         </li>
         <li>
           <strong>Sitio web:</strong>{" "}
@@ -480,7 +480,7 @@ function ContentEn() {
         You are responsible for maintaining the confidentiality of your login
         credentials. You must notify us immediately if you suspect unauthorized
         access to your account at{" "}
-        <a href="mailto:soporte@menius.app">soporte@menius.app</a>.
+        <a href="mailto:hello@menius.app">hello@menius.app</a>.
       </p>
       <h3>3.3 One Account per Restaurant</h3>
       <p>
@@ -709,7 +709,7 @@ function ContentEn() {
           <strong>Effect of termination:</strong> upon termination, you will
           lose access to the dashboard. We keep your data so you can recover the
           account if you come back. You can ask us to delete it by writing to{" "}
-          <a href="mailto:soporte@menius.app">soporte@menius.app</a>, except
+          <a href="mailto:hello@menius.app">hello@menius.app</a>, except
           for what we must keep to meet legal obligations (see our Privacy
           Policy).
         </li>
@@ -764,7 +764,7 @@ function ContentEn() {
         </li>
         <li>
           <strong>Email:</strong>{" "}
-          <a href="mailto:soporte@menius.app">soporte@menius.app</a>
+          <a href="mailto:hello@menius.app">hello@menius.app</a>
         </li>
         <li>
           <strong>Website:</strong> <a href="https://menius.app">menius.app</a>

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { LandingV2Copy, LandingV2Locale } from '@/lib/landing-v2-copy';
-import { SUPPORT_CONTACT } from '@/lib/support-contact';
+import { supportEmail, supportWhatsAppLink } from '@/lib/support-contact';
 import { Logo } from './V2Header';
 import { LANDING_PATHS } from '@/lib/landing-v2-copy';
 import { V2LocaleSwitch } from './V2LocaleSwitch';
@@ -10,15 +10,18 @@ import { blogIndexPath, comparePath, faqPath, pricingPath } from '@/lib/blog-slu
 export function V2Footer({ c, locale, base = '', alt }: { c: LandingV2Copy; locale: LandingV2Locale; base?: '' | '/'; alt?: string }) {
   const f = c.footer;
   const year = new Date().getFullYear();
+  // Contacto: WhatsApp con el mensaje ya escrito, sin mostrar el número, y el correo.
+  const wa = supportWhatsAppLink(locale);
+  const email = supportEmail(locale);
   return (
     <footer className="foot">
       <div className="wrap">
         <div className="foot-grid">
           <div className="talk">
             <Logo locale={locale} />
-            <a className="tel" href={`tel:${SUPPORT_CONTACT.phoneE164}`}>{SUPPORT_CONTACT.phoneDisplay}</a>
+            {wa && <a className="tel" href={wa}>WhatsApp</a>}
             <p>
-              {f.callOr} <a href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>
+              <a href={`mailto:${email}`}>{email}</a>
             </p>
           </div>
           <nav aria-labelledby="lv2-f-product">

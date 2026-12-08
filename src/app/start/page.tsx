@@ -6,7 +6,7 @@ import { V2Page } from '@/components/landing-v2/V2Page';
 import '@/components/landing-v2/lv2-help.css';
 import { getLandingV2Copy, resolveLandingV2Locale, type LandingV2Locale } from '@/lib/landing-v2-copy';
 import { TRIAL_DAYS } from '@/lib/plans';
-import { SUPPORT_CONTACT } from '@/lib/support-contact';
+import { supportWhatsAppLink } from '@/lib/support-contact';
 
 /**
  * /start (fase 3 del rediseño): guía honesta en dos caminos. (a) Lo haces tú,
@@ -85,7 +85,7 @@ const T: Record<LandingV2Locale, {
     bPrice: 'One-time fee by menu size: $299, $499 or $899. Free with the annual plan.',
     bCta: 'See Professional Setup',
     diyTitle: 'Your 5 steps',
-    diyLead: 'Each step tells you where it is in your dashboard. If you get stuck, call or message us.',
+    diyLead: 'Each step tells you where it is in your dashboard. If you get stuck, message us.',
     steps: [
       {
         id: 'account',
@@ -161,7 +161,7 @@ const T: Record<LandingV2Locale, {
     ],
     setupCta: 'See Professional Setup',
     askTitle: 'Stuck on a step?',
-    askText: 'Call us or send a WhatsApp. We answer in English or Spanish.',
+    askText: 'Message us on WhatsApp. We answer in English or Spanish.',
     askSupport: 'More ways to get help',
   },
   es: {
@@ -180,7 +180,7 @@ const T: Record<LandingV2Locale, {
     bPrice: 'Pago único según el tamaño de tu menú: $299, $499 o $899. Gratis con el plan anual.',
     bCta: 'Ver el Setup profesional',
     diyTitle: 'Tus 5 pasos',
-    diyLead: 'Cada paso te dice dónde está en tu panel. Si te trabas, llámanos o escríbenos.',
+    diyLead: 'Cada paso te dice dónde está en tu panel. Si te trabas, escríbenos.',
     steps: [
       {
         id: 'account',
@@ -256,7 +256,7 @@ const T: Record<LandingV2Locale, {
     ],
     setupCta: 'Ver el Setup profesional',
     askTitle: '¿Te trabaste en un paso?',
-    askText: 'Llámanos o escríbenos por WhatsApp. Te atendemos en inglés o en español.',
+    askText: 'Escríbenos por WhatsApp. Te atendemos en inglés o en español.',
     askSupport: 'Más formas de pedir ayuda',
   },
 };
@@ -282,6 +282,8 @@ export default async function StartPage() {
   const locale = resolveLandingV2Locale(cookieStore.get('menius_locale')?.value);
   const t = T[locale];
   const tryPro = getLandingV2Copy(locale).nav.tryPro;
+  // Contacto: WhatsApp con el mensaje ya escrito, sin mostrar el número.
+  const wa = supportWhatsAppLink(locale);
 
   return (
     <V2Page locale={locale}>
@@ -386,7 +388,7 @@ export default async function StartPage() {
                 <p>{t.askText}</p>
               </div>
               <div className="acts">
-                <a className="big" href={`tel:${SUPPORT_CONTACT.phoneE164}`}>{SUPPORT_CONTACT.phoneDisplay}</a>
+                {wa && <a className="big" href={wa}>WhatsApp</a>}
                 <Link className="tlink" href="/support">{t.askSupport}</Link>
               </div>
             </section>

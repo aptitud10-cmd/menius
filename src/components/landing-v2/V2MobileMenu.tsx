@@ -12,9 +12,9 @@ interface MenuLink {
 
 interface MenuContact {
   label: string;
-  phoneDisplay: string;
-  tel: string;
+  /** wa.me con el mensaje ya escrito; sin WhatsApp configurado, se muestra el correo. */
   whatsapp: string | null;
+  email: string;
 }
 
 function MenuAnchor({ href, className, onClick, children }: { href: string; className?: string; onClick: () => void; children: React.ReactNode }) {
@@ -28,7 +28,7 @@ function MenuAnchor({ href, className, onClick, children }: { href: string; clas
 
 /**
  * Menú del celular (≤640): botón de dos líneas y una hoja a pantalla completa
- * con los links grandes en serif, la persona real (teléfono/WhatsApp), el CTA
+ * con los links grandes en serif, el contacto (WhatsApp, sin mostrar el número), el CTA
  * y el idioma. Mientras está abierta, el scroll de la página se bloquea: en
  * celular el scroller es el contenedor .root-scroll, no window.
  */
@@ -139,9 +139,10 @@ export function V2MobileMenu({
         <div className="menu-foot">
           <div className="menu-contact">
             <span className="menu-k">{contact.label}</span>
-            <a className="menu-phone" href={contact.tel}>{contact.phoneDisplay}</a>
-            {contact.whatsapp && (
-              <a className="menu-wa" href={contact.whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+            {contact.whatsapp ? (
+              <a className="menu-phone" href={contact.whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+            ) : (
+              <a className="menu-phone" href={`mailto:${contact.email}`}>{contact.email}</a>
             )}
           </div>
           {cta && (

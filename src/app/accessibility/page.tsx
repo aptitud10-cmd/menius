@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { V2LegalDoc } from "@/components/landing-v2/V2LegalDoc";
 import { resolveLandingV2Locale } from "@/lib/landing-v2-copy";
-import { SUPPORT_CONTACT } from "@/lib/support-contact";
+import { supportEmail, supportWhatsAppLink } from "@/lib/support-contact";
 
 export const metadata: Metadata = {
   title: "Accessibility Statement",
@@ -17,16 +17,19 @@ const proseClass =
 const UPDATED = { es: "25 de noviembre de 2026", en: "November 25, 2026" };
 
 function Contact({ en }: { en: boolean }) {
+  const lang = en ? "en" : "es";
+  const email = supportEmail(lang);
+  const wa = supportWhatsAppLink(lang);
   return (
     <ul>
       <li>
         <strong>Email:</strong>{" "}
-        <a href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>
+        <a href={`mailto:${email}`}>{email}</a>
       </li>
-      {SUPPORT_CONTACT.phoneE164 && (
+      {wa && (
         <li>
-          <strong>{en ? "Phone or text:" : "Teléfono o mensaje:"}</strong>{" "}
-          <a href={`tel:${SUPPORT_CONTACT.phoneE164}`}>{SUPPORT_CONTACT.phoneDisplay}</a>
+          <strong>WhatsApp:</strong>{" "}
+          <a href={wa}>{en ? "Send us a message" : "Escríbenos aquí"}</a>
         </li>
       )}
     </ul>
@@ -62,7 +65,7 @@ function ContentEs() {
 
       <h2>¿Encontraste una barrera?</h2>
       <p>
-        Escríbenos o llámanos y cuéntanos en qué página estabas y qué no pudiste hacer. Respondemos en un máximo de 5
+        Escríbenos por correo o por WhatsApp y cuéntanos en qué página estabas y qué no pudiste hacer. Respondemos en un máximo de 5
         días hábiles.
       </p>
       <Contact en={false} />
@@ -103,7 +106,7 @@ function ContentEn() {
 
       <h2>Found a barrier?</h2>
       <p>
-        Email, call or text us and tell us which page you were on and what you couldn&apos;t do. We reply within 5
+        Email us or message us on WhatsApp and tell us which page you were on and what you couldn&apos;t do. We reply within 5
         business days.
       </p>
       <Contact en />

@@ -27,6 +27,7 @@
  * capturas de la demo (alt de imágenes).
  */
 import { TRIAL_DAYS } from '@/lib/plans';
+import { SUPPORT_EMAIL, SUPPORT_WA_MESSAGE } from '@/lib/support-contact';
 import { NOT_ACCEPTED_MINS } from '@/lib/orders/order-timeouts';
 import { REGION_PRICES, formatRegionAmount, type PriceRegion, type RegionPrice } from '@/lib/pricing-regions';
 import { REGION_WEBSITE_PRICE } from '@/lib/pricing-regions-landing';
@@ -337,16 +338,16 @@ const proEs = usEs(PRO_MONTHLY);
 const proYearEs = usEs(PRO_ANNUAL);
 
 /** Contacto de la landing en español (es-us y es-intl). */
-const ES_EMAIL = 'hola@menius.app';
-const ES_WA_MESSAGE = 'Hola, vengo de menius.app y quiero saber más de MENIUS.';
+const ES_EMAIL = SUPPORT_EMAIL.es;
+const ES_WA_MESSAGE = SUPPORT_WA_MESSAGE.es;
 
 const en: LandingV3Copy = {
   lang: 'en',
   variant: 'en',
   region: 'us',
   showCalc: true,
-  email: 'hello@menius.app',
-  waMessage: 'Hi, I’m on menius.app and I’d like to know more about MENIUS.',
+  email: SUPPORT_EMAIL.en,
+  waMessage: SUPPORT_WA_MESSAGE.en,
   example: 'Example',
   nav: {
     how: 'How it works',

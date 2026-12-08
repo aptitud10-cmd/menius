@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, Mail, MessageCircle, Phone, X } from 'lucide-react';
 import qrcode from 'qrcode-generator';
 import { C, RAISED } from './ui';
-import { SUPPORT_CONTACT, supportWhatsAppUrl } from '@/lib/support-contact';
+import { SUPPORT_CONTACT, supportEmail, supportWhatsAppUrl } from '@/lib/support-contact';
 
 /**
  * Help and support, like the Help screen on the Uber Eats tablet: who to call,
@@ -125,7 +125,8 @@ export function HelpSheet({
   const [open, setOpen] = useState<number | null>(null);
   const waText = orderNumber ? tx.waOrder(restaurantName, orderNumber) : tx.waGeneral(restaurantName);
   const wa = supportWhatsAppUrl(waText);
-  const { email, phoneE164, phoneDisplay } = SUPPORT_CONTACT;
+  const { phoneE164, phoneDisplay } = SUPPORT_CONTACT;
+  const email = supportEmail(lang);
 
   const row = 'flex items-center gap-3 min-h-[56px] px-4 rounded-2xl text-[17px] font-semibold';
 

@@ -10,7 +10,7 @@ import { getCreateRestaurantSchema } from '@/lib/validations';
 import { slugify } from '@/lib/utils';
 import { trackEvent } from '@/lib/analytics';
 import { COUNTRY_CONFIG_LIST, COUNTRY_CONFIGS, formatTimezone } from '@/lib/country-config';
-import { SUPPORT_CONTACT } from '@/lib/support-contact';
+import { supportWhatsAppLink } from '@/lib/support-contact';
 import { lv2SerifItalic, lv2Stamp } from '@/components/landing-v2/fonts';
 import { Alert, Spinner } from '@/components/landing-v2/auth-bits';
 import '@/components/landing-v2/landing-v2.css';
@@ -350,6 +350,9 @@ function CreateRestaurantPageInner() {
     </figure>
   );
 
+  // Ayuda: WhatsApp con el mensaje ya escrito, sin mostrar el número.
+  const helpWa = supportWhatsAppLink(uiLocale);
+
   return (
     <div className={`lv2 lv2p root-scroll ${lv2SerifItalic.variable} ${lv2Stamp.variable}`} lang={uiLocale}>
       <header className="ob-head">
@@ -366,10 +369,12 @@ function CreateRestaurantPageInner() {
             <span>{progLabel}</span>
             <small>{ui.stepTime}</small>
           </div>
-          <p className="ob-help">
-            <span>{ui.needHand}</span>
-            <a href={`tel:${SUPPORT_CONTACT.phoneE164}`}>{SUPPORT_CONTACT.phoneDisplay}</a>
-          </p>
+          {helpWa && (
+            <p className="ob-help">
+              <span>{ui.needHand}</span>
+              <a href={helpWa}>WhatsApp</a>
+            </p>
+          )}
         </div>
       </header>
 

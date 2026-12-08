@@ -7,7 +7,7 @@ import {
   type PriceInterval,
   type PriceRegion,
 } from '@/lib/pricing-regions';
-import { SUPPORT_CONTACT } from '@/lib/support-contact';
+import { SUPPORT_EMAIL } from '@/lib/support-contact';
 
 /**
  * Elegir el Price de Stripe de Pro para un restaurante (checkout y cambio de
@@ -58,8 +58,8 @@ export function resolveProPriceForChange(
 
 export function regionNotActiveMessage(locale: BillingLocale): string {
   return locale === 'en'
-    ? `The MENIUS price for your country isn't active yet, so we can't charge your card. Email us at ${SUPPORT_CONTACT.email} and we'll set up your plan.`
-    : `El precio de MENIUS para tu país todavía no está activo, así que no podemos cobrarte. Escríbenos a ${SUPPORT_CONTACT.email} y activamos tu plan.`;
+    ? `The MENIUS price for your country isn't active yet, so we can't charge your card. Email us at ${SUPPORT_EMAIL.en} and we'll set up your plan.`
+    : `El precio de MENIUS para tu país todavía no está activo, así que no podemos cobrarte. Escríbenos a ${SUPPORT_EMAIL.es} y activamos tu plan.`;
 }
 
 /** Regiones de Latinoamérica: ahí muchos bancos rechazan con débito el cobro mensual de una empresa extranjera. */
@@ -96,8 +96,8 @@ export function isCurrencyLockError(err: unknown): boolean {
 export function currencyLockMessage(locale: BillingLocale, region: PriceRegion): string {
   const currency = REGION_PRICES[region].currency;
   return locale === 'en'
-    ? `Your billing account already has charges in another currency, and Stripe doesn't allow switching it to ${currency}. Email us at ${SUPPORT_CONTACT.email} and we'll sort it out.`
-    : `Tu cuenta de cobro ya tiene pagos en otra moneda y Stripe no permite cambiarla a ${currency}. Escríbenos a ${SUPPORT_CONTACT.email} y lo resolvemos.`;
+    ? `Your billing account already has charges in another currency, and Stripe doesn't allow switching it to ${currency}. Email us at ${SUPPORT_EMAIL.en} and we'll sort it out.`
+    : `Tu cuenta de cobro ya tiene pagos en otra moneda y Stripe no permite cambiarla a ${currency}. Escríbenos a ${SUPPORT_EMAIL.es} y lo resolvemos.`;
 }
 
 /**

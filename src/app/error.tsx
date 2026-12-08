@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { SUPPORT_CONTACT } from "@/lib/support-contact";
+import { supportEmail, supportWhatsAppLink } from "@/lib/support-contact";
 import { LV2_MIN_CSS } from "@/components/landing-v2/lv2-min-css";
 import { notFound } from "next/navigation";
 
@@ -42,6 +42,11 @@ export default function Error({
 
   if (isNotFoundError(error)) notFound();
 
+  // Contacto: WhatsApp con el mensaje ya escrito, sin mostrar el número.
+  const lang = isEs ? "es" : "en";
+  const wa = supportWhatsAppLink(lang);
+  const email = supportEmail(lang);
+
   return (
     <div className="lv2 lv2m root-scroll" lang={isEs ? "es" : "en"}>
       <style dangerouslySetInnerHTML={{ __html: LV2_MIN_CSS }} />
@@ -50,9 +55,11 @@ export default function Error({
           <Link className="logo" href="/" aria-label="MENIUS">
             MENIUS<i aria-hidden="true" />
           </Link>
-          <a className="nav-phone" href={`tel:${SUPPORT_CONTACT.phoneE164}`}>
-            {SUPPORT_CONTACT.phoneDisplay}
-          </a>
+          {wa && (
+            <a className="nav-phone" href={wa}>
+              WhatsApp
+            </a>
+          )}
         </div>
       </header>
 
@@ -90,7 +97,7 @@ export default function Error({
           <span>© {new Date().getFullYear()} MENIUS LLC</span>
           <span>
             <a href="/status">{isEs ? "Estado" : "Status"}</a> ·{" "}
-            <a href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>
+            <a href={`mailto:${email}`}>{email}</a>
           </span>
         </div>
       </footer>

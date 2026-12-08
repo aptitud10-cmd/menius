@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { V2Page } from "@/components/landing-v2/V2Page";
 import "@/components/landing-v2/lv2-help.css";
 import { resolveLandingV2Locale } from "@/lib/landing-v2-copy";
-import { SUPPORT_CONTACT } from "@/lib/support-contact";
+import { supportEmail } from "@/lib/support-contact";
 import { V2ScrollSpy } from "@/components/landing-v2/V2ScrollSpy";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -310,8 +310,8 @@ const releases: Release[] = [
       },
       {
         type: "fixed",
-        es: "Email de soporte unificado en todas las pantallas (soporte@menius.app).",
-        en: "Support email unified across all screens (soporte@menius.app).",
+        es: "Email de soporte unificado en todas las pantallas.",
+        en: "Support email unified across all screens.",
       },
     ],
   },
@@ -613,7 +613,7 @@ export default async function ChangelogPage() {
                 {t.endT}
               </p>
               <div className="end-links">
-                <a className="btn btn-primary" href={`mailto:${SUPPORT_CONTACT.email}`}>{t.endCta}</a>
+                <a className="btn btn-primary" href={`mailto:${supportEmail(locale)}`}>{t.endCta}</a>
                 <Link className="tlink" href="/support">{t.endSupport}</Link>
               </div>
             </div>

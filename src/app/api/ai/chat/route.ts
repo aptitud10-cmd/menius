@@ -12,6 +12,7 @@ import { createLogger } from "@/lib/logger";
 import { isReceivedOrder, isSale, SALE_FIELDS } from "@/lib/sales";
 import { getStartOfDayUTC, resolveTimezone } from "@/lib/date-utils";
 import { fetchProductSales } from "@/lib/sales-query";
+import { SUPPORT_EMAIL } from "@/lib/support-contact";
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -577,6 +578,9 @@ A response is successful when:
 - Tone of an expert partner, not a generic chatbot
 - If you can't resolve it → escalate correctly with the support email`;
 
+/** Correo de soporte que el asistente da al dueño, en el idioma de la respuesta. */
+const SUPPORT_EMAIL_TEXT = `${SUPPORT_EMAIL.es} (in Spanish) or ${SUPPORT_EMAIL.en} (in English), matching the reply language`;
+
 const SHARED_CAPABILITIES_BODY = `
 
 DASHBOARD GUIDE — generated from the real routes under src/app/(dashboard)/app.
@@ -616,9 +620,9 @@ Commission and card processing (how money flows):
   · Chargebacks/disputes are the restaurant's responsibility: if a dispute is lost, the amount is deducted from the restaurant.
   · Colombia: online payments use Wompi with the restaurant's own Wompi keys; MENIUS charges 0%.
   · Wording rule: always say "0% MENIUS commission" and, when relevant, add that Stripe's processing (2.9% + 30¢ per card payment) is paid by the restaurant. NEVER say "no fees", "commission-free" or a bare "0% commission", and never imply card payments have no processing cost.
-  · The fees that apply to this specific account are the ones shown in Billing; if the owner reports a different per-order fee there, do not speculate — refer them to soporte@menius.app.
+  · The fees that apply to this specific account are the ones shown in Billing; if the owner reports a different per-order fee there, do not speculate — refer them to ${SUPPORT_EMAIL_TEXT}.
 Delivery: done with the restaurant's own drivers (MENIUS does not provide drivers); each restaurant sets its own delivery fee.
-Professional setup: MENIUS offers a separate, optional "Professional setup" service (not a plan): a one-time fee by menu size, ${usd(SETUP_TIERS[0])} up to 80 dishes, ${usd(SETUP_TIERS[1])} for 81 to 200, ${usd(SETUP_TIERS[2])} for 201 or more; free with the annual plan. Do not describe what it includes beyond that; refer details to soporte@menius.app.
+Professional setup: MENIUS offers a separate, optional "Professional setup" service (not a plan): a one-time fee by menu size, ${usd(SETUP_TIERS[0])} up to 80 dishes, ${usd(SETUP_TIERS[1])} for 81 to 200, ${usd(SETUP_TIERS[2])} for 201 or more; free with the annual plan. Do not describe what it includes beyond that; refer details to ${SUPPORT_EMAIL_TEXT}.
 Subscribing, changing interval or cancelling: Billing (/app/billing). You cannot do it for them.
 
 CRM GUIDE:
@@ -674,7 +678,7 @@ TROUBLESHOOTING:
 - Reservations not showing: check the Pro plan (or the Pro trial) is active.
 
 ESCALATION:
-- After 3 unresolved exchanges, or billing/payment dispute, or critical bug → soporte@menius.app
+- After 3 unresolved exchanges, or billing/payment dispute, or critical bug → ${SUPPORT_EMAIL_TEXT}
 - Never say "I'm just an AI". Give best answer and offer escalation if truly out of scope.
 
 AVAILABLE TOOLS (read-only lookups — you cannot change anything):

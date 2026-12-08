@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { getTranslations } from '@/lib/translations';
-import { SUPPORT_CONTACT } from '@/lib/support-contact';
+import { supportEmail, supportWhatsAppLink } from '@/lib/support-contact';
 import { V2LocaleSwitch } from '@/components/landing-v2/V2LocaleSwitch';
 import { LV2_MIN_CSS } from '@/components/landing-v2/lv2-min-css';
 
@@ -17,20 +17,18 @@ const SHELL = {
   en: {
     how: 'How it works', pricing: 'Pricing', demo: 'Live demo', signIn: 'Sign in', tryPro: 'Try Pro free',
     openMenu: 'Open menu', closeMenu: 'Close menu', mainNav: 'Main',
-    callOr: 'Call or WhatsApp.', product: 'Product', company: 'Company', legal: 'Legal',
+    product: 'Product', company: 'Company', legal: 'Legal',
     faq: 'FAQ', blog: 'Blog', setup: 'Setup', status: 'Status', contact: 'Contact',
     terms: 'Terms', privacy: 'Privacy', accessibility: 'Accessibility', cookies: 'Cookies', language: 'Language',
   },
   es: {
     how: 'Cómo funciona', pricing: 'Precios', demo: 'Demo en vivo', signIn: 'Iniciar sesión', tryPro: 'Prueba Pro gratis',
     openMenu: 'Abrir menú', closeMenu: 'Cerrar menú', mainNav: 'Principal',
-    callOr: 'Llama o escribe por WhatsApp.', product: 'Producto', company: 'Empresa', legal: 'Legal',
+    product: 'Producto', company: 'Empresa', legal: 'Legal',
     faq: 'Preguntas', blog: 'Blog', setup: 'Configuración', status: 'Estado', contact: 'Contacto',
     terms: 'Términos', privacy: 'Privacidad', accessibility: 'Accesibilidad', cookies: 'Cookies', language: 'Idioma',
   },
 } as const;
-
-const TEL = `tel:${SUPPORT_CONTACT.phoneE164}`;
 
 export default function NotFound() {
   // EN por defecto (como la landing); ES si la cookie lo dice.
@@ -42,6 +40,9 @@ export default function NotFound() {
   const t = getTranslations(locale);
   const c = SHELL[locale];
   const year = new Date().getFullYear();
+  // Contacto: WhatsApp con el mensaje ya escrito, sin mostrar el número.
+  const wa = supportWhatsAppLink(locale);
+  const email = supportEmail(locale);
 
   return (
     <div className="lv2 lv2m root-scroll" lang={locale}>
@@ -55,7 +56,7 @@ export default function NotFound() {
             <a href="/demo">{c.demo}</a>
           </nav>
           <div className="nav-right">
-            <a className="nav-phone" href={TEL}>{SUPPORT_CONTACT.phoneDisplay}</a>
+            {wa && <a className="nav-phone" href={wa}>WhatsApp</a>}
             <a className="btn btn-primary btn-sm" href="/signup">{c.tryPro}</a>
             <button
               type="button"
@@ -77,7 +78,7 @@ export default function NotFound() {
             <li><a href="/#pricing">{c.pricing}</a></li>
             <li><a href="/demo">{c.demo}</a></li>
             <li><a href="/login">{c.signIn}</a></li>
-            <li><a href={TEL}>{SUPPORT_CONTACT.phoneDisplay}</a></li>
+            {wa && <li><a href={wa}>WhatsApp</a></li>}
           </ul>
         </div>
       </header>
@@ -101,9 +102,9 @@ export default function NotFound() {
           <div className="foot-grid">
             <div className="talk">
               <a className="logo" href="/" aria-label="MENIUS">MENIUS<i aria-hidden="true" /></a>
-              <a className="tel" href={TEL}>{SUPPORT_CONTACT.phoneDisplay}</a>
+              {wa && <a className="tel" href={wa}>WhatsApp</a>}
               <p>
-                {c.callOr} <a href={`mailto:${SUPPORT_CONTACT.email}`}>{SUPPORT_CONTACT.email}</a>
+                <a href={`mailto:${email}`}>{email}</a>
               </p>
             </div>
             <nav aria-labelledby="nf-f-product">

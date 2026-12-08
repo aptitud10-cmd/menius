@@ -149,7 +149,6 @@ export interface LandingV2Copy {
   faq: { label: string; h2: string; side: string; items: QA[] };
   closing: { when: string; h2: string; h2Voice: string; small: string; cap: string; alt: string };
   footer: {
-    callOr: string;
     product: string;
     company: string;
     legal: string;
@@ -363,7 +362,6 @@ const en: LandingV2Copy = {
     alt: 'The Counter tablet with the next order, #022 for Sofia Ramirez, waiting to be accepted',
   },
   footer: {
-    callOr: 'Call or WhatsApp.',
     product: 'Product',
     company: 'Company',
     legal: 'Legal',
@@ -570,7 +568,6 @@ const es: LandingV2Copy = {
     alt: 'La tablet Counter con el siguiente pedido, el #022 de Sofia Ramirez, esperando que lo acepten',
   },
   footer: {
-    callOr: 'Llama o escribe por WhatsApp.',
     product: 'Producto',
     company: 'Empresa',
     legal: 'Legal',
