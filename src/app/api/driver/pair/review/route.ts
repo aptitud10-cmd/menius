@@ -97,6 +97,24 @@ export async function POST(request: Request) {
     if (error) captureError(error, { route: '/api/driver/pair/review', step: 'reset-order' });
   }
 
+  // Lo que dejó el revisor anterior (notas de acceso, efectivo, alertas, recorrido):
+  // cada revisor arranca de cero y no ve la ubicación de otro.
+  const orderIds = (orders ?? []).map((o) => o.id);
+  const cleanups = [
+    db.from('address_entry_notes').delete().eq('restaurant_id', restaurantId),
+    db.from('cash_handins').delete().eq('restaurant_id', restaurantId),
+    db.from('driver_alerts').delete().eq('restaurant_id', restaurantId),
+    ...(orderIds.length
+      ? [
+          db.from('order_location_points').delete().in('order_id', orderIds),
+          db.from('order_location_latest').delete().in('order_id', orderIds),
+        ]
+      : []),
+  ];
+  for (const { error } of await Promise.all(cleanups)) {
+    if (error) captureError(error, { route: '/api/driver/pair/review', step: 'reset-extras' });
+  }
+
   const session = await issueDriverSession(db, driver, restaurantId);
   if (!('tokenHash' in session)) {
     captureError(session.error instanceof Error ? session.error : new Error(session.step), {
