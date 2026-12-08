@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 
 /**
  * Fase C: el cron de tiempos límite reembolsa los pedidos pagados que nadie
@@ -47,6 +47,8 @@ vi.mock('@/lib/error-reporting', () => ({ captureError: vi.fn() }));
 vi.mock('@/lib/realtime/broadcast-order', () => ({ broadcastOrderUpdate: vi.fn().mockResolvedValue(undefined) }));
 const mockNotify = vi.fn().mockResolvedValue({ success: true });
 vi.mock('@/lib/notifications/order-notifications', () => ({ notifyStatusChange: (...a: unknown[]) => mockNotify(...a) }));
+const mockEarn = vi.fn().mockResolvedValue(undefined);
+vi.mock('@/lib/loyalty/earn', () => ({ earnLoyaltyPoints: (...a: unknown[]) => mockEarn(...a) }));
 
 import { GET } from '@/app/api/cron/order-timeouts/route';
 
@@ -137,5 +139,45 @@ describe('cron order-timeouts: pagado y no aceptado', () => {
     await GET(req());
     expect(mockRefundCreate).not.toHaveBeenCalled();
     expect(orders[0].status).toBe('pending');
+  });
+
+  it('cancelado por no aceptado no suma puntos de lealtad', async () => {
+    orders = [paidPending()];
+    mockRefundCreate.mockResolvedValue({ id: 're_3', status: 'succeeded' });
+    await GET(req());
+    expect(mockEarn).not.toHaveBeenCalled();
+  });
+});
+
+describe('cron order-timeouts: puntos de lealtad al cerrar', () => {
+  // El cron importa earn.ts de forma dinámica: con la suite completa en paralelo
+  // esa primera carga pasaba los 5 s del test. Se precarga fuera del test.
+  beforeAll(async () => {
+    await import('@/lib/loyalty/earn');
+  }, 30_000);
+
+  beforeEach(() => {
+    process.env.CRON_SECRET = 's3cret';
+    vi.clearAllMocks();
+    inserts.length = 0;
+    mockRefundList.mockResolvedValue({ data: [] });
+  });
+
+  it('pickup en Listo dado por retirado suma puntos como el cierre manual', async () => {
+    orders = [paidPending({ status: 'ready', payment_status: 'paid', created_at: ago(60), updated_at: ago(31), customer_phone: '5551234', total: 42.5 })];
+    await GET(req());
+    expect(orders[0].status).toBe('delivered');
+    expect(mockEarn).toHaveBeenCalledWith(expect.objectContaining({
+      restaurantId: 'r1', orderId: 'o1', orderTotal: 42.5, customerPhone: '5551234', customerEmail: 'ana@example.com',
+    }));
+  });
+
+  it('si la lealtad falla, el cron sigue y responde', async () => {
+    orders = [paidPending({ status: 'ready', created_at: ago(60), updated_at: ago(31), total: 10 })];
+    mockEarn.mockRejectedValueOnce(new Error('db down'));
+    const res = await GET(req());
+    expect(res.status).toBe(200);
+    expect(orders[0].status).toBe('delivered');
+    expect((await res.json()).closed).toEqual(['ORD-1']);
   });
 });

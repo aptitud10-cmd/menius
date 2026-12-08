@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Gift, Star, Users, TrendingUp, Settings2, RefreshCw, Check, Plus, Minus, Trophy } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
+import { useToast } from '@/components/dashboard/DashToast';
 
 interface LoyaltyConfig {
   enabled: boolean;
@@ -29,6 +30,7 @@ interface LoyaltyAccount {
 export default function LoyaltyContent() {
   const { locale } = useDashboardLocale();
   const en = locale === 'en';
+  const toast = useToast();
   const [config, setConfig] = useState<LoyaltyConfig | null>(null);
   const [accounts, setAccounts] = useState<LoyaltyAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,13 +65,16 @@ export default function LoyaltyContent() {
     if (!config) return;
     setSaving(true);
     try {
-      await fetch('/api/tenant/loyalty', {
+      const res = await fetch('/api/tenant/loyalty', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(config),
       });
+      if (!res.ok) throw new Error(String(res.status));
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
+    } catch {
+      toast.error(en ? "Couldn't save the changes. Try again." : 'No se pudieron guardar los cambios. Intenta de nuevo.');
     } finally {
       setSaving(false);
     }

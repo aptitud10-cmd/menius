@@ -1,5 +1,8 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/notifications/email";
+import { createLogger } from "@/lib/logger";
+
+const logger = createLogger("loyalty-earn");
 
 /**
  * Earn loyalty points for a customer when an order is completed.
@@ -27,7 +30,7 @@ export async function earnLoyaltyPoints({
     // Check if loyalty is enabled for this restaurant
     const { data: config } = await adminDb
       .from("loyalty_config")
-      .select("enabled, points_per_peso")
+      .select("enabled, points_per_peso, welcome_points")
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
 
@@ -87,18 +90,10 @@ export async function earnLoyaltyPoints({
       }
     }
 
-    if (accountId) {
-      // Update existing account — add points
-      await adminDb
-        .from("loyalty_accounts")
-        .update({
-          points: currentPoints + earnedPoints,
-          lifetime_points: currentLifetime + earnedPoints,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", accountId);
-    } else {
-      // Create new account — phone is required by DB constraint
+    if (!accountId) {
+      // Create new account — phone is required by DB constraint.
+      // Starts at 0: the earn is credited below, after the transaction row
+      // claims this order (same path as an existing account).
       if (!customerPhone) return;
 
       const { data: newAcct, error: createErr } = await adminDb
@@ -108,19 +103,39 @@ export async function earnLoyaltyPoints({
           customer_name: customerName,
           customer_phone: customerPhone,
           customer_email: customerEmail || null,
-          points: earnedPoints,
-          lifetime_points: earnedPoints,
+          points: 0,
+          lifetime_points: 0,
         })
         .select("id")
         .single();
 
       if (createErr || !newAcct) return;
       accountId = newAcct.id;
+
+      // Puntos de bienvenida (loyalty_config.welcome_points): solo al crear la
+      // cuenta. UNIQUE (restaurant_id, customer_phone) garantiza que se crea una
+      // sola vez, así que la bienvenida también se da una sola vez. RPC atómica:
+      // suma al saldo y deja la fila 'welcome' en el historial.
+      const welcomePoints = Math.max(0, Math.floor(Number(config.welcome_points) || 0));
+      if (welcomePoints > 0) {
+        const { error: welcomeErr } = await adminDb.rpc("adjust_loyalty_points", {
+          p_account_id: accountId,
+          p_restaurant_id: restaurantId,
+          p_points: welcomePoints,
+          p_type: "welcome",
+          p_description: "Welcome bonus",
+        });
+        if (welcomeErr) {
+          logger.error("welcome points failed", { restaurantId, accountId, error: welcomeErr.message });
+        }
+      }
     }
 
     if (!accountId) return;
 
-    // Record transaction — UNIQUE (restaurant_id, order_id) prevents double-earn on concurrent calls
+    // Record transaction FIRST — the unique index loyalty_tx_earn_once
+    // (restaurant_id, order_id WHERE type='earn') claims the order, so two
+    // concurrent calls (Counter + cron) can't both add the points.
     const { error: txErr } = await adminDb.from("loyalty_transactions").insert({
       restaurant_id: restaurantId,
       account_id: accountId,
@@ -134,6 +149,29 @@ export async function earnLoyaltyPoints({
       // 23505 = unique_violation: already credited by a concurrent call
       if (txErr.code === "23505") return;
       throw txErr;
+    }
+
+    // Saldo fresco (la bienvenida pudo haberlo cambiado recién) y suma.
+    const { data: fresh } = await adminDb
+      .from("loyalty_accounts")
+      .select("points, lifetime_points")
+      .eq("id", accountId)
+      .maybeSingle();
+    if (fresh) {
+      currentPoints = fresh.points;
+      currentLifetime = fresh.lifetime_points;
+    }
+    const { error: updErr } = await adminDb
+      .from("loyalty_accounts")
+      .update({
+        points: currentPoints + earnedPoints,
+        lifetime_points: currentLifetime + earnedPoints,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", accountId);
+    if (updErr) {
+      logger.error("earn balance update failed", { restaurantId, orderId, accountId, error: updErr.message });
+      return;
     }
 
     // Notify customer via email — non-blocking, best-effort
@@ -161,8 +199,9 @@ export async function earnLoyaltyPoints({
         html,
       }).catch(() => {});
     }
-  } catch {
+  } catch (err) {
     // Non-critical — never throw
+    logger.error("earn failed", { restaurantId, orderId, error: err instanceof Error ? err.message : String(err) });
   }
 }
 

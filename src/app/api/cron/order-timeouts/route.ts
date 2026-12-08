@@ -48,6 +48,7 @@ type Row = TimeoutOrder & {
   customer_phone: string | null;
   driver_tracking_token: string | null;
   payment_intent_id: string | null;
+  total: number | string | null;
 };
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -101,7 +102,7 @@ export async function GET(req: Request) {
 
   const { data, error } = await db
     .from('orders')
-    .select('id, order_number, restaurant_id, status, order_type, payment_method, payment_status, payment_intent_id, scheduled_for, created_at, updated_at, prepared_at, customer_arrived_at, customer_name, customer_email, customer_phone, driver_tracking_token')
+    .select('id, order_number, restaurant_id, status, order_type, payment_method, payment_status, payment_intent_id, scheduled_for, created_at, updated_at, prepared_at, customer_arrived_at, customer_name, customer_email, customer_phone, driver_tracking_token, total')
     .in('status', OPEN_ORDER_STATUSES)
     .order('created_at', { ascending: true })
     .limit(500);
@@ -198,6 +199,26 @@ export async function GET(req: Request) {
     if (o.driver_tracking_token) {
       const { evictTokenCache } = await import('@/lib/tracking/token-cache');
       await evictTokenCache(o.driver_tracking_token.slice(0, 16)).catch(() => {});
+    }
+
+    // Puntos de lealtad, igual que cuando el personal lo cierra a mano
+    // (updateOrderStatus en lib/actions/restaurant.ts): delivered/completed.
+    // En Buccaneer nadie marca "recogido": sin esto, esos pedidos no sumaban.
+    // earnLoyaltyPoints es idempotente por pedido; un fallo no frena el cron.
+    if (to === 'delivered' || to === 'completed') {
+      try {
+        const { earnLoyaltyPoints } = await import('@/lib/loyalty/earn');
+        await earnLoyaltyPoints({
+          restaurantId: o.restaurant_id,
+          customerName: o.customer_name ?? '',
+          customerPhone: o.customer_phone,
+          customerEmail: o.customer_email,
+          orderTotal: Number(o.total) || 0,
+          orderId: o.id,
+        });
+      } catch (err) {
+        logger.warn('loyalty earn failed', { orderId: o.id, error: err instanceof Error ? err.message : String(err) });
+      }
     }
 
     if (cancels && action.notify) {
