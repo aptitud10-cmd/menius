@@ -155,6 +155,7 @@ export interface Translations {
   /** Ficha como el POS: línea plegada de una respuesta ("Toast · Rye Toast · Change"). */
   posChange: string;
   /** Título de la lista de agregados con precio. */
+  posIncludedTitle: string;
   posAddonsTitle: string;
   posAddonsSub: string;
   /** Fila de agregado sin elegir: el precio más bajo de sus opciones. */
@@ -717,6 +718,7 @@ const es: Translations = {
   chooseMore: (n) => `Elige ${n} más`,
   standardChoice: (name) => `Por defecto: ${name} · toca otra para cambiar`,
   posChange: 'Cambiar',
+  posIncludedTitle: 'Incluido en tu plato',
   posAddonsTitle: 'Extras',
   posAddonsSub: 'Opcional · con costo extra',
   posFrom: (price) => `desde ${price}`,
@@ -1244,6 +1246,7 @@ const en: Translations = {
   chooseMore: (n) => `Choose ${n} more`,
   standardChoice: (name) => `Standard: ${name} · tap another to swap`,
   posChange: 'Change',
+  posIncludedTitle: 'Included in your plate',
   posAddonsTitle: 'Add-ons',
   posAddonsSub: 'Optional · extra charge',
   posFrom: (price) => `from ${price}`,

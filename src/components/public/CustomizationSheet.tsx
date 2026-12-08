@@ -895,6 +895,39 @@ export function CustomizationSheet({
     container.scrollBy({ top: by, behavior: reduceMotion ? "auto" : "smooth" });
   };
 
+  /** Cierra una fila de Add-ons (sola al contestarla, o con "Done"). */
+  const closeAddonRow = (root: string, delay: number) => {
+    cancelAddonClose(root);
+    const close = () => {
+      posAddonTimers.current.delete(root);
+      const row = groupRefs.current.get(root);
+      const hadFocus = !!row?.contains(document.activeElement);
+      // Cerrar quita de golpe todo lo de adentro: si el cliente había bajado hasta
+      // las opciones, lo de más abajo subía de un salto y perdía dónde estaba. Se
+      // cierra y, en el mismo cuadro, la fila queda arriba con la siguiente debajo.
+      const container = bodyScrollRef.current;
+      const head = row?.querySelector<HTMLElement>("[data-pos-addon-head]");
+      const minTop = container ? container.getBoundingClientRect().top + COMPACT_HEADER_PX + 8 : 0;
+      const wasAbove = !!head && head.getBoundingClientRect().top < minTop;
+      flushSync(() =>
+        setPosAddonOpen((prev) => {
+          if (!prev.has(root)) return prev;
+          const next = new Set(prev);
+          next.delete(root);
+          return next;
+        }),
+      );
+      if (container && head && wasAbove) {
+        container.scrollTop += head.getBoundingClientRect().top - minTop;
+      }
+      if (hadFocus) {
+        afterReveal(() => row?.querySelector<HTMLElement>("[data-pos-addon-head]")?.focus({ preventScroll: true }));
+      }
+    };
+    if (delay === 0) close();
+    else posAddonTimers.current.set(root, setTimeout(close, delay));
+  };
+
   // Cierre solo de una fila de Add-ons (ver posAddonTap).
   useEffect(() => {
     const tap = posAddonTap.current;
@@ -925,33 +958,7 @@ export function CustomizationSheet({
       afterReveal(() => revealAddonRow(row));
       return;
     }
-    cancelAddonClose(tap.root);
-    posAddonTimers.current.set(tap.root, setTimeout(() => {
-      posAddonTimers.current.delete(tap.root);
-      const row = groupRefs.current.get(tap.root);
-      const hadFocus = !!row?.contains(document.activeElement);
-      // Cerrar quita de golpe todo lo de adentro: si el cliente había bajado hasta
-      // las opciones, lo de más abajo subía de un salto y perdía dónde estaba. Se
-      // cierra y, en el mismo cuadro, la fila queda arriba con la siguiente debajo.
-      const container = bodyScrollRef.current;
-      const head = row?.querySelector<HTMLElement>("[data-pos-addon-head]");
-      const minTop = container ? container.getBoundingClientRect().top + COMPACT_HEADER_PX + 8 : 0;
-      const wasAbove = !!head && head.getBoundingClientRect().top < minTop;
-      flushSync(() =>
-        setPosAddonOpen((prev) => {
-          if (!prev.has(tap.root)) return prev;
-          const next = new Set(prev);
-          next.delete(tap.root);
-          return next;
-        }),
-      );
-      if (container && head && wasAbove) {
-        container.scrollTop += head.getBoundingClientRect().top - minTop;
-      }
-      if (hadFocus) {
-        afterReveal(() => row?.querySelector<HTMLElement>("[data-pos-addon-head]")?.focus({ preventScroll: true }));
-      }
-    }, 450));
+    closeAddonRow(tap.root, 450);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selections]);
 
@@ -987,6 +994,25 @@ export function CustomizationSheet({
     if (posKeep) return;
     const addonRoot = posPlan?.addonRootOf.get(group.id);
     if (addonRoot) cancelAddonClose(addonRoot);
+    // "Bacon: how crispy?" llega con "Regular" marcado: tocar Crispy cerraba la
+    // fila, pero tocar Regular no hacía nada y el cliente no sabía si había
+    // quedado (Pedro, 2026-12-08). Volver a tocar lo marcado de una pregunta de
+    // adentro es "así está bien": no lo quita y cierra la fila si ya está todo.
+    if (
+      addonRoot &&
+      addonRoot !== group.id &&
+      already &&
+      (group.selection_type === "single" || group.max_select === 1)
+    ) {
+      const entry = posPlan?.addons.find((a) => a.group.id === addonRoot);
+      const rowDone =
+        !!entry &&
+        [entry.group, ...entry.children].every(
+          (g) => (selections[g.id] ?? []).length >= Math.max(g.min_select ?? 0, g.is_required ? 1 : 0),
+        );
+      if (rowDone) closeAddonRow(addonRoot, 300);
+      return;
+    }
     // Solo si el toque cambia algo: uno que no hace nada (un grupo de varias ya en
     // su máximo, tocado desde el buscador) no rendea y dejaba el ref puesto para
     // un toque cualquiera de después.
@@ -1903,8 +1929,12 @@ export function CustomizationSheet({
       .map((o) => tHint(o, locale, defaultLocale))
       .filter((h, i, all): h is string => h !== null && all.indexOf(h) === i);
     const refs = posRefs(group.id);
+    const changeLabel = t.posChangeLabel(
+      question,
+      (extra !== 0 ? `${answer} ${priceLabel(extra)}` : answer) + (detail ? `, ${detail}` : ""),
+    );
     return (
-      <div key={group.id} ref={refs.outer} className="px-5 pt-3">
+      <div key={group.id} ref={refs.outer} className="px-5 pt-2">
         <div
           ref={refs.inner}
           className={cn(
@@ -1917,21 +1947,20 @@ export function CustomizationSheet({
             data-pos-fold=""
             onClick={() => unfoldPos(group.id)}
             aria-expanded={false}
-            aria-label={t.posChangeLabel(
-              question,
-              (extra !== 0 ? `${answer} ${priceLabel(extra)}` : answer) + (detail ? `, ${detail}` : ""),
-            )}
-            className="group/fold w-full min-h-[56px] flex items-center gap-3 border-t border-gray-100 pt-3 text-left"
+            aria-label={changeLabel}
+            className="w-full min-h-[64px] flex items-center gap-3 rounded-2xl bg-[#F0FBF8] ring-1 ring-inset ring-[#C4EDE2] py-2.5 pl-4 pr-3 text-left"
           >
             <span
               aria-hidden="true"
-              className="w-[22px] h-[22px] shrink-0 grid place-items-center rounded-full bg-brand-500"
+              className="w-6 h-6 shrink-0 grid place-items-center rounded-full bg-brand-500"
             >
               <Check className="w-3.5 h-3.5 text-[#04241E]" strokeWidth={3} />
             </span>
-            <span className="flex-1 min-w-0">
-              <span className="block text-[13px] leading-snug text-gray-600">{question}</span>
-              <span className="block text-[16px] leading-snug font-semibold text-gray-900 [overflow-wrap:anywhere]">
+            <span className="flex-1 min-w-0 pl-0.5">
+              <span className="block text-[12px] leading-snug font-semibold uppercase tracking-[0.06em] text-[#047a63]">
+                {question}
+              </span>
+              <span className="block mt-0.5 text-[16px] leading-snug font-bold text-gray-900 [overflow-wrap:anywhere]">
                 {answer}
                 {extra !== 0 && (
                   <span className="ml-1.5 text-[14px] font-medium text-gray-600 tabular-nums">
@@ -1943,9 +1972,7 @@ export function CustomizationSheet({
             </span>
             <span
               aria-hidden="true"
-              // Texto, no píldora: cinco píldoras seguidas pesaban más que Add-ons
-              // (revisión visual 2026-12-05). Toda la línea es el botón.
-              className="shrink-0 inline-flex items-center min-h-[40px] px-1 text-[14px] font-semibold text-[#047a65] underline-offset-4 group-hover/fold:underline"
+              className="shrink-0 inline-flex items-center h-9 px-3.5 rounded-full bg-white ring-1 ring-inset ring-[#A7E3D4] text-[13px] font-semibold text-[#047a65]"
             >
               {t.posChange}
             </span>
@@ -2006,8 +2033,8 @@ export function CustomizationSheet({
       <span
         aria-hidden="true"
         className={cn(
-          "w-[22px] h-[22px] shrink-0 grid place-items-center rounded-full",
-          picked.length > 0 ? "bg-brand-500" : "border-2 border-gray-300 bg-white",
+          "w-[22px] h-[22px] shrink-0 grid place-items-center rounded-[7px]",
+          picked.length > 0 ? "bg-brand-500" : "border-2 border-gray-400 bg-white",
         )}
       >
         {picked.length > 0 && <Check className="w-3.5 h-3.5 text-[#04241E]" strokeWidth={3} />}
@@ -2046,14 +2073,17 @@ export function CustomizationSheet({
         ? "text-gray-300 cursor-not-allowed"
         : loneState?.isOffHours
           ? "text-gray-500"
-          : "text-gray-900 hover:bg-gray-50 active:bg-gray-100",
+          : "text-gray-900 active:bg-black/[0.03]",
     );
     return (
       <div key={group.id} ref={refs.outer} role="listitem">
         <div
           ref={refs.inner}
           className={cn(
-            "transition-shadow duration-300",
+            "rounded-[14px] overflow-hidden transition-[background-color,box-shadow] duration-300",
+            picked.length > 0
+              ? "bg-[#F0FBF8] ring-[1.5px] ring-inset ring-[#047a63]"
+              : "bg-white ring-1 ring-inset ring-gray-200",
             isHighlighted && "ring-2 ring-inset ring-red-400",
             !isHighlighted && isPointed && "ring-2 ring-inset ring-brand-500",
           )}
@@ -2090,7 +2120,16 @@ export function CustomizationSheet({
             >
               {mark}
               {text}
-              {price && <span className="text-[14px] text-gray-700 tabular-nums shrink-0">{price}</span>}
+              {price && (
+                <span
+                  className={cn(
+                    "text-[14px] tabular-nums shrink-0",
+                    picked.length > 0 ? "font-bold text-[#047a65]" : "text-gray-700",
+                  )}
+                >
+                  {price}
+                </span>
+              )}
               <ChevronDown
                 aria-hidden="true"
                 className={cn("w-5 h-5 shrink-0 text-gray-500 transition-transform duration-150", open && "rotate-180")}
@@ -2110,6 +2149,18 @@ export function CustomizationSheet({
                 {group.options.map((opt) => renderChip(group, opt))}
               </div>
               {children.map((c) => renderGroupBlock(c, planGroupLayout([c]), true))}
+              {/* Con algo elegido, la fila dice cómo cerrarse: si no se cierra sola
+                  (se pueden elegir más, o quedó lo que ya venía marcado) el cliente
+                  no sabía si faltaba algo (Pedro, 2026-12-08). */}
+              {picked.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => closeAddonRow(group.id, 0)}
+                  className="mt-3 w-full h-11 rounded-xl bg-white ring-1 ring-inset ring-[#A7E3D4] text-[14px] font-semibold text-[#047a65] active:bg-[#E3F8F2]"
+                >
+                  {t.groupDone}
+                </button>
+              )}
             </div>
           )}
           {hints.length > 0 && (
@@ -2129,8 +2180,17 @@ export function CustomizationSheet({
     if (!posPlan) return null;
     const sideGroups = posSidesHidden ? [] : questionGroups.filter((g) => posPlan.sideIds.has(g.id));
     const sideLayout = planGroupLayout(sideGroups);
+    const addonsTotal = posPlan.addons
+      .flatMap(({ group, children }) => [group, ...children])
+      .flatMap((g) => selections[g.id] ?? [])
+      .reduce((sum, o) => sum + Number(o.price_delta), 0);
     return (
       <>
+        {posPlan.basics.length > 0 && (
+          <h4 className="px-5 pt-4 pb-1 text-[12px] leading-snug font-bold uppercase tracking-[0.1em] text-[#047a63]">
+            {t.posIncludedTitle}
+          </h4>
+        )}
         {posPlan.basics.map((group) => {
           if (posLeaveOutIds.has(group.id)) {
             if (group.id !== leaveOutKey) return null;
@@ -2144,16 +2204,23 @@ export function CustomizationSheet({
         })}
         {posPlan.addons.length > 0 && (
           <div className="px-5 pt-4">
-            <div className="border-t border-gray-100 pt-4 mb-3">
-              <h4 id="cs-pos-addons" className="text-[17px] font-semibold leading-snug text-gray-900">
-                {t.posAddonsTitle}
-              </h4>
-              <p className="mt-1.5 text-[13px] text-gray-600">{t.posAddonsSub}</p>
+            <div className="border-t border-gray-100 pt-4 mb-3 flex items-end justify-between gap-3">
+              <div>
+                <h4 id="cs-pos-addons" className="text-[17px] font-semibold leading-snug text-gray-900">
+                  {t.posAddonsTitle}
+                </h4>
+                <p className="mt-1.5 text-[13px] text-gray-600">{t.posAddonsSub}</p>
+              </div>
+              {addonsTotal > 0 && (
+                <span className="shrink-0 rounded-full bg-[#E3F8F2] px-2.5 py-1 text-[13px] font-bold text-[#047a65] tabular-nums">
+                  {priceLabel(addonsTotal)}
+                </span>
+              )}
             </div>
             <div
               role="list"
               aria-labelledby="cs-pos-addons"
-              className="rounded-2xl border border-gray-200 divide-y divide-gray-100 overflow-hidden"
+              className="flex flex-col gap-1.5"
             >
               {posPlan.addons.map(renderPosAddonRow)}
             </div>
