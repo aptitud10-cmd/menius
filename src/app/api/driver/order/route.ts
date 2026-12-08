@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await supabase
     .from('orders')
     .select(`
-      id, restaurant_id, status, order_type, delivery_address, customer_name, customer_phone, order_number,
+      id, restaurant_id, status, order_type, delivery_address, customer_name, customer_phone, customer_locale, order_number,
       total, tip_amount, payment_method, payment_status, notes, delivery_lat, delivery_lng, delivery_photo_url,
       driver_token_expires_at, driver_picked_up_at, driver_at_door_at, driver_delivered_at, driver_issue, delivery_proof,
       restaurants(name, phone, currency, locale, latitude, longitude, notifications_enabled),
@@ -84,6 +84,8 @@ export async function GET(req: NextRequest) {
     restaurantLng: (data as any).restaurants?.longitude ?? null,
     currency: (data as any).restaurants?.currency ?? 'USD',
     locale: (data as any).restaurants?.locale ?? null,
+    // Idioma en que el cliente hizo el pedido: la app le manda los SMS rápidos así.
+    customerLocale: (data as { customer_locale?: string | null }).customer_locale ?? null,
     items: (((data as any).order_items ?? []) as any[]).map((i) => ({
       qty: Number(i.qty ?? 1),
       name: [i.product?.name, i.variant?.name].filter(Boolean).join(' · ') || null,
