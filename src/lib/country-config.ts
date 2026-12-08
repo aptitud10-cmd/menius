@@ -115,13 +115,23 @@ export function formatCurrency(amount: number, countryCode: string): string {
 export function formatCurrencyByCode(
   amount: number,
   currencyCode: string,
-  opts?: { maximumFractionDigits?: number; minimumFractionDigits?: number },
+  opts?: {
+    maximumFractionDigits?: number;
+    minimumFractionDigits?: number;
+    /**
+     * Idioma de la pantalla (solo el panel del dueño lo pasa). 'en' → formato
+     * inglés con el símbolo corto ("€284.50", "$1,250.00"). 'es' o sin valor →
+     * formato de la moneda, como siempre.
+     */
+    uiLocale?: 'es' | 'en';
+  },
 ): string {
   const entry = CURRENCY_TO_CONFIG[currencyCode];
-  return cachedNumberFormat(entry?.locale ?? 'en-US', {
+  const en = opts?.uiLocale === 'en';
+  return cachedNumberFormat(en ? 'en-US' : (entry?.locale ?? 'en-US'), {
     style: 'currency',
     currency: currencyCode,
-    currencyDisplay: 'symbol',
+    currencyDisplay: en ? 'narrowSymbol' : 'symbol',
     ...(opts?.minimumFractionDigits !== undefined && { minimumFractionDigits: opts.minimumFractionDigits }),
     ...(opts?.maximumFractionDigits !== undefined && { maximumFractionDigits: opts.maximumFractionDigits }),
   }).format(amount);

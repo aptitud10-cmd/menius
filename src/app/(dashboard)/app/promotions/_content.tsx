@@ -96,7 +96,7 @@ export default function PromotionsContent({ currency, timezone }: { currency: st
     }
   };
 
-  const money = (n: number) => formatPrice(Number(n), currency);
+  const money = (n: number) => formatPrice(Number(n), currency, locale);
   const expiresLabel = (iso: string) =>
     new Date(iso).toLocaleString(locale === 'en' ? 'en-US' : 'es-MX', {
       timeZone: timezone, dateStyle: 'medium', timeStyle: 'short',

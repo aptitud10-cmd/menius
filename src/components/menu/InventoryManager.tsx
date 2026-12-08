@@ -75,10 +75,10 @@ export function InventoryManager({ initialProducts, restaurantId, currency }: In
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'tracked' | 'low' | 'out'>('all');
   const [saving, setSaving] = useState<Set<string>>(new Set());
-  const { t } = useDashboardLocale();
+  const { t, locale } = useDashboardLocale();
   const { error: toastError } = useToast();
 
-  const fmt = (n: number) => formatPrice(n, currency);
+  const fmt = (n: number) => formatPrice(n, currency, locale);
 
   const filtered = useMemo(() => {
     let list = products;

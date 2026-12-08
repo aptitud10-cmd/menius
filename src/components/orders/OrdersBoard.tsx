@@ -175,7 +175,7 @@ export function OrdersBoard({ initialOrders, restaurantId, restaurantSlug, curre
     initialOrders,
     onNewOrder: useCallback((order: Order) => {
       if (isLeaderRef.current) {
-        const total = formatPrice(Number(order.total), currency);
+        const total = formatPrice(Number(order.total), currency, locale);
         notifyNewOrder(order.order_number, total);
         if (!cloudRef.current && localStorage.getItem('menius-auto-print') === 'true') {
           import('./OrderReceipt').then(({ quickPrintOrder }) => {
@@ -291,7 +291,7 @@ export function OrdersBoard({ initialOrders, restaurantId, restaurantSlug, curre
         </div>
         <div className="rounded-2xl border border-emerald-500/15 bg-emerald-500/6 p-4">
           <p className="text-xs text-gray-500 font-medium">{t.orders_salesToday}</p>
-          <p className="text-2xl font-bold text-emerald-500 mt-1">{formatPrice(todayTotal, currency)}</p>
+          <p className="text-2xl font-bold text-emerald-500 mt-1">{formatPrice(todayTotal, currency, locale)}</p>
         </div>
         <div className="rounded-2xl border border-gray-200 bg-white p-4">
           <p className="text-xs text-gray-500 font-medium">{t.orders_ordersToday}</p>
@@ -462,12 +462,12 @@ export function OrdersBoard({ initialOrders, restaurantId, restaurantSlug, curre
                 <div className="flex items-center gap-2 mt-1 text-xs text-gray-500">
                   {order.customer_name && <span>{order.customer_name}</span>}
                   <span>·</span>
-                  <span>{timeAgo(order.created_at)}</span>
+                  <span>{timeAgo(order.created_at, locale)}</span>
                   <span>·</span>
                   <span>{order.items?.length ?? 0} items</span>
                 </div>
               </div>
-              <span className="font-bold text-sm text-gray-900 tabular-nums">{formatPrice(Number(order.total), currency)}</span>
+              <span className="font-bold text-sm text-gray-900 tabular-nums">{formatPrice(Number(order.total), currency, locale)}</span>
               <button onClick={() => setDetailOrder(order)} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors">
                 <Eye className="w-4 h-4" />
               </button>
@@ -636,7 +636,7 @@ function OrderCard({
   onAdvance: () => void; onCancel: () => void; onPrint: () => void; onDetail: () => void;
   isBulkSelected: boolean; onBulkToggle: () => void;
 }) {
-  const { t } = useDashboardLocale();
+  const { t, locale } = useDashboardLocale();
   const [expanded, setExpanded] = useState(false);
   const typeMeta = ORDER_TYPE_META[order.order_type ?? ''];
   const payMeta = PAYMENT_META[order.payment_method ?? ''];
@@ -661,7 +661,7 @@ function OrderCard({
           </button>
           <span className="text-xs font-mono font-bold">{order.order_number}</span>
         </div>
-        <span className="text-xs text-gray-400">{timeAgo(order.created_at)}</span>
+        <span className="text-xs text-gray-400">{timeAgo(order.created_at, locale)}</span>
       </div>
 
       {/* Badges: order type + payment */}
@@ -715,7 +715,7 @@ function OrderCard({
                     <span className="font-bold">{item.qty}x</span> {prodName}
                     {variantName && <span className="text-gray-400"> · {variantName}</span>}
                   </span>
-                  <span className="text-[11px] font-semibold text-gray-500 tabular-nums">{formatPrice(Number(item.line_total), currency)}</span>
+                  <span className="text-[11px] font-semibold text-gray-500 tabular-nums">{formatPrice(Number(item.line_total), currency, locale)}</span>
                 </div>
                 {hasDetails && (expanded || isNew) && (
                   <div className="mt-0.5 space-y-0.5">
@@ -725,7 +725,7 @@ function OrderCard({
                     {modLines.map((line, i) => (
                       <p key={i} className={cn('text-[10px] text-gray-500 flex justify-between gap-2', line.indent ? 'pl-6' : 'pl-3')}>
                         <span>{line.indent && <span className="text-gray-300">↳ </span>}{line.text}</span>
-                        {line.price > 0 && <span className="text-gray-400 tabular-nums">+{formatPrice(line.price, currency)}</span>}
+                        {line.price > 0 && <span className="text-gray-400 tabular-nums">+{formatPrice(line.price, currency, locale)}</span>}
                       </p>
                     ))}
                     {item.notes && <p className="text-[10px] text-amber-600 pl-3 italic">&quot;{item.notes}&quot;</p>}
@@ -766,7 +766,7 @@ function OrderCard({
 
       {/* Footer */}
       <div className="flex items-center justify-between pt-1.5 border-t border-gray-100" onClick={(e) => e.stopPropagation()}>
-        <span className="font-bold text-sm">{formatPrice(Number(order.total), currency)}</span>
+        <span className="font-bold text-sm">{formatPrice(Number(order.total), currency, locale)}</span>
         <div className="flex gap-1">
           <button onClick={onPrint} className="p-1 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors" title={t.orders_print}>
             <Printer className="w-3.5 h-3.5" />
@@ -832,7 +832,7 @@ function OrderDetailModal({
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 shrink-0">
           <div>
             <h2 className="font-bold text-lg text-gray-900">{order.order_number}</h2>
-            <p className="text-xs text-gray-500 mt-0.5">{new Date(order.created_at).toLocaleString('es-MX')}</p>
+            <p className="text-xs text-gray-500 mt-0.5">{new Date(order.created_at).toLocaleString(locale === 'en' ? 'en-US' : 'es-MX')}</p>
           </div>
           <div className="flex items-center gap-1.5">
             {trackingUrl && (
@@ -937,20 +937,20 @@ function OrderDetailModal({
                         {variantName && <p className="text-xs text-gray-500 mt-0.5">{t.orders_variant}: {variantName}</p>}
                         {extras.map((ex: any, i: number) => (
                           <p key={i} className="text-xs text-gray-500 mt-0.5">
-                            + {ex.product_extras?.name ?? 'Extra'} <span className="text-gray-400">({formatPrice(ex.price, currency)})</span>
+                            + {ex.product_extras?.name ?? 'Extra'} <span className="text-gray-400">({formatPrice(ex.price, currency, locale)})</span>
                           </p>
                         ))}
                         {modLines.map((line, i) => (
                           <p key={i} className={cn('text-xs text-gray-600 mt-0.5 flex justify-between gap-3', line.indent && 'pl-4')}>
                             <span>{line.indent && <span className="text-gray-300">↳ </span>}{line.text}</span>
-                            {line.price > 0 && <span className="text-gray-400 tabular-nums">+{formatPrice(line.price, currency)}</span>}
+                            {line.price > 0 && <span className="text-gray-400 tabular-nums">+{formatPrice(line.price, currency, locale)}</span>}
                           </p>
                         ))}
                         {item.notes && (
                           <p className="text-xs text-amber-600 mt-1 italic bg-amber-50 rounded-sm px-2 py-1">&quot;{item.notes}&quot;</p>
                         )}
                       </div>
-                      <span className="font-bold text-sm text-gray-900 tabular-nums ml-3">{formatPrice(Number(item.line_total), currency)}</span>
+                      <span className="font-bold text-sm text-gray-900 tabular-nums ml-3">{formatPrice(Number(item.line_total), currency, locale)}</span>
                     </div>
                   </div>
                 );
@@ -976,7 +976,7 @@ function OrderDetailModal({
           {/* Total */}
           <div className="bg-gray-900 rounded-xl p-4 flex items-center justify-between">
             <span className="text-sm font-medium text-gray-400">{t.orders_total}</span>
-            <span className="text-xl font-bold text-white">{formatPrice(Number(order.total), currency)}</span>
+            <span className="text-xl font-bold text-white">{formatPrice(Number(order.total), currency, locale)}</span>
           </div>
         </div>
 

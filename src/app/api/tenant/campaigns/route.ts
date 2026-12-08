@@ -10,6 +10,7 @@ import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
 import { cleanSenderName } from '@/lib/notifications/customer-email';
 import { OPT_IN_TAG } from '@/lib/marketing/lifecycle';
+import { pickTopSpenders } from '@/lib/marketing/top-spenders';
 import { listUnsubscribeHeaders, unsubscribeUrl } from '@/lib/marketing/unsubscribe-token';
 import { personalizeCampaignHtml, personalizeCampaignText, type CampaignPersonalization } from '@/lib/marketing/campaign-personalize';
 
@@ -134,9 +135,12 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
+    const bigSpenders = filter === 'big_spenders';
     let query = supabase
       .from('customers')
-      .select('id, name, email, phone, total_orders, total_spent, last_order_at, tags')
+      // count exacto solo para "Grandes compradores": el 20 % se calcula sobre
+      // el público entero, aunque la consulta traiga como mucho 500.
+      .select('id, name, email, phone, total_orders, total_spent, last_order_at, tags', bigSpenders ? { count: 'exact' } : undefined)
       .eq('restaurant_id', tenant.restaurantId)
       .not('email', 'is', null)
       .neq('email', '')
@@ -153,14 +157,18 @@ export async function POST(request: NextRequest) {
     } else if (filter === 'recent') {
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
       query = query.gte('last_order_at', sevenDaysAgo);
-    } else if (filter === 'big_spenders') {
-      query = query.gte('total_spent', 100);
+    } else if (bigSpenders) {
+      // El 20 % que más gastó (mínimo 1), no un monto fijo: "más de 100" en
+      // pesos colombianos era casi todo el mundo.
+      query = query.order('total_spent', { ascending: false });
     }
 
-    const { data: customers, error: custError } = await query.limit(500);
+    const { data: customers, error: custError, count: poolSize } = await query.limit(500);
     if (custError) return NextResponse.json({ error: custError.message }, { status: 500 });
 
-    const recipients = (customers ?? []) as CampaignCustomer[];
+    const recipients = bigSpenders
+      ? pickTopSpenders((customers ?? []) as CampaignCustomer[], poolSize ?? (customers ?? []).length)
+      : ((customers ?? []) as CampaignCustomer[]);
     if (recipients.length === 0) {
       return NextResponse.json({ error: en ? 'No customers who accepted offers match the selected filter. Customers join by checking "Email me offers" when they order.' : 'No hay clientes que hayan aceptado ofertas con ese filtro. Se suman al marcar "Quiero recibir ofertas" al pedir.' }, { status: 400 });
     }

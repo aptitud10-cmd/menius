@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
 import { UUID_RE } from '@/lib/constants';
+import { formatPrice } from '@/lib/utils';
 
 export async function POST(request: NextRequest) {
   try {
@@ -56,10 +57,17 @@ export async function POST(request: NextRequest) {
     // Check minimum order
     const total = Number(order_total) || 0;
     if (promo.min_order && total < Number(promo.min_order)) {
+      // Moneda de la tienda (no "$" fijo: en COP/PEN/etc. el símbolo cambia).
+      const { data: restaurant } = await supabase
+        .from('restaurants')
+        .select('currency')
+        .eq('id', restaurant_id)
+        .maybeSingle();
+      const minFormatted = formatPrice(Number(promo.min_order), restaurant?.currency ?? 'MXN');
       return NextResponse.json({
         error: en
-          ? `Minimum order of $${Number(promo.min_order).toFixed(2)} required to use this code`
-          : `Pedido mínimo de $${Number(promo.min_order).toFixed(2)} para usar este código`,
+          ? `Minimum order of ${minFormatted} required to use this code`
+          : `Pedido mínimo de ${minFormatted} para usar este código`,
       }, { status: 400 });
     }
 

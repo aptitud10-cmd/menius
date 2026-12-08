@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { TrendingUp, DollarSign, ShoppingBag, Loader2, Percent, Clock, XCircle, ArrowUpRight, ArrowDownRight, Flame, Download, FileText } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, formatPrice } from '@/lib/utils';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 import { StorefrontInsights } from '@/components/dashboard/StorefrontInsights';
 import { OwnerHighlights, type OwnerInsights } from '@/components/dashboard/OwnerHighlights';
@@ -56,11 +56,6 @@ const STATUS_COLORS: Record<string, string> = {
   completed: 'bg-green-500',
   cancelled: 'bg-red-500',
 };
-
-function formatMoney(v: number, currency = 'MXN') {
-  const locale = currency === 'USD' ? 'en-US' : currency === 'EUR' ? 'es-ES' : 'es-MX';
-  return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(v);
-}
 
 function formatDayLabel(dateStr: string, locale: 'es' | 'en') {
   const d = new Date(dateStr + 'T12:00:00');
@@ -145,7 +140,8 @@ export default function AnalyticsPage() {
   }
 
   const { currency, summary, comparison, salesByDay, hourlyDistribution, weeklyHeatmap, statusCount, orderTypeCount, topProducts } = data;
-  const fmt = (v: number) => formatMoney(v, currency);
+  // Mismo formato que el resto del panel: sigue al idioma del panel.
+  const fmt = (v: number) => formatPrice(v, currency, locale);
   const maxRevenue = Math.max(...salesByDay.map(d => d.revenue), 1);
   const maxHourly = Math.max(...hourlyDistribution, 1);
   const maxHeatmap = weeklyHeatmap ? Math.max(...weeklyHeatmap.flatMap(r => r), 1) : 1;

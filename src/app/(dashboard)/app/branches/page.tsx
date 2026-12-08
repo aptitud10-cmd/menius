@@ -3,6 +3,7 @@ import { getDashboardContext } from '@/lib/get-dashboard-context';
 import { checkPlanAccess } from '@/lib/plan-access';
 import { PlanUpgradeWall } from '@/components/dashboard/PlanUpgradeWall';
 import BranchesContent from './_content';
+import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
 
 export default async function BranchesPage() {
   const { restaurantId } = await getDashboardContext();
@@ -10,7 +11,8 @@ export default async function BranchesPage() {
   if (!hasAccess) {
     const supabase = await createClient();
     const { data: rest } = await supabase.from('restaurants').select('locale').eq('id', restaurantId).maybeSingle();
-    const locale = rest?.locale === 'en' ? 'en' : 'es';
+    // Idioma del panel (cookie del selector); si no hay, el de la tienda.
+    const locale = await getServerDashboardLocale(rest?.locale);
     return <PlanUpgradeWall requiredPlan="business" locale={locale} featureEs="Sucursales" featureEn="Branches" />;
   }
   return <BranchesContent />;

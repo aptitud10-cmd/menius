@@ -66,7 +66,7 @@ function InlinePriceCell({
   const ref = useRef<HTMLInputElement>(null);
   // Enter and the blur that follows must not save twice.
   const committed = useRef(false);
-  const { t } = useDashboardLocale();
+  const { t, locale } = useDashboardLocale();
 
   useEffect(() => {
     if (editing) {
@@ -118,7 +118,7 @@ function InlinePriceCell({
       )}
       title={t.products_clickEditPrice}
     >
-      {formatPrice(price, currency)}
+      {formatPrice(price, currency, locale)}
     </button>
   );
 }
@@ -303,7 +303,7 @@ export function ProductsManager({
       if (oldPrice !== undefined) {
         setProducts(prev => prev.map(p => (p.id === id ? { ...p, price: oldPrice } : p)));
       }
-      const old = oldPrice !== undefined ? formatPrice(Number(oldPrice), curr) : '';
+      const old = oldPrice !== undefined ? formatPrice(Number(oldPrice), curr, locale) : '';
       toastError(L(
         `No se pudo guardar el precio.${old ? ` Sigue en ${old}.` : ''}`,
         `Couldn’t save the price.${old ? ` It’s still ${old}.` : ''}`,
@@ -986,7 +986,7 @@ function SortableProductRow({
               )}
             </div>
             <p className="text-xs text-gray-400 mt-0.5">
-              {formatPrice(Number(p.price), curr)}
+              {formatPrice(Number(p.price), curr, locale)}
               {modCount > 0 && ` · ${modCount} ${t.products_groups}`}
               {!p.is_active && ` · ${t.products_hiddenStatus}`}
             </p>

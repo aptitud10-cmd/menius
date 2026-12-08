@@ -2,7 +2,11 @@ import Link from "next/link";
 import CrispChat from "@/components/CrispChat";
 import { getDashboardContext } from "@/lib/get-dashboard-context";
 import { getEffectivePlanId } from "@/lib/auth/check-plan";
-import { getServerDashboardLocale } from "@/lib/dashboard-locale-server";
+import type { Metadata } from "next";
+import {
+  getServerDashboardLocale,
+  getMetadataDashboardLocale,
+} from "@/lib/dashboard-locale-server";
 import { DashboardNav } from "@/components/dashboard/DashboardNav";
 import { DashboardLocaleProvider } from "@/hooks/use-dashboard-locale";
 import { AIChatWidget } from "@/components/dashboard/AIChatWidget";
@@ -22,6 +26,13 @@ import { DashToastProvider } from "@/components/dashboard/DashToast";
 import { RestaurantSwitcher } from "@/components/dashboard/RestaurantSwitcher";
 import { PanelTabletBar } from "@/components/dashboard/PanelTabletBar";
 import { redirect } from "next/navigation";
+
+// Título de la pestaña en el idioma del panel (las páginas sin título propio
+// lo heredan: "Panel | MENIUS" / "Dashboard | MENIUS").
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getMetadataDashboardLocale();
+  return { title: locale === "en" ? "Dashboard" : "Panel" };
+}
 
 export default async function DashboardLayout({
   children,
@@ -120,7 +131,7 @@ export default async function DashboardLayout({
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] font-semibold text-gray-800 truncate">
-                    {profile?.full_name || "Sin nombre"}
+                    {profile?.full_name || (defaultLocale === "en" ? "No name" : "Sin nombre")}
                   </p>
                   <p className="text-[11px] text-gray-400 truncate">
                     {userEmail}

@@ -1,3 +1,4 @@
+import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
 import { getDashboardContext } from '@/lib/get-dashboard-context';
 import { MarketingHub } from '@/components/dashboard/MarketingHub';
 import { checkPlanAccess } from '@/lib/plan-access';
@@ -9,7 +10,7 @@ export default async function MarketingPage() {
   const hasAccess = await checkPlanAccess('pro');
   if (!hasAccess) {
     const { data: rest } = await supabase.from('restaurants').select('locale').eq('id', restaurantId).maybeSingle();
-    const locale = rest?.locale === 'en' ? 'en' : 'es';
+    const locale = await getServerDashboardLocale(rest?.locale);
     return <PlanUpgradeWall requiredPlan="pro" locale={locale} featureEs="Marketing y Campañas" featureEn="Marketing & Campaigns" />;
   }
 

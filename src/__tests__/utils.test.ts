@@ -22,6 +22,25 @@ describe('formatPrice', () => {
     const result = formatPrice(99999.99, 'USD');
     expect(result).toContain('99,999.99');
   });
+
+  // Panel del dueño: el formato sigue al idioma del panel, no a la moneda.
+  it('panel in English formats euros the English way', () => {
+    expect(formatPrice(284.5, 'EUR', 'en')).toBe('€284.50');
+  });
+
+  it('panel in English uses the short symbol (no "MX$")', () => {
+    expect(formatPrice(1250, 'MXN', 'en')).toBe('$1,250.00');
+  });
+
+  it('panel in Spanish keeps the format of the currency', () => {
+    expect(formatPrice(284.5, 'EUR', 'es')).toBe(formatPrice(284.5, 'EUR'));
+    expect(formatPrice(284.5, 'EUR', 'es')).toContain('284,50');
+  });
+
+  it('without locale (store, emails, tickets) nothing changes', () => {
+    expect(formatPrice(284.5, 'EUR')).toContain('284,50');
+    expect(formatPrice(12.99, 'USD')).toBe('$12.99');
+  });
 });
 
 describe('slugify', () => {
@@ -54,6 +73,12 @@ describe('timeAgo', () => {
   it('returns "Ahora" for recent dates', () => {
     const now = new Date().toISOString();
     expect(timeAgo(now)).toBe('Ahora');
+  });
+
+  it('returns "Now" when the panel is in English', () => {
+    const now = new Date().toISOString();
+    expect(timeAgo(now, 'en')).toBe('Now');
+    expect(timeAgo(now, 'es')).toBe('Ahora');
   });
 
   it('returns minutes for recent past', () => {

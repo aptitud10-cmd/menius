@@ -4,6 +4,7 @@ import { checkPlanAccess } from '@/lib/plan-access';
 import { PlanUpgradeWall } from '@/components/dashboard/PlanUpgradeWall';
 import { resolveTimezone } from '@/lib/date-utils';
 import PromotionsContent from './_content';
+import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
 
 export default async function PromotionsPage() {
   const { restaurantId } = await getDashboardContext();
@@ -11,7 +12,8 @@ export default async function PromotionsPage() {
   const supabase = await createClient();
   if (!hasAccess) {
     const { data: rest } = await supabase.from('restaurants').select('locale').eq('id', restaurantId).maybeSingle();
-    const locale = rest?.locale === 'en' ? 'en' : 'es';
+    // Idioma del panel (cookie del selector); si no hay, el de la tienda.
+    const locale = await getServerDashboardLocale(rest?.locale);
     return <PlanUpgradeWall requiredPlan="pro" locale={locale} featureEs="Promociones y Cupones" featureEn="Promotions & Coupons" />;
   }
   // Moneda y zona horaria del restaurante: montos y vencimientos se muestran

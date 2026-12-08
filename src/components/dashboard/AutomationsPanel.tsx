@@ -191,7 +191,7 @@ export function AutomationsPanel({ notificationsEnabled }: Props) {
           <Stat
             label={c.returned}
             value={String(status.last30.returnedOrders)}
-            sub={c.returnedSub(formatPrice(status.last30.returnedRevenue, status.currency))}
+            sub={c.returnedSub(formatPrice(status.last30.returnedRevenue, status.currency, locale))}
             accent
           />
         </div>

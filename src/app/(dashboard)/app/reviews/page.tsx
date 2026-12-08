@@ -1,3 +1,4 @@
+import { getServerDashboardLocale } from "@/lib/dashboard-locale-server";
 import { getDashboardContext } from "@/lib/get-dashboard-context";
 import { ReviewsManager } from "@/components/dashboard/ReviewsManager";
 import { checkPlanAccess } from "@/lib/plan-access";
@@ -13,7 +14,7 @@ export default async function ReviewsPage() {
       .select("locale")
       .eq("id", restaurantId)
       .maybeSingle();
-    const locale = rest?.locale === "en" ? "en" : "es";
+    const locale = await getServerDashboardLocale(rest?.locale);
     return (
       <PlanUpgradeWall
         requiredPlan="pro"

@@ -276,7 +276,7 @@ export function DashboardHome({ restaurant, lowStockProducts, stats, recentOrder
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KPICard
           label={t.home_salesToday}
-          value={formatPrice(stats.salesToday, restaurant.currency)}
+          value={formatPrice(stats.salesToday, restaurant.currency, locale)}
           icon={TrendingUp}
           color="text-emerald-500"
           bg="bg-emerald-500/10"
@@ -294,7 +294,7 @@ export function DashboardHome({ restaurant, lowStockProducts, stats, recentOrder
         />
         <KPICard
           label={t.home_avgTicket}
-          value={formatPrice(stats.avgOrderToday, restaurant.currency)}
+          value={formatPrice(stats.avgOrderToday, restaurant.currency, locale)}
           icon={DollarSign}
           color="text-indigo-500"
           bg="bg-indigo-500/10"
@@ -390,14 +390,14 @@ export function DashboardHome({ restaurant, lowStockProducts, stats, recentOrder
                   <div className="flex items-center gap-3 min-w-0">
                     <div>
                       <p className="text-sm font-medium text-gray-700 truncate">{order.customer_name || t.home_noName}</p>
-                      <p className="text-xs text-gray-500">{order.order_number} · {timeAgo(order.created_at)}</p>
+                      <p className="text-xs text-gray-500">{order.order_number} · {timeAgo(order.created_at, locale)}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
                     <span className={cn('px-2.5 py-0.5 rounded-full text-xs font-medium', RECENT_STATUS_STYLE[order.status] ?? 'bg-gray-100 text-gray-600')}>
                       {statusCfg?.label ?? order.status}
                     </span>
-                    <span className="font-semibold text-sm text-gray-900">{formatPrice(Number(order.total), restaurant.currency)}</span>
+                    <span className="font-semibold text-sm text-gray-900">{formatPrice(Number(order.total), restaurant.currency, locale)}</span>
                   </div>
                 </div>
               );
@@ -467,7 +467,7 @@ function currencySymbol(currency: string): string {
 }
 
 function RevenueGoal({ salesToday, currency, restaurantId }: { salesToday: number; currency: string; restaurantId: string }) {
-  const { t } = useDashboardLocale();
+  const { t, locale } = useDashboardLocale();
   const storageKey = `menius-daily-goal-${restaurantId}`;
   const [goal, setGoal] = useState(() => {
     if (typeof window === 'undefined') return 0;
@@ -519,8 +519,8 @@ function RevenueGoal({ salesToday, currency, restaurantId }: { salesToday: numbe
         ) : goal > 0 ? (
           <div className="flex items-center gap-2">
             <span className={cn('text-sm font-bold', reached ? 'text-emerald-600' : 'text-gray-900')}>
-              {formatPrice(salesToday, currency)}
-              <span className="text-gray-400 font-normal"> / {formatPrice(goal, currency)}</span>
+              {formatPrice(salesToday, currency, locale)}
+              <span className="text-gray-400 font-normal"> / {formatPrice(goal, currency, locale)}</span>
             </span>
             <button onClick={() => { setEditing(true); setInput(String(goal)); }} className="text-[11px] text-gray-400 hover:text-gray-600">✎</button>
           </div>
@@ -650,7 +650,7 @@ function QuickLink({ href, label, icon: Icon }: { href: string; label: string; i
 /* ─── Analytics Section ─── */
 
 function AnalyticsSection({ analytics, currency }: { analytics: AnalyticsData; currency: string }) {
-  const { t } = useDashboardLocale();
+  const { t, locale } = useDashboardLocale();
   const [chartMode, setChartMode] = useState<'revenue' | 'orders'>('revenue');
   const { chartData, hourlyData, topProducts, orderTypeCounts } = analytics;
 
@@ -682,7 +682,7 @@ function AnalyticsSection({ analytics, currency }: { analytics: AnalyticsData; c
           <div className="flex items-center justify-between mb-1">
             <div>
               <p className="text-2xl font-bold text-gray-900 tracking-tight">
-                {chartMode === 'revenue' ? formatPrice(totalWeekRevenue, currency) : totalWeekOrders}
+                {chartMode === 'revenue' ? formatPrice(totalWeekRevenue, currency, locale) : totalWeekOrders}
               </p>
               <p className="text-xs text-gray-500 mt-0.5">
                 {chartMode === 'revenue' ? t.analytics_revenue7d : t.analytics_orders7d}
@@ -711,7 +711,7 @@ function AnalyticsSection({ analytics, currency }: { analytics: AnalyticsData; c
           </div>
 
           {/* Bar chart */}
-          <div className="mt-4 flex gap-1.5 sm:gap-2 h-40">
+          <div className="mt-4 flex gap-1.5 sm:gap-2 h-48 sm:h-40">
             {chartData.map((d, i) => {
               const val = chartMode === 'revenue' ? d.revenue : d.orders;
               const pct = maxVal > 0 ? (val / maxVal) * 100 : 0;
@@ -725,7 +725,7 @@ function AnalyticsSection({ analytics, currency }: { analytics: AnalyticsData; c
                       widens the column (a long price used to push the last bar out at 375). */}
                   <div className="relative flex-1 pt-5">
                     <span className="absolute top-0 left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] font-medium text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                      {chartMode === 'revenue' ? formatPrice(val, currency) : val}
+                      {chartMode === 'revenue' ? formatPrice(val, currency, locale) : val}
                     </span>
                     <div className="h-full flex items-end">
                       <div

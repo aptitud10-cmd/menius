@@ -6,6 +6,7 @@ import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 import { useToast } from '@/components/dashboard/DashToast';
 import { cn } from '@/lib/utils';
 import { addDaysToDateString } from '@/lib/date-utils';
+import { revalidateReservationSettings } from '@/lib/actions/reservations';
 import {
   MAX_PARTY_SIZE_LIMIT,
   RESERVATION_DAY_KEYS,
@@ -239,6 +240,9 @@ export function ReservationsManager({ restaurantId, initialReservations, setting
       toastError(msg);
       return;
     }
+    // El menú público es ISR (5 min): refrescarlo para que el cambio se vea ya.
+    // No bloquea ni falla el guardado (la acción no lanza).
+    void revalidateReservationSettings().catch(() => {});
     setSavedForm(form);
     setShowSettings(false);
     toastSuccess(isEs ? 'Ajustes de reservaciones guardados' : 'Reservation settings saved');

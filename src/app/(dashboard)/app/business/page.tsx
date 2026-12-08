@@ -3,11 +3,13 @@ import { BusinessOverview } from '@/components/dashboard/BusinessOverview';
 import { getStartOfDayUTC } from '@/lib/date-utils';
 import { isReceivedOrder, isSale, SALE_FIELDS } from '@/lib/sales';
 import { checkPlanAccess } from '@/lib/plan-access';
-import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
+import { getServerDashboardLocale, getMetadataDashboardLocale } from '@/lib/dashboard-locale-server';
+import type { Metadata } from 'next';
 
-export const metadata = {
-  title: 'Business Overview — MENIUS',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getMetadataDashboardLocale();
+  return { title: locale === 'en' ? 'Business overview' : 'Resumen del negocio' };
+}
 
 export default async function BusinessPage() {
   const { supabase, userId, restaurantId } = await getDashboardContext();

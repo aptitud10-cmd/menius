@@ -29,13 +29,13 @@ interface Props {
   canAddBranches?: boolean;
 }
 
-function fmt(amount: number, currency: string) {
+function fmt(amount: number, currency: string, locale: 'es' | 'en') {
   try {
     // Deriva el locale de la moneda (USD→en-US, MXN→es-MX, etc.), consistente
     // con el resto del dashboard (formatPrice). Antes fijaba 'es-MX' y mostraba
     // "USD 1,234" en negocios en dólares.
     // Revenue sin decimales ("$1,234", no "$1,234.00") como el resto del overview.
-    return formatCurrencyByCode(amount, currency, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    return formatCurrencyByCode(amount, currency, { minimumFractionDigits: 0, maximumFractionDigits: 0, uiLocale: locale });
   } catch {
     return `$${amount.toFixed(0)}`;
   }
@@ -81,7 +81,7 @@ export function BusinessOverview({ branches, currentRestaurantId, locale, canAdd
           </div>
           <div>
             <p className="text-xs text-gray-500 font-medium">{isEn ? "Today's Revenue" : 'Ingresos Hoy'}</p>
-            <p className="text-xl font-bold text-gray-900">{fmt(totalRevenue, branches[0]?.currency ?? 'MXN')}</p>
+            <p className="text-xl font-bold text-gray-900">{fmt(totalRevenue, branches[0]?.currency ?? 'MXN', locale)}</p>
           </div>
         </div>
 
@@ -169,7 +169,7 @@ export function BusinessOverview({ branches, currentRestaurantId, locale, canAdd
                   <p className="text-[10px] text-amber-600 font-medium leading-tight">{isEn ? 'Active' : 'Activas'}</p>
                 </div>
                 <div className="bg-emerald-50 rounded-xl p-2.5 text-center">
-                  <p className="text-[13px] font-bold text-emerald-700 tabular-nums">{fmt(branch.todayRevenue, branch.currency)}</p>
+                  <p className="text-[13px] font-bold text-emerald-700 tabular-nums">{fmt(branch.todayRevenue, branch.currency, locale)}</p>
                   <p className="text-[10px] text-emerald-600 font-medium leading-tight">{isEn ? 'Revenue' : 'Ingresos'}</p>
                 </div>
               </div>

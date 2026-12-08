@@ -42,12 +42,12 @@ export function OrderNotifier(props: OrderNotifierProps) {
 }
 
 function OrderNotifierInner({ restaurantId, currency }: OrderNotifierProps) {
-  const { t } = useDashboardLocale();
+  const { t, locale } = useDashboardLocale();
   const {
     hasPermission,
     requestPermission,
     notifyNewOrder,
-  } = useNotifications({ defaultTitle: 'MENIUS Dashboard' });
+  } = useNotifications({ defaultTitle: locale === 'en' ? 'Dashboard | MENIUS' : 'Panel | MENIUS' });
 
   const [toasts, setToasts] = useState<OrderToast[]>([]);
   const [showPermBanner, setShowPermBanner] = useState(false);
@@ -77,7 +77,7 @@ function OrderNotifierInner({ restaurantId, currency }: OrderNotifierProps) {
     if (knownIdsRef.current.has(order.id)) return;
     knownIdsRef.current.add(order.id);
 
-    const total = formatPrice(Number(order.total || 0), currency);
+    const total = formatPrice(Number(order.total || 0), currency, locale);
     notifyNewOrder(order.order_number || '?', total);
 
     setToasts((prev) => [
@@ -208,8 +208,9 @@ function OrderNotifierInner({ restaurantId, currency }: OrderNotifierProps) {
     // Banner y avisos en una sola pila: antes iban los dos fijos en la misma esquina
     // y un pedido nuevo tapaba el banner. Safe area: instalado como app en iPhone
     // (viewport-fit=cover + barra translúcida) top-4 quedaba bajo el notch; en
-    // desktop y Android el inset es 0 y queda en 1rem como antes.
-    <div className="fixed top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-80 flex flex-col gap-2 max-w-sm pointer-events-none">
+    // desktop y Android el inset es 0 y queda en 1rem como antes. En celular va de
+    // borde a borde con el mismo margen a cada lado; desde sm: arriba a la derecha.
+    <div className="fixed top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] left-[max(1rem,env(safe-area-inset-left))] sm:left-auto sm:max-w-sm z-80 flex flex-col gap-2 pointer-events-none">
       {/* Notification permission banner */}
       {showPermBanner && !hasPermission && (
         <div className="pointer-events-auto animate-in slide-in-from-right">

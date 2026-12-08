@@ -5,6 +5,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTenant } from "@/lib/auth/get-tenant";
 import { createLogger } from "@/lib/logger";
 import { revalidatePublicMenuForRestaurant } from "@/lib/revalidate-public-menu";
+import { afterResponse } from "@/lib/server/after-response";
+import { sendReviewReplyEmail } from "@/lib/notifications/review-reply-email";
 
 const logger = createLogger("api:reviews");
 
@@ -32,17 +34,51 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = await createClient();
+    const response = owner_response.trim();
 
-    const { error } = await supabase
+    // El email al cliente sale solo con la PRIMERA respuesta, no en cada
+    // edición. Update condicional (sin respuesta previa) = reclamo atómico:
+    // un doble clic no manda dos emails.
+    const { data: first, error: firstErr } = await supabase
       .from("reviews")
-      .update({ owner_response: owner_response.trim() })
+      .update({ owner_response: response })
       .eq("id", id)
-      .eq("restaurant_id", tenant.restaurantId);
+      .eq("restaurant_id", tenant.restaurantId)
+      .or('owner_response.is.null,owner_response.eq.""')
+      .select("order_id, rating, comment")
+      .maybeSingle();
 
-    if (error)
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    if (firstErr)
+      return NextResponse.json({ error: firstErr.message }, { status: 500 });
+
+    if (!first) {
+      // Ya tenía respuesta: es una edición.
+      const { error } = await supabase
+        .from("reviews")
+        .update({ owner_response: response })
+        .eq("id", id)
+        .eq("restaurant_id", tenant.restaurantId);
+      if (error)
+        return NextResponse.json({ error: error.message }, { status: 500 });
+    }
     // La respuesta se publica en el menú debajo de la reseña: refrescar el ISR.
     await revalidatePublicMenuForRestaurant(supabase, tenant.restaurantId);
+
+    // Avisar al cliente (email del pedido de la reseña). Después de responder:
+    // nunca bloquea ni rompe el guardado (sendReviewReplyEmail no lanza).
+    if (first?.order_id && response) {
+      const orderId = String(first.order_id);
+      afterResponse(() =>
+        sendReviewReplyEmail({
+          orderId,
+          restaurantId: tenant.restaurantId,
+          reviewId: String(id),
+          rating: Number(first.rating) || 0,
+          comment: String(first.comment ?? ""),
+          response,
+        }),
+      );
+    }
     return NextResponse.json({ success: true });
   } catch (err) {
     logger.error("reviews POST error", {

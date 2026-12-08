@@ -3,6 +3,7 @@ import { Maximize2 } from 'lucide-react';
 import { getDashboardContext } from '@/lib/get-dashboard-context';
 import { OrdersBoard } from '@/components/orders/OrdersBoard';
 import { getDashboardTranslations } from '@/lib/dashboard-translations';
+import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
 
 export default async function OrdersPage() {
   const { supabase, restaurantId } = await getDashboardContext();
@@ -37,7 +38,8 @@ export default async function OrdersPage() {
     items: o.order_items ?? [],
   }));
 
-  const locale = (restaurant?.locale === 'en' ? 'en' : 'es') as 'es' | 'en';
+  // Idioma del panel (cookie del selector); si no hay, el de la tienda.
+  const locale = await getServerDashboardLocale(restaurant?.locale);
   const t = getDashboardTranslations(locale);
 
   return (

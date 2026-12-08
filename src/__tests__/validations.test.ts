@@ -223,3 +223,32 @@ describe('campaignSchema.recipient_filter', () => {
     expect(campaignSchema.safeParse({ ...base, recipient_filter: 'everyone' }).success).toBe(false);
   });
 });
+
+describe('big_spenders: el 20 % que más gastó (no un monto fijo)', () => {
+  it('cuenta el 20 % del público, mínimo 1', async () => {
+    const { topSpendersCount } = await import('@/lib/marketing/top-spenders');
+    expect(topSpendersCount(0)).toBe(0);
+    expect(topSpendersCount(1)).toBe(1);
+    expect(topSpendersCount(4)).toBe(1);
+    expect(topSpendersCount(10)).toBe(2);
+    expect(topSpendersCount(1000)).toBe(200);
+  });
+
+  it('elige a los que más gastaron sin importar la moneda', async () => {
+    const { pickTopSpenders } = await import('@/lib/marketing/top-spenders');
+    // Pesos colombianos: con el corte viejo (>100) entraban los 10.
+    const cop = Array.from({ length: 10 }, (_, i) => ({ id: `c${i}`, total_spent: (i + 1) * 25_000 }));
+    expect(pickTopSpenders(cop).map((c) => c.id)).toEqual(['c9', 'c8']);
+  });
+
+  it('usa el tamaño total del público aunque la consulta venga con límite', async () => {
+    const { pickTopSpenders } = await import('@/lib/marketing/top-spenders');
+    const top = Array.from({ length: 5 }, (_, i) => ({ id: `c${i}`, total_spent: 500 - i }));
+    expect(pickTopSpenders(top, 15)).toHaveLength(3);
+  });
+
+  it('quien no gastó nada no entra', async () => {
+    const { pickTopSpenders } = await import('@/lib/marketing/top-spenders');
+    expect(pickTopSpenders([{ id: 'a', total_spent: 0 }, { id: 'b', total_spent: null }])).toEqual([]);
+  });
+});

@@ -6,8 +6,13 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function formatPrice(price: number, currency = 'MXN'): string {
-  return formatCurrencyByCode(price, currency);
+/**
+ * Precio formateado. Sin `uiLocale` (tienda, emails, tickets) el formato sigue a
+ * la moneda, como siempre. El panel del dueño pasa su idioma: en inglés el
+ * número va en formato inglés ("€284.50"); en español queda el de siempre.
+ */
+export function formatPrice(price: number, currency = 'MXN', uiLocale?: 'es' | 'en'): string {
+  return formatCurrencyByCode(price, currency, uiLocale ? { uiLocale } : undefined);
 }
 
 export function slugify(text: string): string {
@@ -19,12 +24,13 @@ export function slugify(text: string): string {
     .replace(/(^-|-$)/g, '');
 }
 
-export function timeAgo(dateStr: string): string {
+/** Tiempo relativo corto ("5m", "2h"). El panel pasa su idioma; por defecto español. */
+export function timeAgo(dateStr: string, locale: 'es' | 'en' = 'es'): string {
   const now = new Date();
   const date = new Date(dateStr);
   const diffMs = now.getTime() - date.getTime();
   const diffMins = Math.floor(diffMs / 60000);
-  if (diffMins < 1) return 'Ahora';
+  if (diffMins < 1) return locale === 'en' ? 'Now' : 'Ahora';
   if (diffMins < 60) return `${diffMins}m`;
   const diffHours = Math.floor(diffMins / 60);
   if (diffHours < 24) return `${diffHours}h`;

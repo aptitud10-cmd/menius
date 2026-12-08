@@ -158,14 +158,14 @@ export function CustomersManager({ currency }: Props) {
           <div className="flex items-center gap-2 text-gray-500 text-xs mb-1">
             <TrendingUp className="w-3.5 h-3.5" /> {t.customers_avgSpend}
           </div>
-          <p className="text-xl font-bold text-gray-900">{formatPrice(avgSpend, currency)}</p>
+          <p className="text-xl font-bold text-gray-900">{formatPrice(avgSpend, currency, locale)}</p>
         </div>
         <div className="bg-gray-50 border border-gray-200 rounded-xl p-4">
           <div className="flex items-center gap-2 text-gray-500 text-xs mb-1">
             <TrendingUp className="w-3.5 h-3.5" /> {t.customers_topCustomer}
           </div>
           <p className="text-sm font-semibold text-gray-900 truncate">{topSpender?.name || '—'}</p>
-          <p className="text-xs text-gray-500">{topSpender ? formatPrice(topSpender.total_spent, currency) : ''}</p>
+          <p className="text-xs text-gray-500">{topSpender ? formatPrice(topSpender.total_spent, currency, locale) : ''}</p>
         </div>
         <div className="bg-gray-50 border border-gray-200 rounded-xl p-4">
           <div className="flex items-center gap-2 text-gray-500 text-xs mb-1">
@@ -338,7 +338,7 @@ export function CustomersManager({ currency }: Props) {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-right text-gray-900">{c.total_orders}</td>
-                    <td className="px-4 py-3 text-right text-emerald-400 font-medium">{formatPrice(c.total_spent, currency)}</td>
+                    <td className="px-4 py-3 text-right text-emerald-400 font-medium">{formatPrice(c.total_spent, currency, locale)}</td>
                     <td className="px-4 py-3 text-right text-gray-500 text-xs hidden sm:table-cell">{formatDate(c.last_order_at)}</td>
                     <td className="px-4 py-3 text-right hidden lg:table-cell">
                       <div className="flex flex-wrap gap-1 justify-end">
@@ -431,13 +431,13 @@ export function CustomersManager({ currency }: Props) {
             </div>
             <div>
               <p className="text-[10px] text-gray-600 uppercase tracking-wider mb-1">{t.customers_totalSpent}</p>
-              <p className="text-emerald-600 font-semibold">{formatPrice(selected.total_spent, currency)}</p>
+              <p className="text-emerald-600 font-semibold">{formatPrice(selected.total_spent, currency, locale)}</p>
             </div>
             <div>
               <p className="text-[10px] text-gray-600 uppercase tracking-wider mb-1">{t.customers_avgTicket}</p>
               <p className="text-gray-900 font-semibold">
                 {selected.total_orders > 0
-                  ? formatPrice(selected.total_spent / selected.total_orders, currency)
+                  ? formatPrice(selected.total_spent / selected.total_orders, currency, locale)
                   : '—'}
               </p>
             </div>
