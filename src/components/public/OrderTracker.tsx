@@ -662,9 +662,13 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     ? kitchenStartMs + Number(o.estimated_ready_minutes) * 60_000 : null;
   // Pickup: el mostrador casi nunca toca "Listo" a tiempo (lo toca al entregar, junto con
   // Recogido). Cumplido el tiempo que prometió al aceptar, el seguimiento pasa solo a
-  // "ya debería estar listo"; si tocan Listo antes, manda el toque real.
-  const pickupDue = isPickup && isActive && readyMs != null && ['confirmed', 'preparing', 'almost_ready'].includes(o.status) && now >= readyMs;
-  const kitchenLate = !pickupDue && readyMs != null && ['confirmed', 'preparing'].includes(o.status) && now - readyMs > 3 * 60_000;
+  // "ya debería estar listo"; si tocan Listo antes, manda el toque real. Cambia al FINAL de
+  // la franja que se le prometió ("Listo entre 7:40 y 7:50" → a las 7:50), no antes.
+  // En el Counter no cambia nada: el pedido se cierra cuando tocan Recogido.
+  const pickupDueMs = readyMs != null ? win5(readyMs) + 600_000 : null;
+  const pickupDue = isPickup && isActive && pickupDueMs != null && ['confirmed', 'preparing', 'almost_ready'].includes(o.status) && now >= pickupDueMs;
+  // Pickup nunca muestra "con demora": que nadie toque Listo no quiere decir que esté atrasado.
+  const kitchenLate = !isPickup && readyMs != null && ['confirmed', 'preparing'].includes(o.status) && now - readyMs > 3 * 60_000;
 
   // Delivery: cuándo LLEGA (cocina + viaje en bici, mismo cálculo del checkout).
   const dLat = Number(o.delivery_lat), dLng = Number(o.delivery_lng);
@@ -776,7 +780,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
         isDineIn ? (en ? "We'll update this as soon as the kitchen accepts it." : 'Te avisamos aquí en cuanto la cocina lo acepte.') : (en ? `We'll update this as soon as ${R} accepts it.` : `Te avisamos aquí en cuanto ${R} lo acepte.`)];
     }
     if (pickupDue) {
-      const due = readyMs != null ? fmtClock(readyMs) : '';
+      const due = pickupDueMs != null ? fmtClock(pickupDueMs) : '';
       return [en ? 'Should be ready' : 'Ya debería estar listo',
         `${en ? `They timed it for ${endDot(due)} Head to the counter and give your name.` : `Lo calcularon para las ${endDot(due)} Pasa al mostrador y da tu nombre.`}${cashDue ? (en ? ` You pay ${amount} in cash.` : ` Pagas ${amount} en efectivo.`) : paidOnline ? (en ? ' Already paid.' : ' Ya está pagado.') : ''}`];
     }
@@ -880,9 +884,9 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       return { code: true, lbl: en ? 'When you arrive, show this' : 'Al llegar, muestra esto', val: `#${shortNum}${customerFirst ? ` · ${customerFirst}` : ''}`,
         ctx: Number.isFinite(since) ? (en ? `Waiting for you since ${fmtClock(since)}` : `Te espera desde las ${fmtClock(since)}`) : '' };
     }
-    if (pickupDue && readyMs != null) {
+    if (pickupDue && pickupDueMs != null) {
       return { code: true, lbl: en ? 'When you arrive, show this' : 'Al llegar, muestra esto', val: `#${shortNum}${customerFirst ? ` · ${customerFirst}` : ''}`,
-        ctx: en ? `Timed to be ready at ${fmtClock(readyMs)}` : `Calculado para estar listo a las ${fmtClock(readyMs)}` };
+        ctx: en ? `Timed to be ready at ${fmtClock(pickupDueMs)}` : `Calculado para estar listo a las ${fmtClock(pickupDueMs)}` };
     }
     if (isDelivery) {
       if (onTheWay && arrivalMs != null) {
@@ -954,7 +958,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
           { key: 'sent', label: en ? `Sent to ${R}` : `Enviado a ${R}`, at: createdMs },
           { key: 'accepted', label: en ? 'Accepted and in the kitchen' : 'Aceptado y en la cocina', at: acceptedMs },
           pickupDue
-            ? { key: 'ready', label: en ? 'Should be at the counter' : 'Debería estar en el mostrador', at: readyMs ?? NaN }
+            ? { key: 'ready', label: en ? 'Should be at the counter' : 'Debería estar en el mostrador', at: pickupDueMs ?? NaN }
             : { key: 'ready', label: en ? 'Ready at the counter' : 'Listo en el mostrador', at: readyAtMs },
         ];
   // Índice del paso en curso; los anteriores están hechos. 99 = todos hechos.
@@ -1041,7 +1045,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       en={en}
       acceptedAt={Number.isFinite(acceptedMs) ? hm(acceptedMs) : undefined}
       readyAt={Number.isFinite(readyAtMs) ? hm(readyAtMs) : undefined}
-      dueAt={pickupDue && readyMs != null ? hm(readyMs) : undefined}
+      dueAt={pickupDue && pickupDueMs != null ? hm(pickupDueMs) : undefined}
       // Pickup dado por retirado solo (pickup_done): no hubo toque real, el sello va sin hora.
       pickedAt={isPickup && isComplete && !pickupDone && Number.isFinite(closedMs) ? hm(closedMs) : undefined}
       driverName={driverName}
@@ -1135,7 +1139,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
         if (isDelivery) return { text: en ? 'Bagged' : 'Embolsado', sub: Number.isFinite(readyAtMs) ? hm(readyAtMs) : undefined, variant: 'red' };
         return { text: en ? 'Order up' : 'Listo', sub: Number.isFinite(readyAtMs) ? hm(readyAtMs) : undefined, variant: 'solid', big: true };
       }
-      if (pickupDue) return { text: en ? 'Up about' : 'Listo aprox.', sub: readyMs != null ? hm(readyMs) : undefined, variant: 'solid' };
+      if (pickupDue) return { text: en ? 'Up about' : 'Listo aprox.', sub: pickupDueMs != null ? hm(pickupDueMs) : undefined, variant: 'solid' };
       if (almost) return { text: isDineIn ? (en ? 'Almost ready' : 'Casi listo') : boxingCopy(en, isPickup, R).stamp, variant: 'red' };
       return { text: en ? 'On the line' : 'En la cocina', sub: Number.isFinite(acceptedMs) ? hm(acceptedMs) : undefined, variant: 'red' };
     })();

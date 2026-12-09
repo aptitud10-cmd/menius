@@ -61,8 +61,8 @@ function mock(state: string, type: string, order?: string) {
     preparing: {},
     late: { prepared_at: ago(22) },
     ready: { status: 'ready', updated_at: ago(1) },
-    // Pickup: se cumplieron los 15 min que cargó el Counter y nadie tocó "Listo".
-    due: { prepared_at: ago(15.5), created_at: ago(16.5) },
+    // Pickup: pasó la franja prometida (15 min que cargó el Counter) y nadie tocó "Listo".
+    due: { prepared_at: ago(21.5), created_at: ago(22.5) },
     on_the_way: { status: 'out_for_delivery', driver_name: 'Carlos', driver_phone: '+17185550100', driver_assigned_at: ago(6), driver_picked_up_at: ago(5), driver_lat: 40.7570, driver_lng: -73.8700, driver_updated_at: ago(0.1) },
     at_door: { status: 'out_for_delivery', driver_name: 'Carlos', driver_picked_up_at: ago(9), driver_at_door_at: ago(0.5), driver_lat: 40.7489, driver_lng: -73.8606 },
     delivered: { status: 'delivered', driver_name: 'Carlos', driver_picked_up_at: ago(8), driver_at_door_at: ago(5), driver_delivered_at: ago(4), updated_at: ago(4) },
@@ -105,7 +105,7 @@ const SEQS: Record<string, Step[]> = {
   ],
   pickup: [
     { s: 'preparing', ms: 6000, es: 'En cocina · el Counter aceptó (15 min)', en: 'In the kitchen · Counter accepted (15 min)' },
-    { s: 'due', ms: 9000, es: 'Pasaron los 15 min · nadie tocó Listo', en: '15 min went by · nobody tapped Ready' },
+    { s: 'due', ms: 9000, es: 'Pasó la franja prometida · nadie tocó Listo', en: 'Promised window passed · nobody tapped Ready' },
     { s: 'picked_up', ms: 0, es: 'El Counter toca Recogido al entregar', en: 'Counter taps Picked up at handoff' },
   ],
 };
