@@ -31,6 +31,44 @@ describe('dishCategory (nombre del plato → categoría)', () => {
   });
 });
 
+describe('dishCategory con la categoría del menú (nombres reales de Buccaneer)', () => {
+  it.each([
+    // el nombre no dice nada → manda la categoría
+    ['Lumberjack', 'Buttermilk Pancakes', 'pancakes'],
+    ['Chicken Marsala', 'Sautéed Specialties', 'sauteed'],
+    ['Piña Colada', 'Specialty Drinks', 'soda'],
+    ['Corona', 'Beer Selection', 'soda'],
+    ['Merlot', 'Wine Selection', 'soda'],
+    ['Shirley Temple', 'Coffee, Tea & Soft Drinks', 'soda'],
+    ['Alpine Chicken', 'Chicken Breast Sandwiches', 'cold-sandwiches'],
+    // el nombre manda aunque haya categoría
+    ['Two Eggs with Meat', 'Farm Fresh Eggs', 'eggs'],
+    ['Fried Chicken N\' Waffle', 'Belgian Waffles', 'pancakes'],
+    ['Roast Beef & Swiss Club', 'Triple Decker Clubs', 'hot-sandwiches'],
+    ['Egg Cream', 'From the Fountain', 'shakes'],
+    ['Grilled American Cheese', 'Classic Cheese Sandwiches', 'hot-sandwiches'],
+    ['Grilled Swiss with Tomatoes', 'Classic Cheese Sandwiches', 'hot-sandwiches'],
+    ['Hand-Rolled Water Bagel', 'Hand Rolled Water Bagels', 'cold-sandwiches'],
+    // ni nombre ni categoría → caja genérica
+    ['Roast Young Turkey', 'Entrees', 'other'],
+    ['Lumberjack', null, 'other'],
+  ])('%s (%s) → %s', (name, category, cat) => {
+    expect(dishCategory(name, category)).toBe(cat);
+  });
+
+  it('el Lumberjack de la prueba de Pedro cocina en la plancha y lleva pancakes en la caja', () => {
+    const p = planScene([{ name: 'Lumberjack', qty: 1, category: 'Buttermilk Pancakes' }]);
+    expect(p.stations).toEqual(['griddle']);
+    expect(p.primary).toBe('griddle');
+    expect(p.bagged).toEqual([{ pack: 'clam', fill: 'pancakeStack' }]);
+  });
+
+  it('huevos, omelette y sándwiches ya no van en caja vacía', () => {
+    const p = planScene([{ name: 'Two Eggs with Meat', qty: 1 }, { name: 'Western Omelette', qty: 1 }, { name: 'BLT', qty: 1 }]);
+    expect(p.bagged.map((u) => u.fill)).toEqual(['eggsPlate', 'omelettePlate', 'sandwichHalves']);
+  });
+});
+
 describe('planScene', () => {
   it('burgers + shake: plancha y barra, 2 cajas en la bolsa, el batido al lado', () => {
     const p = planScene([{ name: 'Cheeseburger Deluxe', qty: 2 }, { name: 'Chocolate Shake', qty: 1 }]);

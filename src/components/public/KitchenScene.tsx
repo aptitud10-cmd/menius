@@ -58,7 +58,7 @@ export function KitchenScene(props: KitchenSceneProps) {
 
   const name = (props.customerName ?? '').trim().split(/\s+/)[0]?.slice(0, 12) ?? '';
   const label = name.toUpperCase();
-  const itemsSig = items.map((it) => `${Math.max(1, Math.floor(Number(it.qty) || 1))}×${it.name}`).join('\n');
+  const itemsSig = items.map((it) => `${Math.max(1, Math.floor(Number(it.qty) || 1))}×${it.name}|${it.category ?? ''}`).join('\n');
   const pk = props.packaging ?? PACKAGING_DEFAULT;
   // Logo impreso en la bolsa: si no carga, se imprime el nombre del restaurante (como abg5).
   const wantLogo = pk.print === 'logo' && props.logoUrl ? props.logoUrl : null;

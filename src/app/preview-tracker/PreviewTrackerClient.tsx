@@ -13,6 +13,24 @@ const ORDER_2 = [
   { id: 'e', qty: 1, unit_price: 4, line_total: 4, notes: null, product_name: 'Coffee', variant_name: null },
 ];
 
+// ?order=3 / ?order=4: nombres REALES de Buccaneer que no dicen qué son; la escena
+// los reconoce por la categoría del menú (como el "Lumberjack" de la prueba de Pedro).
+const ORDER_3 = [
+  { id: 'f', qty: 1, unit_price: 20.2, line_total: 20.2, notes: null, product_name: 'Lumberjack', category_name: 'Buttermilk Pancakes', variant_name: null },
+  { id: 'g', qty: 1, unit_price: 14.5, line_total: 14.5, notes: null, product_name: 'Western Omelette', category_name: 'Egg Omelettes', variant_name: null },
+  { id: 'h', qty: 1, unit_price: 4.5, line_total: 4.5, notes: null, product_name: 'Orange Juice', category_name: 'Juices', variant_name: null },
+];
+const ORDER_4 = [
+  { id: 'i', qty: 1, unit_price: 12.95, line_total: 12.95, notes: null, product_name: 'Two Eggs with Meat', category_name: 'Farm Fresh Eggs', variant_name: null },
+  { id: 'j', qty: 1, unit_price: 9.5, line_total: 9.5, notes: null, product_name: 'Grilled Cheese with Tomatoes', category_name: 'Classic Cheese Sandwiches', variant_name: null },
+  { id: 'k', qty: 1, unit_price: 21.95, line_total: 21.95, notes: null, product_name: 'Chicken Marsala', category_name: 'Sautéed Specialties', variant_name: null },
+];
+const ORDER_5 = [
+  { id: 'l', qty: 1, unit_price: 9.5, line_total: 9.5, notes: null, product_name: 'Grilled American Cheese', category_name: 'Classic Cheese Sandwiches', variant_name: null },
+  { id: 'm', qty: 1, unit_price: 32.95, line_total: 32.95, notes: null, product_name: 'Ribeye Steak', category_name: 'Steaks & Ribs', variant_name: null },
+  { id: 'n', qty: 1, unit_price: 13.95, line_total: 13.95, notes: null, product_name: 'Caesar Salad', category_name: 'Gourmet Salads', variant_name: null },
+];
+
 function mock(state: string, type: string, order?: string) {
   const base: Record<string, unknown> = {
     id: '11111111-1111-4111-8111-111111111111',
@@ -59,6 +77,9 @@ function mock(state: string, type: string, order?: string) {
     route: { status: 'out_for_delivery', driver_name: 'Carlos', driver_phone: '+17185550100', driver_assigned_at: ago(6), driver_picked_up_at: ago(5), driver_lat: 40.7570, driver_lng: -73.8700, driver_updated_at: ago(0.1), stops_ahead: 1 },
   };
   if (order === '2') base.order_items = ORDER_2;
+  if (order === '3') base.order_items = ORDER_3;
+  if (order === '4') base.order_items = ORDER_4;
+  if (order === '5') base.order_items = ORDER_5;
   return { ...base, ...(s[state] ?? {}) };
 }
 

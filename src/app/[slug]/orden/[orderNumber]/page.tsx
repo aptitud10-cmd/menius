@@ -72,7 +72,7 @@ export default async function OrderTrackingPage(props: PageProps) {
           table:table_id(name),
           order_items(
             id, qty, unit_price, line_total, notes, modifier_lines, product_id, variant_id,
-            product:product_id(name, image_url, hide_image),
+            product:product_id(name, image_url, hide_image, category:category_id(name)),
             variant:variant_id(name, price_delta),
             order_item_modifiers(group_name, option_name, price_delta)
           )
@@ -140,6 +140,8 @@ export default async function OrderTrackingPage(props: PageProps) {
             line_total: item.line_total,
             notes: authorized ? item.notes : null,
             product_name: item.product?.name ?? null,
+            // Categoría del menú: la escena de cocina la usa cuando el nombre no dice qué es ("Lumberjack").
+            category_name: item.product?.category?.name ?? null,
         // Foto del plato para el seguimiento (la que el menú oculta, tampoco).
         image_url: item.product && !item.product.hide_image && item.product.image_url ? item.product.image_url : null,
             variant_name: item.variant?.name ?? null,

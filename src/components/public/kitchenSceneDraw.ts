@@ -123,6 +123,36 @@ function counter(w: number, label: string, lx: number): string {
     <rect x="${lx}" y="366" width="${f1(label.length * 12.4 + 22)}" height="28" rx="3" fill="${PAPER}" ${O(2.4)}/>
     ${fitText(lx + (label.length * 12.4 + 22) / 2, 385.5, label.length * 12.4 - 3, label, `font-size="17" font-weight="700" fill="${INK}"`)}`;
 }
+/* Plancha de desayuno: huevos fritos, bacon, omelette y sándwich a la plancha (centro abajo en cx, by). */
+function friedEgg(cx: number, by: number): string {
+  return `<path d="M${cx - 40} ${by - 7}C${cx - 42} ${by - 17} ${cx - 20} ${by - 22} ${cx - 4} ${by - 19}C${cx + 14} ${by - 25} ${cx + 40} ${by - 19} ${cx + 40} ${by - 9}C${cx + 40} ${by - 1} ${cx + 14} ${by + 1} ${cx - 2} ${by - 1}C${cx - 22} ${by + 2} ${cx - 38} ${by + 1} ${cx - 40} ${by - 7}Z" fill="#fbf6ea" ${O(2.6)}/>
+    <path d="M${cx - 30} ${by - 5}C${cx - 18} ${by - 2} ${cx + 18} ${by - 2} ${cx + 30} ${by - 6}" stroke="#e6d7b4" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <ellipse cx="${cx - 3}" cy="${by - 12}" rx="12" ry="7.5" fill="#f39c1e" ${O(2.4)}/><ellipse cx="${cx - 7}" cy="${by - 14}" rx="4" ry="2.2" fill="#ffd36b"/>`;
+}
+function baconStrips(cx: number, by: number): string {
+  const strip = (y: number) => {
+    const d = `M${cx - 44} ${y}q11 -9 22 0t22 0t22 0t22 0`;
+    return `<path d="${d}" fill="none" stroke="${INK}" stroke-width="13" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#b0442b" stroke-width="8" stroke-linecap="round"/>
+      <path d="M${cx - 42} ${y - 1}q11 -9 22 0t22 0t22 0t20 0" fill="none" stroke="#f2b38e" stroke-width="2.4" stroke-linecap="round"/>`;
+  };
+  return strip(by - 6) + strip(by - 24);
+}
+function omelette(cx: number, by: number): string {
+  return `<path d="M${cx - 50} ${by - 6}C${cx - 46} ${by - 36} ${cx + 46} ${by - 36} ${cx + 50} ${by - 6}C${cx + 26} ${by + 2} ${cx - 26} ${by + 2} ${cx - 50} ${by - 6}Z" fill="#f2c14e" ${O()}/>
+    <path d="M${cx - 36} ${by - 15}C${cx - 24} ${by - 29} ${cx + 24} ${by - 29} ${cx + 36} ${by - 15}" stroke="#ffe08a" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M${cx - 20} ${by - 11}h.1M${cx + 4} ${by - 19}h.1M${cx + 24} ${by - 10}h.1M${cx - 6} ${by - 7}h.1" stroke="#d08d2a" stroke-width="4" stroke-linecap="round"/>`;
+}
+function grilledSandwich(cx: number, by: number): string {
+  return `<path d="M${cx - 42} ${by - 14}H${cx + 42}L${cx + 40} ${by - 2}H${cx - 40}Z" fill="#c98a3e" ${O(2.6)}/>
+    <path d="M${cx - 40} ${by - 17}H${cx + 40}L${cx + 34} ${by - 9}Q${cx + 30} ${by - 2} ${cx + 26} ${by - 10}H${cx - 10}Q${cx - 14} ${by - 3} ${cx - 18} ${by - 11}L${cx - 40} ${by - 12}Z" fill="${CHEESE}" ${O(2.4)}/>
+    <path d="M${cx - 42} ${by - 30}Q${cx - 42} ${by - 35} ${cx - 36} ${by - 35}H${cx + 36}Q${cx + 42} ${by - 35} ${cx + 42} ${by - 30}V${by - 18}H${cx - 42}Z" fill="#e2a95a" ${O(2.6)}/>
+    <path d="M${cx - 26} ${by - 32}l9 11M${cx - 5} ${by - 32}l9 11M${cx + 16} ${by - 32}l9 11" stroke="#8a4a1a" stroke-width="3" stroke-linecap="round"/>`;
+}
+const griddleShadow = (cx: number, by: number, rx = 46) => `<ellipse cx="${cx}" cy="${by - 3}" rx="${rx}" ry="8" fill="#0f0c0a" opacity=".55"/>`;
+function sizzle(): string {
+  const sparks: Array<[number, number, number, number, number]> = [[62, 300, -14, -22, 1.3], [150, 298, 12, -26, 1.55], [248, 292, 14, -22, 1.45], [116, 302, 4, -28, 2.2], [232, 298, -12, -24, 2.5]];
+  return sparks.map(([x, y, dx, dy, d]) => `<circle class="spk a" style="--dx:${dx}px;--dy:${dy}px;--d:${d}" cx="${x}" cy="${y}" r="2.4" fill="#ffe1a0"/>`).join('');
+}
 function drawGriddle(cats: ScenePlan['cats'], cook: boolean, label: string): string {
   let s = `<rect x="0" y="222" width="430" height="40" rx="3" fill="#cfc8bc" ${O()}/>
     <path d="M10 239H420" stroke="#b5ad9f" stroke-width="2"/>
@@ -153,8 +183,22 @@ function drawGriddle(cats: ScenePlan['cats'], cook: boolean, label: string): str
       <g class="ck a" style="--d:.8"><ellipse cx="318" cy="292" rx="50" ry="9" fill="#0f0c0a" opacity=".55"/>${cake(318, 294)}</g>`;
     s += `<g class="ck a" style="--d:.2">${spatula()}</g>`;
     s += `<g class="stm">${wisps([[96, 268, 0, 0.7], [206, 262, -1.3, 0.65], [318, 256, -2.4, 0.55]], '#9d917e')}</g>`;
+  } else if (cats.has('eggs') || cats.has('omelettes')) {
+    // two eggs and bacon; with an omelette in the order it takes the middle spot and gets the flip
+    s += `<g class="ck a" style="--d:.5">${griddleShadow(96, 306)}${friedEgg(96, 306)}</g>`;
+    s += cats.has('omelettes')
+      ? `<g class="ck a" style="--d:.65">${griddleShadow(206, 300, 50)}<g class="flipP a">${omelette(206, 300)}</g></g>`
+      : `<g class="ck a" style="--d:.65">${griddleShadow(206, 300)}${friedEgg(206, 300)}</g>`;
+    s += `<g class="ck a" style="--d:.8">${griddleShadow(318, 290)}${baconStrips(318, 290)}</g>`;
+    s += `<g class="ck a" style="--d:.2">${spatula()}</g>` + sizzle();
+    s += `<g class="stm">${wisps([[96, 268, 0, 0.7], [206, 262, -1.3, 0.65], [318, 252, -2.4, 0.55]], '#9d917e')}</g>`;
+  } else if (cats.has('hot-sandwiches')) {
+    // two sandwiches pressed on the flat-top, the spatula turns one
+    s += `<g class="ck a" style="--d:.5">${griddleShadow(110, 306)}${grilledSandwich(110, 306)}</g>`;
+    s += `<g class="ck a" style="--d:.7">${griddleShadow(236, 300)}<g class="flipP a">${grilledSandwich(236, 300)}</g></g>`;
+    s += `<g class="ck a" style="--d:.2">${spatula()}</g>` + sizzle();
+    s += `<g class="stm">${wisps([[110, 266, 0, 0.7], [236, 260, -1.3, 0.65]], '#9d917e')}</g>`;
   }
-  // eggs / melts / sandwiches: the griddle is on, contents not drawn
   return s;
 }
 function drawKettle(cook: boolean, label: string): string {
@@ -236,6 +280,40 @@ function drawFryer(cook: boolean, label: string): string {
 function drawStub(label: string, w: number): string {
   return `<rect x="0" y="222" width="${w}" height="40" rx="3" fill="#cfc8bc" ${O()}/><path d="M12 262H${w - 12}L${w} 316H0Z" fill="#cbc4b8" ${O()}/>${counter(w, label, Math.max(8, (w - label.length * 12.4 - 22) / 2))}`;
 }
+/* Estaciones chicas: la base de siempre y, cocinando, lo que hay encima (antes iban vacías). */
+function drawSaute(cook: boolean, label: string): string {
+  let s = drawStub(label, 176) + `<rect x="22" y="212" width="116" height="10" rx="2" fill="#34302c" ${O(2.6)}/>`;
+  if (!cook) return s;
+  s += `<g class="ck a" style="--d:.35"><path d="M50 212q5-13 9 0M74 212q5-16 9 0M98 212q5-13 9 0" fill="#ff9a2e" stroke="#e0661b" stroke-width="1.6"/>
+    <path d="M26 192Q30 212 80 212Q130 212 134 192Z" fill="#3b3733" ${O()}/>
+    <path d="M134 195L172 186" stroke="${INK}" stroke-width="9" stroke-linecap="round"/>
+    <ellipse cx="80" cy="192" rx="54" ry="10" fill="#5a544d" ${O()}/>
+    <ellipse cx="80" cy="193" rx="44" ry="6.5" fill="#c9893f"/>
+    <ellipse cx="62" cy="191" rx="10" ry="4.6" fill="#e8a37a" ${O(2)}/><ellipse cx="86" cy="194" rx="11" ry="4.8" fill="#d98c5f" ${O(2)}/><ellipse cx="104" cy="190" rx="9" ry="4.2" fill="#e8a37a" ${O(2)}/>
+    <path d="M72 189h.1M96 192h.1M54 194h.1M112 194h.1" stroke="#4f7d1f" stroke-width="4" stroke-linecap="round"/></g>`;
+  s += `<g class="stm">${wisps([[66, 176, -0.5, 0.7], [96, 172, -1.9, 0.6]], '#9d917e')}</g>`;
+  return s;
+}
+function drawChargrill(cook: boolean, label: string): string {
+  let s = drawStub(label, 190) + `<rect x="14" y="210" width="162" height="12" rx="2" fill="#2a2724" ${O(2.6)}/>
+    <path d="M30 213V220M50 213V220M70 213V220M90 213V220M110 213V220M130 213V220M150 213V220" stroke="#5c5650" stroke-width="2.4"/>`;
+  if (!cook) return s;
+  s += `<g class="ck a" style="--d:.45"><path d="M40 209C34 195 60 186 92 188C124 186 146 195 140 208C132 216 50 216 40 209Z" fill="#7a3b22" ${O()}/>
+    <path d="M44 205C62 212 116 212 136 204" stroke="#e8c9a2" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M58 194l13 13M82 191l13 15M106 191l13 15" stroke="#3a1a0e" stroke-width="4" stroke-linecap="round"/></g>`;
+  s += `<g class="stm">${wisps([[70, 174, -0.4, 0.7], [112, 170, -1.7, 0.6]], '#8e8578')}</g>`;
+  return s;
+}
+function drawBoard(cook: boolean, label: string): string {
+  let s = drawStub(label, 176);
+  if (!cook) return s;
+  s += `<g class="ck a" style="--d:.4"><path d="M16 214L28 200H150L162 214Z" fill="#d9a86a" ${O()}/><path d="M16 214H162V221H16Z" fill="#b98546" ${O(2.6)}/>
+    <path d="M36 207q4-11 15-7q8-8 16 0q9-4 11 7Z" fill="#7cb342" ${O(2.4)}/><path d="M48 205q8-4 16 0" stroke="#b5dc7a" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <ellipse cx="98" cy="206" rx="12" ry="4.6" fill="#e2453a" ${O(2.2)}/><ellipse cx="98" cy="206" rx="6.5" ry="2.2" fill="#f6a199"/>
+    <path d="M118 209V199Q118 192 125 192H137Q144 192 144 199V209Z" fill="#f1dcae" ${O(2.4)}/></g>
+    <g class="ck a" style="--d:.6"><path d="M70 196L120 186" stroke="#c9c3b8" stroke-width="5" stroke-linecap="round"/><path d="M120 186L140 182" stroke="${INK}" stroke-width="7" stroke-linecap="round"/></g>`;
+  return s;
+}
 const STATION_W: Record<StationId, number> = { griddle: 430, kettle: 200, fryer: 176, bar: 230, chargrill: 190, saute: 176, board: 176 };
 function drawStation(id: StationId, cats: ScenePlan['cats'], cook: boolean, en: boolean): string {
   switch (id) {
@@ -243,9 +321,9 @@ function drawStation(id: StationId, cats: ScenePlan['cats'], cook: boolean, en: 
     case 'kettle': return drawKettle(cook, en ? 'SOUP' : 'SOPA');
     case 'fryer': return drawFryer(cook, en ? 'FRYER' : 'FREIDORA');
     case 'bar': return drawBar(cats, cook, en);
-    case 'chargrill': return drawStub(en ? 'CHAR-GRILL' : 'PARRILLA', 190);
-    case 'saute': return drawStub(en ? 'SAUTÉ' : 'SALTEADO', 176);
-    case 'board': return drawStub(en ? 'COLD BOARD' : 'FRÍOS', 176);
+    case 'chargrill': return drawChargrill(cook, en ? 'CHAR-GRILL' : 'PARRILLA');
+    case 'saute': return drawSaute(cook, en ? 'SAUTÉ' : 'SALTEADO');
+    case 'board': return drawBoard(cook, en ? 'COLD BOARD' : 'FRÍOS');
   }
 }
 const morePill = (n: number, en: boolean) => (n > 0 ? `<g><rect x="586" y="112" width="112" height="30" rx="15" fill="${INK}"/>${fitText(642, 132.5, en ? 74 : 60, en ? `+${n} MORE` : `+${n} MÁS`, `font-size="15" font-weight="700" fill="${PAPER}"`)}</g>` : '');
@@ -330,6 +408,55 @@ function pancakeStack(cx: number, ys: number, w: number, d: number, anim: boolea
   return dropIn(anim, d, stack) + dropIn(anim, d + 0.24, cup);
 }
 
+/* Dentro del envase: huevos con bacon, omelette con tostada, sándwich en mitades. */
+function eggsPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  // flat food: it sits high in the base so it shows over the front wall
+  const ex = cx - w * 0.17;
+  return dropIn(anim, d, sc(ex, ys - 4, 0.9, friedEgg(ex, ys - 4))) +
+    dropIn(anim, d + 0.14, sc(ex + 42, ys - 10, 0.8, friedEgg(ex + 42, ys - 10))) +
+    dropIn(anim, d + 0.28, sc(cx + w * 0.28, ys - 2, 0.6, baconStrips(cx + w * 0.28, ys - 2)));
+}
+function steakPiece(cx: number, by: number): string {
+  return `<path d="M${cx - 50} ${by - 1}C${cx - 56} ${by - 15} ${cx - 30} ${by - 24} ${cx + 2} ${by - 22}C${cx + 34} ${by - 24} ${cx + 56} ${by - 15} ${cx + 50} ${by - 2}C${cx + 42} ${by + 6} ${cx - 40} ${by + 6} ${cx - 50} ${by - 1}Z" fill="#7a3b22" ${O()}/>
+    <path d="M${cx - 46} ${by - 5}C${cx - 28} ${by + 2} ${cx + 26} ${by + 2} ${cx + 46} ${by - 6}" stroke="#e8c9a2" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M${cx - 32} ${by - 18}l13 13M${cx - 8} ${by - 21}l13 15M${cx + 16} ${by - 21}l13 15" stroke="#3a1a0e" stroke-width="4" stroke-linecap="round"/>`;
+}
+function steakPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const sx = cx - w * 0.14;
+  return dropIn(anim, d, sc(sx, ys + 2, 0.85, steakPiece(sx, ys + 2))) + dropIn(anim, d + 0.18, friesFan(cx + 50, ys + 8));
+}
+function saladMound(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const x = cx - w * 0.04, b = ys + 6;
+  const leaves = `<path d="M${x - 66} ${b}C${x - 70} ${b - 22} ${x - 46} ${b - 34} ${x - 26} ${b - 28}C${x - 14} ${b - 44} ${x + 18} ${b - 44} ${x + 28} ${b - 30}C${x + 48} ${b - 36} ${x + 72} ${b - 20} ${x + 66} ${b}Z" fill="#7cb342" ${O()}/>
+    <path d="M${x - 44} ${b - 18}q10 -8 20 -2M${x + 4} ${b - 28}q10 -6 18 0M${x + 34} ${b - 16}q10 -6 18 2" stroke="#b5dc7a" stroke-width="2.6" fill="none" stroke-linecap="round"/>`;
+  const tops = `<ellipse cx="${x - 22}" cy="${b - 22}" rx="11" ry="5" fill="#e2453a" ${O(2.2)}/><ellipse cx="${x - 22}" cy="${b - 22}" rx="6" ry="2.4" fill="#f6a199"/>
+    <rect x="${x + 10}" y="${b - 30}" width="13" height="11" rx="2" fill="#e2a95a" ${O(2.2)}/><ellipse cx="${x + 40}" cy="${b - 20}" rx="10" ry="4.6" fill="#e2453a" ${O(2.2)}/>`;
+  return dropIn(anim, d, leaves) + dropIn(anim, d + 0.2, tops);
+}
+function toastHalf(x: number, by: number): string {
+  return `<path d="M${x - 22} ${by}L${x + 22} ${by}L${x + 4} ${by - 38}Q${x} ${by - 44} ${x - 6} ${by - 38}Z" fill="#e2a95a" ${O(2.6)}/>
+    <path d="M${x - 14} ${by - 5}L${x + 14} ${by - 5}L${x + 2} ${by - 30}Z" fill="#f4d79a"/>`;
+}
+function omelettePlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const ox = cx - w * 0.12;
+  return dropIn(anim, d, sc(ox, ys, 0.95, omelette(ox, ys))) + dropIn(anim, d + 0.22, toastHalf(cx + w * 0.3, ys + 8));
+}
+function sandwichHalf(x: number, by: number): string {
+  // triangle half, cut face to us: crust, lettuce, meat, cheese, bread up to the point
+  const H = 50, W = 30;
+  const band = (h0: number, h1: number, fill: string) => {
+    const a = W * (1 - h0 / H), b = W * (1 - h1 / H);
+    return `<path d="M${f1(x - a)} ${by - h0}L${f1(x + a)} ${by - h0}L${f1(x + b)} ${by - h1}L${f1(x - b)} ${by - h1}Z" fill="${fill}"/>`;
+  };
+  return `<path d="M${x - W} ${by}L${x + W} ${by}L${x} ${by - H}Z" fill="#f1dcae"/>` +
+    band(0, 7, '#d9a85c') + band(7, 13, '#6aa32e') + band(13, 19, '#e48a8a') + band(19, 23, CHEESE) +
+    `<path d="M${x - W} ${by}L${x + W} ${by}L${x} ${by - H}Z" fill="none" ${O(2.8)}/>
+    <path d="M${x} ${by - H + 4}V${by - H - 12}" stroke="#c9a46a" stroke-width="2.6" stroke-linecap="round"/><path d="M${x - 4} ${by - H - 12}q4 -7 8 0q-4 -3 -8 0Z" fill="${RED}" ${O(1.6)}/>`;
+}
+function sandwichHalves(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  return dropIn(anim, d, sandwichHalf(cx - w * 0.17, ys + 10)) + dropIn(anim, d + 0.16, sandwichHalf(cx + w * 0.12, ys + 10)) +
+    dropIn(anim, d + 0.3, sc(cx + w * 0.34, ys + 10, 0.8, `<path d="M${cx + w * 0.34 - 14} ${ys + 10}V${ys - 6}h28V${ys + 10}Z" fill="#5e7d22" ${O(2.4)}/>`));
+}
 function thankYou(px: number, py: number, k: number, deform: boolean): string {
   const W = 94;
   let s = '';
@@ -388,7 +515,18 @@ export function drawScene(inp: DrawInput): string {
     const sticker = `<g transform="rotate(${o.rot ?? -4} ${sx} ${ys})"><rect x="${sx - 34}" y="${ys - 22}" width="68" height="44" rx="3" fill="${PAPER}" ${O(2.4)}/>
       <rect x="${sx - 32.8}" y="${ys - 20.8}" width="65.6" height="7" fill="${RED}"/>
       ${NAME ? mk(sx, ys + 5, NAME, 19, 60) + mk(sx, ys + 18.5, NUM, 12, 56) : mk(sx, ys + 11, NUM, 19, 60)}</g>`;
-    const fill = (an: boolean, d: number) => (u.fill === 'burgerPlate' ? burgerPlate(cx, ys, w, d, an) : u.fill === 'pancakeStack' ? pancakeStack(cx, ys, w, d, an) : '');
+    const fill = (an: boolean, d: number) => {
+      switch (u.fill) {
+        case 'burgerPlate': return burgerPlate(cx, ys, w, d, an);
+        case 'pancakeStack': return pancakeStack(cx, ys, w, d, an);
+        case 'eggsPlate': return eggsPlate(cx, ys, w, d, an);
+        case 'omelettePlate': return omelettePlate(cx, ys, w, d, an);
+        case 'sandwichHalves': return sandwichHalves(cx, ys, w, d, an);
+        case 'steakPlate': return steakPlate(cx, ys, w, d, an);
+        case 'saladMound': return saladMound(cx, ys, w, d, an);
+        default: return '';
+      }
+    };
     // shut: opaque lid = nothing inside to draw; clear lid = the food shows through it
     if (!anim) return B.clear ? inside + fill(false, 0) + front + lid(true) + sticker : front + lid(true) + sticker;
     const d = o.d ?? 0;

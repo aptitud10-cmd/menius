@@ -796,6 +796,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     key: String(it.id),
     name: String(it.display_name ?? it.product_name ?? t.productFallback),
     qty: Number(it.qty) || 1,
+    category: typeof it.category_name === 'string' ? it.category_name : null,
     total: Number(it.line_total ?? it.unit_price) || 0,
     img: typeof it.image_url === 'string' && it.image_url ? supabaseLoader({ src: it.image_url, width: 128 }) : null,
   }));
@@ -993,7 +994,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     <KitchenScene
       scene={kitchenScene}
       delivery={isDelivery}
-      items={ticketItems.map((it) => ({ name: it.name, qty: it.qty }))}
+      items={ticketItems.map((it) => ({ name: it.name, qty: it.qty, category: it.category }))}
       packaging={storeOv.trackerPackaging}
       restaurantName={R}
       logoUrl={restaurantLogo ?? null}
