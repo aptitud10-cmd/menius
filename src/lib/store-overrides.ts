@@ -315,6 +315,22 @@ const OVERRIDES: Record<string, StoreOverrides> = {
   },
 };
 
+/** Lo que trae toda tienda (demos y registros nuevos incluidos) salvo que su
+ *  entrada en OVERRIDES diga otra cosa. Salieron del piloto de Buccaneer y no
+ *  dependen de su menú (Pedro, 2026-12-09). Los botoncitos de nota, el botón
+ *  Sides y los extras a la vista siguen por tienda: están armados con sus platos. */
+const DEFAULTS: StoreOverrides = {
+  chipsGrid: true,
+  trackerTicket: true,
+  posSheetAll: true,
+};
+
+// Mismo objeto por tienda en cada llamada (va como value de StoreConfigProvider).
+// Solo se guardan las tiendas de OVERRIDES: el slug viene de la URL.
+const RESOLVED: Record<string, StoreOverrides> = Object.fromEntries(
+  Object.entries(OVERRIDES).map(([slug, o]) => [slug, { ...DEFAULTS, ...o }]),
+);
+
 export function getStoreOverrides(slug: string): StoreOverrides {
-  return OVERRIDES[slug] ?? {};
+  return Object.hasOwn(RESOLVED, slug) ? RESOLVED[slug] : DEFAULTS;
 }

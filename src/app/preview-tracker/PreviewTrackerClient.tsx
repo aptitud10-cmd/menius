@@ -57,7 +57,16 @@ function mock(state: string, type: string) {
 // Colores de prueba: el de la maqueta aprobada (rosa del menú real de Buccaneer) y casos borde.
 const BRANDS: Record<string, string | null> = { pink: '#B8336A', navy: '#1B2A4A', red: '#A3271C', light: '#F4D58D', none: null };
 
-export function PreviewTrackerClient({ state, type, lang, brand = 'pink' }: { state: string; type: string; lang: 'es' | 'en'; brand?: string }) {
+// ?store=grill: una tienda sin overrides propios (lo que ve un demo o una tienda nueva).
+const BUCCANEER = {
+  name: 'Buccaneer Diner',
+  slug: 'buccaneer',
+  logo: 'https://hdlhmqvbaxzhmhtablwt.supabase.co/storage/v1/object/public/product-images/6f18a1cf-991c-4855-ba4b-d10a6a501cc8/buccaneer-logo-pirata-1794852719786__lg.jpg',
+};
+const GRILL = { name: 'The Grill House', slug: 'the-grill-house', logo: null };
+
+export function PreviewTrackerClient({ state, type, lang, brand = 'pink', store }: { state: string; type: string; lang: 'es' | 'en'; brand?: string; store?: string }) {
+  const shop = store === 'grill' ? GRILL : BUCCANEER;
   // Se instala ANTES de que los efectos del tracker corran (los efectos de los
   // hijos van primero): el sondeo recibe el mismo pedido de ejemplo.
   const [order] = useState(() => {
@@ -76,13 +85,13 @@ export function PreviewTrackerClient({ state, type, lang, brand = 'pink' }: { st
   return (
     <OrderTracker
       restaurantId={RID}
-      restaurantName="Buccaneer Diner"
-      restaurantSlug="buccaneer"
+      restaurantName={shop.name}
+      restaurantSlug={shop.slug}
       restaurantAddress="37-15 Junction Blvd, Corona, NY 11368"
       restaurantLat={40.76322}
       restaurantLng={-73.87624}
       restaurantPhone="+17185550199"
-      restaurantLogo="https://hdlhmqvbaxzhmhtablwt.supabase.co/storage/v1/object/public/product-images/6f18a1cf-991c-4855-ba4b-d10a6a501cc8/buccaneer-logo-pirata-1794852719786__lg.jpg"
+      restaurantLogo={shop.logo}
       orderNumber="ORD-261110-042"
       trackingToken="preview"
       currency="USD"

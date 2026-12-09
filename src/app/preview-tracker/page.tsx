@@ -7,13 +7,13 @@ import { PreviewTrackerClient } from './PreviewTrackerClient';
 export const dynamic = 'force-dynamic';
 
 export default async function PreviewTrackerPage(
-  props: { searchParams: Promise<{ s?: string; type?: string; lang?: string; brand?: string }> }
+  props: { searchParams: Promise<{ s?: string; type?: string; lang?: string; brand?: string; store?: string }> }
 ) {
   const searchParams = await props.searchParams;
   if (process.env.NODE_ENV === 'production') notFound();
   return (
     <div className="overflow-x-clip">
-      <PreviewTrackerClient state={searchParams.s ?? 'preparing'} type={searchParams.type ?? 'delivery'} lang={searchParams.lang === 'en' ? 'en' : 'es'} brand={searchParams.brand} />
+      <PreviewTrackerClient state={searchParams.s ?? 'preparing'} type={searchParams.type ?? 'delivery'} lang={searchParams.lang === 'en' ? 'en' : 'es'} brand={searchParams.brand} store={searchParams.store} />
     </div>
   );
 }
