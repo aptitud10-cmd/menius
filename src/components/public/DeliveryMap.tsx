@@ -41,6 +41,9 @@ export interface DeliveryMapProps {
   dark?: boolean;
   /** El repartidor se dibuja como la foto del plato principal (no gira). */
   driverImageUrl?: string | null;
+  /** Seguimiento ticket: el repartidor es la e-bike de la escena en un círculo blanco
+   *  (no gira; mira hacia donde avanza). Manda sobre driverImageUrl. */
+  driverBike?: boolean;
 }
 
 // ── Directions — proxied through backend to protect Mapbox quota + Redis cache ─
@@ -85,6 +88,22 @@ function bearingDeg(a: Coords, b: Coords): number {
 }
 
 // Flecha hacia el norte; el marcador entero gira con setRotation(rumbo).
+// E-bike del seguimiento ticket (la misma de la escena de la calle, simplificada para 36 px). Mira a la derecha.
+const EBIKE_PIN = `<svg viewBox="0 0 36 27" width="36" height="27" aria-hidden="true" style="display:block"><g fill="none" stroke="#1d1b18" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="7.5" cy="20.5" r="5" fill="#fff" stroke-width="2.2"/><circle cx="28.5" cy="20.5" r="5" fill="#fff" stroke-width="2.2"/>
+<path d="M7.5 20.5L16 21L13.5 13.5M16 21L25.5 14.5L28.5 20.5M13.5 14.5H25" stroke="#1d1b18" stroke-width="3.6"/>
+<path d="M7.5 20.5L16 21L13.5 13.5M16 21L25.5 14.5L28.5 20.5M13.5 14.5H25" stroke="#f2b632" stroke-width="1.6"/>
+<rect x="1.5" y="5.5" width="11" height="9" rx="1.5" fill="#c8152a" stroke-width="1.6"/>
+<path d="M15 12.5L20.5 7" stroke="#1d1b18" stroke-width="5.2"/><path d="M15 12.5L20.5 7" stroke="#4d5a60" stroke-width="2.8"/>
+<path d="M20.5 8L25 12.5" stroke="#1d1b18" stroke-width="3"/>
+<path d="M19 5.5a3.6 3.4 0 0 1 7.2 0Z" fill="#fffdf7" stroke-width="1.5"/>
+<circle cx="30" cy="13.5" r="1.6" fill="#ffd34d" stroke-width="1.1"/>
+</g></svg>`;
+/** Espejo de la bici en el svg interno (Mapbox usa el transform del elemento del marcador para ubicarlo). */
+function faceBike(el: HTMLElement | null, west: boolean) {
+  const svg = el?.firstElementChild;
+  if (svg instanceof SVGElement) svg.style.transform = west ? 'scaleX(-1)' : '';
+}
 const DRIVER_PIN = `<svg width="18" height="18" viewBox="0 0 24 24" style="fill:var(--brand-ink,#fff)"><path d="M12 2.5l7 18.5-7-4-7 4z"/></svg>`;
 
 // ── Mapbox Geocoding v6 ──────────────────────────────────────────────────────
@@ -183,12 +202,13 @@ interface LiveMapProps {
   onFail: (reason: string) => void;
   dark?: boolean;
   driverImageUrl?: string | null;
+  driverBike?: boolean;
 }
 
 /** Si el estilo no cargó en este tiempo, el mapa quedó negro: se pasa al de reserva. */
 const MAP_LOAD_TIMEOUT_MS = 12_000;
 
-function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoords, t, onEtaUpdate, onFail, dark, driverImageUrl }: LiveMapProps) {
+function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoords, t, onEtaUpdate, onFail, dark, driverImageUrl, driverBike }: LiveMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const driverMarkerRef = useRef<any>(null);
@@ -212,7 +232,10 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
     // para posicionarlo y lo pisaba.
     const dLat = target.lat - start.lat;
     const dLng = target.lng - start.lng;
-    if (!driverImageUrl && (Math.abs(dLat) > 0.00005 || Math.abs(dLng) > 0.00005)) {
+    if (driverBike) {
+      // La bici no gira: se da vuelta (espejo) cuando avanza hacia el oeste.
+      if (Math.abs(dLng) > 0.00005) faceBike(driverElRef.current, dLng < 0);
+    } else if (!driverImageUrl && (Math.abs(dLat) > 0.00005 || Math.abs(dLng) > 0.00005)) {
       driverMarkerRef.current.setRotation(bearingDeg(start, target));
     }
 
@@ -237,7 +260,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
     };
 
     animFrameRef.current = requestAnimationFrame(step);
-  }, [driverImageUrl]);
+  }, [driverImageUrl, driverBike]);
 
   // Initialize map
   useEffect(() => {
@@ -374,7 +397,12 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
 
       // Repartidor: círculo con flecha — always created, hidden if no coords yet
       const driverEl = document.createElement('div');
-      if (driverImageUrl) {
+      if (driverBike) {
+        // La misma e-bike que sale de la fachada en la escena, en un círculo blanco.
+        driverEl.style.cssText = 'width:46px;height:46px;border-radius:50%;background:#fff;border:2.5px solid #161513;box-shadow:0 3px 8px rgba(0,0,0,.28);display:grid;place-items:center;transition:opacity 0.3s ease;';
+        driverEl.innerHTML = EBIKE_PIN;
+        if (driverCoords && deliveryCoords) faceBike(driverEl, deliveryCoords.lng < driverCoords.lng);
+      } else if (driverImageUrl) {
         // Foto del plato: "tu burger viene en camino". Sin flecha, así que no gira.
         driverEl.style.cssText = 'width:46px;height:46px;border-radius:50%;background:#fff;padding:3px;box-shadow:0 0 0 6px rgba(5,200,167,.28),0 4px 14px rgba(0,0,0,.45);transition:opacity 0.3s ease;';
         const img = document.createElement('img');
@@ -400,7 +428,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
 
       driverMarkerRef.current = driverMarker;
       // Antes del primer movimiento, la flecha mira hacia la casa del cliente.
-      if (driverCoords && deliveryCoords && !driverImageUrl) driverMarker.setRotation(bearingDeg(driverCoords, deliveryCoords));
+      if (driverCoords && deliveryCoords && !driverImageUrl && !driverBike) driverMarker.setRotation(bearingDeg(driverCoords, deliveryCoords));
       if (driverCoords) currentDriverPos.current = driverCoords;
 
       mapRef.current = map;
@@ -490,7 +518,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
 
 // ── Main export ───────────────────────────────────────────────────────────────
 
-export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName, driverLat, driverLng, deliveryLat, deliveryLng, restaurantLat, restaurantLng, locale, onEtaUpdate, dark, driverImageUrl }: DeliveryMapProps) {
+export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName, driverLat, driverLng, deliveryLat, deliveryLng, restaurantLat, restaurantLng, locale, onEtaUpdate, dark, driverImageUrl, driverBike }: DeliveryMapProps) {
   const t = getTranslations(locale ?? 'es');
   const [restaurantCoords, setRestaurantCoords] = useState<Coords | null>(null);
   const [deliveryCoords, setDeliveryCoords] = useState<Coords | null>(null);
@@ -561,6 +589,7 @@ export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName
         onFail={handleMapFail}
         dark={dark}
         driverImageUrl={driverImageUrl}
+        driverBike={driverBike}
       />
       <OpenInMapsLink address={deliveryAddress ?? restaurantAddress ?? ''} label={t.mapOpenInMaps} />
     </div>

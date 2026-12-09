@@ -1,12 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { OrderTracker } from '@/components/public/OrderTracker';
 
 const RID = '00000000-0000-0000-0000-000000000000';
 const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
-function mock(state: string, type: string) {
+// ?order=2: sopa + pancakes + café (otra línea, otros envases).
+const ORDER_2 = [
+  { id: 'c', qty: 1, unit_price: 6.5, line_total: 6.5, notes: null, product_name: 'Chicken Noodle Soup', variant_name: null },
+  { id: 'd', qty: 1, unit_price: 11.25, line_total: 11.25, notes: null, product_name: 'Buttermilk Pancakes', variant_name: null },
+  { id: 'e', qty: 1, unit_price: 4, line_total: 4, notes: null, product_name: 'Coffee', variant_name: null },
+];
+
+function mock(state: string, type: string, order?: string) {
   const base: Record<string, unknown> = {
     id: '11111111-1111-4111-8111-111111111111',
     order_number: 'ORD-261110-042',
@@ -51,38 +58,61 @@ function mock(state: string, type: string) {
     // Ruta: el repartidor entrega 1 pedido antes del tuyo.
     route: { status: 'out_for_delivery', driver_name: 'Carlos', driver_phone: '+17185550100', driver_assigned_at: ago(6), driver_picked_up_at: ago(5), driver_lat: 40.7570, driver_lng: -73.8700, driver_updated_at: ago(0.1), stops_ahead: 1 },
   };
+  if (order === '2') base.order_items = ORDER_2;
   return { ...base, ...(s[state] ?? {}) };
 }
 
 // Colores de prueba: el de la maqueta aprobada (rosa del menú real de Buccaneer) y casos borde.
 const BRANDS: Record<string, string | null> = { pink: '#B8336A', navy: '#1B2A4A', red: '#A3271C', light: '#F4D58D', none: null };
 
-export function PreviewTrackerClient({ state, type, lang, brand = 'pink' }: { state: string; type: string; lang: 'es' | 'en'; brand?: string }) {
+export function PreviewTrackerClient({ state, type, lang, brand = 'pink', slug, order: orderVariant, name, from, logo }: {
+  state: string; type: string; lang: 'es' | 'en'; brand?: string;
+  /** ?slug=none: tienda SIN override (ticket encendido solo aquí, empaque por defecto = kraft con el nombre). */
+  slug?: string;
+  order?: string;
+  /** ?name=: otro nombre de restaurante (fachada, bolsa, textos). */
+  name?: string;
+  /** ?from=X: arranca en el estado X y a los 1.2 s pasa al estado s (la llegada animada, para capturas). */
+  from?: string;
+  /** ?logo=broken: la bolsa imprime el logo (print 'logo') pero el logo no carga → se imprime el nombre. */
+  logo?: string;
+}) {
   // Se instala ANTES de que los efectos del tracker corran (los efectos de los
   // hijos van primero): el sondeo recibe el mismo pedido de ejemplo.
   const [order] = useState(() => {
-    const o = mock(state, type);
+    const target = mock(state, type, orderVariant);
+    const o = from ? mock(from, type, orderVariant) : target;
     if (typeof window === 'undefined') return o;
+    let current = o;
     const orig = window.fetch.bind(window);
     window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (url.includes('/api/public/order-track')) {
-        return Promise.resolve(new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        return Promise.resolve(new Response(JSON.stringify(current), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       }
       return orig(input, init);
     };
+    (window as unknown as { __previewGo?: () => void }).__previewGo = () => { current = target; document.dispatchEvent(new Event('visibilitychange')); };
     return o;
   });
+  useEffect(() => {
+    if (!from) return;
+    const id = setTimeout(() => (window as unknown as { __previewGo?: () => void }).__previewGo?.(), 1200);
+    return () => clearTimeout(id);
+  }, [from]);
+  const plain = slug === 'none';
+  const brokenLogo = logo === 'broken';
   return (
     <OrderTracker
       restaurantId={RID}
-      restaurantName="Buccaneer Diner"
-      restaurantSlug="buccaneer"
+      restaurantName={name ? name.slice(0, 40) : plain ? 'La Esquina' : 'Buccaneer Diner'}
+      restaurantSlug={plain ? 'la-esquina-preview' : 'buccaneer'}
+      previewOverrides={brokenLogo ? { trackerTicket: true, trackerPackaging: { bag: 'kraft', print: 'logo', containers: 'kraft' } } : plain ? { trackerTicket: true } : undefined}
       restaurantAddress="37-15 Junction Blvd, Corona, NY 11368"
       restaurantLat={40.76322}
       restaurantLng={-73.87624}
       restaurantPhone="+17185550199"
-      restaurantLogo="https://hdlhmqvbaxzhmhtablwt.supabase.co/storage/v1/object/public/product-images/6f18a1cf-991c-4855-ba4b-d10a6a501cc8/buccaneer-logo-pirata-1794852719786__lg.jpg"
+      restaurantLogo={brokenLogo ? '/preview-missing-logo.png' : plain ? null : 'https://hdlhmqvbaxzhmhtablwt.supabase.co/storage/v1/object/public/product-images/6f18a1cf-991c-4855-ba4b-d10a6a501cc8/buccaneer-logo-pirata-1794852719786__lg.jpg'}
       orderNumber="ORD-261110-042"
       trackingToken="preview"
       currency="USD"

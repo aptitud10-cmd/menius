@@ -1,0 +1,159 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { dishCategory, planScene, houseNumberOf, boxingCopy, PACKAGING_DEFAULT, type KitchenSceneId } from '@/lib/kitchen-scene';
+import { drawScene, type DrawInput } from '@/components/public/kitchenSceneDraw';
+import { getStoreOverrides } from '@/lib/store-overrides';
+
+describe('dishCategory (nombre del plato → categoría)', () => {
+  it.each([
+    ['Cheeseburger Deluxe', 'burgers'],
+    ['Bacon Cheeseburger', 'burgers'],
+    ['Chicken Noodle Soup', 'soups'],
+    ['Chocolate Shake', 'shakes'],
+    ['Milkshake', 'shakes'],
+    ['Coffee', 'coffee'],
+    ['Café con leche', 'coffee'],
+    ['Iced Tea', 'soda'],
+    ['Buttermilk Pancakes', 'pancakes'],
+    ['Pancakes with 2 Eggs', 'pancakes'],
+    ['French Toast', 'french-toast'],
+    ['Western Omelette', 'omelettes'],
+    ['Two Eggs Any Style', 'eggs'],
+    ['Grilled Cheese', 'hot-sandwiches'],
+    ['French Fries', 'fries'],
+    ['Steak', 'steaks'],
+    ['Greek Salad', 'salads'],
+    ['Cheesecake', 'desserts'],
+    ['Mystery Platter', 'other'],
+  ])('%s → %s', (name, cat) => {
+    expect(dishCategory(name)).toBe(cat);
+  });
+});
+
+describe('planScene', () => {
+  it('burgers + shake: plancha y barra, 2 cajas en la bolsa, el batido al lado', () => {
+    const p = planScene([{ name: 'Cheeseburger Deluxe', qty: 2 }, { name: 'Chocolate Shake', qty: 1 }]);
+    expect(p.stations).toEqual(['griddle', 'bar']);
+    expect(p.bagged.map((u) => u.pack)).toEqual(['clam', 'clam']);
+    expect(p.bagged[0].fill).toBe('burgerPlate');
+    expect(p.drinks.map((u) => u.pack)).toEqual(['shakeCup']);
+    expect(p.moreUnits).toBe(0);
+    expect(p.primary).toBe('griddle');
+  });
+  it('sopa + pancakes + café: plancha, olla y barra; quart + caja; vaso caliente', () => {
+    const p = planScene([{ name: 'Chicken Noodle Soup', qty: 1 }, { name: 'Buttermilk Pancakes', qty: 1 }, { name: 'Coffee', qty: 1 }]);
+    expect(p.stations).toEqual(['griddle', 'kettle', 'bar']);
+    expect(p.bagged.map((u) => u.pack)).toEqual(['quart', 'clam']);
+    expect(p.drinks.map((u) => u.pack)).toEqual(['hotCup']);
+  });
+  it('máximo 3 estaciones / 3 envases / 2 bebidas, el resto va en "+N"', () => {
+    const p = planScene([
+      { name: 'Burger', qty: 4 }, { name: 'Soup', qty: 1 }, { name: 'Steak', qty: 1 }, { name: 'Fries', qty: 1 }, { name: 'Salad', qty: 1 },
+      { name: 'Coffee', qty: 3 },
+    ]);
+    expect(p.stations).toHaveLength(3);
+    expect(p.moreStations).toBe(3);
+    expect(p.bagged).toHaveLength(3);
+    expect(p.drinks).toHaveLength(2);
+    expect(p.moreUnits).toBe(5 + 1);
+  });
+  it('solo bebidas frías: la plancha encendida, vacía; nada que empacar', () => {
+    const p = planScene([{ name: 'Coke', qty: 2 }]);
+    expect(p.stations).toEqual(['griddle']);
+    expect(p.bagged).toHaveLength(0);
+    expect(p.drinks).toHaveLength(0);
+  });
+});
+
+describe('houseNumberOf', () => {
+  it('toma el número de la dirección real', () => {
+    expect(houseNumberOf('39-15 111th St, Corona, NY 11368')).toBe('39-15');
+    expect(houseNumberOf('1200 Main St')).toBe('1200');
+    expect(houseNumberOf('Calle 10 # 4-20')).toBeNull();
+    expect(houseNumberOf(null)).toBeNull();
+  });
+});
+
+describe('drawScene', () => {
+  const base = (over: Partial<DrawInput> = {}): DrawInput => ({
+    scene: 'plating', delivery: false, plan: planScene([{ name: 'Cheeseburger Deluxe', qty: 2 }, { name: 'Chocolate Shake', qty: 1 }]),
+    pk: PACKAGING_DEFAULT, restaurantName: 'Buccaneer Diner', logoUrl: null, label: 'ANA', num: '042', pickedTime: '8:06',
+    houseNumber: '39-15', en: true, confetti: false, ...over,
+  });
+  const scenes: KitchenSceneId[] = ['wait', 'kitchen', 'plating', 'up', 'home', 'curb', 'door', 'handed'];
+
+  it.each(scenes)('dibuja la escena %s solo una vez y con sus ids prefijados', (scene) => {
+    const svg = drawScene(base({ scene }));
+    expect(svg.length).toBeGreaterThan(1000);
+    expect(svg).not.toMatch(/\bid="(?!ks-)/);
+    expect(svg).not.toContain('undefined');
+    expect(svg).not.toContain('NaN');
+  });
+
+  it('escapa el nombre del cliente y del restaurante', () => {
+    const svg = drawScene(base({ scene: 'curb', label: '<B>"X"', restaurantName: 'Tom & <Jerry>' }));
+    expect(svg).not.toContain('<B>');
+    expect(svg).not.toContain('<JERRY>');
+    expect(svg).toContain('&amp;');
+  });
+
+  it('nunca dibuja "I LOVE NY": el corazón va solo', () => {
+    const svg = drawScene(base({ scene: 'up', pk: { bag: 'paper-white', print: 'heart', containers: 'foam' } }));
+    expect(svg).not.toMatch(/LOVE|\bNY\b|❤/);
+  });
+
+  it('Buccaneer = bolsa THANK YOU; sin override = kraft con el nombre del restaurante', () => {
+    const bucc = getStoreOverrides('buccaneer').trackerPackaging;
+    expect(bucc).toEqual({ bag: 'plastic-white', print: 'thank-you', containers: 'kraft' });
+    expect(drawScene(base({ scene: 'up', pk: bucc ?? PACKAGING_DEFAULT }))).toContain('THANK');
+    const plain = drawScene(base({ scene: 'up', restaurantName: 'La Esquina' }));
+    expect(plain).not.toContain('THANK');
+    expect(plain).toContain('ESQUINA');
+  });
+
+  it('recogido sin toque real: el sello va sin hora', () => {
+    expect(drawScene(base({ scene: 'home', pickedTime: '8:06' }))).toContain('8:06');
+    expect(drawScene(base({ scene: 'home', pickedTime: null }))).not.toContain('8:06');
+  });
+
+  it('en español las letras de la escena van en español', () => {
+    const svg = drawScene(base({ scene: 'home', en: false }));
+    expect(svg).toContain('RECOGIDO');
+    expect(svg).not.toContain('PICKED');
+  });
+  it('un nombre largo en la fachada no choca con la caja de la bici (Panadería La Esperanza)', () => {
+    for (const restaurantName of ['Panadería La Esperanza', 'Buccaneer Diner', 'Taquería El Sol', 'Restaurante Mariscos Don Chepe']) {
+      const svg = drawScene(base({ scene: 'curb', restaurantName }));
+      // the red storefront lettering = the fitted runs with fill RED and a textLength
+      const runs = [...svg.matchAll(/<text x="([\d.]+)" y="[\d.]+" textLength="([\d.]+)"[^>]*class="cd"[^>]*>/g)]
+        .filter((r) => Number(r[1]) < 200); // the window lettering (the box's HOT label sits further right)
+      expect(runs.length).toBeGreaterThan(0);
+      for (const r of runs) expect(Number(r[1]) + Number(r[2])).toBeLessThanOrEqual(262.5);
+    }
+    const two = drawScene(base({ scene: 'curb', restaurantName: 'Panadería La Esperanza' }));
+    expect(two).toMatch(/>LA<\/text>/);
+    expect(two).toMatch(/>ESPERANZA<\/text>/);
+  });
+});
+
+describe('"casi listo" del ticket = empacando para llevar, nunca emplatando', () => {
+  it('textos de abg5 en inglés y en español', () => {
+    expect(boxingCopy(true, true, 'Buccaneer Diner')).toEqual({
+      headline: 'Almost ready — head over!',
+      lead: "They're boxing it up to go. Good time to head to Buccaneer Diner.",
+      stamp: 'Boxing it up',
+    });
+    expect(boxingCopy(true, false, 'X')).toMatchObject({ headline: 'Almost ready', lead: "They're boxing it up to go.", stamp: 'Boxing it up' });
+    expect(boxingCopy(false, true, 'La Esquina')).toMatchObject({ stamp: 'Empacando', lead: 'Lo están empacando para llevar. Buen momento para salir hacia La Esquina.' });
+    for (const en of [true, false]) for (const pickup of [true, false]) {
+      expect(JSON.stringify(boxingCopy(en, pickup, 'R'))).not.toMatch(/plat|emplat/i);
+    }
+  });
+  it('ningún texto visible del seguimiento dice Plating / Emplatando', () => {
+    for (const f of ['components/public/OrderTracker.tsx', 'components/public/KitchenScene.tsx', 'components/public/kitchenSceneDraw.ts']) {
+      const src = readFileSync(path.join(__dirname, '..', f), 'utf8');
+      expect(src, f).not.toMatch(/Plating|Emplatand|emplatand|PLATING/);
+    }
+  });
+});
