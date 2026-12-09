@@ -130,6 +130,15 @@
 .scene :global(.bub) { opacity: 0; }
 .view[data-scene='kitchen'] :global(.bub) { opacity: .9; }
 .enter[data-scene='kitchen'] :global(.bub) { animation: bub 1.1s calc(var(--d) * 1s) ease-out 5 both; }
+/* bebidas: el chorro cae mientras el vaso se llena; quieto = el vaso lleno, sin chorro */
+.scene :global(.pour) { opacity: 0; transform-origin: 50% 0; }
+.enter[data-scene='kitchen'] :global(.pour) { animation: pour calc(2.2s * var(--k)) calc(var(--d) * 1s * var(--k)) linear both; }
+.enter[data-scene='kitchen'] :global(.rise) { animation: fillUp calc(2s * var(--k)) calc(var(--d) * 1s * var(--k)) cubic-bezier(.3, .6, .3, 1) both; }
+/* la porción de pie, la cuchara del helado, las pinzas: suben una vez y quedan arriba */
+.view[data-scene='kitchen'] :global(.tilt) { transform: translate(14px, -18px) rotate(-8deg); }
+.enter[data-scene='kitchen'] :global(.tilt) { animation: tilt calc(1.2s * var(--k)) calc(var(--d) * 1s * var(--k)) var(--soft) both; }
+/* el cuchillo trincha */
+.enter[data-scene='kitchen'] :global(.saw) { animation: saw calc(.5s * var(--k)) calc(1s * var(--k)) ease-in-out 5 both; }
 .view[data-scene='plating'] :global(.barglass), .view[data-scene='up'] :global(.barglass) { opacity: 0; }
 
 /* ── ALMOST READY = boxing it up to go. Static = the end: boxes shut + stickered, drinks lidded, empty bag open.
@@ -239,6 +248,9 @@
 @keyframes whirr { 0% { opacity: 0; } 12%, 85% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes bub { 0% { opacity: 0; transform: scale(.3); } 40% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: translateY(-6px) scale(1.25); } }
 @keyframes fillUp { from { transform: translateY(var(--fh, 124px)); } to { transform: none; } }
+@keyframes pour { 0% { opacity: 0; transform: scaleY(.2); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes tilt { from { transform: none; } }
+@keyframes saw { 0%, 100% { transform: none; } 50% { transform: translate(-10px, 5px); } }
 @keyframes hold { 0%, 99% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes hinge { from { transform: scaleY(-1); } to { transform: scaleY(1); } }
 @keyframes faceIn { 0%, 50% { opacity: 1; } 50.1%, 100% { opacity: 0; } }

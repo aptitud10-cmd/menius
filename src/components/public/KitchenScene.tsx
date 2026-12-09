@@ -93,13 +93,19 @@ export function KitchenScene(props: KitchenSceneProps) {
       case 'wait': return en ? 'Waiting for the kitchen' : 'Esperando a la cocina';
       case 'kitchen': return plan.primary === 'griddle'
         ? (en ? `On the griddle${at(props.acceptedAt, ' since ')}` : `En la plancha${at(props.acceptedAt, ' desde las ')}`)
-        : (en ? `On the line${at(props.acceptedAt, ' since ')}` : `En la cocina${at(props.acceptedAt, ' desde las ')}`);
-      case 'plating': return en ? `Boxing it up to go · ${n} ${n === 1 ? 'item' : 'items'}` : `Empacando para llevar · ${n} ${n === 1 ? 'plato' : 'platos'}`;
+        : plan.primary === 'drinks' || plan.primary === 'bar'
+          ? (en ? `At the counter${at(props.acceptedAt, ' since ')}` : `En la barra${at(props.acceptedAt, ' desde las ')}`)
+          : (en ? `On the line${at(props.acceptedAt, ' since ')}` : `En la cocina${at(props.acceptedAt, ' desde las ')}`);
+      case 'plating': return plan.drinksOnly
+        ? (en ? `Lids on, into the carrier · ${n} ${n === 1 ? 'drink' : 'drinks'}` : `Tapando tus bebidas · ${n} ${n === 1 ? 'bebida' : 'bebidas'}`)
+        : (en ? `Boxing it up to go · ${n} ${n === 1 ? 'item' : 'items'}` : `Empacando para llevar · ${n} ${n === 1 ? 'plato' : 'platos'}`);
       case 'up': return delivery
         ? (driver
           ? (en ? `On the counter${at(props.readyAt, ' ')} · waiting for ${driver}` : `Listo${at(props.readyAt, ' ')} · esperando a ${driver}`)
           : (en ? `On the counter${at(props.readyAt, ' ')} · for the driver` : `Listo${at(props.readyAt, ' ')} · para el repartidor`))
-        : (en ? `Order up${at(props.readyAt, ' ')} · under the heat lamp` : `Listo${at(props.readyAt, ' ')} · bajo la lámpara`);
+        : plan.drinksOnly
+          ? (en ? `Order up${at(props.readyAt, ' ')} · on the counter` : `Listo${at(props.readyAt, ' ')} · en el mostrador`)
+          : (en ? `Order up${at(props.readyAt, ' ')} · under the heat lamp` : `Listo${at(props.readyAt, ' ')} · bajo la lámpara`);
       case 'home': return en ? `Picked up${at(props.pickedAt, ' ')} · enjoy${name ? `, ${name}` : ''}` : `Recogido${at(props.pickedAt, ' ')} · buen provecho${name ? `, ${name}` : ''}`;
       default: return '';
     }
@@ -109,9 +115,13 @@ export function KitchenScene(props: KitchenSceneProps) {
   const aria = ((): string => {
     switch (scene) {
       case 'wait': return en ? 'Drawing of the kitchen line with the lights low: the griddle is still off.' : 'Dibujo de la línea de cocina con las luces bajas: la plancha todavía está apagada.';
-      case 'kitchen': return en ? 'Drawing of the kitchen line: your order is cooking.' : 'Dibujo de la línea de cocina: tu pedido se está cocinando.';
-      case 'plating': return en ? `Drawing: your order is boxed up to go and labeled ${tag}. The bag waits open next to it.` : `Dibujo: tu pedido está en sus envases para llevar, con la etiqueta ${tag}. La bolsa espera abierta al lado.`;
-      case 'up': return delivery
+      case 'kitchen': return en ? 'Drawing of the kitchen line: your order is being made.' : 'Dibujo de la línea de cocina: tu pedido se está preparando.';
+      case 'plating': return plan.drinksOnly
+        ? (en ? 'Drawing: your drinks get their lids and go into a cardboard cup carrier.' : 'Dibujo: tus bebidas reciben su tapa y van a un portavasos de cartón.')
+        : (en ? `Drawing: your order is boxed up to go and labeled ${tag}. The bag waits open next to it.` : `Dibujo: tu pedido está en sus envases para llevar, con la etiqueta ${tag}. La bolsa espera abierta al lado.`);
+      case 'up': return plan.drinksOnly
+        ? (en ? `Drawing: your drinks wait in a cup carrier with a sticker that says ${tag}${delivery ? ', on the front counter for the driver' : ''}.` : `Dibujo: tus bebidas esperan en un portavasos con una etiqueta que dice ${tag}${delivery ? ', en el mostrador para el repartidor' : ''}.`)
+        : delivery
         ? (en ? `Drawing: your bag, with a ticket that says ${tag}, waits on the front counter next to a DELIVERY PICK-UP sign.` : `Dibujo: tu bolsa, con un ticket que dice ${tag}, espera en el mostrador junto al letrero de los repartidores.`)
         : (en ? `Drawing: your order is bagged, with a ticket that says ${tag}, under the heat lamp.` : `Dibujo: tu pedido está embolsado, con un ticket que dice ${tag}, bajo la lámpara de calor.`);
       case 'home': return en ? `Drawing: the pass is empty and the heat lamp is off. Your ticket stub is on the spike, stamped PICKED UP${at(props.pickedAt, ' ')}.` : `Dibujo: el pase está vacío y la lámpara apagada. Tu talón está en el pincho, sellado RECOGIDO${at(props.pickedAt, ' ')}.`;

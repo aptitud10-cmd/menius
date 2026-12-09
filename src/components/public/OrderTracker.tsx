@@ -22,7 +22,7 @@ import { trackStoreEvent } from '@/lib/store-traffic';
 import { getStoreOverrides, type StoreOverrides } from '@/lib/store-overrides';
 import { supabaseLoader } from '@/lib/image-loader';
 import { TicketCard, TicketMap, TicketNoGps, TicketWindow, cookingHeadline, ticketFontVars, type TicketStamp } from './TicketTracker';
-import { houseNumberOf, boxingCopy, type KitchenSceneId } from '@/lib/kitchen-scene';
+import { houseNumberOf, boxingCopy, planScene, type KitchenSceneId } from '@/lib/kitchen-scene';
 
 // Datos "de máquina" (n.º de pedido, horas de los pasos, "Actualizado…") van
 // en Inter con cifras tabulares: la DM Mono con cero tachado se leía como una
@@ -800,16 +800,20 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     total: Number(it.line_total ?? it.unit_price) || 0,
     img: typeof it.image_url === 'string' && it.image_url ? supabaseLoader({ src: it.image_url, width: 128 }) : null,
   }));
+  // Solo bebidas: no hay bolsa ni cajas (van en un portavasos), así que el texto no habla de empacar ni de embolsar.
+  const drinksOnly = planScene(ticketItems).drinksOnly;
   const dinerHeadline = ((): string | null => {
     if (!ticket || !en || awaitingPayment || isCancelled) return null;
     if (isComplete) return pickupDone ? 'Enjoy!' : null;
     if (isPending) return scheduled || waiting ? null : "Your ticket's on the rail";
     if (atDoor || kitchenLate) return null;
     if (onTheWay) return driverName ? `Out the door with ${driverName}` : 'Out the door';
-    if (isDelivery && o.status === 'ready') return driverName ? `Bagged and waiting for ${driverName}` : 'Bagged and ready to go';
+    if (isDelivery && o.status === 'ready') return drinksOnly
+      ? (driverName ? `Ready and waiting for ${driverName}` : 'Ready to go')
+      : (driverName ? `Bagged and waiting for ${driverName}` : 'Bagged and ready to go');
     if (pickupReady) return 'Order up!';
     // abg5: the scene shows the order being boxed to go, never a restaurant plate
-    if (almost) return isDineIn ? null : boxingCopy(true, isPickup, R).headline;
+    if (almost) return isDineIn ? null : boxingCopy(true, isPickup, R, drinksOnly).headline;
     if (['confirmed', 'preparing'].includes(o.status)) return cookingHeadline(ticketItems);
     return null;
   })();
@@ -823,7 +827,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   })();
   const headline = closing?.[0] ?? dinerHeadline ?? baseHeadline;
   const boxingLead = ticket && almost && !isDineIn && !awaitingPayment && !isCancelled && !kitchenLate
-    ? boxingCopy(en, isPickup, R).lead
+    ? boxingCopy(en, isPickup, R, drinksOnly).lead
     : null;
   const leadShown = closing ? closing[1] : boxingLead ?? lead;
 
@@ -1093,10 +1097,10 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       if (atDoor) return { text: en ? 'At your door' : 'En tu puerta', sub: Number.isFinite(doorMs) ? hm(doorMs) : undefined, variant: 'solid' };
       if (onTheWay) return { text: en ? 'Out the door' : 'Salió', sub: Number.isFinite(pickedMs) ? hm(pickedMs) : undefined, variant: 'ink' };
       if (o.status === 'ready') {
-        if (isDelivery) return { text: en ? 'Bagged' : 'Embolsado', sub: Number.isFinite(readyAtMs) ? hm(readyAtMs) : undefined, variant: 'red' };
+        if (isDelivery) return { text: drinksOnly ? (en ? 'Ready' : 'Listo') : en ? 'Bagged' : 'Embolsado', sub: Number.isFinite(readyAtMs) ? hm(readyAtMs) : undefined, variant: 'red' };
         return { text: en ? 'Order up' : 'Listo', sub: Number.isFinite(readyAtMs) ? hm(readyAtMs) : undefined, variant: 'solid', big: true };
       }
-      if (almost) return { text: isDineIn ? (en ? 'Almost ready' : 'Casi listo') : boxingCopy(en, isPickup, R).stamp, variant: 'red' };
+      if (almost) return { text: isDineIn ? (en ? 'Almost ready' : 'Casi listo') : boxingCopy(en, isPickup, R, drinksOnly).stamp, variant: 'red' };
       return { text: en ? 'On the line' : 'En la cocina', sub: Number.isFinite(acceptedMs) ? hm(acceptedMs) : undefined, variant: 'red' };
     })();
     const label = (key: string, fallback: string): string => {
