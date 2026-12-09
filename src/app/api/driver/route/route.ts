@@ -23,6 +23,7 @@ import {
 
 const logger = createLogger('driver-route');
 const SELECT = 'id, restaurant_id, order_type, status, driver_tracking_token, driver_token_expires_at, batch_id';
+const SCAN_READY_FROM = ['confirmed', 'preparing', 'almost_ready'];
 
 export async function POST(req: NextRequest) {
   const rl = await checkRateLimitAsync(`driver-route:${getClientIP(req)}`, { limit: 30, windowSec: 60 });
@@ -89,8 +90,35 @@ export async function POST(req: NextRequest) {
     if (relErr) logger.warn('route release failed', { message: relErr.message });
   }
 
+  // Escanear la bolsa = la comida está lista (Buccaneer nunca toca "Listo" en el
+  // Counter: el único momento real es cuando el repartidor tiene la bolsa en la mano).
+  // Solo delivery, solo si sigue "en cocina" y todavía no salió. Sin aviso al
+  // cliente: el seguimiento lo muestra en vivo y en segundos llega "salió".
+  const stillCooking = ordered.filter((r) => r.order_type === 'delivery' && SCAN_READY_FROM.includes(r.status as string));
+  const madeReady = new Set<string>();
+  if (stillCooking.length) {
+    const { data: upd, error: readyErr } = await supabase.from('orders')
+      .update({ status: 'ready', updated_at: now })
+      .in('id', stillCooking.map((r) => r.id))
+      .in('status', SCAN_READY_FROM)
+      .is('driver_picked_up_at', null)
+      .select('id');
+    if (readyErr) {
+      logger.warn('scan → ready failed', { message: readyErr.message });
+    } else {
+      for (const u of upd ?? []) madeReady.add(u.id as string);
+      if (madeReady.size) {
+        const hist = stillCooking.filter((r) => madeReady.has(r.id)).map((r) => ({
+          order_id: r.id, from_status: r.status, to_status: 'ready', note: 'driver_scan',
+        }));
+        const { error: histErr } = await supabase.from('order_status_history').insert(hist);
+        if (histErr) logger.warn('scan history insert failed', { message: histErr.message });
+      }
+    }
+  }
+
   // El seguimiento de cada cliente recalcula "paradas antes de la tuya".
-  for (const r of ordered) void broadcastOrderUpdate(r.id, r.status);
+  for (const r of ordered) void broadcastOrderUpdate(r.id, madeReady.has(r.id) ? 'ready' : r.status);
 
   return NextResponse.json({ ok: true, count: ordered.length });
 }

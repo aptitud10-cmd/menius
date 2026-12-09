@@ -83,11 +83,31 @@ function mock(state: string, type: string, order?: string) {
   return { ...base, ...(s[state] ?? {}) };
 }
 
+// ?seq=delivery | ?seq=pickup: la secuencia completa, paso a paso y sola, tal como
+// la vive el cliente en el flujo real de Buccaneer (el Counter nunca toca "casi listo").
+type Step = { s: string; ms: number; es: string; en: string };
+const SEQS: Record<string, Step[]> = {
+  delivery: [
+    { s: 'preparing', ms: 6000, es: 'En cocina · el Counter aceptó', en: 'In the kitchen · Counter accepted' },
+    { s: 'ready', ms: 6000, es: 'El repartidor escanea la bolsa → Listo', en: 'Driver scans the bag → Ready' },
+    { s: 'on_the_way', ms: 10000, es: 'Desliza para salir → En camino', en: 'Slides to leave → On the way' },
+    { s: 'at_door', ms: 6000, es: 'Llegó a la puerta', en: 'At the door' },
+    { s: 'delivered', ms: 0, es: 'Entregado', en: 'Delivered' },
+  ],
+  pickup: [
+    { s: 'preparing', ms: 6000, es: 'En cocina · el Counter aceptó', en: 'In the kitchen · Counter accepted' },
+    { s: 'ready', ms: 8000, es: 'El Counter toca Listo', en: 'Counter taps Ready' },
+    { s: 'picked_up', ms: 0, es: 'Recogido', en: 'Picked up' },
+  ],
+};
+
 // Colores de prueba: el de la maqueta aprobada (rosa del menú real de Buccaneer) y casos borde.
 const BRANDS: Record<string, string | null> = { pink: '#B8336A', navy: '#1B2A4A', red: '#A3271C', light: '#F4D58D', none: null };
 
-export function PreviewTrackerClient({ state, type, lang, brand = 'pink', slug, order: orderVariant, name, from, logo }: {
+export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang, brand = 'pink', slug, order: orderVariant, name, from, logo, seq: seqParam }: {
   state: string; type: string; lang: 'es' | 'en'; brand?: string;
+  /** ?seq=delivery | pickup: recorre la secuencia completa sola (ver SEQS). */
+  seq?: string;
   /** ?slug=none: tienda SIN override (ticket encendido solo aquí, empaque por defecto = kraft con el nombre). */
   slug?: string;
   order?: string;
@@ -98,6 +118,9 @@ export function PreviewTrackerClient({ state, type, lang, brand = 'pink', slug, 
   /** ?logo=broken: la bolsa imprime el logo (print 'logo') pero el logo no carga → se imprime el nombre. */
   logo?: string;
 }) {
+  const seq = seqParam && seqParam in SEQS ? SEQS[seqParam] : null;
+  const type = seq ? (seqParam as string) : typeParam;
+  const state = seq ? seq[0].s : stateParam;
   // Se instala ANTES de que los efectos del tracker corran (los efectos de los
   // hijos van primero): el sondeo recibe el mismo pedido de ejemplo.
   const [order] = useState(() => {
@@ -113,9 +136,36 @@ export function PreviewTrackerClient({ state, type, lang, brand = 'pink', slug, 
       }
       return orig(input, init);
     };
-    (window as unknown as { __previewGo?: () => void }).__previewGo = () => { current = target; document.dispatchEvent(new Event('visibilitychange')); };
+    const w = window as unknown as { __previewGo?: () => void; __previewSet?: (st: string) => void };
+    // En secuencia, las horas son las del momento real de cada paso (si no, "Salió" quedaría antes que "Listo").
+    const stamps: Record<string, string> = {};
+    w.__previewSet = (st) => {
+      const m = mock(st, type, orderVariant);
+      if (seq) {
+        const now = new Date().toISOString();
+        stamps[st] = now;
+        m.updated_at = now;
+        if (stamps.on_the_way) { m.driver_assigned_at = stamps.on_the_way; m.driver_picked_up_at = stamps.on_the_way; }
+        if (stamps.at_door) m.driver_at_door_at = stamps.at_door;
+        if (st === 'delivered') m.driver_delivered_at = now;
+      }
+      current = m;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    w.__previewGo = () => { current = target; document.dispatchEvent(new Event('visibilitychange')); };
     return o;
   });
+  const [step, setStep] = useState(0);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (!seq || step === 0) return;
+    (window as unknown as { __previewSet?: (st: string) => void }).__previewSet?.(seq[step].s);
+  }, [seq, step]);
+  useEffect(() => {
+    if (!seq || paused || !seq[step].ms) return;
+    const id = setTimeout(() => setStep((n) => Math.min(n + 1, seq.length - 1)), seq[step].ms);
+    return () => clearTimeout(id);
+  }, [seq, step, paused]);
   useEffect(() => {
     if (!from) return;
     const id = setTimeout(() => (window as unknown as { __previewGo?: () => void }).__previewGo?.(), 1200);
@@ -124,6 +174,7 @@ export function PreviewTrackerClient({ state, type, lang, brand = 'pink', slug, 
   const plain = slug === 'none';
   const brokenLogo = logo === 'broken';
   return (
+    <>
     <OrderTracker
       restaurantId={RID}
       restaurantName={name ? name.slice(0, 40) : plain ? 'La Esquina' : 'Buccaneer Diner'}
@@ -142,5 +193,24 @@ export function PreviewTrackerClient({ state, type, lang, brand = 'pink', slug, 
       brandColor={brand in BRANDS ? BRANDS[brand] : BRANDS.pink}
       googleReviewUrl="https://g.page/r/example/review"
     />
+    {seq && (
+      <>
+        <div aria-hidden style={{ height: 88 }} />
+        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 9999, display: 'flex', justifyContent: 'center', padding: '0 12px max(12px, env(safe-area-inset-bottom))', pointerEvents: 'none' }}>
+          <div style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 10, maxWidth: 460, width: '100%', background: 'rgba(17,17,17,.92)', color: '#fff', borderRadius: 14, padding: '10px 12px', font: '500 13px/1.3 system-ui, sans-serif', boxShadow: '0 6px 24px rgba(0,0,0,.25)' }}>
+            <span style={{ fontVariantNumeric: 'tabular-nums', opacity: .6 }}>{step + 1}/{seq.length}</span>
+            <span style={{ flex: 1 }}>{lang === 'en' ? seq[step].en : seq[step].es}</span>
+            {step < seq.length - 1 && (
+              <>
+                <button type="button" onClick={() => setPaused((p) => !p)} style={{ background: 'rgba(255,255,255,.14)', borderRadius: 8, padding: '6px 10px' }}>{paused ? '▶' : '❚❚'}</button>
+                <button type="button" onClick={() => setStep((n) => Math.min(n + 1, seq.length - 1))} style={{ background: 'rgba(255,255,255,.14)', borderRadius: 8, padding: '6px 10px' }}>{lang === 'en' ? 'Next' : 'Siguiente'}</button>
+              </>
+            )}
+            <button type="button" onClick={() => window.location.reload()} style={{ background: 'rgba(255,255,255,.14)', borderRadius: 8, padding: '6px 10px' }}>{lang === 'en' ? 'Replay' : 'Repetir'}</button>
+          </div>
+        </div>
+      </>
+    )}
+    </>
   );
 }
