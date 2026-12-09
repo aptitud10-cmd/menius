@@ -8,7 +8,7 @@ import {
   deviceSecretMatches,
   formatPairingCode,
 } from '@/lib/device-pairing';
-import { safeNextPath, isCounterAppUserAgent } from '@/lib/safe-next';
+import { safeNextPath, isCounterAppUserAgent, isKitchenAppUserAgent, isTabletAppUserAgent, deviceHomePath } from '@/lib/safe-next';
 
 describe('device pairing codes', () => {
   it('generates 6-char codes only from the unambiguous alphabet', () => {
@@ -83,5 +83,17 @@ describe('safeNextPath (open redirect guard)', () => {
     expect(isCounterAppUserAgent('Mozilla/5.0 ... MeniusCounterApp/1.0.2')).toBe(true);
     expect(isCounterAppUserAgent('Mozilla/5.0 Chrome')).toBe(false);
     expect(isCounterAppUserAgent(null)).toBe(false);
+  });
+
+  it('sends the Kitchen app to the kitchen screen and everything else to the Counter', () => {
+    const kitchen = 'Mozilla/5.0 ... MeniusKitchenApp/1.0.0';
+    expect(isKitchenAppUserAgent(kitchen)).toBe(true);
+    expect(isCounterAppUserAgent(kitchen)).toBe(false);
+    expect(isTabletAppUserAgent(kitchen)).toBe(true);
+    expect(isTabletAppUserAgent('Mozilla/5.0 ... MeniusCounterApp/1.0.10')).toBe(true);
+    expect(isTabletAppUserAgent('Mozilla/5.0 Chrome')).toBe(false);
+    expect(deviceHomePath(kitchen)).toBe('/kds');
+    expect(deviceHomePath('Mozilla/5.0 ... MeniusCounterApp/1.0.10')).toBe('/counter');
+    expect(deviceHomePath(null)).toBe('/counter');
   });
 });

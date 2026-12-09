@@ -311,7 +311,7 @@ export function CustomizationSheet({
       legacyGroups.push({
         id: "__legacy_extras",
         product_id: product.id,
-        name: t.extras,
+        name: pos ? t.posLegacyExtrasRow : t.extras,
         selection_type: "multi",
         min_select: 0,
         max_select: 99,

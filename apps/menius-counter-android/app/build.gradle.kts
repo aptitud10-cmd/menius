@@ -16,11 +16,33 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.menius.counter"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.0.10"
+    }
+
+    // Dos apps en Play con el mismo código (decidido 2026-12-08):
+    //   counter → MENIUS Counter (mostrador), abre /counter.
+    //   kitchen → MENIUS Kitchen (pantalla de cocina), abre /kds.
+    // Cada una lleva su applicationId, su número de versión, su nombre y su ícono
+    // (src/kitchen/res). La web reconoce cada app por su marca en el User-Agent.
+    flavorDimensions += "app"
+    productFlavors {
+        create("counter") {
+            dimension = "app"
+            applicationId = "com.menius.counter"
+            versionCode = 11
+            versionName = "1.0.10"
+            buildConfigField("String", "START_PATH", "\"/counter\"")
+            buildConfigField("String", "UA_MARKER", "\"MeniusCounterApp\"")
+        }
+        create("kitchen") {
+            dimension = "app"
+            applicationId = "com.menius.kitchen"
+            versionCode = 1
+            versionName = "1.0.0"
+            buildConfigField("String", "START_PATH", "\"/kds\"")
+            buildConfigField("String", "UA_MARKER", "\"MeniusKitchenApp\"")
+        }
     }
 
     // Only declared when keystore.properties is present. That file is gitignored,

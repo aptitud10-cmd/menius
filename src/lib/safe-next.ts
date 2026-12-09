@@ -26,3 +26,21 @@ export function safeNextPath(raw: unknown): string | null {
 export function isCounterAppUserAgent(ua: string | null | undefined): boolean {
   return typeof ua === 'string' && ua.includes('MeniusCounterApp');
 }
+
+/** True for requests coming from the MENIUS Kitchen Android app's WebView (pantalla de cocina). */
+export function isKitchenAppUserAgent(ua: string | null | undefined): boolean {
+  return typeof ua === 'string' && ua.includes('MeniusKitchenApp');
+}
+
+/** Cualquiera de las dos apps de tablet de MENIUS (Counter o Kitchen). */
+export function isTabletAppUserAgent(ua: string | null | undefined): boolean {
+  return isCounterAppUserAgent(ua) || isKitchenAppUserAgent(ua);
+}
+
+/**
+ * Pantalla a la que vuelve una tablet vinculada con código: la de cocina si es
+ * la app MENIUS Kitchen, el Counter en cualquier otro caso.
+ */
+export function deviceHomePath(ua: string | null | undefined): '/kds' | '/counter' {
+  return isKitchenAppUserAgent(ua) ? '/kds' : '/counter';
+}

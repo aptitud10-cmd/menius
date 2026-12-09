@@ -101,7 +101,8 @@ imprimir tickets. No requiere declaración especial.
 ## Release
 
 - Track inicial: **Prueba interna** → agregar emails de prueba → link de instalación inmediato.
-- Archivo: `app/build/outputs/bundle/release/app-release.aab` (`.\gradlew.bat bundleRelease`).
+- Archivo: `app/build/outputs/bundle/counterRelease/app-counter-release.aab` (`.\gradlew.bat bundleCounterRelease`).
+  MENIUS Kitchen: `bundleKitchenRelease` → `app/build/outputs/bundle/kitchenRelease/app-kitchen-release.aab` (app aparte en Play, `com.menius.kitchen`, misma upload key).
 - **Play App Signing:** aceptar que Google guarde la llave de la app. La nuestra es solo la *upload key*
   (`C:\Users\willi\.menius-keys\menius-counter-upload.jks`, contraseña en `keystore.properties`, ambos fuera de git).
   Si se pierde, Google permite resetearla.

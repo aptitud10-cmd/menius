@@ -157,6 +157,8 @@ export interface Translations {
   /** Título de la lista de agregados con precio. */
   posIncludedTitle: string;
   posAddonsTitle: string;
+  /** Fila de los extras viejos (product.extras) dentro de Add-ons: no puede llamarse igual que la sección. */
+  posLegacyExtrasRow: string;
   posAddonsSub: string;
   /** Fila de agregado sin elegir: el precio más bajo de sus opciones. */
   posFrom: (price: string) => string;
@@ -720,6 +722,7 @@ const es: Translations = {
   posChange: 'Cambiar',
   posIncludedTitle: 'Incluido en tu plato',
   posAddonsTitle: 'Extras',
+  posLegacyExtrasRow: 'Agregados',
   posAddonsSub: 'Opcional · con costo extra',
   posFrom: (price) => `desde ${price}`,
   posChangeLabel: (question, answer) => `${question}: ${answer}. Cambiar`,
@@ -1248,6 +1251,7 @@ const en: Translations = {
   posChange: 'Change',
   posIncludedTitle: 'Included in your plate',
   posAddonsTitle: 'Add-ons',
+  posLegacyExtrasRow: 'Extras',
   posAddonsSub: 'Optional · extra charge',
   posFrom: (price) => `from ${price}`,
   posChangeLabel: (question, answer) => `${question}: ${answer}. Change`,

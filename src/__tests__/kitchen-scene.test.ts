@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { dishCategory, planScene, houseNumberOf, boxingCopy, categorySpec, DISH_CATEGORIES, PACKAGING_DEFAULT, type KitchenSceneId } from '@/lib/kitchen-scene';
-import { drawScene, CLAM_FILLS, CONTENT_FILLS, type DrawInput } from '@/components/public/kitchenSceneDraw';
+import { drawScene, bagLines, CLAM_FILLS, CONTENT_FILLS, type DrawInput } from '@/components/public/kitchenSceneDraw';
 import { getStoreOverrides } from '@/lib/store-overrides';
 
 describe('dishCategory (nombre del plato → categoría)', () => {
@@ -206,6 +206,16 @@ describe('"casi listo" del ticket = empacando para llevar, nunca emplatando', ()
       const src = readFileSync(path.join(__dirname, '..', f), 'utf8');
       expect(src, f).not.toMatch(/Plating|Emplatand|emplatand|PLATING/);
     }
+  });
+});
+
+describe('bagLines', () => {
+  it('no pierde palabras de un nombre largo', () => {
+    expect(bagLines('La Casa del Sabor')).toEqual(['LA CASA', 'DEL SABOR']);
+    expect(bagLines('The Grill House')).toEqual(['THE', 'GRILL', 'HOUSE']);
+    expect(bagLines('Taquería El Rey de los Tacos').join(' ')).toBe('TAQUERÍA EL REY DE LOS TACOS');
+    expect(bagLines('Taquería El Rey de los Tacos').length).toBeLessThanOrEqual(3);
+    expect(bagLines('Buccaneer')).toEqual(['BUCCANEER']);
   });
 });
 

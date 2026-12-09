@@ -18,9 +18,12 @@ Single Android app for all restaurants: WebView loads the MENIUS Counter after l
 
 The repo includes the **Gradle Wrapper** (`gradlew` / `gradlew.bat` + `gradle/wrapper/`).
 
+Two apps come out of this project (product flavors): **MENIUS Counter** (`counter`, opens `/counter`)
+and **MENIUS Kitchen** (`kitchen`, `com.menius.kitchen`, opens `/kds`). Kitchen-only resources live in `app/src/kitchen/`.
+
 - **Windows (PowerShell):** from `apps/menius-counter-android` run  
-  `.\gradlew.bat assembleDebug`
-- **macOS / Linux:** `chmod +x gradlew` once, then `./gradlew assembleDebug`
+  `.\gradlew.bat assembleCounterDebug` (or `assembleKitchenDebug`)
+- **macOS / Linux:** `chmod +x gradlew` once, then `./gradlew assembleCounterDebug`
 
 You need **JDK 17** on `PATH` or **`JAVA_HOME`** set, and the **Android SDK** (e.g. install via Android Studio). If the SDK is not in the default location, create `local.properties` with:
 

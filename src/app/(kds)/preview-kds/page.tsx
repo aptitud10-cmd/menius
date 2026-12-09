@@ -93,8 +93,16 @@ const ORDERS: Order[] = [
   }),
 ];
 
-export default function PreviewKdsPage() {
+/** ?stations=1 → con estaciones de ejemplo; &app=kitchen → como en la app MENIUS Kitchen (selector la 1.ª vez). */
+const DEMO_STATIONS = [
+  { id: 'st-grill', name: 'Grill', color: '#ef4444', position: 1 },
+  { id: 'st-griddle', name: 'Griddle', color: '#f5a524', position: 2 },
+  { id: 'st-cold', name: 'Cold', color: '#3b82f6', position: 3 },
+];
+
+export default async function PreviewKdsPage({ searchParams }: { searchParams: Promise<{ stations?: string; app?: string }> }) {
   if (process.env.NODE_ENV === 'production') notFound();
+  const sp = await searchParams;
   return (
     <KDSView
       initialOrders={ORDERS}
@@ -102,7 +110,8 @@ export default function PreviewKdsPage() {
       restaurantName="Buccaneer Diner"
       currency="USD"
       restaurantSlug="buccaneer"
-      kdsStations={[]}
+      kdsStations={sp.stations === '1' ? DEMO_STATIONS : []}
+      inKitchenApp={sp.app === 'kitchen'}
     />
   );
 }

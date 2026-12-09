@@ -2011,11 +2011,12 @@ export async function deleteTable(id: string) {
 const ORDER_CHANGED_ERROR = "Este pedido cambió mientras tanto (por ejemplo, se canceló por tiempo). Actualiza la pantalla.";
 
 export async function undoOrderStatus(orderId: string, toStatus: string) {
+  // La cocina (/kds) deshace desde la tablet; mover pedidos ya está permitido ahí.
   const {
     supabase,
     restaurantId,
     error: authErr,
-  } = await getAuthenticatedRestaurant();
+  } = await getAuthenticatedRestaurant({ allowDevice: true });
   if (authErr) return { error: authErr };
 
   if (!ALL_STATUSES.includes(toStatus as never))
