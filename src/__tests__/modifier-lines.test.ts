@@ -299,7 +299,7 @@ describe('buildModLines — lo que el plato ya trae no se escribe (ORD-261202-00
       { group: cheese, options: [o('Swiss')] },
       { group: meat, options: [o('Turkey Bacon', 0.7)] },
       { group: fries, options: [o('Onion Rings', 1.5)] },
-    ]).map((l) => l.text)).toEqual(['Cheese: Swiss', 'Meat: Turkey Bacon', 'Onion Rings']);
+    ]).map((l) => l.text)).toEqual(['Cheese: Swiss', 'Meat: Turkey Bacon', 'Onion Rings instead of French fries']);
   });
 
   it('si de la estándar cuelga algo, se escribe para que se entienda', () => {
@@ -338,7 +338,7 @@ describe('buildModLines — orden de cocina', () => {
       { group: add('Cheese on your eggs', 7, { ticket_label: 'with {option} cheese', ticket_layout: 'indent' }), options: [opt('American')] },
       { group: add('Comes with white toast. Want to swap?', 9), options: [opt('Rye Toast')] },
       { group: add('Comes with home fries. Want to swap?', 11), options: [opt('French Fries')] },
-    ]))).toEqual(['Bacon', 'Eggs: Scrambled', '  with American cheese', 'Add 1 Egg (3 total)', 'Egg Whites', 'French Fries', 'Rye Toast']);
+    ]))).toEqual(['Bacon', 'Eggs: Scrambled', '  with American cheese', 'Add 1 Egg (3 total)', 'Egg Whites', 'French Fries instead of home fries', 'Rye Toast']);
   });
 
   it('burger Deluxe: el punto de la carne arriba, las papas con su queso abajo', () => {
@@ -349,7 +349,7 @@ describe('buildModLines — orden de cocina', () => {
       { group: add('Cheese on your fries', 7, { depends_on_option_id: 'Waffle Fries', ticket_label: 'with {option} cheese', ticket_layout: 'indent' }), options: [opt('Cheddar')] },
       { group: add('Anything extra?', 90, { ticket_label: 'Add {option}' }), options: [opt('Avocado')] },
     ]);
-    expect(show(lines)).toEqual(['Deluxe', 'Medium Well', 'Add Avocado', 'Waffle Fries', '  with Cheddar cheese']);
+    expect(show(lines)).toEqual(['Deluxe', 'Medium Well', 'Add Avocado', 'Waffle Fries instead of French fries', '  with Cheddar cheese']);
   });
 
   it('omelette: lo de adentro primero (egg whites arriba), después papa, pan y lo aparte', () => {
@@ -359,7 +359,7 @@ describe('buildModLines — orden de cocina', () => {
       { group: add('Add vegetables', 41, { ticket_label: 'Add {option}' }), options: [opt('Onions')] },
       { group: add('Make it egg whites', 61), options: [opt('Egg Whites')] },
       { group: add('Add a pancake or French toast', 200, { ticket_label: '1 Piece of {option}' }), options: [opt('Pancake')] },
-    ]))).toEqual(['Egg Whites', 'Add Onions', 'Mashed Potatoes', '7 Grain Toast', '1 Piece of Pancake']);
+    ]))).toEqual(['Egg Whites', 'Add Onions', 'Mashed Potatoes instead of home fries', '7 Grain Toast', '1 Piece of Pancake']);
   });
 
   it('"Cheese on your fries" sin depender de nada cuelga de las papas aunque sean las de siempre', () => {
@@ -368,5 +368,49 @@ describe('buildModLines — orden de cocina', () => {
       { group: req('How do you want it cooked?', 2), options: [opt('Medium')] },
       { group: add('Cheese on your fries', 10, { ticket_label: 'with {option} cheese', ticket_layout: 'indent' }), options: [opt('Swiss')] },
     ]))).toEqual(['Medium', 'French Fries', '  with Swiss cheese']);
+  });
+});
+
+// Pedro 2026-12-09: "Fruit Salad" en el ticket de un omelette, y el de la barra no sabía
+// si iba en lugar de las home fries o además.
+describe('buildModLines — acompañante cambiado: dice qué reemplaza', () => {
+  const hf = g('Comes with home fries. Want to swap?', 10, { is_required: false });
+  const dressing = g('Which dressing? It comes on the side', 11, {
+    is_required: true, ticket_label: '{option} dressing', ticket_layout: 'inline', depends_on_option_id: 'Salad',
+  });
+  const show = (lines: ReturnType<typeof buildModLines>) => lines.map((l) => `${l.indent ? '  ' : ''}${l.text}`);
+
+  it('Fruit Salad en lugar de las home fries', () => {
+    expect(show(buildModLines([{ group: hf, options: [o('Fruit Salad')] }]))).toEqual(['Fruit Salad instead of home fries']);
+  });
+
+  it('Salad con su aderezo: el aderezo va debajo, no pegado al "instead of"', () => {
+    expect(show(buildModLines([
+      { group: hf, options: [o('Salad')] },
+      { group: dressing, options: [{ id: 'Italian', name: 'Italian', is_default: true }] },
+    ]))).toEqual(['Salad instead of home fries', '  Italian dressing']);
+  });
+
+  it('sin cambiar (Home Fries de siempre) no se escribe nada', () => {
+    expect(buildModLines([{ group: hf, options: [{ id: 'Home Fries', name: 'Home Fries', is_default: true }] }])).toEqual([]);
+  });
+
+  it('la ensalada de la casa por fruta (Avocado Toast)', () => {
+    expect(show(buildModLines([
+      { group: g('Comes with a house salad. Want fruit instead?', 3), options: [o('Fruit Salad')] },
+    ]))).toEqual(['Fruit Salad instead of house salad']);
+  });
+
+  it('pan, queso y carne cambiados quedan como estaban', () => {
+    expect(show(buildModLines([
+      { group: g('Comes with white toast. Want to swap?', 9), options: [o('Rye Toast')] },
+      { group: g('Comes with American cheese. Want to swap?', 2, { ticket_label: 'Cheese: {option}' }), options: [o('Swiss')] },
+    ]))).toEqual(['Cheese: Swiss', 'Rye Toast']);
+  });
+
+  it('la sopa o ensalada de la cena no es un cambio: sigue igual', () => {
+    expect(show(buildModLines([
+      { group: g('Soup or salad?', 1, { is_required: true }), options: [o('Tossed Salad')] },
+    ]))).toEqual(['Tossed Salad']);
   });
 });

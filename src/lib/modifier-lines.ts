@@ -115,6 +115,8 @@ interface Node {
   hidden?: boolean;
   /** Dónde va en el ticket (ver kitchenStage). */
   rank?: Rank;
+  /** Reemplaza el acompañante que trae el plato: "Fruit Salad instead of home fries". */
+  swapFor?: string;
 }
 
 /** La cocción estándar de una carne ("Regular") no se escribe en la cocina. */
@@ -159,6 +161,19 @@ const compareRank = (a: Rank, b: Rank) => {
   }
   return 0;
 };
+
+/**
+ * "Comes with home fries. Want to swap?" + Fruit Salad: en el ticket salía "Fruit Salad"
+ * y el de la barra no sabía si iba en lugar de las papas o además (Pedro 2026-12-09).
+ * Pasa con los acompañantes (papas, ensalada de la casa), no con el pan ni el queso:
+ * "Rye Toast" o "Cheese: Swiss" no se leen como algo de más. Devuelve "home fries".
+ */
+function swappedSide(g: LineGroup): string | null {
+  const m = /^\s*(?:comes with|viene con)\s+(?:an?\s+|una?\s+)?([^.?]+?)\s*[.?]/i.exec(g.name);
+  if (!m) return null;
+  if (!SOUP_SALAD_RE.test(g.name) && !POTATO_RE.test(m[1])) return null;
+  return m[1].trim();
+}
 
 function kitchenStage(g: LineGroup): [number, number] {
   if (g.ticket_layout === 'plate' || APART_RE.test(g.name)) return [3, 0];
@@ -262,6 +277,15 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
         nodeByOption.set(o.id, node);
         continue;
       }
+      // "Salad instead of home fries" + Italian dressing: el aderezo va debajo, no pegado
+      // ("Salad / Italian dressing instead of home fries" se leía como el aderezo en lugar
+      // de las papas).
+      if (parent?.swapFor && layout === 'inline') {
+        const node: Node = { text, price, indent: true, ...(addon && price > 0 ? { addon: true } : {}), children: [] };
+        parent.children.push(node);
+        nodeByOption.set(o.id, node);
+        continue;
+      }
       if (parent && layout === 'inline') {
         // "Regular" en la cocción de una carne es lo normal y en cocina no se escribe:
         // "Side of Bacon", y solo lo distinto ("Side of Bacon / Crispy"). Pedro 2026-11-26.
@@ -280,8 +304,12 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
       // Lo estándar sin cambiar queda en el árbol (lo que dependa de ella, "Cheese on
       // your fries", la sigue encontrando y entonces sí se escribe) pero no se imprime.
       if (layout !== 'plate' && isUnchangedStandard(sel.group, o)) node.hidden = true;
+      else if (o.is_default !== true && swappedSide(sel.group)) {
+        const side = swappedSide(sel.group) as string;
+        if (side.toLowerCase() !== text.toLowerCase()) node.swapFor = side;
+      }
       // Una sola elección, en una pregunta que no depende de otra, con 2+ alternativas.
-      else if (top && sel.options.length === 1 && (sel.allOptions?.length ?? 0) >= 2) {
+      if (!node.hidden && top && sel.options.length === 1 && (sel.allOptions?.length ?? 0) >= 2) {
         node.choice = { option: o.name, of: sel.allOptions as string[] };
       }
       (parent ? parent.children : roots).push(node);
@@ -338,7 +366,8 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
   const out: ModLine[] = [];
   const walk = (n: Node, depth: number) => {
     if (n.hidden && n.children.length === 0 && n.price === 0) return;
-    out.push({ text: n.text, price: n.price, indent: depth > 0 || n.indent, ...(n.addon ? { addon: true } : {}), ...(n.plate ? { plate: true } : {}), ...(n.choice && depth === 0 ? { choice: n.choice } : {}) });
+    const text = n.swapFor ? `${n.text} instead of ${n.swapFor}` : n.text;
+    out.push({ text, price: n.price, indent: depth > 0 || n.indent, ...(n.addon ? { addon: true } : {}), ...(n.plate ? { plate: true } : {}), ...(n.choice && depth === 0 ? { choice: n.choice } : {}) });
     for (const c of n.children) walk(c, depth + 1);
   };
   // Un título vacío es la cocción estándar con recargo: suma al plato sin escribir nada.

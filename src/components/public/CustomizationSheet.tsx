@@ -30,6 +30,8 @@ import { planGroupLayout, splitOptionName, type GroupLayout } from "@/lib/modifi
 import {
   planPosSheet,
   isFoldable,
+  posFoldKids,
+  foldedAnswer,
   isSideOfMeatGroup,
   shortGroupLabel,
   isRemovalGroup,
@@ -516,6 +518,11 @@ export function CustomizationSheet({
   /** Filas de Add-ons abiertas. */
   const [posAddonOpen, setPosAddonOpen] = useState<Set<string>>(() => new Set());
   const posBasicIds = useMemo(() => new Set(posPlan?.basics.map((g) => g.id)), [posPlan]);
+  /** Pregunta → las que cuelgan de ella y, contestadas, van en su misma tarjeta. */
+  const posKids = useMemo(
+    () => posFoldKids(posPlan?.basics ?? [], posLeaveOutIds),
+    [posPlan, posLeaveOutIds],
+  );
   /** Una sola respuesta entre varias: se pliega al contestarla. Un "Syrup" suelto no. */
   const posFoldable = (g: ModifierGroup) => posBasicIds.has(g.id) && isFoldable(g) && g.options.length > 1;
   const isPosFolded = (g: ModifierGroup) => {
@@ -1903,32 +1910,78 @@ export function CustomizationSheet({
    * siempre deja todo abierto (Pedro 2026-11-11); en la ficha POS se pliega
    * (Pedro 2026-12-05): en el plato con más preguntas era lo que más alargaba.
    */
+  /**
+   * Las preguntas que van dentro de la tarjeta de `group` (en cualquier nivel), o null
+   * si alguna todavía está abierta o sin contestar: entonces cada una va en la suya.
+   */
+  const posMergedKids = (group: ModifierGroup): ModifierGroup[] | null => {
+    const out: ModifierGroup[] = [];
+    const walk = (g: ModifierGroup): boolean =>
+      (posKids.get(g.id) ?? []).every((k) => {
+        if (!isPosFolded(k) || (selections[k.id] ?? []).length === 0) return false;
+        out.push(k);
+        return walk(k);
+      });
+    if (!walk(group) || out.length === 0) return null;
+    return out;
+  };
+  /** Ids que hoy van dentro de la tarjeta de otra pregunta (no se dibujan solas). */
+  const posMergedAway = new Set<string>();
+  if (posPlan) {
+    for (const g of posPlan.basics) {
+      if (!posKids.has(g.id) || posMergedAway.has(g.id) || !isPosFolded(g)) continue;
+      for (const k of posMergedKids(g) ?? []) posMergedAway.add(k.id);
+    }
+  }
+
   const renderPosFolded = (group: ModifierGroup) => {
     const leaveOut = posLeaveOutIds.has(group.id);
+    const merged = leaveOut ? null : posMergedKids(group);
     const picked = leaveOut ? posLeaveOut.flatMap((g) => selections[g.id] ?? []) : (selections[group.id] ?? []);
     const question = leaveOut
       ? t.posLeaveOut
       : (shortGroupLabel(group.name, locale) ?? tName(group, locale, defaultLocale));
     const names = picked.map((o) => splitOptionName(tName(o, locale, defaultLocale)).title);
+    const kidPicks = (merged ?? []).flatMap((k) => selections[k.id] ?? []);
     // Sin respuesta: "Ingredients · As it comes" u "Onions · Fried onions". Con algo
     // sacado, "Ingredients · No Pickle, No Tomato": lo mismo que sale en el ticket.
     const answer = leaveOut
       ? names.length > 0
         ? names.map((n) => n.replace(/ /g, "\u00A0")).join(", ") // "No Coleslaw" no se parte entre líneas
         : t.posLeaveOutNothing
-      : names.length > 0
-        ? names.join(", ")
-        : (asItComesLabel(tName(group, locale, defaultLocale)) ?? asItComesLabel(group.name) ?? "");
+      : merged && picked.length === 1
+        ? foldedAnswer(
+            picked[0].name,
+            names[0],
+            merged.map((k) => ({
+              groupName: k.name,
+              answer: (selections[k.id] ?? []).map((o) => splitOptionName(tName(o, locale, defaultLocale)).title).join(", "),
+            })),
+            locale,
+          )
+        : names.length > 0
+          ? names.join(", ")
+          : (asItComesLabel(tName(group, locale, defaultLocale)) ?? asItComesLabel(group.name) ?? "");
     // "Regular — just the burger, coleslaw & pickle on the side": plegada, la línea
     // decía solo "Style · Regular" y mucha gente no sabe qué es Regular (Pedro, 2026-12-06).
     const detail =
-      !leaveOut && picked.length === 1 ? splitOptionName(tName(picked[0], locale, defaultLocale)).detail : null;
-    const isPointedHere = !!pointedGroupId && (leaveOut ? posLeaveOutIds.has(pointedGroupId) : pointedGroupId === group.id);
-    const extra = picked.reduce((sum, o) => sum + Number(o.price_delta), 0);
-    const hints = picked
+      !leaveOut && !merged && picked.length === 1 ? splitOptionName(tName(picked[0], locale, defaultLocale)).detail : null;
+    const cardIds = [group.id, ...(merged ?? []).map((k) => k.id)];
+    const isPointedHere =
+      !!pointedGroupId && (leaveOut ? posLeaveOutIds.has(pointedGroupId) : cardIds.includes(pointedGroupId));
+    const allPicked = [...picked, ...kidPicks];
+    const extra = allPicked.reduce((sum, o) => sum + Number(o.price_delta), 0);
+    const hints = allPicked
       .map((o) => tHint(o, locale, defaultLocale))
       .filter((h, i, all): h is string => h !== null && all.indexOf(h) === i);
-    const refs = posRefs(group.id);
+    const own = posRefs(group.id);
+    // Las de adentro apuntan a esta tarjeta: el buscador y la validación las encuentran.
+    const refs = merged
+      ? {
+          outer: (el: HTMLDivElement | null) => cardIds.forEach((id) => posRefs(id).outer(el)),
+          inner: (el: HTMLDivElement | null) => cardIds.forEach((id) => posRefs(id).inner(el)),
+        }
+      : own;
     const changeLabel = t.posChangeLabel(
       question,
       (extra !== 0 ? `${answer} ${priceLabel(extra)}` : answer) + (detail ? `, ${detail}` : ""),
@@ -2200,6 +2253,7 @@ export function CustomizationSheet({
               <Fragment key={group.id}>{posLeaveOut.map((g) => renderGroupBlock(g, leaveOutLayout))}</Fragment>
             );
           }
+          if (posMergedAway.has(group.id)) return null;
           return isPosFolded(group) ? renderPosFolded(group) : renderGroupBlock(group, posLayout);
         })}
         {posPlan.addons.length > 0 && (

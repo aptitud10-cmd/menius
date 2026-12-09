@@ -253,3 +253,69 @@ export function shortGroupLabel(groupName: string, locale: string): string | nul
   if (!hit) return null;
   return locale === 'es' ? hit.es : hit.en;
 }
+
+/**
+ * Preguntas que, contestadas, van dentro de la tarjeta de la pregunta de la que cuelgan
+ * (Pedro, 2026-12-09: "Side · Potato & Vegetable", "Potatoes · Mashed Potatoes" y
+ * "Which vegetable? · Corn" eran tres tarjetas para decir una papa y un vegetal).
+ * Devuelve id de la pregunta → sus preguntas hijas entre `basics`. No se juntan las
+ * "Comes with … Want to swap?" (las papas del Deluxe tienen su propia tarjeta y su
+ * "Change") ni lo que se dibuja en "Ingredients" (`skip`).
+ */
+export function posFoldKids(basics: ModifierGroup[], skip: Set<string> = new Set()): Map<string, ModifierGroup[]> {
+  const ownerOf = new Map<string, ModifierGroup>();
+  for (const g of basics) for (const o of g.options ?? []) ownerOf.set(o.id, g);
+  const kids = new Map<string, ModifierGroup[]>();
+  for (const g of basics) {
+    if (skip.has(g.id) || /^\s*(comes with|viene con)\b/i.test(g.name) || isRemovalGroup(g)) continue;
+    const parent = dependencyIds(g).map((id) => ownerOf.get(id)).find((p) => p && p.id !== g.id && !skip.has(p.id));
+    if (!parent) continue;
+    kids.set(parent.id, [...(kids.get(parent.id) ?? []), g]);
+  }
+  return kids;
+}
+
+const STOP_WORDS = new Set(['and', 'or', 'with', 'y', 'o', 'con', 'the', 'a', 'of']);
+const stem = (w: string) => w.toLowerCase().replace(/(oes|es|s)$/, (m) => (m === 'oes' ? 'o' : ''));
+const words = (s: string) => (s.toLowerCase().match(/\p{L}+/gu) ?? []).filter((w) => !STOP_WORDS.has(w)).map(stem);
+
+export interface FoldPart {
+  /** Nombre del grupo en el idioma base (para ver qué pregunta). */
+  groupName: string;
+  /** Lo elegido, ya en el idioma del cliente ("Italian"). */
+  answer: string;
+}
+
+/**
+ * Lo que dice la tarjeta juntada:
+ *   Potato & Vegetable + Which potato? Mashed Potatoes + Which vegetable? Corn → "Mashed Potatoes & Corn"
+ *   Soup + Which soup? Chicken Soup                                       → "Chicken Soup"
+ *   Tossed Salad + Which dressing? Italian                                → "Tossed Salad, Italian dressing"
+ *   Bacon + Bacon: how crispy? Crispy                                     → "Bacon, Crispy"
+ * Si las preguntas hijas ("Which potato?", "Which vegetable?") nombran todo lo que dice
+ * la opción elegida, la opción sobra: es solo la puerta a esas preguntas.
+ */
+export function foldedAnswer(
+  parentOption: string,
+  parentAnswer: string,
+  parts: FoldPart[],
+  locale: string,
+): string {
+  // Solo "Which potato?" / "Which soup?": la pregunta entera es el nombre de la cosa.
+  // "Which sauce for your linguine?" nombra al linguine pero no lo reemplaza.
+  const asked = new Set(parts.flatMap((p) => words(/^\s*which\s+(\p{L}+(?:\s+\p{L}+)?)\?\s*$/iu.exec(p.groupName)?.[1] ?? '')));
+  const own = words(parentOption.split(' — ')[0]);
+  const covered = own.length > 0 && own.every((w) => asked.has(w));
+  if (covered) {
+    const answers = parts.map((p) => p.answer);
+    return answers.length <= 2 ? answers.join(' & ') : `${answers.slice(0, -1).join(', ')} & ${answers[answers.length - 1]}`;
+  }
+  const named = parts.map(({ groupName, answer }) => {
+    // "Italian" solo no dice qué es: "Italian dressing".
+    const label = shortGroupLabel(groupName, locale);
+    if (!label || !/^(Dressing|Aderezo|Sauce|Salsa)$/.test(label)) return answer;
+    if (answer.toLowerCase().includes(label.toLowerCase())) return answer;
+    return locale === 'es' ? `${label.toLowerCase()} ${answer}` : `${answer} ${label.toLowerCase()}`;
+  });
+  return [parentAnswer, ...named].join(', ');
+}

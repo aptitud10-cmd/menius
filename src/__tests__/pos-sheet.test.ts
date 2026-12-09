@@ -6,6 +6,8 @@ import {
   isRemovalGroup,
   isAsItComesGroup,
   asItComesLabel,
+  foldedAnswer,
+  posFoldKids,
 } from '@/lib/pos-sheet';
 import type { ModifierGroup } from '@/types';
 
@@ -276,5 +278,51 @@ describe('planPosSheet: lo gratis después de Add-ons (2026-12-08)', () => {
     const plan = planPosSheet(all, all);
     expect(plan.basics.map((g) => g.name)).toEqual(['Syrup']);
     expect(plan.tail).toEqual([]);
+  });
+});
+
+// Pedro 2026-12-09: "Side · Potato & Vegetable", "Potatoes · Mashed Potatoes" y
+// "Which vegetable? · Corn" eran tres tarjetas para decir una papa y un vegetal.
+describe('ficha POS — lo que cuelga de una pregunta va en su tarjeta', () => {
+  it('Potato & Vegetable se reemplaza por la papa y el vegetal', () => {
+    expect(foldedAnswer('Potato & Vegetable', 'Potato & Vegetable', [
+      { groupName: 'Which potato?', answer: 'Mashed Potatoes' },
+      { groupName: 'Which vegetable?', answer: 'Corn' },
+    ], 'en')).toBe('Mashed Potatoes & Corn');
+  });
+  it('Soup → la sopa elegida', () => {
+    expect(foldedAnswer('Soup', 'Soup', [{ groupName: 'Which soup?', answer: 'Chicken Soup' }], 'en')).toBe('Chicken Soup');
+  });
+  it('Tossed Salad + aderezo', () => {
+    expect(foldedAnswer('Tossed Salad', 'Tossed Salad', [{ groupName: 'Which dressing? It comes on the side', answer: 'Italian' }], 'en'))
+      .toBe('Tossed Salad, Italian dressing');
+    expect(foldedAnswer('Tossed Salad', 'Ensalada', [{ groupName: 'Which dressing? It comes on the side', answer: 'Italiano' }], 'es'))
+      .toBe('Ensalada, aderezo Italiano');
+  });
+  it('Linguine + salsa: el linguine no se pierde', () => {
+    expect(foldedAnswer('Linguine', 'Linguine', [{ groupName: 'Which sauce for your linguine?', answer: 'Marinara' }], 'en'))
+      .toBe('Linguine, Marinara sauce');
+  });
+  it('Bacon + punto', () => {
+    expect(foldedAnswer('Bacon', 'Bacon', [{ groupName: 'Bacon: how crispy?', answer: 'Crispy' }], 'en')).toBe('Bacon, Crispy');
+  });
+
+  const grp = (id: string, name: string, opts: string[], dep?: string) => ({
+    id, name, selection_type: 'single', max_select: 1, min_select: 1, is_required: true,
+    depends_on_option_id: dep ?? null,
+    options: opts.map((n) => ({ id: `${id}:${n}`, name: n, price_delta: 0 })),
+  }) as unknown as ModifierGroup;
+
+  it('qué preguntas van dentro de cuál; las papas del Deluxe tienen su propia tarjeta', () => {
+    const side = grp('side', 'Potato & vegetable, linguine or rice?', ['Potato & Vegetable', 'Rice']);
+    const potato = grp('pot', 'Which potato?', ['Mashed Potatoes'], 'side:Potato & Vegetable');
+    const veg = grp('veg', 'Which vegetable?', ['Corn'], 'side:Potato & Vegetable');
+    const style = grp('style', 'Regular or Deluxe?', ['Regular', 'Deluxe']);
+    const fries = grp('fries', 'Comes with French fries. Want to swap?', ['French Fries', 'Salad'], 'style:Deluxe');
+    const dressing = grp('dr', 'Which dressing? It comes on the side', ['Italian'], 'fries:Salad');
+    const kids = posFoldKids([side, potato, veg, style, fries, dressing]);
+    expect(kids.get('side')?.map((g) => g.id)).toEqual(['pot', 'veg']);
+    expect(kids.has('style')).toBe(false);
+    expect(kids.get('fries')?.map((g) => g.id)).toEqual(['dr']);
   });
 });
