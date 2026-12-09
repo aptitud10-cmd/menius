@@ -1,6 +1,8 @@
 import { cache } from 'react';
 import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
+import { deviceHomePath } from '@/lib/safe-next';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getDeviceSession } from '@/lib/auth/device-session';
 
@@ -14,8 +16,9 @@ export interface DashboardContext {
 }
 
 /**
- * allowDevice: solo el Counter (página y sus rutas) lo pasa en true. Una tablet
- * vinculada con código que llega a cualquier otra cosa vuelve a /counter.
+ * allowDevice: solo las pantallas de pedidos (Counter y cocina /kds) lo pasan en
+ * true. Una tablet vinculada con código que llega a cualquier otra cosa vuelve a
+ * su pantalla: /kds en la app MENIUS Kitchen, /counter en las demás.
  * ownerOnly: páginas delicadas (llaves de API…). Una tablet, aunque tenga el
  * panel abierto con PIN, vuelve al inicio del panel.
  */
@@ -34,7 +37,7 @@ export const getDashboardContext = cache(async (allowDevice: boolean = false, ow
     getDeviceSession(supabase),
   ]);
 
-  if (device.isDevice && !allowDevice) redirect('/counter');
+  if (device.isDevice && !allowDevice) redirect(deviceHomePath((await headers()).get('user-agent')));
   if (ownerOnly && device.isTablet) redirect('/app');
 
   // La tablet sigue a la tienda a la que se vinculó, no a la elegida en el panel.

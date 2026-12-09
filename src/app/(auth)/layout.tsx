@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { V2Page } from '@/components/landing-v2/V2Page';
 import { V2AuthNavCta } from '@/components/landing-v2/V2AuthNavCta';
 import { getLandingV2Copy, resolveLandingV2Locale } from '@/lib/landing-v2-copy';
-import { isCounterAppUserAgent } from '@/lib/safe-next';
+import { isTabletAppUserAgent } from '@/lib/safe-next';
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -15,7 +15,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
   const locale = resolveLandingV2Locale(cookieStore.get('menius_locale')?.value);
   // Login dentro de la app Counter (WebView): sin links del nav ni pie de
   // marketing desde el primer render (el UA es el mismo que usa el middleware).
-  const inApp = isCounterAppUserAgent((await headers()).get('user-agent'));
+  const inApp = isTabletAppUserAgent((await headers()).get('user-agent'));
   const nav = getLandingV2Copy(locale).nav;
   return (
     <LocaleProvider locale={locale}>

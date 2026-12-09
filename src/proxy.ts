@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createLogger } from '@/lib/logger';
-import { safeNextPath, isCounterAppUserAgent } from '@/lib/safe-next';
+import { safeNextPath, isCounterAppUserAgent, isKitchenAppUserAgent, deviceHomePath } from '@/lib/safe-next';
 import { getDeviceSession } from '@/lib/auth/device-session';
 import { spanishPathFor } from '@/lib/blog-slugs';
 import { LANDING_REGION_COOKIE, landingRewritePath, normalizeCountry } from '@/lib/landing-variant';
@@ -143,8 +143,9 @@ export async function proxy(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
 
   if (!user) {
-    // The Counter tablet app never sees the password login: it pairs with a code.
-    if (path === '/counter' && isCounterAppUserAgent(request.headers.get('user-agent'))) {
+    // The tablet apps (Counter and Kitchen) never see the password login: they pair with a code.
+    const ua = request.headers.get('user-agent');
+    if ((path === '/counter' && isCounterAppUserAgent(ua)) || (path === '/kds' && isKitchenAppUserAgent(ua))) {
       return NextResponse.redirect(new URL('/connect', request.url));
     }
     if (isDashboard || isAdmin || isOnboarding) {
@@ -157,14 +158,17 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
-  // A tablet paired with a code gets the Counter and nothing else: dashboard,
-  // billing, admin, onboarding and the login pages all send it back there.
+  // A tablet paired with a code gets the order screens and nothing else — the
+  // Counter and the kitchen display (/kds), which only show and move orders.
+  // Dashboard, billing, admin, onboarding and the login pages send it back to
+  // its home: /kds for the MENIUS Kitchen app, /counter for everything else.
   // (Checked before the admin gate — an admin's paired tablet is still a tablet.)
   // Exception: the owner unlocked the panel on the tablet with their PIN (10 min,
   // server-side) — then /app works; the sensitive bits still refuse a tablet.
-  const device = path !== '/counter' ? await getDeviceSession(supabase) : null;
+  const isOrderScreen = path === '/counter' || path === '/kds';
+  const device = !isOrderScreen ? await getDeviceSession(supabase) : null;
   if (device?.isDevice) {
-    const toCounter = NextResponse.redirect(new URL('/counter', request.url));
+    const toCounter = NextResponse.redirect(new URL(deviceHomePath(request.headers.get('user-agent')), request.url));
     response.cookies.getAll().forEach((c) => toCounter.cookies.set(c));
     return toCounter;
   }

@@ -66,6 +66,9 @@ const TXT = {
     paidRefund: 'Este pedido está pagado: cancélalo desde el Counter para devolverle el dinero al cliente',
     status: { ready: 'Listo', served: 'Servido', out_for_delivery: 'En camino', delivered: 'Entregado', completed: 'Cerrado', cancelled: 'Cancelado' } as Record<string, string>,
     reprint: 'Reimprimir', longPressHint: 'Mantené apretado un plato para marcarlo agotado (86).',
+    pickTitle: '¿Qué cocina esta pantalla?', pickSub: 'Si la pones en la parrilla, ve solo los platos de la parrilla. Lo eliges una vez y la pantalla lo recuerda.',
+    pickAll: 'Toda la cocina', pickAllDesc: 'Todos los platos que van a cocina', pickOpen: 'Abrir la cocina',
+    pickConnected: 'Conectada a', pickFoot: 'Se cambia después desde el menú de la cocina.',
   },
   en: {
     kitchen: 'Kitchen', inKitchen: 'in kitchen', late: () => 'late',
@@ -87,6 +90,9 @@ const TXT = {
     paidRefund: 'This order is paid — cancel it from the Counter to refund the customer',
     status: { ready: 'Ready', served: 'Served', out_for_delivery: 'On the way', delivered: 'Delivered', completed: 'Closed', cancelled: 'Cancelled' } as Record<string, string>,
     reprint: 'Reprint', longPressHint: 'Press and hold a dish to mark it sold out (86).',
+    pickTitle: 'What does this screen cook?', pickSub: 'Put it on the grill and it shows only the grill’s dishes. You choose once and the screen remembers.',
+    pickAll: 'The whole kitchen', pickAllDesc: 'Every dish that goes to the kitchen', pickOpen: 'Open the kitchen',
+    pickConnected: 'Connected to', pickFoot: 'You can change it later from the kitchen menu.',
   },
 };
 type T = typeof TXT.es;
@@ -107,7 +113,12 @@ interface Props {
   /** restaurants.orders_paused_until al cargar — la pausa vive en la DB. */
   initialPausedUntil?: string | null;
   initialBusy?: { extra: number; until: string | null };
+  /** Abierta en la app MENIUS Kitchen: sin salidas al Counter ni al panel, y elige estación la primera vez. */
+  inKitchenApp?: boolean;
 }
+
+/** Estación elegida en ESTA tablet (por tienda). 'all' = toda la cocina. */
+const stationKey = (restaurantId: string) => `menius-kds-station:${restaurantId}`;
 
 /** station: LISTO desde el filtro de una estación (deshacer también la desmarca). */
 interface Bumped { orderId: string; num: string; prev: OrderStatus; ts: number; station?: string }
@@ -134,7 +145,7 @@ const startOf = (o: Order, eta: number) => {
   return ((o as unknown as { prepared_at?: string | null }).prepared_at) || o.created_at;
 };
 
-export function KDSView({ initialOrders, restaurantId, restaurantName, currency, restaurantPhone, restaurantAddress, taxLabel, taxIncluded, kdsStations = [], initialPausedUntil = null, initialBusy }: Props) {
+export function KDSView({ initialOrders, restaurantId, restaurantName, currency, restaurantPhone, restaurantAddress, taxLabel, taxIncluded, kdsStations = [], initialPausedUntil = null, initialBusy, inKitchenApp = false }: Props) {
   const { locale } = useDashboardLocale();
   const isEn = locale === 'en';
   const T: T = isEn ? TXT.en : TXT.es;
@@ -507,12 +518,29 @@ export function KDSView({ initialOrders, restaurantId, restaurantName, currency,
   // Todo depende de la hora: hasta montar en el navegador no se pinta nada (si no, la hora
   // del servidor y la del cliente no coinciden y React descarta el HTML).
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // La estación se recuerda por tablet. Una estación borrada o sin platos vuelve a "todas".
+  // En la app Kitchen, si hay estaciones y nunca se eligió, se pregunta antes de abrir.
+  const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(stationKey(restaurantId)); } catch { /* sin storage */ }
+    if (saved && (saved === 'all' || kdsStations.some((s) => s.id === saved))) setStationFilter(saved);
+    else if (inKitchenApp && kdsStations.length > 0) setPicking(true);
+    setMounted(true);
+    // Solo al montar: la lista de estaciones viene del servidor y no cambia en vivo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const chooseStation = useCallback((id: string) => {
+    setStationFilter(id);
+    try { localStorage.setItem(stationKey(restaurantId), id); } catch { /* sin storage */ }
+  }, [restaurantId]);
 
   const pauseLeft = pausedUntil ? Math.max(0, Math.ceil((pausedUntil - now) / 60000)) : 0;
   const clock = new Date(now).toLocaleTimeString(isEn ? 'en-US' : 'es-MX', { hour: 'numeric', minute: '2-digit' });
 
   if (!mounted) return <div className="flex-1" style={{ background: C.bg }} />;
+  if (picking) return <StationPicker T={T} restaurantName={restaurantName} stations={kdsStations} initial={stationFilter}
+    onPick={(id) => { chooseStation(id); setPicking(false); }} />;
 
   return (
     <div className="flex-1 min-h-0 flex flex-col select-none" style={{ background: C.bg, color: C.ink }}>
@@ -525,11 +553,15 @@ export function KDSView({ initialOrders, restaurantId, restaurantName, currency,
         <Stat n={views.length} label={T.inKitchen} />
         {lateCount > 0 && <Stat n={lateCount} label={T.late(lateCount)} color={C.late} />}
         {upcoming > 0 && <Stat n={upcoming} label={T.upcoming(upcoming)} color={C.sub} />}
-        {pendingInCounter > 0 && (
+        {pendingInCounter > 0 && (inKitchenApp ? (
+          <span className="hidden md:inline-flex items-center h-9 px-3 rounded-full text-[13px] font-bold" style={{ background: '#1d2a22', color: C.ok }}>
+            {T.waitingCounter(pendingInCounter)}
+          </span>
+        ) : (
           <Link href="/counter" className="hidden md:inline-flex items-center h-9 px-3 rounded-full text-[13px] font-bold" style={{ background: '#1d2a22', color: C.ok }}>
             {T.waitingCounter(pendingInCounter)}
           </Link>
-        )}
+        ))}
         {pausedUntil && (
           <button onClick={doUnpause} className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[13px] font-bold" style={{ background: '#3a0d0d', color: '#ffb4b4' }}>
             <Pause className="w-3.5 h-3.5" /> {T.paused} · {pauseLeft} min · <span className="underline">{T.resume}</span>
@@ -544,7 +576,7 @@ export function KDSView({ initialOrders, restaurantId, restaurantName, currency,
         {kdsStations.length > 0 && (
           <div className="hidden lg:flex items-center gap-1">
             {[{ id: 'all', name: T.all, color: C.ink }, ...kdsStations].map((s) => (
-              <button key={s.id} onClick={() => setStationFilter(s.id)}
+              <button key={s.id} onClick={() => chooseStation(s.id)}
                 className="h-9 px-3 rounded-full text-[13px] font-bold border"
                 style={stationFilter === s.id ? { background: s.color, color: '#0c0d0f', borderColor: s.color } : { borderColor: C.line, color: C.sub }}>
                 {s.name}
@@ -666,16 +698,18 @@ export function KDSView({ initialOrders, restaurantId, restaurantName, currency,
               <p className="text-[13px] font-bold mb-2" style={{ color: C.mute }}>{T.stations}</p>
               <div className="flex flex-wrap gap-2">
                 {[{ id: 'all', name: T.all, color: C.ink }, ...kdsStations].map((s) => (
-                  <button key={s.id} onClick={() => { setStationFilter(s.id); setSheet(null); }} className="h-10 px-4 rounded-full text-[14px] font-bold border"
+                  <button key={s.id} onClick={() => { chooseStation(s.id); setSheet(null); }} className="h-10 px-4 rounded-full text-[14px] font-bold border"
                     style={stationFilter === s.id ? { background: s.color, color: '#0c0d0f', borderColor: s.color } : { borderColor: C.line, color: C.sub }}>{s.name}</button>
                 ))}
               </div>
             </div>
           )}
           <p className="text-[13px] font-medium py-3" style={{ color: C.mute }}>{T.longPressHint}</p>
-          <Link href="/app/orders" className="flex items-center gap-3 h-14 text-[16px] font-bold" style={{ color: C.late }}>
-            <LogOut className="w-5 h-5" /> {T.exit}
-          </Link>
+          {!inKitchenApp && (
+            <Link href="/app/orders" className="flex items-center gap-3 h-14 text-[16px] font-bold" style={{ color: C.late }}>
+              <LogOut className="w-5 h-5" /> {T.exit}
+            </Link>
+          )}
         </Sheet>
       )}
 
@@ -964,5 +998,69 @@ function MenuRow({ icon, label, value, toggle, onClick }: { icon: React.ReactNod
         </span>
       )}
     </button>
+  );
+}
+
+/**
+ * Primera vez en la app MENIUS Kitchen, si la tienda tiene estaciones: qué platos
+ * muestra esta tablet (maqueta 3 aprobada, 2026-12-09). Se recuerda por tablet.
+ */
+function StationPicker({ T, restaurantName, stations, initial, onPick }: {
+  T: T; restaurantName: string; stations: KDSStation[]; initial: string; onPick: (id: string) => void;
+}) {
+  const [sel, setSel] = useState(initial);
+  const options = [{ id: 'all', name: T.pickAll, color: '#fafafa', desc: T.pickAllDesc as string | null }, ...stations.map((s) => ({ id: s.id, name: s.name, color: s.color, desc: null }))];
+  const check = (
+    <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden className="shrink-0"><circle cx="12" cy="12" r="11" fill="#05c8a7" /><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#032019" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  );
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-[clamp(24px,4vh,40px)] px-[clamp(20px,5vw,64px)] py-[clamp(24px,6vh,56px)]" style={{ background: '#050505', color: '#fafafa' }}>
+      <div className="flex flex-wrap justify-between items-center gap-3">
+        <div className="font-display flex items-center gap-3 font-extrabold text-[20px] tracking-[-.04em]">
+          <span className="relative grid place-items-center w-[34px] h-[34px] rounded-[10px] text-[19px]" style={{ background: '#111', border: '1px solid rgba(255,255,255,.08)' }}>
+            M<i className="absolute w-[9px] h-[9px] rounded-full -right-[3px] -top-[3px]" style={{ background: '#ff7a3d', boxShadow: '0 0 0 3px #050505' }} />
+          </span>
+          MENIUS
+          <small className="font-sans font-medium text-[13px] tracking-normal ml-1.5 pl-3" style={{ color: '#8a8a8a', borderLeft: '1px solid rgba(255,255,255,.08)' }}>Kitchen</small>
+        </div>
+        <span className="inline-flex items-center gap-2.5 text-[15px] rounded-full py-2 pl-2.5 pr-4" style={{ color: '#cfcfcf', border: '1px solid rgba(255,255,255,.08)' }}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden><circle cx="12" cy="12" r="11" fill="#05c8a7" /><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#032019" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          {T.pickConnected} <b className="font-semibold" style={{ color: '#fafafa' }}>{restaurantName}</b>
+        </span>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <h1 className="font-display m-0 font-extrabold text-[clamp(32px,4vw,50px)] leading-[1.02] tracking-[-.035em]">{T.pickTitle}</h1>
+        <p className="m-0 text-[clamp(16px,1.4vw,18px)] leading-normal max-w-[720px]" style={{ color: '#8a8a8a' }}>{T.pickSub}</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-[18px]" role="radiogroup" aria-label={T.stations}>
+        {options.map((o) => {
+          const on = sel === o.id;
+          return (
+            <button key={o.id} type="button" role="radio" aria-checked={on} onClick={() => setSel(o.id)}
+              className="text-left rounded-[22px] flex items-center gap-[18px] px-7 py-6 min-h-[clamp(96px,18.5vh,148px)]"
+              style={{ background: '#121214', border: `2px solid ${on ? '#05c8a7' : 'rgba(255,255,255,.08)'}`, boxShadow: on ? '0 0 0 6px rgba(5,200,167,.10)' : undefined }}>
+              <span className="w-[18px] h-[18px] rounded-full shrink-0" style={{ background: o.color }} />
+              <span className="flex flex-col gap-1 flex-1 min-w-0">
+                <span className="text-[clamp(20px,2vw,26px)] font-bold tracking-[-.01em]">{o.name}</span>
+                {o.desc && <span className="text-[15px]" style={{ color: '#8a8a8a' }}>{o.desc}</span>}
+              </span>
+              {on && check}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-auto flex flex-wrap justify-between items-center gap-6">
+        <p className="m-0 text-[15px]" style={{ color: '#8a8a8a' }}>{T.pickFoot}</p>
+        <button type="button" onClick={() => onPick(sel)}
+          className="inline-flex items-center gap-3 rounded-[18px] px-10 min-h-[68px] text-[20px] font-bold tracking-[.02em]"
+          style={{ background: '#fafafa', color: '#050505' }}>
+          {T.pickOpen}
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="#050505" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
+      </div>
+    </div>
   );
 }

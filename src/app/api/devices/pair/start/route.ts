@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
 import { captureError } from '@/lib/error-reporting';
-import { isCounterAppUserAgent } from '@/lib/safe-next';
+import { isTabletAppUserAgent } from '@/lib/safe-next';
 import {
   generatePairingCode,
   generateDeviceSecret,
@@ -45,7 +45,8 @@ export async function POST(request: Request) {
     request_city: geo('x-vercel-ip-city'),
     request_region: geo('x-vercel-ip-country-region'),
     request_country: geo('x-vercel-ip-country'),
-    from_counter_app: isCounterAppUserAgent(h.get('user-agent')),
+    // Counter o Kitchen: la columna dice "viene de una app de MENIUS", no de un navegador.
+    from_counter_app: isTabletAppUserAgent(h.get('user-agent')),
   };
 
   const secret = generateDeviceSecret();

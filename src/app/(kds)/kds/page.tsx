@@ -1,12 +1,18 @@
 import { getDashboardContext } from '@/lib/get-dashboard-context';
 import { KDSView } from '@/components/orders/KDSView';
-import { checkPlanAccess } from '@/lib/plan-access';
+import { headers } from 'next/headers';
+import { hasPlanAccess } from '@/lib/auth/check-plan';
+import { isKitchenAppUserAgent } from '@/lib/safe-next';
 import { PlanUpgradeWall } from '@/components/dashboard/PlanUpgradeWall';
 
 export default async function KDSFullscreenPage() {
-  const { supabase, restaurantId } = await getDashboardContext();
+  // true: la tablet vinculada con código (app MENIUS Kitchen o la del Counter)
+  // también abre la cocina. checkPlanAccess() no sirve aquí: llama al contexto
+  // sin allowDevice y mandaría la tablet de vuelta.
+  const { supabase, restaurantId } = await getDashboardContext(true);
+  const inKitchenApp = isKitchenAppUserAgent((await headers()).get('user-agent'));
 
-  const hasAccess = await checkPlanAccess('pro');
+  const hasAccess = await hasPlanAccess(restaurantId, 'pro');
   if (!hasAccess) {
     const { data: rest } = await supabase.from('restaurants').select('locale').eq('id', restaurantId).maybeSingle();
     const locale = rest?.locale === 'en' ? 'en' : 'es';
@@ -63,7 +69,8 @@ export default async function KDSFullscreenPage() {
       taxIncluded={(restaurant as any)?.tax_included ?? false}
       kdsStations={activeStations as { id: string; name: string; color: string; position: number }[]}
       initialPausedUntil={restaurant?.orders_paused_until ?? null}
-        initialBusy={{ extra: Number(restaurant?.busy_extra_minutes) || 0, until: restaurant?.busy_until ?? null }}
+      inKitchenApp={inKitchenApp}
+      initialBusy={{ extra: Number(restaurant?.busy_extra_minutes) || 0, until: restaurant?.busy_until ?? null }}
     />
   );
 }

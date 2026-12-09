@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { generateQRDataUrl } from '@/lib/styled-qr';
 
 type Locale = 'es' | 'en';
+export type TabletApp = 'counter' | 'kitchen';
 type Phase = 'loading' | 'ready' | 'connected' | 'error';
 
 const T = {
@@ -61,6 +62,33 @@ const T = {
   },
 } as const;
 
+/**
+ * Lo que cambia en la app MENIUS Kitchen (maqueta 2 aprobada, 2026-12-09): el
+ * resto de la pantalla es la misma del Counter.
+ */
+const KITCHEN = {
+  es: {
+    eyebrow: 'Conectar la pantalla de cocina',
+    titleA: 'Los platos llegan a la cocina solos, ',
+    titleB: 'en el orden en que salen.',
+    step3c: '. Esta pantalla abre la cocina sola, no se apaga y no vuelve a pedir login.',
+    connected: 'Pantalla conectada',
+    opening: 'Abriendo la cocina',
+    computerBody: 'Este código es para la tablet de la cocina. Si lo apruebas, esta computadora quedará limitada a los pedidos. Para conectar la tablet, abre la app MENIUS Kitchen en ella.',
+  },
+  en: {
+    eyebrow: 'Connect the kitchen screen',
+    titleA: 'Dishes reach the kitchen by themselves, ',
+    titleB: 'in the order they come in.',
+    step3c: '. This screen opens the kitchen by itself, stays on, and never asks to sign in again.',
+    connected: 'Screen connected',
+    opening: 'Opening the kitchen',
+    computerBody: 'This code is for the kitchen tablet. If you approve this code, this computer will be limited to orders. To connect the tablet, open the MENIUS Kitchen app on it.',
+  },
+} as const;
+
+const HOME: Record<TabletApp, string> = { counter: '/counter', kitchen: '/kds' };
+
 const POLL_MS = 2000;
 const SHORT_URL = 'menius.app/link';
 
@@ -71,8 +99,9 @@ interface Pairing {
   ttl: number;
 }
 
-export function ConnectScreen({ locale }: { locale: Locale }) {
-  const t = T[locale];
+export function ConnectScreen({ locale, app = 'counter' }: { locale: Locale; app?: TabletApp }) {
+  const t = app === 'kitchen' ? { ...T[locale], ...KITCHEN[locale] } : T[locale];
+  const home = HOME[app];
   const [phase, setPhase] = useState<Phase>('loading');
   const [pairing, setPairing] = useState<Pairing | null>(null);
   const [qr, setQr] = useState<string>('');
@@ -147,7 +176,7 @@ export function ConnectScreen({ locale }: { locale: Locale }) {
           setRestaurantName(data.restaurantName ?? null);
           setPhase('connected');
           try { (window as unknown as { MeniusAndroid?: { vibrateNewOrder?: () => void } }).MeniusAndroid?.vibrateNewOrder?.(); } catch { /* not in app */ }
-          window.setTimeout(() => window.location.replace('/counter'), 1400);
+          window.setTimeout(() => window.location.replace(home), 1400);
         } else if (data.status === 'expired') {
           stopped = true;
           void requestCode();
@@ -158,7 +187,7 @@ export function ConnectScreen({ locale }: { locale: Locale }) {
     };
     const id = window.setInterval(tick, POLL_MS);
     return () => { stopped = true; window.clearInterval(id); };
-  }, [phase, pairing, requestCode]);
+  }, [phase, pairing, requestCode, home]);
 
   const remainingMs = pairing ? Math.max(0, pairing.expiresAt - now) : 0;
   const mm = Math.floor(remainingMs / 60000);
@@ -188,7 +217,7 @@ export function ConnectScreen({ locale }: { locale: Locale }) {
           <section className="cx-stage">
             <div className="cx-aurora" aria-hidden />
             <div className="cx-aurora cx-aurora-b" aria-hidden />
-            <Brand />
+            <Brand app={app} />
 
             <div className="cx-center">
               <p className="cx-eyebrow">{t.eyebrow}</p>
@@ -237,7 +266,7 @@ export function ConnectScreen({ locale }: { locale: Locale }) {
 
             <div className="cx-foot">
               <span className="cx-hide-narrow">{t.preferPassword}</span>
-              <a href="/login?next=%2Fcounter">{t.emailLogin}</a>
+              <a href={`/login?next=${encodeURIComponent(home)}`}>{t.emailLogin}</a>
             </div>
           </section>
 
@@ -255,11 +284,12 @@ export function ConnectScreen({ locale }: { locale: Locale }) {
   );
 }
 
-function Brand() {
+function Brand({ app }: { app: TabletApp }) {
   return (
     <div className="cx-brand font-display">
-      <span className="cx-mark">M<i /></span>
-      MENIUS <small>Counter</small>
+      {/* Kitchen: la misma M con el punto naranja (ícono A, elegido 2026-12-09). */}
+      <span className="cx-mark">M<i style={app === 'kitchen' ? { background: '#ff7a3d' } : undefined} /></span>
+      MENIUS <small>{app === 'kitchen' ? 'Kitchen' : 'Counter'}</small>
     </div>
   );
 }
