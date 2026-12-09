@@ -32,6 +32,20 @@ export interface DrawInput {
   confetti: boolean;
 }
 
+/** El nombre impreso en la bolsa, en 3 renglones como mucho y sin perder palabras:
+ *  una palabra corta ("LA", "DEL", "THE") va con la siguiente y lo que sobra se
+ *  junta en el último renglón ("La Casa del Sabor" → LA CASA / DEL SABOR). */
+export function bagLines(name: string): string[] {
+  const words = name.toUpperCase().split(/\s+/).filter(Boolean);
+  if (words.length <= 3) return words;
+  const lines: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    lines.push(w.length <= 3 && i + 1 < words.length ? `${w} ${words[++i]}` : w);
+  }
+  return lines.length <= 3 ? lines : [...lines.slice(0, 2), lines.slice(2).join(' ')];
+}
+
 const INK = '#1d1b18', PAPER = '#fffdf7', RED = '#c8152a';
 const BUN = '#e3a456', BUN_HI = '#f6d08c', TOAST = '#a65a22', CHEESE = '#f4b52c', CHEESE_HI = '#ffd978';
 const KR = '#c98f4f', KR_HI = '#e6b97f', KR_TOP = '#dba566', KR_IN = '#7a4e26';
@@ -616,7 +630,7 @@ export function drawScene(inp: DrawInput): string {
         <image href="${esc(inp.logoUrl)}" x="${f1(px - r * 1.04)}" y="${f1(py - r * 1.04)}" width="${f1(r * 2.08)}" height="${f1(r * 2.08)}" clip-path="url(#${id})" preserveAspectRatio="xMidYMid slice"/>
         <circle cx="${px}" cy="${py}" r="${r}" fill="none" stroke="${INK}" stroke-width="2"/>`;
     } else if (pk.print === 'name') {
-      const words = inp.restaurantName.toUpperCase().split(/\s+/).filter(Boolean).slice(0, 3);
+      const words = bagLines(inp.restaurantName);
       if (words.length) {
         const n = Math.max(...words.map((w) => w.length));
         const fs = f1(Math.min(r * 0.78, (r * 2.3) / (n * 0.5))), lh = fs * 0.94, y0 = py - (words.length - 1) * lh / 2 + fs * 0.34;
