@@ -1,0 +1,143 @@
+'use client';
+
+/**
+ * Escena de cocina del seguimiento estilo ticket (abg5, aprobado por Pedro 2026-12-08).
+ * Va entre la franja negra de la hora y el ticket. Una escena por estado real:
+ * espera → línea cocinando → empacando → listo (lámpara / mostrador) → recogido |
+ * en camino (e-bike) → en la puerta → entregado.
+ *
+ * Movimiento: solo en un cambio real de estado (la escena se vuelve a montar con
+ * .enter). Al cargar la página se ve el último cuadro del estado, quieto.
+ * prefers-reduced-motion = siempre el cuadro final.
+ */
+import { useEffect, useMemo, useState } from 'react';
+import { Anton, Permanent_Marker } from 'next/font/google';
+import { drawScene, type DrawInput } from './kitchenSceneDraw';
+import { PACKAGING_DEFAULT, planScene, type KitchenSceneId, type SceneItem, type TrackerPackaging } from '@/lib/kitchen-scene';
+import s from './KitchenScene.module.css';
+
+const anton = Anton({ subsets: ['latin'], weight: '400', display: 'swap', preload: false, variable: '--ks-anton' });
+const marker = Permanent_Marker({ subsets: ['latin'], weight: '400', display: 'swap', preload: false, variable: '--ks-marker' });
+
+export interface KitchenSceneProps {
+  scene: KitchenSceneId;
+  delivery: boolean;
+  items: SceneItem[];
+  /** store-overrides `trackerPackaging`; sin override = kraft con el nombre. */
+  packaging?: TrackerPackaging;
+  restaurantName: string;
+  logoUrl?: string | null;
+  customerName: string | null;
+  /** Número corto ("042"). */
+  orderNum: string;
+  en: boolean;
+  /** Horas reales ya formateadas ("8:04"); undefined = no se muestra hora. */
+  acceptedAt?: string;
+  readyAt?: string;
+  pickedAt?: string;
+  driverName: string | null;
+  houseNumber: string | null;
+  /** Visita #10 (cliente que repite): todo más corto y sin confeti. Gancho listo, apagado en esta fase. */
+  calm?: boolean;
+}
+
+const KITCHEN_FAMILY: ReadonlySet<KitchenSceneId> = new Set<KitchenSceneId>(['wait', 'kitchen', 'plating', 'up', 'home']);
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+export function KitchenScene(props: KitchenSceneProps) {
+  const { scene, delivery, items, restaurantName, en, calm = false } = props;
+  // La escena anterior decide si hay llegada animada: primer render = cuadro final quieto.
+  const [shown, setShown] = useState<{ scene: KitchenSceneId; enter: boolean; confetti: boolean }>({ scene, enter: false, confetti: false });
+  if (shown.scene !== scene) {
+    const still = prefersReducedMotion();
+    setShown({ scene, enter: !still, confetti: !still && !calm && scene === 'handed' });
+  }
+
+  const name = (props.customerName ?? '').trim().split(/\s+/)[0]?.slice(0, 12) ?? '';
+  const label = name.toUpperCase();
+  const itemsSig = items.map((it) => `${Math.max(1, Math.floor(Number(it.qty) || 1))}×${it.name}|${it.category ?? ''}`).join('\n');
+  const pk = props.packaging ?? PACKAGING_DEFAULT;
+  // Logo impreso en la bolsa: si no carga, se imprime el nombre del restaurante (como abg5).
+  const wantLogo = pk.print === 'logo' && props.logoUrl ? props.logoUrl : null;
+  const [failedLogo, setFailedLogo] = useState<string | null>(null);
+  useEffect(() => {
+    if (!wantLogo) return;
+    let live = true;
+    const img = new window.Image();
+    img.onerror = () => { if (live) setFailedLogo(wantLogo); };
+    img.src = wantLogo;
+    return () => { live = false; img.onerror = null; };
+  }, [wantLogo]);
+  const logoUrl = props.logoUrl && props.logoUrl !== failedLogo ? props.logoUrl : null;
+  const sig = [scene, delivery ? 1 : 0, itemsSig, pk.bag, pk.print, pk.containers, restaurantName, logoUrl ?? '', label, props.orderNum,
+    props.pickedAt ?? '', props.houseNumber ?? '', en ? 1 : 0, shown.confetti && shown.scene === scene ? 1 : 0].join('\u0001');
+  const svg = useMemo(() => {
+    const input: DrawInput = {
+      scene, delivery, plan: planScene(items), pk, restaurantName, logoUrl, label, num: props.orderNum,
+      pickedTime: props.pickedAt ?? null, houseNumber: props.houseNumber, en, confetti: shown.confetti && shown.scene === scene,
+    };
+    return drawScene(input);
+    // `sig` lleva todo lo que cambia el dibujo (items llega como arreglo nuevo en cada render del seguimiento).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+
+  const n = items.reduce((a, it) => a + Math.max(1, Math.floor(Number(it.qty) || 1)), 0);
+  const plan = useMemo(() => planScene(items), [itemsSig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const driver = props.driverName;
+  const at = (t: string | undefined, pre: string) => (t ? `${pre}${t}` : '');
+  const tape = ((): string => {
+    switch (scene) {
+      case 'wait': return en ? 'Waiting for the kitchen' : 'Esperando a la cocina';
+      case 'kitchen': return plan.primary === 'griddle'
+        ? (en ? `On the griddle${at(props.acceptedAt, ' since ')}` : `En la plancha${at(props.acceptedAt, ' desde las ')}`)
+        : (en ? `On the line${at(props.acceptedAt, ' since ')}` : `En la cocina${at(props.acceptedAt, ' desde las ')}`);
+      case 'plating': return en ? `Boxing it up to go · ${n} ${n === 1 ? 'item' : 'items'}` : `Empacando para llevar · ${n} ${n === 1 ? 'plato' : 'platos'}`;
+      case 'up': return delivery
+        ? (driver
+          ? (en ? `On the counter${at(props.readyAt, ' ')} · waiting for ${driver}` : `Listo${at(props.readyAt, ' ')} · esperando a ${driver}`)
+          : (en ? `On the counter${at(props.readyAt, ' ')} · for the driver` : `Listo${at(props.readyAt, ' ')} · para el repartidor`))
+        : (en ? `Order up${at(props.readyAt, ' ')} · under the heat lamp` : `Listo${at(props.readyAt, ' ')} · bajo la lámpara`);
+      case 'home': return en ? `Picked up${at(props.pickedAt, ' ')} · enjoy${name ? `, ${name}` : ''}` : `Recogido${at(props.pickedAt, ' ')} · buen provecho${name ? `, ${name}` : ''}`;
+      default: return '';
+    }
+  })();
+  const R = restaurantName;
+  const tag = label || `#${props.orderNum}`;
+  const aria = ((): string => {
+    switch (scene) {
+      case 'wait': return en ? 'Drawing of the kitchen line with the lights low: the griddle is still off.' : 'Dibujo de la línea de cocina con las luces bajas: la plancha todavía está apagada.';
+      case 'kitchen': return en ? 'Drawing of the kitchen line: your order is cooking.' : 'Dibujo de la línea de cocina: tu pedido se está cocinando.';
+      case 'plating': return en ? `Drawing: your order is boxed up to go and labeled ${tag}. The bag waits open next to it.` : `Dibujo: tu pedido está en sus envases para llevar, con la etiqueta ${tag}. La bolsa espera abierta al lado.`;
+      case 'up': return delivery
+        ? (en ? `Drawing: your bag, with a ticket that says ${tag}, waits on the front counter next to a DELIVERY PICK-UP sign.` : `Dibujo: tu bolsa, con un ticket que dice ${tag}, espera en el mostrador junto al letrero de los repartidores.`)
+        : (en ? `Drawing: your order is bagged, with a ticket that says ${tag}, under the heat lamp.` : `Dibujo: tu pedido está embolsado, con un ticket que dice ${tag}, bajo la lámpara de calor.`);
+      case 'home': return en ? `Drawing: the pass is empty and the heat lamp is off. Your ticket stub is on the spike, stamped PICKED UP${at(props.pickedAt, ' ')}.` : `Dibujo: el pase está vacío y la lámpara apagada. Tu talón está en el pincho, sellado RECOGIDO${at(props.pickedAt, ' ')}.`;
+      case 'curb': return en ? `Drawing: ${driver ?? 'the driver'} rides an e-bike with your order from ${R}.` : `Dibujo: ${driver ?? 'el repartidor'} sale de ${R} en bicicleta eléctrica con tu pedido.`;
+      case 'door': return en ? 'Drawing of your front door: the doorbell rings and the bag with your name is on the doormat.' : 'Dibujo de tu puerta: suena el timbre y la bolsa con tu nombre está en el tapete.';
+      case 'handed': return en ? 'Drawing of your front door: the bag with your name is on the doormat.' : 'Dibujo de tu puerta: la bolsa con tu nombre está en el tapete.';
+    }
+  })();
+
+  const enter = shown.enter && shown.scene === scene;
+  const kitchenFamily = KITCHEN_FAMILY.has(scene);
+  const cls = [s.view, enter ? s.enter : '', calm ? s.calm : '', anton.variable, marker.variable].filter(Boolean).join(' ');
+  return (
+    // key = escena: un estado nuevo monta el dibujo de nuevo, así las animaciones de llegada arrancan desde cero.
+    <div key={scene} className={cls} data-scene={scene} data-flow={delivery ? 'delivery' : 'pickup'} role="img" aria-label={aria}>
+      <div className={s.passIn}>
+        {kitchenFamily && <div className={s.housing}><i className={s.strip} /></div>}
+        <svg className={s.scene} viewBox="0 0 716 472" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false" dangerouslySetInnerHTML={{ __html: svg }} />
+        {kitchenFamily && (
+          <>
+            <div className={`${s.layer} ${s.warm}`} />
+            <div className={`${s.layer} ${s.glowB}`} />
+            {tape && <div className={s.shelf}><span className={s.tape}>{tape}</span></div>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -253,6 +253,10 @@
   text-transform: uppercase;
   text-wrap: balance;
 }
+.tight b {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
 .stamp small {
   display: block;
   margin-top: 4px;

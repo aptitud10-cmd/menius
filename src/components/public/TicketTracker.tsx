@@ -115,6 +115,8 @@ export function TicketCard({
     stamp.variant === "inkSolid" ? `${s.ink} ${s.solid}` : "",
     stamp.variant === "wait" ? s.wait : "",
     stamp.big ? s.big : "",
+    // a long single word (es: EMPACANDO, EMBOLSADO, ENTREGADO) does not fit the 128px stamp at full size
+    Math.max(...stamp.text.split(/\s+/).map((w) => w.length)) >= 9 ? s.tight : "",
   ].join(" ");
   const showQueue = queueAhead > 0;
 

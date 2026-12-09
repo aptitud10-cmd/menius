@@ -1,4 +1,5 @@
 import type { NoteChipRule } from './note-chips';
+import type { TrackerPackaging } from './kitchen-scene';
 
 /**
  * Per-store UI overrides.
@@ -85,6 +86,10 @@ export interface StoreOverrides {
   chipsGrid?: boolean;
   /** Seguimiento del pedido como ticket de diner (nombre, sellos, mapa oscuro). */
   trackerTicket?: boolean;
+  /** Empaque que se dibuja en las escenas de cocina del seguimiento ticket
+   *  (bolsa, lo impreso en la bolsa, envases). Sin esto: bolsa kraft con el
+   *  nombre del restaurante y cajas kraft. 'heart' = solo corazón rojo, sin texto. */
+  trackerPackaging?: TrackerPackaging;
 
   /** Botón "Sides" en la ficha: los platos de las categorías de sides del menú,
    *  en cuadritos con foto. Sale solo en los platos de `rules`; `first` son los
@@ -251,6 +256,8 @@ const OVERRIDES: Record<string, StoreOverrides> = {
     /** Pedro 2026-12-01: le gustaron los cuadritos del piloto → todos los platos. */
     chipsGrid: true,
     trackerTicket: true,
+    /** La bolsa blanca de plástico THANK YOU de NY (impresión genérica de la industria) y cajas kraft. */
+    trackerPackaging: { bag: 'plastic-white', print: 'thank-you', containers: 'kraft' },
     /** Prueba de Pedro 2026-12-01 con un solo plato antes de pasarlo al resto. */
     extrasVisibleProductIds: ['565a2d35-5bea-4b9b-a990-710e9bab7169'], // Ham & Cheese Omelette
     /** Pedro 2026-12-01: extras a la vista en los sándwiches (18–26 escondidos
