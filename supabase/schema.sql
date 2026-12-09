@@ -996,3 +996,13 @@ CREATE TABLE public.users (
   created_at timestamp with time zone DEFAULT now(),
   updated_at timestamp with time zone DEFAULT now()
 );
+
+CREATE TABLE public.wallet_pass_registrations (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL,
+  device_library_id text NOT NULL,
+  push_token text NOT NULL,
+  pass_type_id text NOT NULL,
+  pass_updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  created_at timestamp with time zone NOT NULL DEFAULT now()
+);

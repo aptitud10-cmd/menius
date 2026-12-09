@@ -38,6 +38,7 @@
     "mapbox-gl": "^3.20.0",
     "mercadopago": "^2.12.0",
     "next": "^16.4.6",
+    "passkit-generator": "^3.7.1",
     "posthog-js": "^1.352.1",
     "qr-code-styling": "^1.9.2",
     "qrcode-generator": "^1.5.2",

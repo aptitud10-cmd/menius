@@ -22,6 +22,7 @@ import { trackStoreEvent } from '@/lib/store-traffic';
 import { getStoreOverrides, type StoreOverrides } from '@/lib/store-overrides';
 import { supabaseLoader } from '@/lib/image-loader';
 import { TicketCard, TicketMap, TicketNoGps, TicketWindow, cookingHeadline, ticketFontVars, type TicketStamp } from './TicketTracker';
+import { AddToAppleWallet } from './AddToAppleWallet';
 import { houseNumberOf, boxingCopy, planScene, type KitchenSceneId } from '@/lib/kitchen-scene';
 
 // Datos "de máquina" (n.º de pedido, horas de los pasos, "Actualizado…") van
@@ -1086,6 +1087,9 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
           {anchor.ctx && <span className="mt-pretty mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13.5px]" style={{ color: K.sub }}>{anchor.ctx}</span>}
         </div>
       ))}
+      {isActive && !awaitingPayment && !isDineIn && !pickupReady && o.authorized && trackingToken && (
+        <AddToAppleWallet orderNumber={orderNumber} restaurantId={restaurantId} token={trackingToken} en={en} color={K.sub} />
+      )}
       {sceneBlock}
       {isActive && !awaitingPayment && !isDineIn && !pickupReady && !onTheWay && o.authorized && trackingToken && (
         <PushSubscriptionPrompt orderId={o.id} token={trackingToken} locale={locale} orderType={o.order_type} desktop={isDesktop} />

@@ -17,20 +17,8 @@ import s from "./TicketTracker.module.css";
 const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], display: "swap", preload: false, variable: "--tk-archivo" });
 const jbmono = JetBrains_Mono({ subsets: ["latin"], weight: ["500", "600", "700"], display: "swap", preload: false, variable: "--tk-jbmono" });
 
-/**
- * Titular mientras se cocina, según el plato principal (el de mayor importe):
- * "Your omelette is on the griddle", "Your burger's on the grill"… Si no se
- * reconoce, "Your order's on the line" (la línea de cocina del diner).
- */
-export function cookingHeadline(items: { name: string; total: number }[]): string {
-  const main = [...items].sort((a, b) => b.total - a.total)[0]?.name.toLowerCase() ?? "";
-  if (/omelet/.test(main)) return "Your omelette is on the griddle";
-  if (/pancake|waffle|french toast/.test(main)) return "Breakfast is on the griddle";
-  if (/\beggs?\b|benedict/.test(main)) return "Your eggs are on the griddle";
-  if (/burger/.test(main)) return "Your burger's on the grill";
-  if (/steak|sirloin|chop|ribs?\b|lamb/.test(main)) return "Your steak's on the grill";
-  return "Your order's on the line";
-}
+// Vive en lib/ para que la tarjeta de Apple Wallet (servidor) diga lo mismo.
+export { cookingHeadline } from "@/lib/orders/cooking-headline";
 
 /** Clases para el contenedor del seguimiento: definen las variables de fuente. */
 export const ticketFontVars = `${archivo.variable} ${jbmono.variable} ${s.root}`;

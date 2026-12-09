@@ -1,3 +1,4 @@
+import { after } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createDashboardNotification } from './dashboard-notifications';
 import { sendEmail, buildOwnerNewOrderEmail, type OrderEmailItem } from './email';
@@ -378,6 +379,19 @@ export async function notifyStatusChange(params: {
         .limit(1);
       if (prior && prior.length > 0) {
         return { channel: 'none', success: true, error: 'already_sent' };
+      }
+    }
+
+    // Apple Wallet: la tarjeta del pedido se actualiza en el iPhone (y avisa en
+    // la pantalla de bloqueo). "Recogido" en pickup no avisa: la tarjeta solo
+    // se apaga. Corre después de la respuesta, sin demorar el cambio de estado.
+    if (orderId) {
+      const silent = (status === 'completed' || status === 'delivered') && orderType !== 'delivery';
+      const job = () => import('@/lib/wallet/apns').then(({ pushWalletUpdate }) => pushWalletUpdate(orderId, { silent }));
+      try {
+        after(job);
+      } catch {
+        void job().catch(() => {});
       }
     }
 
