@@ -331,6 +331,8 @@ export interface ScenePlan {
   moreUnits: number;
   /** La estación principal (para el texto "On the griddle since…"). */
   primary: StationId | null;
+  /** Solo bebidas (el helado en copa no cuenta): no hay bolsa, van en un portavasos de cartón. */
+  drinksOnly: boolean;
 }
 
 export function planScene(items: SceneItem[]): ScenePlan {
@@ -361,6 +363,7 @@ export function planScene(items: SceneItem[]): ScenePlan {
     drinks: drinks.slice(0, MAX_DRINKS),
     moreUnits,
     primary: all[0] ?? null,
+    drinksOnly: bagged.length === 0 && drinks.length > 0 && drinks.every((u) => u.pack !== 'sundaeCup'),
   };
 }
 
@@ -377,9 +380,19 @@ export type KitchenSceneId = 'wait' | 'kitchen' | 'plating' | 'up' | 'home' | 'c
  * "Casi listo" del seguimiento con ticket (abg5): la escena muestra el pedido empacándose PARA LLEVAR,
  * así que el texto nunca habla de emplatar. El titular solo se usa en inglés (en español queda "Casi listo").
  */
-export function boxingCopy(en: boolean, pickup: boolean, restaurant: string): { headline: string; lead: string; stamp: string } {
+export function boxingCopy(en: boolean, pickup: boolean, restaurant: string, drinksOnly = false): { headline: string; lead: string; stamp: string } {
+  const headline = en ? (pickup ? 'Almost ready — head over!' : 'Almost ready') : 'Casi listo';
+  if (drinksOnly) {
+    return {
+      headline,
+      lead: pickup
+        ? (en ? `Your drinks are getting their lids. Good time to head to ${restaurant}.` : `Les están poniendo la tapa a tus bebidas. Buen momento para salir hacia ${restaurant}.`)
+        : (en ? 'Your drinks are getting their lids.' : 'Les están poniendo la tapa a tus bebidas.'),
+      stamp: en ? 'Lids on' : 'Tapando',
+    };
+  }
   return {
-    headline: en ? (pickup ? 'Almost ready — head over!' : 'Almost ready') : 'Casi listo',
+    headline,
     lead: pickup
       ? (en ? `They're boxing it up to go. Good time to head to ${restaurant}.` : `Lo están empacando para llevar. Buen momento para salir hacia ${restaurant}.`)
       : (en ? "They're boxing it up to go." : 'Lo están empacando para llevar.'),

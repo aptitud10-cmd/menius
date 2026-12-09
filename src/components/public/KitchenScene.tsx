@@ -124,13 +124,17 @@ export function KitchenScene(props: KitchenSceneProps) {
         : plan.primary === 'drinks' || plan.primary === 'bar'
           ? (en ? `At the counter${at(props.acceptedAt, ' since ')}` : `En la barra${at(props.acceptedAt, ' desde las ')}`)
           : (en ? `On the line${at(props.acceptedAt, ' since ')}` : `En la cocina${at(props.acceptedAt, ' desde las ')}`);
-      case 'plating': return en ? `Boxing it up to go · ${n} ${n === 1 ? 'item' : 'items'}` : `Empacando para llevar · ${n} ${n === 1 ? 'plato' : 'platos'}`;
+      case 'plating': return plan.drinksOnly
+        ? (en ? `Lids on, into the carrier · ${n} ${n === 1 ? 'drink' : 'drinks'}` : `Tapando tus bebidas · ${n} ${n === 1 ? 'bebida' : 'bebidas'}`)
+        : (en ? `Boxing it up to go · ${n} ${n === 1 ? 'item' : 'items'}` : `Empacando para llevar · ${n} ${n === 1 ? 'plato' : 'platos'}`);
       case 'up': return delivery
         // Neutro: en Buccaneer "Listo" llega cuando el repartidor escanea la bolsa (ya la tiene en la mano).
         ? (en ? `Ready${at(props.readyAt, ' ')} · heading out shortly` : `Listo${at(props.readyAt, ' ')} · sale en un momento`)
         : !props.readyAt && props.dueAt
           ? (en ? `Should be up · ${props.dueAt}` : `Debería estar listo · ${props.dueAt}`)
-          : (en ? `Order up${at(props.readyAt, ' ')} · under the heat lamp` : `Listo${at(props.readyAt, ' ')} · bajo la lámpara`);
+          : plan.drinksOnly
+            ? (en ? `Order up${at(props.readyAt, ' ')} · on the counter` : `Listo${at(props.readyAt, ' ')} · en el mostrador`)
+            : (en ? `Order up${at(props.readyAt, ' ')} · under the heat lamp` : `Listo${at(props.readyAt, ' ')} · bajo la lámpara`);
       case 'home': return en ? `Picked up${at(props.pickedAt, ' ')} · enjoy${name ? `, ${name}` : ''}` : `Recogido${at(props.pickedAt, ' ')} · buen provecho${name ? `, ${name}` : ''}`;
       default: return '';
     }
@@ -141,8 +145,12 @@ export function KitchenScene(props: KitchenSceneProps) {
     switch (scene) {
       case 'wait': return en ? 'Drawing of the kitchen line with the lights low: the griddle is still off.' : 'Dibujo de la línea de cocina con las luces bajas: la plancha todavía está apagada.';
       case 'kitchen': return en ? 'Drawing of the kitchen line: your order is being made.' : 'Dibujo de la línea de cocina: tu pedido se está preparando.';
-      case 'plating': return en ? `Drawing: your order is boxed up to go and labeled ${tag}. The bag waits open next to it.` : `Dibujo: tu pedido está en sus envases para llevar, con la etiqueta ${tag}. La bolsa espera abierta al lado.`;
-      case 'up': return delivery
+      case 'plating': return plan.drinksOnly
+        ? (en ? 'Drawing: your drinks get their lids and go into a cardboard cup carrier.' : 'Dibujo: tus bebidas reciben su tapa y van a un portavasos de cartón.')
+        : (en ? `Drawing: your order is boxed up to go and labeled ${tag}. The bag waits open next to it.` : `Dibujo: tu pedido está en sus envases para llevar, con la etiqueta ${tag}. La bolsa espera abierta al lado.`);
+      case 'up': return plan.drinksOnly
+        ? (en ? `Drawing: your drinks wait in a cup carrier with a sticker that says ${tag}${delivery ? ', on the front counter for the driver' : ''}.` : `Dibujo: tus bebidas esperan en un portavasos con una etiqueta que dice ${tag}${delivery ? ', en el mostrador para el repartidor' : ''}.`)
+        : delivery
         ? (en ? `Drawing: your bag, with a ticket that says ${tag}, waits on the front counter next to a DELIVERY PICK-UP sign.` : `Dibujo: tu bolsa, con un ticket que dice ${tag}, espera en el mostrador junto al letrero de los repartidores.`)
         : !props.readyAt && props.dueAt
           ? (en ? `Drawing: by now your order should be bagged, with a ticket that says ${tag}, under the heat lamp.` : `Dibujo: a esta hora tu pedido ya debería estar embolsado, con un ticket que dice ${tag}, bajo la lámpara de calor.`)
