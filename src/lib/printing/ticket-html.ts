@@ -42,13 +42,22 @@ export function qrSvg(text: string): string {
 
 const ALERT_ICON = `<svg class="alert" viewBox="0 0 24 24"><path d="M12 2 L23 21 L1 21 Z" fill="#fff"/><rect x="10.8" y="8" width="2.4" height="7" fill="#000"/><rect x="10.8" y="16.6" width="2.4" height="2.4" fill="#000"/></svg>`;
 
+/**
+ * "↳" de lo que va dentro de la línea de arriba ("with Swiss cheese" en las papas), igual
+ * que el carrito, el Counter y la cocina (Pedro 2026-12-09: el "›" se leía como un ">").
+ * Dibujada, no letra: Inter estática no trae el "↳" y en el PNG (resvg) saldría un cuadrito.
+ * La usan los dos tickets (este y render-ticket.tsx).
+ */
+export const SUB_ARROW_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5 V11 Q5 16 10 16 H20"/><path d="M15 11 L20 16 L15 21"/></svg>';
+
 /** "No onions" / "Sin cebolla": la palabra que quita va en negrita (igual que el PNG). */
 const REMOVAL = /^(no|sin)\s+/i;
 
 function modLine(l: TicketLine, money: (n: number) => string): string {
   const m = REMOVAL.exec(l.text);
   const text = m ? `<b>${esc(m[1].toUpperCase())}</b> ${esc(l.text.slice(m[0].length))}` : esc(l.text);
-  return `<div class="mod${l.indent ? ' sub' : ''}"><span class="l">${l.indent ? '<b>›</b> ' : ''}${text}</span>${l.price > 0 ? `<span class="r">+${esc(money(l.price))}</span>` : ''}</div>`;
+  return `<div class="mod${l.indent ? ' sub' : ''}"><span class="l">${l.indent ? SUB_ARROW_SVG.replace('<svg ', '<svg class="sub-arrow" ') : ''}${text}</span>${l.price > 0 ? `<span class="r">+${esc(money(l.price))}</span>` : ''}</div>`;
 }
 
 function itemHtml(item: TicketItem, t: TicketStrings, money: (n: number) => string, first: boolean): string {
@@ -166,6 +175,7 @@ export function buildTicketHTML(d: TicketData): string {
   .mods { margin-top: ${mm(4)}; }
   .mod { display: flex; font-size: ${mm(24)}; line-height: 1.2; padding: ${mm(2)} ${mm(14)} ${mm(2)} ${mm(76)}; }
   .mod.sub { padding-left: ${mm(102)}; }
+  .mod .sub-arrow { width: ${mm(22)}; height: ${mm(22)}; margin: ${mm(3)} ${mm(8)} 0 0; vertical-align: top; }
   .mod .l { flex: 1; padding-right: ${mm(12)}; }
   .mod .r { white-space: nowrap; }
   .mod.item-total { font-weight: 900; padding-top: ${mm(4)}; }

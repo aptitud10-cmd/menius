@@ -24,6 +24,7 @@ import { prettyPhone } from '@/lib/notifications/customer-email';
 import { renderToPng, TICKET_WIDTH } from './render-png';
 import { ticketStrings, type TicketStrings } from './ticket-i18n';
 import { itemPriceHead, type TicketData, type TicketItem, type TicketLine } from './ticket-data';
+import { SUB_ARROW_SVG } from './ticket-html';
 
 const BLACK = '#000';
 const WHITE = '#fff';
@@ -88,12 +89,14 @@ function nameSize(name: string): number {
 /** "No onions" / "Sin cebolla": la palabra que quita va en 900, para que no se pase. */
 const REMOVAL = /^(no|sin)\s+/i;
 
+const SUB_ARROW_URI = `data:image/svg+xml;utf8,${encodeURIComponent(SUB_ARROW_SVG)}`;
+
 function ModLine({ l, money }: { l: TicketLine; money: (n: number) => string }) {
   const m = REMOVAL.exec(l.text);
   return (
     <div style={{ display: 'flex', fontSize: 24, fontWeight: 700, lineHeight: 1.2, padding: `2px ${PAD}px 2px ${PAD + QTY_COL + (l.indent ? 26 : 0)}px` }}>
       <div style={{ display: 'flex', flex: 1, paddingRight: 12 }}>
-        {l.indent ? <div style={{ display: 'flex', marginRight: 8, fontWeight: 900 }}>›</div> : null}
+        {l.indent ? <img src={SUB_ARROW_URI} alt="" width={22} height={22} style={{ marginTop: 3, marginRight: 8 }} /> : null}
         {m ? <div style={{ display: 'flex', fontWeight: 900, marginRight: 8 }}>{m[1].toUpperCase()}</div> : null}
         <div style={{ display: 'flex' }}>{m ? l.text.slice(m[0].length) : l.text}</div>
       </div>
