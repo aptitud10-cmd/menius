@@ -93,7 +93,9 @@ export function KitchenScene(props: KitchenSceneProps) {
       case 'wait': return en ? 'Waiting for the kitchen' : 'Esperando a la cocina';
       case 'kitchen': return plan.primary === 'griddle'
         ? (en ? `On the griddle${at(props.acceptedAt, ' since ')}` : `En la plancha${at(props.acceptedAt, ' desde las ')}`)
-        : (en ? `On the line${at(props.acceptedAt, ' since ')}` : `En la cocina${at(props.acceptedAt, ' desde las ')}`);
+        : plan.primary === 'drinks' || plan.primary === 'bar'
+          ? (en ? `At the counter${at(props.acceptedAt, ' since ')}` : `En la barra${at(props.acceptedAt, ' desde las ')}`)
+          : (en ? `On the line${at(props.acceptedAt, ' since ')}` : `En la cocina${at(props.acceptedAt, ' desde las ')}`);
       case 'plating': return en ? `Boxing it up to go · ${n} ${n === 1 ? 'item' : 'items'}` : `Empacando para llevar · ${n} ${n === 1 ? 'plato' : 'platos'}`;
       case 'up': return delivery
         ? (driver
@@ -109,7 +111,7 @@ export function KitchenScene(props: KitchenSceneProps) {
   const aria = ((): string => {
     switch (scene) {
       case 'wait': return en ? 'Drawing of the kitchen line with the lights low: the griddle is still off.' : 'Dibujo de la línea de cocina con las luces bajas: la plancha todavía está apagada.';
-      case 'kitchen': return en ? 'Drawing of the kitchen line: your order is cooking.' : 'Dibujo de la línea de cocina: tu pedido se está cocinando.';
+      case 'kitchen': return en ? 'Drawing of the kitchen line: your order is being made.' : 'Dibujo de la línea de cocina: tu pedido se está preparando.';
       case 'plating': return en ? `Drawing: your order is boxed up to go and labeled ${tag}. The bag waits open next to it.` : `Dibujo: tu pedido está en sus envases para llevar, con la etiqueta ${tag}. La bolsa espera abierta al lado.`;
       case 'up': return delivery
         ? (en ? `Drawing: your bag, with a ticket that says ${tag}, waits on the front counter next to a DELIVERY PICK-UP sign.` : `Dibujo: tu bolsa, con un ticket que dice ${tag}, espera en el mostrador junto al letrero de los repartidores.`)

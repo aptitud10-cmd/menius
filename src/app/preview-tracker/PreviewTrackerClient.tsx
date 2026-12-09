@@ -80,6 +80,13 @@ function mock(state: string, type: string, order?: string) {
   if (order === '3') base.order_items = ORDER_3;
   if (order === '4') base.order_items = ORDER_4;
   if (order === '5') base.order_items = ORDER_5;
+  // ?order=x:Nombre~Categoría;Nombre2~Categoría2 — cualquier plato, para revisar los dibujos de toda la carta.
+  if (order?.startsWith('x:')) {
+    base.order_items = order.slice(2).split(';').filter(Boolean).map((p, i) => {
+      const [n, c] = p.split('~');
+      return { id: `x${i}`, qty: 1, unit_price: 1, line_total: 1, notes: null, product_name: n, category_name: c ?? '', variant_name: null };
+    });
+  }
   return { ...base, ...(s[state] ?? {}) };
 }
 

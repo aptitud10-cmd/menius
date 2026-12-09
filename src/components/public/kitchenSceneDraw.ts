@@ -10,7 +10,7 @@
  * - Todo texto que viene de datos (nombres, número, restaurante) pasa por esc().
  * - Los ids del SVG llevan prefijo "ks-" (los patrones y clips son globales al documento).
  */
-import type { KitchenSceneId, PackUnit, ScenePlan, StationId, TrackerPackaging } from '@/lib/kitchen-scene';
+import type { DishCategory, FillId, KitchenSceneId, PackUnit, ScenePlan, StationId, TrackerPackaging } from '@/lib/kitchen-scene';
 
 export interface DrawInput {
   scene: KitchenSceneId;
@@ -187,7 +187,7 @@ function drawGriddle(cats: ScenePlan['cats'], cook: boolean, label: string): str
     const sparks: Array<[number, number, number, number, number]> = [[62, 300, -14, -22, 1.3], [150, 298, 12, -26, 1.55], [168, 296, -10, -30, 1.9], [248, 292, 14, -22, 1.45], [116, 302, 4, -28, 2.2], [232, 298, -12, -24, 2.5]];
     s += sparks.map(([x, y, dx, dy, d]) => `<circle class="spk a" style="--dx:${dx}px;--dy:${dy}px;--d:${d}" cx="${x}" cy="${y}" r="2.4" fill="#ffe1a0"/>`).join('');
     s += `<g class="stm">${wisps([[96, 266, 0, 0.75], [208, 260, -1.3, 0.7], [300, 244, -2.4, 0.55], [376, 240, -0.7, 0.5]], '#9d917e')}</g>`;
-  } else if (cats.has('pancakes') || cats.has('french-toast')) {
+  } else if (cats.has('pancakes')) {
     // three pancakes: batter bubbles on top, the spatula flips the middle one once
     const cake = (cx: number, by: number) => `<path d="M${cx - 44} ${by - 10}V${by - 3}Q${cx} ${by + 9} ${cx + 44} ${by - 3}V${by - 10}Z" fill="#b8742c" ${O()}/>
       <ellipse cx="${cx}" cy="${by - 10}" rx="44" ry="10" fill="#efc16f" ${O()}/>
@@ -212,6 +212,8 @@ function drawGriddle(cats: ScenePlan['cats'], cook: boolean, label: string): str
     s += `<g class="ck a" style="--d:.7">${griddleShadow(236, 300)}<g class="flipP a">${grilledSandwich(236, 300)}</g></g>`;
     s += `<g class="ck a" style="--d:.2">${spatula()}</g>` + sizzle();
     s += `<g class="stm">${wisps([[110, 266, 0, 0.7], [236, 260, -1.3, 0.65]], '#9d917e')}</g>`;
+  } else {
+    s += griddleExtras(cats);
   }
   return s;
 }
@@ -272,13 +274,12 @@ function drawBar(cats: ScenePlan['cats'], cook: boolean, en: boolean): string {
   s += `<g class="barglass"><g transform="translate(42 316) scale(.74) translate(-42 -316)">${shakeGlass(42, 316, 'ks-clipBar')}</g></g>`;
   return s;
 }
-function drawFryer(cook: boolean, label: string): string {
+function drawFryer(cats: Cats, cook: boolean, label: string): string {
   let s = `<rect x="0" y="222" width="176" height="40" rx="3" fill="#cfc8bc" ${O()}/>
     <path d="M12 262H164L176 316H0Z" fill="#d6d0c6" ${O()}/>
     <path d="M24 270H152L160 306H16Z" fill="#d69a2c" ${O(2.6)}/>
     <path d="M36 276H90" stroke="#f0c467" stroke-width="3" stroke-linecap="round"/>`;
-  const fries: Array<[number, number, number, number]> = [[48, 256, 30, -8], [58, 252, 34, 4], [68, 254, 30, -3], [80, 250, 34, 9], [92, 255, 28, -6], [100, 252, 30, 6]];
-  s += `<g>${fries.map(([x, y, len, a]) => `<rect x="${x - 4}" y="${y - len + 24}" width="8" height="${len}" rx="2.5" fill="#f2c24f" ${O(2.2)} transform="rotate(${a} ${x} ${y + 24})"/>`).join('')}
+  s += `<g>${basketFood(cats)}
     <rect x="38" y="262" width="76" height="36" rx="2" fill="url(#ks-mesh)" ${O(2.6)}/>
     <path d="M114 268L150 246" stroke="#8f887d" stroke-width="4.5" stroke-linecap="round"/>
     <path d="M150 246L170 234" stroke="${INK}" stroke-width="11" stroke-linecap="round"/></g>
@@ -295,49 +296,407 @@ function drawStub(label: string, w: number): string {
   return `<rect x="0" y="222" width="${w}" height="40" rx="3" fill="#cfc8bc" ${O()}/><path d="M12 262H${w - 12}L${w} 316H0Z" fill="#cbc4b8" ${O()}/>${counter(w, label, Math.max(8, (w - label.length * 12.4 - 22) / 2))}`;
 }
 /* Estaciones chicas: la base de siempre y, cocinando, lo que hay encima (antes iban vacías). */
-function drawSaute(cook: boolean, label: string): string {
+function drawSaute(cats: Cats, cook: boolean, label: string): string {
   let s = drawStub(label, 176) + `<rect x="22" y="212" width="116" height="10" rx="2" fill="#34302c" ${O(2.6)}/>`;
   if (!cook) return s;
   s += `<g class="ck a" style="--d:.35"><path d="M50 212q5-13 9 0M74 212q5-16 9 0M98 212q5-13 9 0" fill="#ff9a2e" stroke="#e0661b" stroke-width="1.6"/>
     <path d="M26 192Q30 212 80 212Q130 212 134 192Z" fill="#3b3733" ${O()}/>
     <path d="M134 195L172 186" stroke="${INK}" stroke-width="9" stroke-linecap="round"/>
     <ellipse cx="80" cy="192" rx="54" ry="10" fill="#5a544d" ${O()}/>
-    <ellipse cx="80" cy="193" rx="44" ry="6.5" fill="#c9893f"/>
-    <ellipse cx="62" cy="191" rx="10" ry="4.6" fill="#e8a37a" ${O(2)}/><ellipse cx="86" cy="194" rx="11" ry="4.8" fill="#d98c5f" ${O(2)}/><ellipse cx="104" cy="190" rx="9" ry="4.2" fill="#e8a37a" ${O(2)}/>
-    <path d="M72 189h.1M96 192h.1M54 194h.1M112 194h.1" stroke="#4f7d1f" stroke-width="4" stroke-linecap="round"/></g>`;
+    ${panFood(cats)}</g>`;
   s += `<g class="stm">${wisps([[66, 176, -0.5, 0.7], [96, 172, -1.9, 0.6]], '#9d917e')}</g>`;
   return s;
 }
-function drawChargrill(cook: boolean, label: string): string {
+function drawChargrill(cats: Cats, cook: boolean, label: string): string {
   let s = drawStub(label, 190) + `<rect x="14" y="210" width="162" height="12" rx="2" fill="#2a2724" ${O(2.6)}/>
     <path d="M30 213V220M50 213V220M70 213V220M90 213V220M110 213V220M130 213V220M150 213V220" stroke="#5c5650" stroke-width="2.4"/>`;
   if (!cook) return s;
-  s += `<g class="ck a" style="--d:.45"><path d="M40 209C34 195 60 186 92 188C124 186 146 195 140 208C132 216 50 216 40 209Z" fill="#7a3b22" ${O()}/>
-    <path d="M44 205C62 212 116 212 136 204" stroke="#e8c9a2" stroke-width="3" fill="none" stroke-linecap="round"/>
-    <path d="M58 194l13 13M82 191l13 15M106 191l13 15" stroke="#3a1a0e" stroke-width="4" stroke-linecap="round"/></g>`;
+  s += grillFood(cats);
   s += `<g class="stm">${wisps([[70, 174, -0.4, 0.7], [112, 170, -1.7, 0.6]], '#8e8578')}</g>`;
   return s;
 }
-function drawBoard(cook: boolean, label: string): string {
-  let s = drawStub(label, 176);
+function drawBoard(cats: Cats, cook: boolean, label: string): string {
+  const s = drawStub(label, 176);
+  return cook ? s + boardFood(cats) : s;
+}
+/* ═════════ Más estaciones y variantes (2026-12-09): cada categoría del menú tiene algo cocinándose.
+   Mismas reglas del dibujo: tinta 3.2, rellenos planos, solo lo de clase "a" se mueve y nunca con transform. ═════════ */
+type Cats = ScenePlan['cats'];
+const hasAny = (cats: Cats, ...ks: DishCategory[]) => ks.some((k) => cats.has(k));
+const ck = (d: number, inner: string) => `<g class="ck a" style="--d:${d}">${inner}</g>`;
+
+/* plancha: french toast, quesadillas, bacon y salchichas, hash / home fries */
+function frenchToastFlat(cx: number, by: number): string {
+  return `<path d="M${cx - 42} ${by - 9}H${cx + 36}L${cx + 46} ${by - 20}V${by - 13}L${cx + 36} ${by - 2}H${cx - 42}Z" fill="#9a5520" ${O()}/>
+    <path d="M${cx - 42} ${by - 9}L${cx - 32} ${by - 20}H${cx + 46}L${cx + 36} ${by - 9}Z" fill="#dc9a48" ${O()}/>
+    <path d="M${cx - 24} ${by - 14}h10M${cx + 2} ${by - 16}h12M${cx + 22} ${by - 12}h8" stroke="#a65a22" stroke-width="3.4" stroke-linecap="round"/>`;
+}
+function quesadillaFlat(cx: number, by: number): string {
+  return `<path d="M${cx - 50} ${by - 7}Q${cx} ${by - 36} ${cx + 50} ${by - 7}Z" fill="#efcf86" ${O()}/>
+    <path d="M${cx - 50} ${by - 7}H${cx + 50}V${by - 2}H${cx - 50}Z" fill="#d9a85a" ${O(2.6)}/>
+    <path d="M${cx - 26} ${by - 10}l10 -12M${cx - 4} ${by - 10}l10 -14M${cx + 18} ${by - 10}l9 -11" stroke="#b8823a" stroke-width="3" stroke-linecap="round"/>
+    <path d="M${cx - 34} ${by - 2}q3 7 6 0M${cx + 6} ${by - 2}q3 8 6 0M${cx + 30} ${by - 2}q3 6 6 0" fill="${CHEESE}" ${O(1.8)}/>`;
+}
+function sausageLinks(cx: number, by: number): string {
+  return [-30, -2, 26].map((dx, i) => `<rect x="${cx + dx - 13}" y="${by - 14 - (i % 2) * 3}" width="28" height="13" rx="6.5" fill="#8a4a2a" ${O(2.4)}/><path d="M${cx + dx - 6} ${by - 10 - (i % 2) * 3}h14" stroke="#c07a4e" stroke-width="2.4" stroke-linecap="round"/>`).join('');
+}
+function potatoMound(cx: number, by: number, top: string, dark: string): string {
+  const cubes: Pt[] = [[-30, -8], [-18, -14], [-4, -18], [10, -15], [24, -10], [34, -6], [-22, -4], [-6, -8], [8, -6], [20, -3]];
+  return `<path d="M${cx - 46} ${by - 3}C${cx - 42} ${by - 22} ${cx + 42} ${by - 24} ${cx + 46} ${by - 3}Z" fill="${dark}" ${O()}/>` +
+    cubes.map(([dx, dy]) => `<rect x="${cx + dx - 5}" y="${by + dy - 5}" width="10" height="9" rx="2" fill="${top}" stroke="${INK}" stroke-width="1.6"/>`).join('') +
+    `<path d="M${cx - 12} ${by - 18}h.1M${cx + 16} ${by - 12}h.1M${cx - 28} ${by - 10}h.1" stroke="#4f8a2a" stroke-width="3.6" stroke-linecap="round"/>`;
+}
+function griddleExtras(cats: Cats): string {
+  const steam = (xs: Wisp[]) => `<g class="stm">${wisps(xs, '#9d917e')}</g>`;
+  if (cats.has('french-toast')) {
+    return ck(0.5, griddleShadow(96, 306) + frenchToastFlat(96, 306)) +
+      ck(0.65, griddleShadow(206, 300) + `<g class="flipP a">${frenchToastFlat(206, 300)}</g>`) +
+      ck(0.8, griddleShadow(318, 292) + frenchToastFlat(318, 292)) + ck(0.2, spatula()) + sizzle() +
+      steam([[96, 268, 0, 0.7], [206, 262, -1.3, 0.65], [318, 254, -2.4, 0.55]]);
+  }
+  if (cats.has('quesadillas')) {
+    return ck(0.5, griddleShadow(110, 306, 52) + quesadillaFlat(110, 306)) +
+      ck(0.7, griddleShadow(240, 300, 52) + `<g class="flipP a">${quesadillaFlat(240, 300)}</g>`) + ck(0.2, spatula()) + sizzle() +
+      steam([[110, 266, 0, 0.7], [240, 260, -1.3, 0.65]]);
+  }
+  if (cats.has('breakfast-meats')) {
+    return ck(0.5, griddleShadow(96, 306) + baconStrips(96, 306)) + ck(0.65, griddleShadow(210, 300) + sausageLinks(210, 300)) +
+      ck(0.8, griddleShadow(318, 292) + baconStrips(318, 292)) + ck(0.2, spatula()) + sizzle() +
+      steam([[96, 262, 0, 0.7], [210, 262, -1.3, 0.65], [318, 248, -2.4, 0.55]]);
+  }
+  if (cats.has('hash') || cats.has('home-fries')) {
+    const [t, k] = cats.has('hash') ? ['#b0563a', '#6e3a22'] : ['#f0bb55', '#b0702a'];
+    return ck(0.5, griddleShadow(110, 306, 50) + potatoMound(110, 306, t, k)) + ck(0.7, griddleShadow(250, 300, 50) + potatoMound(250, 300, t, k)) +
+      ck(0.2, spatula()) + sizzle() + steam([[110, 268, 0, 0.7], [250, 262, -1.3, 0.65]]);
+  }
+  return '';
+}
+
+/* wafflera: la tapa abierta atrás, el waffle dorándose en la placa, la jarra de masa al lado */
+function drawWaffle(cook: boolean, label: string): string {
+  let s = drawStub(label, 176) + `<path d="M80 112V92" stroke="${INK}" stroke-width="9" stroke-linecap="round"/>
+    <ellipse cx="80" cy="152" rx="52" ry="40" fill="#3a3733" ${O()}/><ellipse cx="80" cy="152" rx="40" ry="30" fill="#2a2724" ${O(2.4)}/>
+    <path d="M44 140H116M42 152H118M44 164H116M62 126V178M80 122V182M98 126V178" stroke="#4a4641" stroke-width="3"/>
+    <rect x="24" y="200" width="112" height="22" rx="5" fill="#3a3733" ${O()}/><circle cx="126" cy="211" r="3.4" fill="#ff5a2a"/>
+    <ellipse cx="80" cy="200" rx="52" ry="9" fill="#5a544d" ${O()}/>
+    <path d="M146 222V196Q146 190 152 190H164Q170 190 170 196V222Z" fill="#eef4f6" fill-opacity=".6"/><path d="M147 222V204H169V222Z" fill="#f2d58a"/>
+    <path d="M146 222V196Q146 190 152 190H164Q170 190 170 196V222Z" fill="none" ${O(2.4)}/><path d="M170 198q8 2 6 12" stroke="${INK}" stroke-width="3" fill="none"/>`;
   if (!cook) return s;
-  s += `<g class="ck a" style="--d:.4"><path d="M16 214L28 200H150L162 214Z" fill="#d9a86a" ${O()}/><path d="M16 214H162V221H16Z" fill="#b98546" ${O(2.6)}/>
-    <path d="M36 207q4-11 15-7q8-8 16 0q9-4 11 7Z" fill="#7cb342" ${O(2.4)}/><path d="M48 205q8-4 16 0" stroke="#b5dc7a" stroke-width="2" fill="none" stroke-linecap="round"/>
-    <ellipse cx="98" cy="206" rx="12" ry="4.6" fill="#e2453a" ${O(2.2)}/><ellipse cx="98" cy="206" rx="6.5" ry="2.2" fill="#f6a199"/>
-    <path d="M118 209V199Q118 192 125 192H137Q144 192 144 199V209Z" fill="#f1dcae" ${O(2.4)}/></g>
-    <g class="ck a" style="--d:.6"><path d="M70 196L120 186" stroke="#c9c3b8" stroke-width="5" stroke-linecap="round"/><path d="M120 186L140 182" stroke="${INK}" stroke-width="7" stroke-linecap="round"/></g>`;
+  s += ck(0.5, `<ellipse cx="80" cy="199" rx="44" ry="7" fill="#e0a24a" ${O(2.4)}/><path d="M46 199H114M56 195.5H104M56 202.5H104M62 193v12M80 192v14M98 193v12" stroke="#b0702a" stroke-width="2"/>`);
+  s += `<g class="stm">${wisps([[70, 186, -0.5, 0.7], [96, 182, -1.9, 0.6]], '#9d917e')}</g>`;
   return s;
 }
-const STATION_W: Record<StationId, number> = { griddle: 430, kettle: 200, fryer: 176, bar: 230, chargrill: 190, saute: 176, board: 176 };
-function drawStation(id: StationId, cats: ScenePlan['cats'], cook: boolean, en: boolean): string {
+
+/* parrilla: bife, costillas, langosta, pollo, salmón con brochetas */
+function lobsterTail(cx: number, by: number): string {
+  return `<path d="M${cx + 22} ${by - 10}L${cx + 40} ${by - 17}L${cx + 43} ${by - 6}L${cx + 40} ${by + 3}L${cx + 22} ${by - 2}Z" fill="#e85a3a" ${O(2.4)}/>
+    <path d="M${cx - 32} ${by - 1}C${cx - 34} ${by - 17} ${cx + 10} ${by - 21} ${cx + 24} ${by - 11}L${cx + 24} ${by - 1}Z" fill="#d6402c" ${O()}/>
+    <path d="M${cx - 18} ${by - 15}V${by - 2}M${cx - 5} ${by - 17}V${by - 2}M${cx + 9} ${by - 16}V${by - 2}" stroke="#9a2414" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M${cx - 28} ${by - 5}C${cx - 20} ${by - 13} ${cx + 2} ${by - 15} ${cx + 18} ${by - 9}" stroke="#fff3e6" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+}
+function ribsRack(cx: number, by: number): string {
+  let s = [-34, -17, 0, 17, 34].map((x) => `<rect x="${cx + x - 3.5}" y="${by - 26}" width="7" height="11" rx="3" fill="#f4ead6" ${O(2)}/>`).join('');
+  s += `<path d="M${cx - 48} ${by - 2}C${cx - 50} ${by - 18} ${cx + 50} ${by - 22} ${cx + 48} ${by - 4}C${cx + 30} ${by + 4} ${cx - 30} ${by + 4} ${cx - 48} ${by - 2}Z" fill="#8a2f1a" ${O()}/>
+    <path d="M${cx - 36} ${by - 11}Q${cx} ${by - 18} ${cx + 34} ${by - 13}" stroke="#c8502a" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+    <path d="M${cx - 26} ${by - 14}l8 11M${cx - 4} ${by - 16}l8 12M${cx + 18} ${by - 15}l8 11" stroke="#4a160a" stroke-width="3.4" stroke-linecap="round"/>`;
+  return s;
+}
+function chickenBreast(cx: number, by: number): string {
+  return `<path d="M${cx - 44} ${by - 1}C${cx - 50} ${by - 16} ${cx - 20} ${by - 22} ${cx + 10} ${by - 20}C${cx + 40} ${by - 20} ${cx + 50} ${by - 10} ${cx + 42} ${by - 1}C${cx + 30} ${by + 5} ${cx - 30} ${by + 5} ${cx - 44} ${by - 1}Z" fill="#e2b26a" ${O()}/>
+    <path d="M${cx - 36} ${by - 6}C${cx - 18} ${by} ${cx + 20} ${by} ${cx + 38} ${by - 6}" stroke="#f6dca8" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M${cx - 26} ${by - 15}l11 12M${cx - 4} ${by - 18}l11 14M${cx + 18} ${by - 17}l11 13" stroke="#8a5222" stroke-width="3.6" stroke-linecap="round"/>`;
+}
+function salmonFilet(cx: number, by: number): string {
+  return `<path d="M${cx - 40} ${by - 1}C${cx - 44} ${by - 14} ${cx - 10} ${by - 20} ${cx + 20} ${by - 17}C${cx + 40} ${by - 15} ${cx + 44} ${by - 6} ${cx + 38} ${by}C${cx + 20} ${by + 4} ${cx - 24} ${by + 4} ${cx - 40} ${by - 1}Z" fill="#f2875a" ${O()}/>
+    <path d="M${cx - 24} ${by - 14}q7 6 4 13M${cx - 6} ${by - 17}q7 7 4 15M${cx + 12} ${by - 17}q7 7 4 15" stroke="#ffd6c2" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <path d="M${cx - 30} ${by - 9}l8 8M${cx + 22} ${by - 12}l8 9" stroke="#a8452a" stroke-width="3" stroke-linecap="round"/>`;
+}
+function shrimpSkewer(cx: number, by: number): string {
+  let s = `<path d="M${cx - 36} ${by - 9}H${cx + 36}" stroke="#c9a46a" stroke-width="3" stroke-linecap="round"/>`;
+  [-22, -4, 14].forEach((dx) => {
+    const x = cx + dx, d = `M${x - 7} ${by - 12}a8 8 0 1 1 9 9`;
+    s += `<path d="${d}" stroke="${INK}" stroke-width="9.5" fill="none" stroke-linecap="round"/><path d="${d}" stroke="#f08a5d" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+  });
+  return s;
+}
+function grillFood(cats: Cats): string {
+  if (cats.has('steaks')) return ck(0.45, steakPiece(90, 209));
+  if (cats.has('surf-turf')) return ck(0.45, sc(62, 209, 0.8, steakPiece(62, 209))) + ck(0.65, lobsterTail(138, 209));
+  if (cats.has('ribs')) return ck(0.45, ribsRack(92, 209));
+  if (cats.has('grilled-chicken')) return ck(0.45, chickenBreast(92, 209));
+  return ck(0.45, salmonFilet(64, 209)) + ck(0.65, shrimpSkewer(140, 209));
+}
+
+/* carnes al corte: el pavo / jamón que se trincha, o el cono del gyro frente a la resistencia */
+function drawCarving(cats: Cats, cook: boolean, label: string): string {
+  let s = drawStub(label, 190);
+  const gyro = cats.has('greek') && !hasAny(cats, 'roast', 'deli-meats');
+  if (gyro) {
+    s += `<rect x="128" y="120" width="28" height="92" rx="4" fill="#3a3733" ${O()}/><rect x="134" y="127" width="16" height="78" rx="3" fill="#e4502a"/>
+      <path d="M139 132V200M145 132V200" stroke="#ffb36b" stroke-width="2"/>
+      <rect x="54" y="212" width="76" height="10" rx="2" fill="#9a958c" ${O(2.4)}/><path d="M91 100V212" stroke="#c9c3b8" stroke-width="5" stroke-linecap="round"/>`;
+    if (!cook) return s;
+    s += ck(0.4, `<path d="M62 122H120L108 208H74Z" fill="#8a4a24" ${O()}/>
+      <path d="M66 142H116M68 162H114M70 182H112M72 198H110" stroke="#5e2e14" stroke-width="3"/>
+      <path d="M118 124L107 206" stroke="#d07a32" stroke-width="5" stroke-linecap="round"/>
+      <ellipse cx="91" cy="122" rx="29" ry="6" fill="#a65a2a" ${O(2.6)}/>`);
+    s += ck(0.8, `<path d="M98 200l6 10M106 196l4 12M90 204l7 7" stroke="#7a3a1a" stroke-width="4" stroke-linecap="round"/>`);
+    s += `<g class="saw a"><path d="M110 168L148 150" stroke="#d9d4cb" stroke-width="6" stroke-linecap="round"/><path d="M148 150L170 140" stroke="${INK}" stroke-width="9" stroke-linecap="round"/></g>`;
+    s += `<g class="stm">${wisps([[86, 116, -0.4, 0.6], [104, 112, -1.8, 0.5]], '#9d917e')}</g>`;
+    return s;
+  }
+  s += `<path d="M14 214L24 204H166L176 214Z" fill="#d9a86a" ${O()}/><path d="M14 214H176V221H14Z" fill="#b98546" ${O(2.6)}/>`;
+  if (!cook) return s;
+  const ham = !cats.has('roast');
+  const [meat, hi, slice] = ham ? ['#e07a6a', '#f6b8a8', '#f0a898'] : ['#b8692e', '#e0a060', '#ead0a6'];
+  s += ck(0.4, `<path d="M58 210C54 184 82 168 108 170C136 168 158 186 154 210Z" fill="${meat}" ${O()}/>
+    <path d="M74 188Q92 176 116 178" stroke="${hi}" stroke-width="4" fill="none" stroke-linecap="round"/>` +
+    (ham ? `<path d="M82 196l14 -14M100 200l18 -18M120 202l16 -16" stroke="#c8604a" stroke-width="2.4" stroke-linecap="round"/>`
+      : `<path d="M150 194L170 184" stroke="${INK}" stroke-width="12" stroke-linecap="round"/><path d="M150 194L170 184" stroke="${meat}" stroke-width="7" stroke-linecap="round"/><circle cx="173" cy="182" r="5" fill="#f4ead6" ${O(2)}/>`));
+  s += ck(0.8, `<ellipse cx="30" cy="210" rx="13" ry="5" fill="${slice}" ${O(2.2)}/><ellipse cx="42" cy="207" rx="13" ry="5" fill="${slice}" ${O(2.2)}/><ellipse cx="54" cy="210" rx="13" ry="5" fill="${slice}" ${O(2.2)}/>`);
+  s += `<path d="M96 150V176M102 150V176" stroke="#8f887d" stroke-width="3" stroke-linecap="round"/><path d="M99 138V152" stroke="${INK}" stroke-width="8" stroke-linecap="round"/>`;
+  s += `<g class="saw a"><path d="M62 184L112 162" stroke="#d9d4cb" stroke-width="6" stroke-linecap="round"/><path d="M112 162L134 152" stroke="${INK}" stroke-width="9" stroke-linecap="round"/></g>`;
+  s += `<g class="stm">${wisps([[100, 160, -0.4, 0.7], [128, 156, -1.8, 0.6]], '#9d917e')}</g>`;
+  return s;
+}
+
+/* salteado: lo que hay en la sartén */
+function panFood(cats: Cats): string {
+  const sauce = (c: string) => `<ellipse cx="80" cy="193" rx="44" ry="6.5" fill="${c}"/>`;
+  if (cats.has('sauteed') || !hasAny(cats, 'parm', 'pasta', 'mac', 'clams', 'crab-cakes')) {
+    return sauce('#c9893f') + `<ellipse cx="62" cy="191" rx="10" ry="4.6" fill="#e8a37a" ${O(2)}/><ellipse cx="86" cy="194" rx="11" ry="4.8" fill="#d98c5f" ${O(2)}/><ellipse cx="104" cy="190" rx="9" ry="4.2" fill="#e8a37a" ${O(2)}/>
+      <path d="M72 189h.1M96 192h.1M54 194h.1M112 194h.1" stroke="#4f7d1f" stroke-width="4" stroke-linecap="round"/>`;
+  }
+  if (cats.has('parm')) {
+    return sauce('#c8402a') + `<ellipse cx="80" cy="191" rx="30" ry="6" fill="#d9a050" ${O(2.2)}/>
+      <path d="M62 190q8-5 16 0q8 4 18-1" stroke="#c8402a" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <ellipse cx="70" cy="189" rx="7" ry="3" fill="#fbf3dc" ${O(1.6)}/><ellipse cx="92" cy="190" rx="8" ry="3.2" fill="#fbf3dc" ${O(1.6)}/>`;
+  }
+  if (cats.has('pasta')) {
+    return sauce('#c8402a') + `<path d="M48 192q6-4 12 0t12 0t12 0t12 0t12 0M56 195.5q6-4 12 0t12 0t12 0t12 0M60 188.5q6-3 12 0t12 0t12 0" stroke="#f2d28a" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M66 190h.1M98 193h.1" stroke="#4f8a2a" stroke-width="4" stroke-linecap="round"/>`;
+  }
+  if (cats.has('mac')) {
+    let s = sauce('#f2b632');
+    for (let i = 0; i < 9; i++) s += `<path d="M${52 + i * 7} ${190 + (i % 3) * 2.4}a3.4 3.4 0 0 1 6.8 0" stroke="#fbe08a" stroke-width="2.6" fill="none" stroke-linecap="round"/>`;
+    return s;
+  }
+  if (cats.has('clams')) {
+    return sauce('#e8d8a8') + [60, 80, 100].map((x) => `<path d="M${x - 10} ${193}A10 6 0 0 1 ${x + 10} ${193}Z" fill="#e6ded0" ${O(2)}/><ellipse cx="${x}" cy="191" rx="6" ry="2.4" fill="#d9a85a"/>`).join('') +
+      `<path d="M70 196h.1M92 196h.1" stroke="#4f8a2a" stroke-width="4" stroke-linecap="round"/>`;
+  }
+  return sauce('#c9893f') + [62, 86, 106].map((x) => `<ellipse cx="${x}" cy="191" rx="10" ry="4.4" fill="#d99a48" ${O(2)}/><path d="M${x - 4} 190h.1M${x + 3} 192h.1" stroke="#8a5222" stroke-width="2.6" stroke-linecap="round"/>`).join('');
+}
+
+/* freidora: lo que sube en la canasta */
+function basketFood(cats: Cats): string {
+  if (cats.has('fries') || !hasAny(cats, 'onion-rings', 'wings', 'tenders', 'fried-chicken', 'fried-seafood', 'mozz-sticks', 'apps', 'nachos', 'tacos')) {
+    const fries: Array<[number, number, number, number]> = [[48, 256, 30, -8], [58, 252, 34, 4], [68, 254, 30, -3], [80, 250, 34, 9], [92, 255, 28, -6], [100, 252, 30, 6]];
+    return fries.map(([x, y, len, a]) => `<rect x="${x - 4}" y="${y - len + 24}" width="8" height="${len}" rx="2.5" fill="#f2c24f" ${O(2.2)} transform="rotate(${a} ${x} ${y + 24})"/>`).join('');
+  }
+  const at: Array<[number, number, number]> = [[52, 256, -18], [76, 251, 10], [98, 256, -6]];
+  if (cats.has('onion-rings')) return at.map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="13" ry="10" fill="none" stroke="${INK}" stroke-width="9"/><ellipse cx="${x}" cy="${y}" rx="13" ry="10" fill="none" stroke="#e2a548" stroke-width="5"/>`).join('');
+  if (cats.has('wings')) return at.map(([x, y, a]) => `<g transform="rotate(${a} ${x} ${y})"><rect x="${x + 9}" y="${y - 3}" width="9" height="6" rx="3" fill="#f4ead6" ${O(1.6)}/><ellipse cx="${x}" cy="${y}" rx="13" ry="8.5" fill="#d9903a" ${O(2.2)}/></g>`).join('');
+  if (hasAny(cats, 'nachos', 'tacos') && !hasAny(cats, 'tenders', 'fried-chicken', 'fried-seafood', 'mozz-sticks', 'apps')) {
+    return [...at, [64, 248, 20] as [number, number, number]].map(([x, y, a]) => `<path d="M${x - 11} ${y + 7}L${x} ${y - 12}L${x + 11} ${y + 7}Z" fill="#f2c24f" ${O(2.2)} transform="rotate(${a} ${x} ${y})"/>`).join('');
+  }
+  const sea = cats.has('fried-seafood') && !hasAny(cats, 'tenders', 'fried-chicken');
+  const col = cats.has('mozz-sticks') && !hasAny(cats, 'tenders', 'fried-chicken', 'fried-seafood') ? '#e8b04a' : '#dc9a3a';
+  return at.map(([x, y, a]) => `<g transform="rotate(${a} ${x} ${y})">${sea ? `<path d="M${x + 14} ${y}l8 -6v12Z" fill="#e85a3a" ${O(1.6)}/>` : ''}<rect x="${x - 16}" y="${y - 6}" width="32" height="12" rx="6" fill="${col}" ${O(2.2)}/><path d="M${x - 8} ${y - 1}h.1M${x + 2} ${y + 2}h.1M${x + 9} ${y - 2}h.1" stroke="#a8601e" stroke-width="2.6" stroke-linecap="round"/></g>`).join('');
+}
+
+/* baño maría: tres bandejas con lo que hay (puré, arroz, verduras, relleno, papas, spinach pie, plato del día) */
+const PAN_FOOD: Record<string, (x: number, y: number) => string> = {
+  mash: (x, y) => `<rect x="${x}" y="${y}" width="46" height="10" rx="3" fill="#f3e9cf"/><path d="M${x + 8} ${y + 4}q6-4 12 0t12 0" stroke="#dccfae" stroke-width="2.4" fill="none"/><rect x="${x + 28}" y="${y + 1}" width="9" height="6" rx="1.5" fill="#f7e08a" ${O(1.4)}/>`,
+  rice: (x, y) => `<rect x="${x}" y="${y}" width="46" height="10" rx="3" fill="#f7f4ea"/><path d="M${x + 7} ${y + 3}h3M${x + 16} ${y + 6}h3M${x + 26} ${y + 3}h3M${x + 34} ${y + 6}h3M${x + 12} ${y + 8}h3" stroke="#cfc7b2" stroke-width="2" stroke-linecap="round"/>`,
+  veg: (x, y) => `<rect x="${x}" y="${y}" width="46" height="10" rx="3" fill="#5e8f2e"/>${[8, 20, 32].map((d) => `<circle cx="${x + d}" cy="${y + 4}" r="5" fill="#7cb342" ${O(1.6)}/>`).join('')}<path d="M${x + 14} ${y + 8}h.1M${x + 38} ${y + 7}h.1" stroke="#e4702a" stroke-width="4" stroke-linecap="round"/>`,
+  stuffing: (x, y) => `<rect x="${x}" y="${y}" width="46" height="10" rx="3" fill="#b07a3e"/><path d="M${x + 8} ${y + 4}h.1M${x + 18} ${y + 7}h.1M${x + 28} ${y + 3}h.1M${x + 38} ${y + 6}h.1" stroke="#6e4422" stroke-width="4" stroke-linecap="round"/><path d="M${x + 13} ${y + 3}h.1M${x + 33} ${y + 8}h.1" stroke="#4f8a2a" stroke-width="3" stroke-linecap="round"/>`,
+  'baked-potato': (x, y) => `<rect x="${x}" y="${y}" width="46" height="10" rx="3" fill="#8f887d"/>${[12, 32].map((d) => `<ellipse cx="${x + d}" cy="${y + 3}" rx="10" ry="6" fill="#d9d4cb" ${O(1.8)}/><path d="M${x + d - 5} ${y + 1}l3 2 3-2 3 2" stroke="#9a958c" stroke-width="1.4" fill="none"/>`).join('')}`,
+  'spinach-pie': (x, y) => `<rect x="${x}" y="${y}" width="46" height="10" rx="3" fill="#e8b45a"/><path d="M${x + 15} ${y}V${y + 10}M${x + 31} ${y}V${y + 10}" stroke="#a8702a" stroke-width="2"/><path d="M${x + 4} ${y + 5}q4-3 8 0M${x + 20} ${y + 5}q4-3 8 0M${x + 36} ${y + 5}q4-3 6 0" stroke="#fbe0a0" stroke-width="2" fill="none"/>`,
+  other: (x, y) => `<rect x="${x}" y="${y}" width="46" height="10" rx="3" fill="#a8562e"/><path d="M${x + 8} ${y + 4}h4M${x + 20} ${y + 6}h5M${x + 33} ${y + 3}h4" stroke="#e8a060" stroke-width="3.4" stroke-linecap="round"/><path d="M${x + 15} ${y + 3}h.1M${x + 28} ${y + 8}h.1" stroke="#4f8a2a" stroke-width="3.4" stroke-linecap="round"/>`,
+};
+function drawSteam(cats: Cats, cook: boolean, label: string): string {
+  let s = drawStub(label, 190) + `<rect x="14" y="198" width="162" height="24" rx="3" fill="#c9c3b8" ${O()}/>`;
+  const want = (['mash', 'rice', 'veg', 'stuffing', 'baked-potato', 'spinach-pie', 'other'] as const).filter((k) => cats.has(k));
+  const pans = [...want, ...(['mash', 'veg', 'rice'] as const).filter((k) => !want.includes(k))].slice(0, 3);
+  pans.forEach((k, i) => {
+    const x = 20 + i * 52;
+    s += `<rect x="${x - 2}" y="190" width="50" height="14" rx="2" fill="#e6e2da" ${O(2.4)}/>`;
+    s += cook ? ck(0.4 + i * 0.15, PAN_FOOD[k](x, 191)) : `<rect x="${x}" y="191" width="46" height="10" rx="3" fill="#8f887d"/>`;
+  });
+  if (!cook) return s;
+  s += `<g class="ck a" style="--d:.9"><path d="M62 192L92 150" stroke="#c9c3b8" stroke-width="5" stroke-linecap="round"/><ellipse cx="60" cy="193" rx="9" ry="4" fill="#d9d4cb" ${O(2)}/></g>`;
+  s += `<g class="stm">${wisps([[42, 184, -0.3, 0.7], [96, 180, -1.5, 0.65], [148, 184, -2.6, 0.6]], '#9d917e')}</g>`;
+  return s;
+}
+
+/* fríos: ensaladas y sándwiches (abg5), wraps, bagels, tostadas de aguacate, fruta / yogurt / cereal, acompañamientos */
+function boardFood(cats: Cats): string {
+  const board = `<path d="M16 214L28 200H150L162 214Z" fill="#d9a86a" ${O()}/><path d="M16 214H162V221H16Z" fill="#b98546" ${O(2.6)}/>`;
+  const knife = ck(0.6, `<path d="M70 196L120 186" stroke="#c9c3b8" stroke-width="5" stroke-linecap="round"/><path d="M120 186L140 182" stroke="${INK}" stroke-width="7" stroke-linecap="round"/>`);
+  if (hasAny(cats, 'salads', 'cold-sandwiches')) {
+    return ck(0.4, board + `<path d="M36 207q4-11 15-7q8-8 16 0q9-4 11 7Z" fill="#7cb342" ${O(2.4)}/><path d="M48 205q8-4 16 0" stroke="#b5dc7a" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <ellipse cx="98" cy="206" rx="12" ry="4.6" fill="#e2453a" ${O(2.2)}/><ellipse cx="98" cy="206" rx="6.5" ry="2.2" fill="#f6a199"/>
+      <path d="M118 209V199Q118 192 125 192H137Q144 192 144 199V209Z" fill="#f1dcae" ${O(2.4)}/>`) + knife;
+  }
+  if (cats.has('wraps')) {
+    return ck(0.4, board + `<ellipse cx="66" cy="207" rx="40" ry="7" fill="#f2dcaa" ${O(2.4)}/><path d="M42 206h48" stroke="#7cb342" stroke-width="4" stroke-linecap="round"/><path d="M46 208h40" stroke="#e2b26a" stroke-width="3" stroke-linecap="round"/><path d="M52 204h.1M70 205h.1M82 204h.1" stroke="#e2453a" stroke-width="4" stroke-linecap="round"/>
+      <rect x="112" y="194" width="36" height="16" rx="8" fill="#f2dcaa" ${O(2.4)}/><circle cx="146" cy="202" r="7" fill="#f2dcaa" ${O(2.2)}/><path d="M143 202a3 3 0 1 1 3 3" stroke="#7cb342" stroke-width="2.4" fill="none"/>`) + knife;
+  }
+  if (cats.has('bagels')) {
+    return ck(0.4, board + `<ellipse cx="56" cy="206" rx="24" ry="7" fill="#c98a3e" ${O(2.4)}/><ellipse cx="56" cy="205" rx="18" ry="4.6" fill="#fbf8f0"/><path d="M44 204q6-4 12 0q6 4 12 0" stroke="#f08a5d" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <ellipse cx="112" cy="206" rx="24" ry="7" fill="#d9a35a" ${O(2.4)}/><ellipse cx="112" cy="206" rx="7" ry="2.4" fill="#b98546"/><path d="M146 210a5 5 0 1 1 8 0" stroke="#8a3b6a" stroke-width="2.4" fill="none"/>`) + knife;
+  }
+  if (cats.has('avocado-toast')) {
+    return ck(0.4, board + `<path d="M34 210L42 198H92L84 210Z" fill="#c98a3e" ${O(2.4)}/><path d="M42 204q10-5 20 0t20-1" stroke="#9ac24a" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path d="M110 210C104 196 118 188 128 190C140 188 150 198 144 210Z" fill="#9ac24a" ${O(2.4)}/><circle cx="127" cy="202" r="6" fill="#8a5a2a" ${O(1.8)}/>`) + knife;
+  }
+  if (hasAny(cats, 'fruit', 'yogurt', 'cereal', 'grapefruit')) {
+    const melon = `<path d="M28 210Q58 180 90 210Z" fill="#f2a65a" ${O(2.4)}/><path d="M34 208Q58 186 84 208" stroke="#b8d06a" stroke-width="3" fill="none"/>`;
+    const berries = `<path d="M100 206q4-8 8 0q-4 6-8 0Z" fill="#d6283a" ${O(1.8)}/><circle cx="114" cy="207" r="3.6" fill="#3b4fa8" ${O(1.4)}/><circle cx="121" cy="206" r="3.6" fill="#3b4fa8" ${O(1.4)}/>`;
+    const bowl = `<path d="M124 200H160Q158 214 142 214Q126 214 124 200Z" fill="#fbfaf6" ${O(2.4)}/><ellipse cx="142" cy="200" rx="18" ry="3.6" fill="${cats.has('cereal') ? '#e0a24a' : '#fbf8f0'}" ${O(2)}/>`;
+    return ck(0.4, board + (cats.has('grapefruit') ? `<path d="M30 210A26 12 0 0 1 82 210Z" fill="#f6c24a" ${O(2.4)}/><ellipse cx="56" cy="208" rx="22" ry="5" fill="#f4a3a0" ${O(2)}/>` : melon) + berries) + ck(0.6, bowl);
+  }
+  // acompañamientos fríos: tres vasitos que se llenan con la cuchara
+  const kinds = (['coleslaw', 'potato-salad', 'cottage', 'feta', 'guac', 'tzatziki', 'jalapenos', 'avocado', 'lox', 'applesauce', 'grape-leaves'] as const).filter((k) => cats.has(k));
+  const fills = (kinds.length ? kinds : ['coleslaw' as const]).map((k) => CATS_CUP[k]);
+  let s = ck(0.4, board);
+  [0, 1, 2].forEach((i) => {
+    const x = 44 + i * 44, f = fills[i % fills.length];
+    s += ck(0.5 + i * 0.15, `<path d="M${x - 16} 196L${x - 13} 212H${x + 13}L${x + 16} 196Z" fill="#eef4f6" fill-opacity=".6" ${O(2.2)}/><ellipse cx="${x}" cy="197" rx="15" ry="4" fill="${CONTENT[f].top}" ${O(1.8)}/>`);
+  });
+  return s + ck(0.9, `<path d="M120 190L150 176" stroke="#c9c3b8" stroke-width="5" stroke-linecap="round"/><ellipse cx="117" cy="191" rx="8" ry="4" fill="#d9d4cb" ${O(2)}/>`);
+}
+const CATS_CUP: Record<'coleslaw' | 'potato-salad' | 'cottage' | 'feta' | 'guac' | 'tzatziki' | 'jalapenos' | 'avocado' | 'lox' | 'applesauce' | 'grape-leaves', CupFill> = {
+  coleslaw: 'cColeslaw', 'potato-salad': 'cPotatoSalad', cottage: 'cCottage', feta: 'cFeta', guac: 'cGuac', tzatziki: 'cTzatziki',
+  jalapenos: 'cJalapenos', avocado: 'cAvocado', lox: 'cLox', applesauce: 'cApplesauce', 'grape-leaves': 'cGrapeLeaves',
+};
+
+/* postres: torta bajo la campana y pie que se corta / heladera con la cuchara / vitrina de panadería */
+type PastryKind = 'cake' | 'ice' | 'bakery';
+function pastryKind(cats: Cats): PastryKind {
+  if (hasAny(cats, 'cakes', 'pies', 'whole-cake', 'pudding', 'rice-pudding', 'mousse', 'jello', 'flan', 'tartufo')) return 'cake';
+  if (hasAny(cats, 'sundae', 'banana-split', 'ice-cream')) return 'ice';
+  return 'bakery';
+}
+function drawPastry(cats: Cats, cook: boolean, label: string): string {
+  let s = drawStub(label, 200);
+  const kind = pastryKind(cats);
+  if (kind === 'ice') {
+    s += `<path d="M14 222V176H186V222Z" fill="#e9edf0" ${O()}/><path d="M18 176L30 150H170L182 176Z" fill="#eef4f6" fill-opacity=".55" ${O(2.6)}/>
+      <path d="M40 158L34 172" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`;
+    const tubs: Array<[number, string, string]> = [[48, '#f4a3b0', '#e07a8a'], [100, '#6b3820', '#4a2412'], [152, '#f6ecd0', '#dccfae']];
+    tubs.forEach(([x, c, d]) => { s += `<ellipse cx="${x}" cy="176" rx="22" ry="6" fill="${cook ? c : '#c9c3b8'}" ${O(2.4)}/>` + (cook ? `<path d="M${x - 10} 175q5-4 10 0t10 0" stroke="${d}" stroke-width="2.4" fill="none"/>` : ''); });
+    if (!cook) return s;
+    s += `<g class="ck a" style="--d:.5"><g class="tilt a" style="--d:1.2"><path d="M64 170L92 140" stroke="#c9c3b8" stroke-width="5" stroke-linecap="round"/><path d="M92 140L104 126" stroke="${INK}" stroke-width="9" stroke-linecap="round"/>
+      <path d="M54 176A12 12 0 0 1 72 166Z" fill="#c9c3b8" ${O(2)}/><circle cx="62" cy="164" r="11" fill="#f4a3b0" ${O(2.4)}/></g></g>`;
+    return s;
+  }
+  if (kind === 'bakery') {
+    s += `<rect x="14" y="146" width="172" height="76" rx="4" fill="#eef4f6" fill-opacity=".45" ${O()}/><path d="M14 184H186" stroke="${INK}" stroke-width="2.6"/>
+      <path d="M24 152L20 178" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/>`;
+    if (!cook) return s;
+    const croissant = (x: number, y: number) => `<path d="M${x - 16} ${y}Q${x - 18} ${y - 12} ${x - 6} ${y - 14}Q${x} ${y - 18} ${x + 6} ${y - 14}Q${x + 18} ${y - 12} ${x + 16} ${y}Q${x} ${y - 6} ${x - 16} ${y}Z" fill="#e0a24a" ${O(2.2)}/><path d="M${x - 6} ${y - 13}l2 8M${x + 6} ${y - 13}l-2 8" stroke="#a8601e" stroke-width="2"/>`;
+    const muffin = (x: number, y: number) => `<path d="M${x - 10} ${y}L${x - 12} ${y - 12}H${x + 12}L${x + 10} ${y}Z" fill="#f6e6c8" ${O(2)}/><path d="M${x - 14} ${y - 12}Q${x - 14} ${y - 26} ${x} ${y - 26}Q${x + 14} ${y - 26} ${x + 14} ${y - 12}Z" fill="#d9963f" ${O(2.2)}/><path d="M${x - 5} ${y - 18}h.1M${x + 5} ${y - 21}h.1M${x + 2} ${y - 15}h.1" stroke="#3b4fa8" stroke-width="3.6" stroke-linecap="round"/>`;
+    const cookie = (x: number, y: number) => `<ellipse cx="${x}" cy="${y - 4}" rx="13" ry="5" fill="#d9a35a" ${O(2)}/><path d="M${x - 5} ${y - 5}h.1M${x + 4} ${y - 3}h.1M${x + 7} ${y - 6}h.1" stroke="#4a2412" stroke-width="3" stroke-linecap="round"/>`;
+    s += ck(0.4, croissant(44, 182) + croissant(82, 182) + muffin(124, 182) + muffin(156, 182));
+    s += ck(0.6, cookie(40, 220) + cookie(70, 220) + croissant(110, 220) + cookie(150, 220));
+    s += `<g class="ck a" style="--d:.8"><g class="tilt a" style="--d:1.3"><path d="M96 170L132 130M104 172L136 134" stroke="#c9c3b8" stroke-width="3.4" stroke-linecap="round"/></g></g>`;
+    return s;
+  }
+  // torta y pie
+  s += `<path d="M30 222H70M50 222V206" stroke="${INK}" stroke-width="4" stroke-linecap="round"/><ellipse cx="50" cy="205" rx="34" ry="5" fill="#e6e2da" ${O(2.4)}/>`;
+  s += `<path d="M110 214L118 206H180L186 214Z" fill="#d9a86a" ${O(2.4)}/>`;
+  if (cook) {
+    s += ck(0.4, `<rect x="26" y="170" width="48" height="34" fill="#7a4228" ${O(2.6)}/><path d="M26 182H74M26 193H74" stroke="#fbf3e6" stroke-width="4"/>
+      <ellipse cx="50" cy="170" rx="24" ry="5" fill="#fbf3e6" ${O(2.4)}/><circle cx="50" cy="164" r="4" fill="${RED}" ${O(1.6)}/>`);
+    s += ck(0.55, `<path d="M106 206V198A42 9 0 0 1 190 198V206A42 9 0 0 1 106 206Z" fill="#c98a3e" ${O(2.4)}/><ellipse cx="148" cy="198" rx="42" ry="9" fill="#e8b45a" ${O(2.4)}/>
+      <path d="M120 196l10 4M140 193l10 4M160 194l10 4" stroke="#b0702a" stroke-width="2.4" stroke-linecap="round"/>`);
+    s += `<g class="ck a" style="--d:.7"><g class="tilt a" style="--d:1.4"><path d="M148 198L186 194L184 204L150 206Z" fill="#e8b45a" ${O(2.2)}/><path d="M150 206L184 204V210L150 212Z" fill="#c98a3e" ${O(2)}/></g></g>`;
+    s += `<g class="saw a"><path d="M132 168L150 196" stroke="#d9d4cb" stroke-width="5" stroke-linecap="round"/><path d="M122 152L132 168" stroke="${INK}" stroke-width="8" stroke-linecap="round"/></g>`;
+  }
+  s += `<path d="M18 204C18 140 82 140 82 204Z" fill="#eef4f6" fill-opacity=".3" ${O(2.6)}/><path d="M30 186C30 162 42 152 54 150" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round"/><circle cx="50" cy="146" r="4.5" fill="#c9c3b8" ${O(2)}/>`;
+  return s;
+}
+
+/* bebidas: máquina de sodas / grifo de cerveza / botella de vino / coctelera. El vaso se llena (.rise), el chorro (.pour). */
+type DrinkKind = 'soda' | 'beer' | 'wine' | 'cocktail';
+function drinkKind(cats: Cats): DrinkKind {
+  if (cats.has('cocktails')) return 'cocktail';
+  if (cats.has('beer')) return 'beer';
+  if (cats.has('wine')) return 'wine';
+  return 'soda';
+}
+function drawDrinks(cats: Cats, tint: string, cook: boolean, label: string, uidp: string): string {
+  let s = drawStub(label, 200);
+  const kind = drinkKind(cats);
+  // a glass that fills: clip = the glass, the liquid rises from the bottom
+  const glass = (id: string, body: string, top: number, h: number, col: string, extra = '') => `<clipPath id="${id}"><path d="${body}"/></clipPath><path d="${body}" fill="#eef4f6" fill-opacity=".5"/>
+    <g clip-path="url(#${id})"><g class="rise a" style="--fh:${h}px;--d:1"><rect x="0" y="${top}" width="200" height="${h + 10}" fill="${col}"/>${extra}</g></g><path d="${body}" fill="none" ${O(2.6)}/>`;
+  if (kind === 'beer') {
+    s += `<rect x="30" y="214" width="110" height="8" rx="2" fill="#5a544d" ${O(2.4)}/><rect x="76" y="132" width="16" height="82" rx="3" fill="#c9c3b8" ${O(2.6)}/>
+      <rect x="36" y="124" width="98" height="14" rx="5" fill="#d9d4cb" ${O(2.6)}/>
+      <path d="M52 124V96M84 124V90M116 124V96" stroke="${INK}" stroke-width="11" stroke-linecap="round"/><path d="M52 122V98M84 122V92M116 122V98" stroke="${RED}" stroke-width="6" stroke-linecap="round"/>
+      <path d="M52 138V150Q52 154 56 154" stroke="#c9c3b8" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+    if (!cook) return s;
+    s += ck(0.4, glass(`${uidp}b`, 'M38 168L42 214H70L74 168Z', 172, 46, tint, `<rect x="0" y="168" width="200" height="8" fill="#fbf8f0"/>`));
+    s += `<path class="pour a" style="--d:.9" d="M56 156V196" stroke="${tint}" stroke-width="4" stroke-linecap="round"/>`;
+    return s;
+  }
+  if (kind === 'wine') {
+    s += `<rect x="24" y="210" width="150" height="12" rx="2" fill="#e6e2da" ${O(2.4)}/>`;
+    if (!cook) return s;
+    s += ck(0.4, glass(`${uidp}w`, 'M46 156Q44 182 60 186Q76 182 74 156Z', 166, 22, tint) + `<path d="M60 186V206M48 208H72" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/>`);
+    s += `<g class="ck a" style="--d:.3"><g class="tilt a" style="--d:.6"><path d="M96 150L150 118L160 132L106 164Z" fill="#2f4a2a" ${O()}/><path d="M96 150L80 158L86 168L106 164" fill="#2f4a2a" ${O(2.6)}/>
+      <path d="M112 146L140 130L146 140L118 156Z" fill="#f4ead6" ${O(2)}/><rect x="74" y="156" width="10" height="8" fill="${RED}" ${O(1.8)}/></g></g>`;
+    s += `<path class="pour a" style="--d:1.2" d="M76 164Q66 166 62 176" stroke="${tint}" stroke-width="3.4" fill="none" stroke-linecap="round"/>`;
+    return s;
+  }
+  if (kind === 'cocktail') {
+    s += `<rect x="18" y="196" width="164" height="26" rx="3" fill="#d9d4cb" ${O(2.4)}/>`;
+    [[30, '#7a4a2a'], [52, '#e8f0e0'], [150, '#c8402a']].forEach(([x, c]) => { s += `<path d="M${x} 196V158Q${x} 150 ${Number(x) + 6} 148V136H${Number(x) + 12}V148Q${Number(x) + 18} 150 ${Number(x) + 18} 158V196Z" fill="${c}" fill-opacity=".8" ${O(2.4)}/>`; });
+    if (!cook) return s;
+    s += ck(0.4, glass(`${uidp}c`, 'M74 158H118L100 178H92Z', 160, 18, tint) + `<path d="M96 178V194M84 196H108" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/><circle cx="114" cy="158" r="7" fill="#b8d86a" ${O(2)}/><path d="M110 158h8M114 154v8" stroke="#7cab3a" stroke-width="1.4"/>`);
+    s += `<g class="ck a" style="--d:.6"><g class="tin a"><path d="M126 194L122 150H146L142 194Z" fill="#d4cfc5" ${O(2.6)}/><path d="M124 150L126 136H142L144 150Z" fill="#c9c3b8" ${O(2.4)}/><rect x="130" y="128" width="8" height="9" rx="2" fill="#c9c3b8" ${O(2)}/><path d="M128 158L130 186" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g></g>`;
+    return s;
+  }
+  // sodas, jugos, leche, té frío
+  s += `<rect x="20" y="118" width="116" height="104" rx="6" fill="#3a3733" ${O()}/><rect x="28" y="126" width="100" height="30" rx="3" fill="#4a4641" ${O(2.4)}/>
+    ${[46, 78, 110].map((x, i) => `<rect x="${x - 12}" y="130" width="24" height="22" rx="2" fill="${['#c8152a', '#2a8a3a', '#f2b632'][i]}" ${O(2)}/><rect x="${x - 5}" y="156" width="10" height="12" rx="2" fill="#c9c3b8" ${O(2)}/>`).join('')}
+    <rect x="28" y="206" width="100" height="10" rx="2" fill="#5a544d" ${O(2)}/>
+    <path d="M146 222V188H190V222Z" fill="#e9edf0" ${O(2.4)}/>${[154, 166, 178].map((x) => `<rect x="${x - 5}" y="182" width="10" height="9" rx="2" fill="#fbfdff" stroke="#9fb0b7" stroke-width="1.6"/>`).join('')}`;
+  if (!cook) return s;
+  s += ck(0.4, glass(`${uidp}s`, 'M64 172L68 206H88L92 172Z', 176, 30, tint, `<rect x="70" y="178" width="8" height="7" rx="2" fill="#fff" fill-opacity=".7"/><rect x="80" y="182" width="7" height="6" rx="2" fill="#fff" fill-opacity=".7"/>`));
+  s += `<path class="pour a" style="--d:.9" d="M78 168V196" stroke="${tint}" stroke-width="4" stroke-linecap="round"/>`;
+  return s;
+}
+
+const STATION_W: Record<StationId, number> = { griddle: 430, waffle: 176, kettle: 200, fryer: 176, bar: 230, chargrill: 190, carving: 190, saute: 176, steam: 190, board: 176, pastry: 200, drinks: 200 };
+/** Most a station may be zoomed when the line is short (its top must stay under the hood, y ≈ 100). */
+const STATION_KMAX: Record<StationId, number> = { griddle: 1, waffle: 1.1, kettle: 1, fryer: 1.45, bar: 1, chargrill: 1.3, carving: 1.1, saute: 1.3, steam: 1.3, board: 1.3, pastry: 1.15, drinks: 1 };
+function drawStation(id: StationId, plan: ScenePlan, cook: boolean, en: boolean): string {
+  const c = plan.cats;
   switch (id) {
-    case 'griddle': return drawGriddle(cats, cook, en ? 'GRIDDLE' : 'PLANCHA');
-    case 'kettle': return drawKettle(cook, en ? 'SOUP' : 'SOPA');
-    case 'fryer': return drawFryer(cook, en ? 'FRYER' : 'FREIDORA');
-    case 'bar': return drawBar(cats, cook, en);
-    case 'chargrill': return drawChargrill(cook, en ? 'CHAR-GRILL' : 'PARRILLA');
-    case 'saute': return drawSaute(cook, en ? 'SAUTÉ' : 'SALTEADO');
-    case 'board': return drawBoard(cook, en ? 'COLD BOARD' : 'FRÍOS');
+    case 'griddle': return drawGriddle(c, cook, en ? 'GRIDDLE' : 'PLANCHA');
+    case 'waffle': return drawWaffle(cook, 'WAFFLES');
+    case 'kettle': return drawKettle(cook, c.has('soups') ? (en ? 'SOUP' : 'SOPA') : c.has('chili') ? 'CHILI' : c.has('oatmeal') ? (en ? 'OATMEAL' : 'AVENA') : 'GRITS');
+    case 'fryer': return drawFryer(c, cook, en ? 'FRYER' : 'FREIDORA');
+    case 'bar': return drawBar(c, cook, en);
+    case 'chargrill': return drawChargrill(c, cook, en ? 'CHAR-GRILL' : 'PARRILLA');
+    case 'carving': return drawCarving(c, cook, hasAny(c, 'roast', 'deli-meats') ? (en ? 'CARVING' : 'AL CORTE') : 'GYRO');
+    case 'saute': return drawSaute(c, cook, en ? 'SAUTÉ' : 'SALTEADO');
+    case 'steam': return drawSteam(c, cook, en ? 'STEAM TABLE' : 'BAÑO MARÍA');
+    case 'board': return drawBoard(c, cook, en ? 'COLD BOARD' : 'FRÍOS');
+    case 'pastry': {
+      const k = pastryKind(c);
+      return drawPastry(c, cook, k === 'ice' ? (en ? 'ICE CREAM' : 'HELADOS') : k === 'bakery' ? (en ? 'BAKERY' : 'PANADERÍA') : (en ? 'DESSERTS' : 'POSTRES'));
+    }
+    case 'drinks': {
+      const k = drinkKind(c);
+      const want: FillId = k === 'cocktail' ? 'cocktail' : k;
+      const tint = plan.drinks.find((u) => u.fill === want)?.tint ?? { soda: '#4a2412', beer: '#e8a23a', wine: '#7a1a2a', cocktail: '#f39c1e' }[k];
+      return drawDrinks(c, tint, cook, k === 'soda' ? (en ? 'DRINKS' : 'BEBIDAS') : 'BAR', 'ks-dk');
+    }
   }
 }
 const morePill = (n: number, en: boolean) => (n > 0 ? `<g><rect x="586" y="112" width="112" height="30" rx="15" fill="${INK}"/>${fitText(642, 132.5, en ? 74 : 60, en ? `+${n} MORE` : `+${n} MÁS`, `font-size="15" font-weight="700" fill="${PAPER}"`)}</g>` : '');
@@ -359,9 +718,11 @@ function lineSVG(plan: ScenePlan, cook: boolean, en: boolean, showMore: boolean)
   // stations, left → right, scaled to fit (anchored on the shelf line y=412)
   const gap = 22, ids = plan.stations;
   const total = ids.reduce((a, id) => a + STATION_W[id], 0) + gap * (ids.length - 1);
-  const k = Math.min(1, 676 / total);
+  // a lone small station is zoomed in so the food reads on a phone (never into the hood); a fuller line stays at 1
+  // so it doesn't run over the squeeze-bottle shelf
+  const k = Math.min(676 / total, ids.length === 1 ? STATION_KMAX[ids[0]] : 1);
   let x = (716 - total * k) / 2;
-  ids.forEach((id) => { s += `<g transform="translate(${f1(x)} ${f1(412 * (1 - k))}) scale(${k.toFixed(4)})">${drawStation(id, plan.cats, cook, en)}</g>`; x += (STATION_W[id] + gap) * k; });
+  ids.forEach((id) => { s += `<g transform="translate(${f1(x)} ${f1(412 * (1 - k))}) scale(${k.toFixed(4)})">${drawStation(id, plan, cook, en)}</g>`; x += (STATION_W[id] + gap) * k; });
   if (showMore) s += morePill(plan.moreStations, en);
   s += `<rect class="dimL" width="716" height="472" fill="#0f0d0b"/>`;
   return s;
@@ -381,7 +742,7 @@ const PAPERS: Record<'kraft' | 'paper-white', PaperPal> = {
   'paper-white': { f: '#f8f6f0', d: '#d3ccbf', in: '#a99f8e', hi: '#ffffff', f1: '#ebe6dc', f2: '#f3f0e9', ink: '#2b2620' },
 };
 const BAGW = 144, BAGH_PL = 176, BAGH_PA = 160;
-const PACK_W: Record<PackUnit['pack'], number> = { clam: 180, quart: 112, shakeCup: 72, hotCup: 66 };
+const PACK_W: Record<PackUnit['pack'], number> = { clam: 180, quart: 112, cup: 80, shakeCup: 72, hotCup: 66, coldCup: 68, bottle: 40, sundaeCup: 76 };
 
 function burgerStack(cx: number, by: number): string {
   let ruff = '';
@@ -471,6 +832,288 @@ function sandwichHalves(cx: number, ys: number, w: number, d: number, anim: bool
   return dropIn(anim, d, sandwichHalf(cx - w * 0.17, ys + 10)) + dropIn(anim, d + 0.16, sandwichHalf(cx + w * 0.12, ys + 10)) +
     dropIn(anim, d + 0.3, sc(cx + w * 0.34, ys + 10, 0.8, `<path d="M${cx + w * 0.34 - 14} ${ys + 10}V${ys - 6}h28V${ys + 10}Z" fill="#5e7d22" ${O(2.4)}/>`));
 }
+/* ═════════ Dentro de la caja (2026-12-09): un dibujo por plato, ninguna caja se cierra vacía ═════════ */
+const lemonWedge = (x: number, y: number) => `<path d="M${x - 14} ${y}A14 14 0 0 1 ${x + 14} ${y}Z" fill="#f6dc4a" ${O(2.4)}/><path d="M${x - 9} ${y - 2}L${x} ${y - 11}L${x + 9} ${y - 2}M${x} ${y - 11}V${y}" stroke="#fff6b0" stroke-width="1.8" fill="none"/>`;
+const dipCup = (x: number, y: number, col: string) => `<path d="M${x - 14} ${y - 16}L${x - 11} ${y}H${x + 11}L${x + 14} ${y - 16}Z" fill="#fbfaf6" ${O(2.2)}/><ellipse cx="${x}" cy="${y - 16}" rx="14" ry="4.5" fill="${col}" ${O(2)}/>`;
+const parsley = (x: number, y: number) => `<path d="M${x - 7} ${y}q-4-8 3-9q2-6 7-1q7-1 4 7Z" fill="#4f8a2a" ${O(1.8)}/>`;
+const strawberry = (x: number, y: number) => `<path d="M${x - 8} ${y - 10}Q${x} ${y - 14} ${x + 8} ${y - 10}Q${x + 6} ${y + 2} ${x} ${y + 4}Q${x - 6} ${y + 2} ${x - 8} ${y - 10}Z" fill="#d6283a" ${O(2)}/><path d="M${x - 5} ${y - 11}l5 3 5-3" stroke="#4f8a2a" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M${x - 3} ${y - 5}h.1M${x + 3} ${y - 3}h.1M${x} ${y}h.1" stroke="#ffd6a0" stroke-width="2" stroke-linecap="round"/>`;
+const creamDollop = (x: number, y: number) => `<path d="M${x - 16} ${y}C${x - 22} ${y - 10} ${x - 12} ${y - 20} ${x - 2} ${y - 16}C${x + 4} ${y - 28} ${x + 20} ${y - 18} ${x + 16} ${y - 6}C${x + 22} ${y - 2} ${x + 20} ${y + 4} ${x + 14} ${y + 4}Z" fill="${PAPER}" ${O(2.4)}/>`;
+const riceMound = (x: number, y: number) => `<path d="M${x - 26} ${y}C${x - 24} ${y - 22} ${x + 24} ${y - 22} ${x + 26} ${y}Z" fill="#f7f4ea" ${O(2.4)}/><path d="M${x - 12} ${y - 10}h3M${x} ${y - 14}h3M${x + 10} ${y - 8}h3M${x - 4} ${y - 5}h3" stroke="#cfc7b2" stroke-width="2" stroke-linecap="round"/>`;
+const broccoli = (x: number, y: number) => `<path d="M${x - 3} ${y}V${y - 10}H${x + 3}V${y}Z" fill="#8fbf4a" ${O(1.8)}/><path d="M${x - 12} ${y - 10}C${x - 16} ${y - 20} ${x - 4} ${y - 26} ${x} ${y - 22}C${x + 6} ${y - 28} ${x + 18} ${y - 20} ${x + 12} ${y - 10}Z" fill="#4f8a2a" ${O(2)}/>`;
+const mashMound = (x: number, y: number) => `<path d="M${x - 28} ${y}C${x - 28} ${y - 20} ${x - 10} ${y - 28} ${x} ${y - 26}C${x + 14} ${y - 28} ${x + 28} ${y - 18} ${x + 28} ${y}Z" fill="#f3e9cf" ${O(2.4)}/><path d="M${x - 12} ${y - 22}q6 6 14 2" stroke="#8a5a2a" stroke-width="4" fill="none" stroke-linecap="round"/><rect x="${x + 2}" y="${y - 30}" width="10" height="7" rx="1.5" fill="#f7e08a" ${O(1.6)}/>`;
+const goldLog = (x: number, y: number, a: number, len: number, col: string) => `<g transform="rotate(${a} ${x} ${y})"><rect x="${x - len / 2}" y="${y - 7}" width="${len}" height="14" rx="7" fill="${col}" ${O(2.4)}/><path d="M${x - len / 4} ${y - 2}h.1M${x} ${y + 2}h.1M${x + len / 4} ${y - 3}h.1" stroke="#a8601e" stroke-width="3" stroke-linecap="round"/></g>`;
+function breadSlice(x: number, by: number, crust: string, crumb: string): string {
+  const d = (k: number) => {
+    const X = (v: number) => f1(x + v * k), Y = (v: number) => f1(by - 24 + (v + 24) * k);
+    return `M${X(-26)} ${Y(0)}V${Y(-30)}Q${X(-28)} ${Y(-44)} ${X(-14)} ${Y(-46)}Q${X(-6)} ${Y(-54)} ${X(2)} ${Y(-48)}Q${X(10)} ${Y(-54)} ${X(18)} ${Y(-46)}Q${X(30)} ${Y(-44)} ${X(28)} ${Y(-30)}V${Y(0)}Z`;
+  };
+  return `<path d="${d(1)}" fill="${crust}" ${O(2.6)}/><path d="${d(0.8)}" fill="${crumb}"/>`;
+}
+
+function wafflePlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const x = cx - w * 0.1, t = ys - 12;
+  const waffle = `<path d="M${x - 52} ${t}V${t + 10}A52 13 0 0 0 ${x + 52} ${t + 10}V${t}Z" fill="#c98a3e" ${O()}/><ellipse cx="${x}" cy="${t}" rx="52" ry="13" fill="#e8ad55" ${O()}/>
+    <path d="M${x - 40} ${t - 5}H${x + 40}M${x - 46} ${t}H${x + 46}M${x - 40} ${t + 5}H${x + 40}M${x - 28} ${t - 10}l-5 20M${x - 10} ${t - 12}l-4 24M${x + 8} ${t - 12}l-4 24M${x + 26} ${t - 11}l-4 22" stroke="#b0702a" stroke-width="2.6" stroke-linecap="round"/>
+    <rect x="${x - 8}" y="${t - 11}" width="16" height="9" rx="2" fill="#f7e08a" ${O(2)}/>`;
+  return dropIn(anim, d, waffle) + dropIn(anim, d + 0.2, creamDollop(cx + w * 0.34, ys - 4) + strawberry(cx + w * 0.26, ys + 2) + strawberry(cx + w * 0.42, ys + 4));
+}
+function frenchToastPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const a = cx - w * 0.2, b = cx + w * 0.06;
+  const sugar = `<path d="M${a - 10} ${ys - 30}h.1M${a + 6} ${ys - 36}h.1M${b - 6} ${ys - 30}h.1M${b + 10} ${ys - 34}h.1M${a + 18} ${ys - 26}h.1" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`;
+  return dropIn(anim, d, `<g transform="rotate(-8 ${a} ${ys + 8})">${breadSlice(a, ys + 8, '#8a4a1a', '#e0a24a')}</g>`) +
+    dropIn(anim, d + 0.14, `<g transform="rotate(7 ${b} ${ys + 8})">${breadSlice(b, ys + 8, '#8a4a1a', '#e8b05a')}</g>` + sugar) +
+    dropIn(anim, d + 0.28, strawberry(cx + w * 0.34, ys + 2) + strawberry(cx + w * 0.42, ys + 6));
+}
+function toastSide(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  return dropIn(anim, d, toastHalf(cx - w * 0.16, ys + 8) + toastHalf(cx + w * 0.04, ys + 8)) +
+    dropIn(anim, d + 0.2, `<rect x="${cx + w * 0.24}" y="${ys - 8}" width="20" height="12" rx="2" fill="#f7e08a" ${O(2)}/><rect x="${cx + w * 0.28}" y="${ys - 20}" width="20" height="12" rx="2" fill="#f7e08a" ${O(2)}/>`);
+}
+function baconSausage(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  return dropIn(anim, d, sc(cx - w * 0.18, ys - 4, 0.75, baconStrips(cx - w * 0.18, ys - 4))) + dropIn(anim, d + 0.18, sc(cx + w * 0.22, ys - 2, 0.85, sausageLinks(cx + w * 0.22, ys - 2)));
+}
+function hashPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  return dropIn(anim, d, sc(cx - w * 0.06, ys + 2, 1.1, potatoMound(cx - w * 0.06, ys + 2, '#b0563a', '#6e3a22'))) + dropIn(anim, d + 0.2, parsley(cx + w * 0.32, ys + 2));
+}
+function homeFries(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  return dropIn(anim, d, sc(cx - w * 0.06, ys + 2, 1.1, potatoMound(cx - w * 0.06, ys + 2, '#f0bb55', '#b0702a'))) +
+    dropIn(anim, d + 0.2, `<path d="M${cx + w * 0.26} ${ys - 4}q8-6 16 0M${cx + w * 0.28} ${ys + 2}q8-5 14 0" stroke="#f6efe0" stroke-width="3" fill="none" stroke-linecap="round"/>` + parsley(cx + w * 0.38, ys + 4));
+}
+function quesadilla(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const wedge = (x: number, by: number) => `<path d="M${x - 26} ${by}L${x + 26} ${by}L${x + 5} ${by - 44}Q${x} ${by - 49} ${x - 5} ${by - 44}Z" fill="#efcf86" ${O(2.6)}/>
+    <path d="M${x - 20} ${by - 2}H${x + 20}" stroke="${CHEESE}" stroke-width="5" stroke-linecap="round"/><path d="M${x - 10} ${by - 12}l8 -10M${x + 2} ${by - 10}l7 -9" stroke="#b8823a" stroke-width="2.6" stroke-linecap="round"/>`;
+  return dropIn(anim, d, wedge(cx - w * 0.22, ys + 8) + wedge(cx - w * 0.02, ys + 8)) +
+    dropIn(anim, d + 0.2, dipCup(cx + w * 0.24, ys + 6, PAPER) + dipCup(cx + w * 0.4, ys + 8, '#c8402a'));
+}
+function ribsPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  return dropIn(anim, d, sc(cx - w * 0.14, ys + 2, 0.9, ribsRack(cx - w * 0.14, ys + 2))) + dropIn(anim, d + 0.18, friesFan(cx + 52, ys + 8));
+}
+function surfTurf(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  return dropIn(anim, d, sc(cx - w * 0.2, ys + 2, 0.75, steakPiece(cx - w * 0.2, ys + 2))) + dropIn(anim, d + 0.2, lobsterTail(cx + w * 0.2, ys - 2)) + dropIn(anim, d + 0.32, lemonWedge(cx + w * 0.4, ys + 2));
+}
+function fishPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  return dropIn(anim, d, salmonFilet(cx - w * 0.16, ys)) + dropIn(anim, d + 0.16, riceMound(cx + w * 0.26, ys + 6)) + dropIn(anim, d + 0.3, lemonWedge(cx + w * 0.08, ys + 2));
+}
+function chickenPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  return dropIn(anim, d, chickenBreast(cx - w * 0.14, ys)) + dropIn(anim, d + 0.18, broccoli(cx + w * 0.26, ys + 2) + broccoli(cx + w * 0.38, ys + 6));
+}
+function dinnerPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const x = cx - w * 0.18;
+  const slices = [-18, 0, 18].map((dx, i) => `<ellipse cx="${x + dx}" cy="${ys - 8 - i * 2}" rx="22" ry="9" fill="${i % 2 ? '#e8c49a' : '#f0d4ae'}" ${O(2.4)} transform="rotate(${-10 + i * 6} ${x + dx} ${ys - 8})"/>`).join('');
+  return dropIn(anim, d, slices + `<path d="M${x - 22} ${ys - 14}q10 6 20 0t22 2" stroke="#7a4a1e" stroke-width="5" fill="none" stroke-linecap="round"/>`) +
+    dropIn(anim, d + 0.18, mashMound(cx + w * 0.24, ys + 6)) + dropIn(anim, d + 0.3, `<path d="M${cx + w * 0.04} ${ys + 2}l8 -16M${cx + w * 0.08} ${ys + 2}l4 -18M${cx + w * 0.12} ${ys + 2}l-2 -16" stroke="#4f8a2a" stroke-width="4.5" stroke-linecap="round"/>`);
+}
+function gyroPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const x = cx - w * 0.12;
+  const pita = `<path d="M${x - 50} ${ys + 4}C${x - 48} ${ys - 30} ${x + 48} ${ys - 30} ${x + 50} ${ys + 4}Z" fill="#f1d6a0" ${O()}/><path d="M${x - 40} ${ys - 2}C${x - 36} ${ys - 22} ${x + 36} ${ys - 22} ${x + 40} ${ys - 2}" stroke="#d9b070" stroke-width="2.4" fill="none"/>`;
+  const fill = `<path d="M${x - 34} ${ys - 14}l10 -8M${x - 20} ${ys - 18}l12 -6M${x - 2} ${ys - 20}l12 -4M${x + 16} ${ys - 18}l10 -6" stroke="#8a4a24" stroke-width="6" stroke-linecap="round"/>
+    <path d="M${x - 26} ${ys - 22}h.1M${x + 8} ${ys - 25}h.1" stroke="#e2453a" stroke-width="7" stroke-linecap="round"/><path d="M${x - 12} ${ys - 26}q6-4 12 0" stroke="#f6efe0" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+  return dropIn(anim, d, pita + fill) + dropIn(anim, d + 0.2, dipCup(cx + w * 0.34, ys + 6, '#f3f5ec'));
+}
+function meatSlices(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const roll = (x: number, y: number) => `<ellipse cx="${x}" cy="${y}" rx="18" ry="11" fill="#e07a6a" ${O(2.4)}/><path d="M${x - 8} ${y}a8 6 0 1 1 8 5" stroke="#f6b8a8" stroke-width="2.6" fill="none"/>`;
+  return dropIn(anim, d, roll(cx - w * 0.26, ys - 4) + roll(cx - w * 0.06, ys - 8)) + dropIn(anim, d + 0.16, roll(cx + w * 0.14, ys - 4) + roll(cx + w * 0.32, ys - 8));
+}
+function sauteedPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const x = cx - w * 0.12;
+  return dropIn(anim, d, `<ellipse cx="${x}" cy="${ys - 2}" rx="54" ry="10" fill="#8a4a1a" ${O(2.4)}/><path d="M${x - 40} ${ys - 6}C${x - 44} ${ys - 22} ${x - 8} ${ys - 28} ${x + 14} ${ys - 24}C${x + 38} ${ys - 22} ${x + 44} ${ys - 12} ${x + 38} ${ys - 6}Z" fill="#d9a050" ${O()}/>
+    <path d="M${x - 24} ${ys - 14}q14-8 28-2" stroke="#8a4a1a" stroke-width="5" fill="none" stroke-linecap="round"/><ellipse cx="${x + 12}" cy="${ys - 18}" rx="7" ry="4" fill="#c9a27a" ${O(1.8)}/><ellipse cx="${x - 14}" cy="${ys - 20}" rx="6" ry="3.6" fill="#c9a27a" ${O(1.8)}/>`) +
+    dropIn(anim, d + 0.2, parsley(x + 26, ys - 18) + lemonWedge(cx + w * 0.34, ys + 2));
+}
+function parmPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const x = cx - w * 0.16, sx = cx + w * 0.26;
+  const cutlet = `<path d="M${x - 40} ${ys - 2}C${x - 44} ${ys - 20} ${x - 8} ${ys - 26} ${x + 14} ${ys - 22}C${x + 38} ${ys - 20} ${x + 44} ${ys - 10} ${x + 38} ${ys - 2}Z" fill="#c8402a" ${O()}/>
+    <ellipse cx="${x - 12}" cy="${ys - 16}" rx="12" ry="5" fill="#fbf3dc" ${O(2)}/><ellipse cx="${x + 14}" cy="${ys - 14}" rx="13" ry="5" fill="#fbf3dc" ${O(2)}/><path d="M${x - 4} ${ys - 22}h.1M${x + 26} ${ys - 18}h.1" stroke="#4f8a2a" stroke-width="4" stroke-linecap="round"/>`;
+  const pasta = `<path d="M${sx - 26} ${ys + 2}C${sx - 24} ${ys - 20} ${sx + 24} ${ys - 20} ${sx + 26} ${ys + 2}Z" fill="#f2d28a" ${O(2.4)}/><path d="M${sx - 18} ${ys - 6}q6-6 12 0t12 0M${sx - 14} ${ys - 12}q6-5 12 0t10 0" stroke="#d9b060" stroke-width="2.4" fill="none"/><ellipse cx="${sx}" cy="${ys - 14}" rx="12" ry="4" fill="#c8402a" ${O(1.8)}/>`;
+  return dropIn(anim, d, cutlet) + dropIn(anim, d + 0.2, pasta);
+}
+function clamsPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const shell = (x: number, y: number) => `<path d="M${x - 20} ${y}A20 11 0 0 0 ${x + 20} ${y}Z" fill="#e6ded0" ${O(2.4)}/><path d="M${x - 10} ${y + 2}l2 6M${x} ${y + 3}v7M${x + 10} ${y + 2}l-2 6" stroke="#b8ad9c" stroke-width="1.8"/><path d="M${x - 17} ${y}C${x - 14} ${y - 10} ${x + 14} ${y - 10} ${x + 17} ${y}Z" fill="#d9a85a" ${O(2)}/><path d="M${x - 6} ${y - 4}h.1M${x + 5} ${y - 6}h.1" stroke="#8a5222" stroke-width="3" stroke-linecap="round"/>`;
+  return dropIn(anim, d, shell(cx - w * 0.26, ys - 2) + shell(cx - w * 0.02, ys - 6)) + dropIn(anim, d + 0.16, shell(cx + w * 0.2, ys - 2) + lemonWedge(cx + w * 0.38, ys + 2));
+}
+function crabCakes(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const cake = (x: number, y: number) => `<path d="M${x - 24} ${y - 10}V${y - 2}A24 7 0 0 0 ${x + 24} ${y - 2}V${y - 10}Z" fill="#b8702a" ${O(2.4)}/><ellipse cx="${x}" cy="${y - 10}" rx="24" ry="7" fill="#d99a48" ${O(2.4)}/><path d="M${x - 10} ${y - 11}h.1M${x + 2} ${y - 8}h.1M${x + 12} ${y - 12}h.1" stroke="#8a5222" stroke-width="3" stroke-linecap="round"/>`;
+  return dropIn(anim, d, cake(cx - w * 0.24, ys + 4) + cake(cx - w * 0.02, ys - 2)) + dropIn(anim, d + 0.2, lemonWedge(cx + w * 0.2, ys + 2) + dipCup(cx + w * 0.38, ys + 6, '#f3efe2'));
+}
+function friesPile(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  return dropIn(anim, d, friesFan(cx - w * 0.16, ys + 8) + friesFan(cx + w * 0.06, ys + 8)) + dropIn(anim, d + 0.2, dipCup(cx + w * 0.34, ys + 6, '#c8202a'));
+}
+function ringsPile(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const ring = (x: number, y: number, a: number) => `<g transform="rotate(${a} ${x} ${y})"><ellipse cx="${x}" cy="${y}" rx="22" ry="15" fill="none" stroke="${INK}" stroke-width="13"/><ellipse cx="${x}" cy="${y}" rx="22" ry="15" fill="none" stroke="#e2a548" stroke-width="8"/><path d="M${x - 14} ${y - 12}q8-4 18-2" stroke="#f6d08c" stroke-width="2.4" fill="none" stroke-linecap="round"/></g>`;
+  return dropIn(anim, d, ring(cx - w * 0.26, ys - 4, -12) + ring(cx - w * 0.04, ys - 10, 8)) + dropIn(anim, d + 0.16, ring(cx + w * 0.16, ys - 4, -4) + dipCup(cx + w * 0.38, ys + 6, '#c8202a'));
+}
+function sticksPile(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  return dropIn(anim, d, goldLog(cx - w * 0.2, ys - 4, -24, 56, '#e8b04a') + goldLog(cx - w * 0.04, ys - 8, 18, 56, '#e8b04a') + goldLog(cx + w * 0.1, ys - 2, -8, 52, '#e8b04a')) +
+    dropIn(anim, d + 0.2, dipCup(cx + w * 0.36, ys + 6, '#c8402a'));
+}
+function wingsPile(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const wing = (x: number, y: number, a: number) => `<g transform="rotate(${a} ${x} ${y})"><rect x="${x + 14}" y="${y - 4}" width="12" height="8" rx="4" fill="#f4ead6" ${O(1.8)}/><ellipse cx="${x}" cy="${y}" rx="19" ry="12" fill="#d4562a" ${O(2.4)}/><path d="M${x - 10} ${y - 6}q8-4 16 0" stroke="#f08a5a" stroke-width="2.6" fill="none" stroke-linecap="round"/></g>`;
+  const celery = `<path d="M${cx + w * 0.16} ${ys + 4}l14 -40M${cx + w * 0.22} ${ys + 4}l10 -42" stroke="${INK}" stroke-width="9" stroke-linecap="round"/><path d="M${cx + w * 0.16} ${ys + 4}l14 -40M${cx + w * 0.22} ${ys + 4}l10 -42" stroke="#9ac24a" stroke-width="5" stroke-linecap="round"/>`;
+  return dropIn(anim, d, wing(cx - w * 0.28, ys - 2, -14) + wing(cx - w * 0.1, ys - 8, 10) + wing(cx - w * 0.16, ys + 2, -4)) + dropIn(anim, d + 0.2, celery + dipCup(cx + w * 0.4, ys + 6, '#f3efe2'));
+}
+function tendersPile(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  return dropIn(anim, d, goldLog(cx - w * 0.2, ys - 4, -18, 62, '#dc9a3a') + goldLog(cx - w * 0.02, ys - 10, 12, 62, '#dc9a3a') + goldLog(cx + w * 0.1, ys - 2, -6, 58, '#d9902e')) +
+    dropIn(anim, d + 0.2, dipCup(cx + w * 0.38, ys + 6, '#e8b42a'));
+}
+function friedChicken(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const leg = (x: number, y: number) => `<path d="M${x + 16} ${y - 18}l16 -10" stroke="${INK}" stroke-width="10" stroke-linecap="round"/><path d="M${x + 16} ${y - 18}l16 -10" stroke="#f4ead6" stroke-width="5" stroke-linecap="round"/>
+    <path d="M${x - 24} ${y}C${x - 30} ${y - 24} ${x - 4} ${y - 36} ${x + 18} ${y - 20}C${x + 28} ${y - 10} ${x + 10} ${y + 4} ${x - 24} ${y}Z" fill="#c87a2a" ${O()}/><path d="M${x - 16} ${y - 14}h.1M${x - 4} ${y - 22}h.1M${x + 6} ${y - 10}h.1M${x - 10} ${y - 4}h.1" stroke="#8a4a14" stroke-width="3.6" stroke-linecap="round"/>`;
+  const thigh = (x: number, y: number) => `<path d="M${x - 30} ${y}C${x - 34} ${y - 26} ${x + 30} ${y - 30} ${x + 30} ${y}Z" fill="#d08a32" ${O()}/><path d="M${x - 18} ${y - 12}h.1M${x} ${y - 20}h.1M${x + 14} ${y - 10}h.1" stroke="#8a4a14" stroke-width="3.6" stroke-linecap="round"/>`;
+  return dropIn(anim, d, thigh(cx - w * 0.18, ys + 4)) + dropIn(anim, d + 0.18, leg(cx + w * 0.16, ys + 2));
+}
+function friedFishPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const filet = (x: number, y: number, a: number) => `<g transform="rotate(${a} ${x} ${y})"><path d="M${x - 34} ${y}C${x - 36} ${y - 16} ${x + 20} ${y - 20} ${x + 34} ${y - 6}C${x + 30} ${y + 4} ${x - 20} ${y + 6} ${x - 34} ${y}Z" fill="#dc9a3a" ${O()}/><path d="M${x - 20} ${y - 6}h.1M${x - 4} ${y - 10}h.1M${x + 12} ${y - 6}h.1M${x + 2} ${y - 2}h.1" stroke="#a8601e" stroke-width="3.4" stroke-linecap="round"/></g>`;
+  return dropIn(anim, d, filet(cx - w * 0.2, ys - 2, -8) + filet(cx - w * 0.04, ys - 10, 6)) + dropIn(anim, d + 0.18, friesFan(cx + 52, ys + 8)) + dropIn(anim, d + 0.3, lemonWedge(cx + w * 0.12, ys + 4));
+}
+function appBites(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const popper = (x: number, y: number, a: number) => `<g transform="rotate(${a} ${x} ${y})"><ellipse cx="${x}" cy="${y}" rx="18" ry="11" fill="#dc9a3a" ${O(2.4)}/><path d="M${x + 16} ${y - 3}l8 -2v6Z" fill="#4f8a2a" ${O(1.6)}/><path d="M${x - 6} ${y - 3}h.1M${x + 5} ${y + 2}h.1" stroke="#a8601e" stroke-width="3" stroke-linecap="round"/></g>`;
+  const skin = `<path d="M${cx + w * 0.02} ${ys + 2}C${cx + w * 0.02} ${ys - 18} ${cx + w * 0.3} ${ys - 18} ${cx + w * 0.3} ${ys + 2}Z" fill="#8a5a2a" ${O(2.4)}/><path d="M${cx + w * 0.05} ${ys - 2}C${cx + w * 0.06} ${ys - 14} ${cx + w * 0.26} ${ys - 14} ${cx + w * 0.27} ${ys - 2}Z" fill="${CHEESE}"/><path d="M${cx + w * 0.1} ${ys - 6}h.1M${cx + w * 0.2} ${ys - 8}h.1" stroke="#b0442b" stroke-width="4" stroke-linecap="round"/>`;
+  return dropIn(anim, d, popper(cx - w * 0.28, ys - 2, -10) + popper(cx - w * 0.1, ys - 8, 12)) + dropIn(anim, d + 0.18, skin + dipCup(cx + w * 0.42, ys + 6, PAPER));
+}
+function nachos(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const chip = (x: number, y: number, a: number) => `<path d="M${x - 16} ${y + 8}L${x} ${y - 18}L${x + 16} ${y + 8}Z" fill="#f2c24f" ${O(2.4)} transform="rotate(${a} ${x} ${y})"/>`;
+  return dropIn(anim, d, chip(cx - w * 0.3, ys - 4, -20) + chip(cx - w * 0.14, ys - 10, 10) + chip(cx + w * 0.02, ys - 6, -6) + chip(cx + w * 0.18, ys - 4, 22)) +
+    dropIn(anim, d + 0.2, `<path d="M${cx - w * 0.34} ${ys - 10}q12 8 24 0t24 0t24 0t24 2" stroke="${CHEESE}" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <circle cx="${cx - w * 0.06}" cy="${ys - 16}" r="5" fill="#4f8a2a" ${O(1.6)}/><circle cx="${cx + w * 0.12}" cy="${ys - 14}" r="5" fill="#4f8a2a" ${O(1.6)}/>` + creamDollop(cx + w * 0.36, ys));
+}
+function tacos(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const taco = (x: number, by: number) => `<path d="M${x - 28} ${by - 34}A28 34 0 0 0 ${x + 28} ${by - 34}L${x + 22} ${by - 34}A22 28 0 0 1 ${x - 22} ${by - 34}Z" fill="#f2c24f" ${O(2.4)}/>
+    <path d="M${x - 22} ${by - 34}q6-8 12-2q6-8 12-2q6-8 12 0" fill="#8a4a24" ${O(2)}/><path d="M${x - 18} ${by - 38}l4 -6M${x - 4} ${by - 40}l2 -6M${x + 10} ${by - 38}l4 -6" stroke="#7cb342" stroke-width="4" stroke-linecap="round"/><path d="M${x - 10} ${by - 36}h.1M${x + 6} ${by - 37}h.1" stroke="#e2453a" stroke-width="5" stroke-linecap="round"/>`;
+  return dropIn(anim, d, taco(cx - w * 0.2, ys + 10)) + dropIn(anim, d + 0.16, taco(cx + w * 0.12, ys + 10)) + dropIn(anim, d + 0.3, lemonWedge(cx + w * 0.38, ys + 2));
+}
+function bakedPotato(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const x = cx - w * 0.06;
+  return dropIn(anim, d, `<path d="M${x - 46} ${ys}C${x - 48} ${ys - 30} ${x + 48} ${ys - 30} ${x + 46} ${ys}Z" fill="#c9a06a" ${O()}/><path d="M${x - 40} ${ys - 4}l8 -4 8 4 8 -4 8 4 8 -4 8 4 8 -4 8 4 8 -4" stroke="#9a958c" stroke-width="2.4" fill="none"/>
+    <path d="M${x - 46} ${ys}H${x + 46}L${x + 40} ${ys - 10}L${x + 30} ${ys - 4}L${x + 18} ${ys - 12}L${x + 6} ${ys - 4}L${x - 8} ${ys - 12}L${x - 20} ${ys - 4}L${x - 32} ${ys - 10}Z" fill="#d9d4cb" ${O(2.4)}/>
+    <path d="M${x - 24} ${ys - 20}Q${x} ${ys - 30} ${x + 24} ${ys - 20}" stroke="#f3e2b0" stroke-width="6" fill="none" stroke-linecap="round"/>`) +
+    dropIn(anim, d + 0.2, creamDollop(x + 2, ys - 22) + `<path d="M${x - 10} ${ys - 30}h.1M${x + 6} ${ys - 34}h.1M${x + 14} ${ys - 28}h.1" stroke="#4f8a2a" stroke-width="3.6" stroke-linecap="round"/>`);
+}
+function spinachPie(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const piece = (x: number, by: number) => `<path d="M${x - 30} ${by}V${by - 22}H${x + 30}V${by}Z" fill="#e8b45a" ${O(2.6)}/><path d="M${x - 30} ${by - 10}H${x + 30}" stroke="#4f7d1f" stroke-width="6"/>
+    <path d="M${x - 30} ${by - 22}L${x - 18} ${by - 32}H${x + 40}L${x + 30} ${by - 22}Z" fill="#f2c770" ${O(2.4)}/><path d="M${x - 14} ${by - 27}q6-3 12 0t12 0t12 0" stroke="#fbe0a0" stroke-width="2" fill="none"/>`;
+  return dropIn(anim, d, piece(cx - w * 0.18, ys + 8)) + dropIn(anim, d + 0.18, piece(cx + w * 0.18, ys + 8)) + dropIn(anim, d + 0.3, lemonWedge(cx, ys + 2));
+}
+function mixedPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const chunks = [[-0.3, -8], [-0.18, -14], [-0.06, -8], [-0.2, -2]].map(([fx, dy]) => `<rect x="${cx + fx * w - 9}" y="${ys + dy - 8}" width="18" height="14" rx="5" fill="#a8562e" ${O(2.2)}/>`).join('');
+  return dropIn(anim, d, riceMound(cx + w * 0.22, ys + 6)) + dropIn(anim, d + 0.16, chunks) + dropIn(anim, d + 0.3, broccoli(cx + w * 0.02, ys + 4));
+}
+function grapefruitHalf(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const half = (x: number, y: number) => `<path d="M${x - 32} ${y - 6}A32 18 0 0 0 ${x + 32} ${y - 6}Z" fill="#f6c24a" ${O(2.6)}/><ellipse cx="${x}" cy="${y - 6}" rx="32" ry="9" fill="#f6c24a" ${O(2.4)}/><ellipse cx="${x}" cy="${y - 6}" rx="27" ry="7" fill="#f4a3a0"/>
+    <path d="M${x} ${y - 6}l-20 -4M${x} ${y - 6}l-6 -6M${x} ${y - 6}l8 -6M${x} ${y - 6}l22 -3M${x} ${y - 6}l18 4M${x} ${y - 6}l-16 4" stroke="#fbd6d4" stroke-width="1.8"/>`;
+  return dropIn(anim, d, half(cx - w * 0.18, ys + 2)) + dropIn(anim, d + 0.18, half(cx + w * 0.18, ys + 2) + `<circle cx="${cx + w * 0.18}" cy="${ys - 6}" r="5" fill="${RED}" ${O(1.6)}/>`);
+}
+function cakeSlice(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const x = cx - w * 0.1, b = ys + 8;
+  const slice = `<path d="M${x - 34} ${b}V${b - 46}L${x + 24} ${b - 46}V${b}Z" fill="#7a4228" ${O()}/><path d="M${x - 34} ${b - 16}H${x + 24}M${x - 34} ${b - 31}H${x + 24}" stroke="#fbf3e6" stroke-width="5"/>
+    <path d="M${x + 24} ${b}V${b - 46}L${x + 44} ${b - 58}V${b - 12}Z" fill="#5a2f1a" ${O()}/>
+    <path d="M${x - 34} ${b - 46}L${x + 24} ${b - 46}L${x + 44} ${b - 58}Z" fill="#fbf3e6" ${O(2.6)}/>`;
+  return dropIn(anim, d, slice) + dropIn(anim, d + 0.2, creamDollop(x + 10, b - 48) + `<circle cx="${x + 12}" cy="${b - 66}" r="5.5" fill="${RED}" ${O(1.8)}/>`);
+}
+function pieSlice(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const x = cx - w * 0.1, b = ys + 8;
+  const slice = `<path d="M${x - 38} ${b}V${b - 30}L${x + 28} ${b - 30}V${b}Z" fill="#e8b45a" ${O()}/><path d="M${x - 38} ${b}V${b - 6}H${x + 28}V${b}Z" fill="#c98a3e"/>
+    <path d="M${x - 30} ${b - 20}h.1M${x - 12} ${b - 14}h.1M${x + 8} ${b - 22}h.1M${x + 18} ${b - 12}h.1" stroke="#b0702a" stroke-width="5" stroke-linecap="round"/>
+    <path d="M${x + 28} ${b}V${b - 30}L${x + 46} ${b - 40}V${b - 8}Z" fill="#c98a3e" ${O()}/>
+    <path d="M${x - 38} ${b - 30}L${x + 28} ${b - 30}L${x + 46} ${b - 40}Q${x + 50} ${b - 44} ${x + 44} ${b - 46}Z" fill="#dca35a" ${O(2.6)}/><path d="M${x - 14} ${b - 34}l12 -2M${x + 8} ${b - 36}l12 -3" stroke="#a8601e" stroke-width="2.6" stroke-linecap="round"/>`;
+  return dropIn(anim, d, slice) + dropIn(anim, d + 0.2, creamDollop(cx + w * 0.34, ys + 2));
+}
+function wholeCake(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const x = cx - w * 0.02, b = ys + 8, top = b - 44;
+  return dropIn(anim, d, `<path d="M${x - 62} ${top}V${b - 8}A62 12 0 0 0 ${x + 62} ${b - 8}V${top}Z" fill="#fbf3e6" ${O()}/><ellipse cx="${x}" cy="${top}" rx="62" ry="12" fill="#fbf3e6" ${O()}/>
+    <path d="M${x - 58} ${b - 14}q6 6 12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0t12 0" stroke="#f4a3b0" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M${x - 40} ${top + 8}V${b - 12}" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8"/>`) +
+    dropIn(anim, d + 0.2, strawberry(x - 30, top + 2) + strawberry(x, top - 2) + strawberry(x + 30, top + 2));
+}
+function pastries(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const croissant = (x: number, y: number) => `<path d="M${x - 34} ${y}Q${x - 38} ${y - 26} ${x - 12} ${y - 30}Q${x} ${y - 38} ${x + 12} ${y - 30}Q${x + 38} ${y - 26} ${x + 34} ${y}Q${x} ${y - 12} ${x - 34} ${y}Z" fill="#e0a24a" ${O(2.6)}/><path d="M${x - 12} ${y - 28}l4 16M${x + 12} ${y - 28}l-4 16M${x - 24} ${y - 20}l8 10M${x + 24} ${y - 20}l-8 10" stroke="#a8601e" stroke-width="2.4" stroke-linecap="round"/>`;
+  const cannoli = (x: number, y: number) => `<path d="M${x - 26} ${y - 22}H${x + 26}V${y - 4}H${x - 26}Z" fill="#d9a35a" ${O(2.4)}/><ellipse cx="${x - 26}" cy="${y - 13}" rx="7" ry="9" fill="#fbf3e6" ${O(2)}/><ellipse cx="${x + 26}" cy="${y - 13}" rx="7" ry="9" fill="#fbf3e6" ${O(2)}/><path d="M${x - 30} ${y - 14}h.1M${x + 28} ${y - 10}h.1" stroke="#4a2412" stroke-width="3" stroke-linecap="round"/>`;
+  return dropIn(anim, d, croissant(cx - w * 0.2, ys + 4)) + dropIn(anim, d + 0.18, cannoli(cx + w * 0.22, ys + 4));
+}
+function cookies(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const bw = (x: number, y: number) => `<path d="M${x} ${y - 30}A20 20 0 0 0 ${x} ${y + 10}Z" fill="#fbf3e6" ${O(2.4)}/><path d="M${x} ${y - 30}A20 20 0 0 1 ${x} ${y + 10}Z" fill="#3a1f12" ${O(2.4)}/>`;
+  const chip = (x: number, y: number) => `<ellipse cx="${x}" cy="${y}" rx="22" ry="8" fill="#d9a35a" ${O(2.4)}/><path d="M${x - 8} ${y - 2}h.1M${x + 4} ${y + 1}h.1M${x + 10} ${y - 3}h.1M${x - 2} ${y - 4}h.1" stroke="#4a2412" stroke-width="3.4" stroke-linecap="round"/>`;
+  return dropIn(anim, d, bw(cx - w * 0.24, ys - 6)) + dropIn(anim, d + 0.16, chip(cx + w * 0.06, ys - 2) + chip(cx + w * 0.08, ys - 12)) +
+    dropIn(anim, d + 0.3, `<path d="M${cx + w * 0.28} ${ys + 4}L${cx + w * 0.32} ${ys - 34}H${cx + w * 0.44}L${cx + w * 0.4} ${ys + 4}Z" fill="#e8c890" ${O(2.4)}/>`);
+}
+function brownies(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const cube = (x: number, by: number) => `<path d="M${x - 22} ${by}V${by - 22}H${x + 22}V${by}Z" fill="#5a2f1a" ${O(2.4)}/><path d="M${x - 22} ${by - 22}L${x - 12} ${by - 30}H${x + 32}L${x + 22} ${by - 22}Z" fill="#7a4228" ${O(2.4)}/><path d="M${x + 22} ${by}V${by - 22}L${x + 32} ${by - 30}V${by - 8}Z" fill="#3a1f12" ${O(2.4)}/><path d="M${x - 6} ${by - 26}l8 -1" stroke="#a8704a" stroke-width="2" stroke-linecap="round"/>`;
+  return dropIn(anim, d, cube(cx - w * 0.22, ys + 6) + cube(cx + w * 0.06, ys + 6)) + dropIn(anim, d + 0.18, cube(cx - w * 0.08, ys - 22));
+}
+function muffins(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const muffin = (x: number, by: number) => `<path d="M${x - 20} ${by}L${x - 24} ${by - 24}H${x + 24}L${x + 20} ${by}Z" fill="#f6e6c8" ${O(2.4)}/><path d="M${x - 14} ${by - 22}V${by - 2}M${x - 5} ${by - 22}V${by - 2}M${x + 5} ${by - 22}V${by - 2}M${x + 14} ${by - 22}V${by - 2}" stroke="#d9c8a0" stroke-width="2"/>
+    <path d="M${x - 28} ${by - 24}Q${x - 28} ${by - 50} ${x} ${by - 50}Q${x + 28} ${by - 50} ${x + 28} ${by - 24}Z" fill="#d9963f" ${O(2.6)}/><path d="M${x - 10} ${by - 36}h.1M${x + 8} ${by - 42}h.1M${x + 4} ${by - 30}h.1M${x - 16} ${by - 28}h.1" stroke="#3b4fa8" stroke-width="5" stroke-linecap="round"/>`;
+  return dropIn(anim, d, muffin(cx - w * 0.16, ys + 8)) + dropIn(anim, d + 0.16, muffin(cx + w * 0.18, ys + 8));
+}
+function avocadoToast(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const toast = (x: number, y: number) => `<path d="M${x - 36} ${y}L${x - 26} ${y - 14}H${x + 40}L${x + 30} ${y}Z" fill="#c98a3e" ${O(2.6)}/><path d="M${x - 36} ${y}H${x + 30}V${y + 6}H${x - 36}Z" fill="#a8601e" ${O(2.2)}/>
+    <path d="M${x - 24} ${y - 8}q10-6 20 0t20 0t16-2" stroke="#9ac24a" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M${x - 10} ${y - 9}h.1M${x + 12} ${y - 8}h.1" stroke="#fbf8f0" stroke-width="3" stroke-linecap="round"/>`;
+  return dropIn(anim, d, toast(cx - w * 0.16, ys - 4)) + dropIn(anim, d + 0.18, toast(cx + w * 0.14, ys - 14) + `<path d="M${cx + w * 0.1} ${ys - 22}q6-4 12 0" stroke="#f08a5d" stroke-width="5" fill="none" stroke-linecap="round"/>`);
+}
+function bagelPlate(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const half = (x: number, y: number, top: string) => `<path d="M${x - 34} ${y - 8}V${y}A34 10 0 0 0 ${x + 34} ${y}V${y - 8}Z" fill="#b0702a" ${O(2.4)}/><ellipse cx="${x}" cy="${y - 8}" rx="34" ry="10" fill="#d9a35a" ${O(2.4)}/><ellipse cx="${x}" cy="${y - 8}" rx="27" ry="7" fill="${top}"/><ellipse cx="${x}" cy="${y - 8}" rx="8" ry="2.6" fill="#8a5222" ${O(1.6)}/>`;
+  return dropIn(anim, d, half(cx - w * 0.2, ys - 2, '#fbf8f0')) +
+    dropIn(anim, d + 0.18, half(cx + w * 0.18, ys - 8, '#fbf8f0') + `<path d="M${cx + w * 0.06} ${ys - 18}q8-6 16 0t16 0" stroke="#f08a5d" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M${cx + w * 0.12} ${ys - 12}a5 4 0 1 1 9 0" stroke="#8a3b6a" stroke-width="2.4" fill="none"/>`);
+}
+function wrapHalves(cx: number, ys: number, w: number, d: number, anim: boolean): string {
+  const half = (x: number, by: number) => `<path d="M${x - 20} ${by}V${by - 40}H${x + 20}V${by}Z" fill="#f2dcaa" ${O(2.6)}/><ellipse cx="${x}" cy="${by - 40}" rx="20" ry="9" fill="#f2dcaa" ${O(2.6)}/>
+    <ellipse cx="${x}" cy="${by - 40}" rx="15" ry="6.4" fill="#7cb342"/><ellipse cx="${x + 2}" cy="${by - 40}" rx="9" ry="3.6" fill="#e2b26a"/><path d="M${x - 6} ${by - 41}h.1M${x + 8} ${by - 39}h.1" stroke="#e2453a" stroke-width="4" stroke-linecap="round"/>`;
+  return dropIn(anim, d, half(cx - w * 0.16, ys + 10)) + dropIn(anim, d + 0.16, half(cx + w * 0.1, ys + 10)) +
+    dropIn(anim, d + 0.3, sc(cx + w * 0.34, ys + 10, 0.8, `<path d="M${cx + w * 0.34 - 14} ${ys + 10}V${ys - 6}h28V${ys + 10}Z" fill="#5e7d22" ${O(2.4)}/>`));
+}
+
+/* ── contenido de quart y vasito: color del cuerpo, superficie y pedacitos (dx en fracción del ancho, dy bajo la superficie) ── */
+type QuartFill = 'qSoup' | 'qChili' | 'qPasta' | 'qMac' | 'qOatmeal' | 'qGrits' | 'qYogurt' | 'qFruit' | 'qCereal';
+type CupFill = 'cMash' | 'cRice' | 'cVeg' | 'cStuffing' | 'cColeslaw' | 'cPotatoSalad' | 'cCottage' | 'cFeta' | 'cGuac' | 'cTzatziki' | 'cJalapenos'
+  | 'cAvocado' | 'cLox' | 'cApplesauce' | 'cGrapeLeaves' | 'cPudding' | 'cRicePudding' | 'cMousse' | 'cJello' | 'cFlan' | 'cTartufo';
+type Speck = [number, number, number, string];
+interface Content { body: string; top: string; specks: Speck[]; squig?: string; cream?: boolean }
+const CONTENT: Record<QuartFill | CupFill, Content> = {
+  qSoup: { body: '#e3a640', top: '#efbc55', specks: [[-0.5, 2, 3.4, '#e4702a'], [0.3, 0, 3, '#8fb547'], [0.1, 24, 5, '#e4702a'], [-0.4, 40, 5, '#8fb547']], squig: '#f8e2a2' },
+  qChili: { body: '#8a2f1a', top: '#a63a22', specks: [[-0.5, 2, 4, '#5a1f12'], [0.1, 1, 4, '#5a1f12'], [0.5, 3, 3.5, '#5a1f12'], [-0.2, -1, 3, CHEESE], [0.3, -2, 3, CHEESE], [0, 26, 5, '#5a1f12'], [-0.3, 44, 5, '#5a1f12']] },
+  qPasta: { body: '#c8402a', top: '#d9503a', specks: [[-0.4, 0, 3, '#4f8a2a'], [0.4, 2, 3, '#4f8a2a']], squig: '#f2d28a' },
+  qMac: { body: '#f2b632', top: '#f6c84a', specks: [[-0.4, 0, 3, '#fbe08a'], [0, 2, 3, '#fbe08a'], [0.4, 0, 3, '#fbe08a'], [-0.2, 24, 4, '#fbe08a'], [0.3, 40, 4, '#fbe08a']] },
+  qOatmeal: { body: '#d9c29a', top: '#e8d4a8', specks: [[-0.5, 1, 3, '#5a2f1a'], [-0.1, 3, 3, '#5a2f1a'], [0.4, 0, 3, '#5a2f1a'], [0.15, -1, 4, '#b07a3e'], [0.4, 30, 3, '#5a2f1a']] },
+  qGrits: { body: '#efe6cc', top: '#f6efd8', specks: [[0, -1, -5, '#f7e08a'], [-0.4, 2, 1.6, '#3a3733'], [0.4, 1, 1.6, '#3a3733']] },
+  qYogurt: { body: '#fbf8f0', top: '#ffffff', specks: [[-0.5, 1, 3, '#c9893f'], [-0.3, -1, 4, '#d6283a'], [-0.05, 1, 4, '#3b4fa8'], [0.2, -1, 4, '#d6283a'], [0.45, 1, 4, '#3b4fa8'], [0.05, -2, 3, '#c9893f'], [0.32, 2, 3, '#c9893f'], [-0.4, 22, 4, '#d6283a'], [0.35, 30, 4, '#3b4fa8'], [-0.1, 44, 4, '#d6283a']] },
+  qFruit: { body: '#f2b24a', top: '#f6c25e', specks: [[-0.55, 1, -5, '#d6283a'], [-0.2, -1, -5, '#b8d86a'], [0.15, 1, 4.5, '#7a3b8a'], [0.45, -1, -5, '#d6283a'], [0, 2, 3, '#3b4fa8'], [0.3, 3, 3, '#3b4fa8'], [-0.45, 16, -5, '#b8d86a'], [-0.05, 20, -5, '#d6283a'], [0.4, 18, 4.5, '#7a3b8a'], [-0.3, 34, 4.5, '#7a3b8a'], [0.15, 36, -5, '#b8d86a'], [0.5, 38, -5, '#d6283a'], [-0.55, 50, -5, '#d6283a'], [-0.1, 52, 3, '#3b4fa8'], [0.35, 54, -5, '#b8d86a']] },
+  qCereal: { body: '#e3ad55', top: '#eec270', specks: [[-0.55, 1, -4, '#c98a3a'], [-0.25, -1, -4, '#f5d79a'], [0.05, 1, -4, '#c98a3a'], [0.35, -1, -4, '#f5d79a'], [0.55, 1, -3.5, '#c98a3a'], [-0.4, 14, -4, '#c98a3a'], [0, 18, -4, '#f5d79a'], [0.4, 15, -4, '#c98a3a'], [-0.2, 30, -4, '#f5d79a'], [0.2, 34, -4, '#c98a3a'], [-0.5, 44, -4, '#f5d79a'], [0.45, 46, -4, '#f5d79a'], [0, 52, -4, '#c98a3a']] },
+  cMash: { body: '#f3e9cf', top: '#fbf3dc', specks: [[0, -1, -4, '#f7e08a'], [-0.4, 1, 2, '#8a5a2a']] },
+  cRice: { body: '#f7f4ea', top: '#fbf8f0', specks: [[-0.4, 0, 1.6, '#cfc7b2'], [0, 2, 1.6, '#cfc7b2'], [0.4, 0, 1.6, '#cfc7b2'], [0.2, -1, 1.6, '#cfc7b2']] },
+  cVeg: { body: '#5e8f2e', top: '#7cb342', specks: [[-0.4, 0, 4, '#4f8a2a'], [0.2, -1, 4, '#4f8a2a'], [0, 2, 3, '#e4702a'], [0.45, 1, 3, '#e4702a']] },
+  cStuffing: { body: '#b07a3e', top: '#c08a4a', specks: [[-0.4, 0, 3, '#6e4422'], [0.3, 1, 3, '#6e4422'], [0, -1, 2.4, '#4f8a2a']] },
+  cColeslaw: { body: '#f1efe0', top: '#f6f4e8', specks: [[-0.4, 0, 2, '#8a3b6a'], [0.2, 1, 2, '#e4702a'], [0.4, -1, 2, '#8a3b6a'], [-0.1, 2, 2, '#e4702a']] },
+  cPotatoSalad: { body: '#f3e6b5', top: '#f8eec8', specks: [[-0.4, 0, -4, '#fbf3d8'], [0.3, 1, -4, '#fbf3d8'], [0, -1, 2, '#4f8a2a']] },
+  cCottage: { body: '#fbf8f0', top: '#ffffff', specks: [[-0.4, 0, 3.4, '#f1ece0'], [0, -1, 3.4, '#f1ece0'], [0.4, 1, 3.4, '#f1ece0']] },
+  cFeta: { body: '#fbf8f0', top: '#ffffff', specks: [[-0.4, 0, -4, '#f6f2e6'], [0.1, -1, -4, '#f6f2e6'], [0.45, 1, -4, '#f6f2e6']] },
+  cGuac: { body: '#7cab3a', top: '#8fbf4a', specks: [[-0.4, 0, 2.4, '#e2453a'], [0.3, 1, 2.4, '#f6efe0'], [0, -1, 2.4, '#e2453a']] },
+  cTzatziki: { body: '#f3f5ec', top: '#f8faf2', specks: [[-0.4, 0, 2, '#7cab3a'], [0.3, 1, 2, '#7cab3a'], [0, -1, 2, '#7cab3a']] },
+  cJalapenos: { body: '#5e8f2e', top: '#6aa83a', specks: [[-0.4, 0, 4, '#8fbf4a'], [0.2, 1, 4, '#8fbf4a'], [0.45, -1, 4, '#8fbf4a']] },
+  cAvocado: { body: '#a8c95a', top: '#b8d86a', specks: [[-0.3, 0, -5, '#9ac24a'], [0.3, 1, -5, '#9ac24a']] },
+  cLox: { body: '#f08a5d', top: '#f49a70', specks: [[-0.3, 0, 2, '#ffd6c2'], [0.3, 1, 2, '#ffd6c2']] },
+  cApplesauce: { body: '#e8c98a', top: '#efd59a', specks: [[-0.3, 0, 1.6, '#a8601e'], [0.2, 1, 1.6, '#a8601e']] },
+  cGrapeLeaves: { body: '#5a6e2a', top: '#6a7e34', specks: [[-0.4, 0, -5, '#4a5e22'], [0.2, 1, -5, '#4a5e22']] },
+  cPudding: { body: '#5a2f1a', top: '#6b3820', specks: [], cream: true },
+  cRicePudding: { body: '#f3e9cf', top: '#f8efda', specks: [[-0.3, 0, 1.6, '#a8601e'], [0.2, 1, 1.6, '#a8601e'], [0.4, -1, 1.6, '#a8601e']] },
+  cMousse: { body: '#7a4a2a', top: '#8a5a3a', specks: [], cream: true },
+  cJello: { body: '#d6202a', top: '#e8404a', specks: [], cream: true },
+  cFlan: { body: '#e8b45a', top: '#a65a22', specks: [] },
+  cTartufo: { body: '#3a1f12', top: '#4a2a1a', specks: [[0, -2, 4, RED]] },
+};
+/** El contenido, recortado por el envase: cuerpo, superficie y pedacitos. W = medio ancho arriba, lv = superficie. */
+function contentSVG(f: QuartFill | CupFill, cx: number, lv: number, W: number, h: number): string {
+  const c = CONTENT[f];
+  let s = `<rect x="${cx - W - 8}" y="${lv}" width="${2 * W + 16}" height="${h}" fill="${c.body}"/>`;
+  if (c.squig) s += `<path d="M${f1(cx - W * 0.74)} ${lv + 26}q${f1(W * 0.15)}-7 ${f1(W * 0.3)} 0t${f1(W * 0.3)} 0t${f1(W * 0.3)} 0t${f1(W * 0.3)} 0" stroke="${c.squig}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+  s += `<ellipse cx="${cx}" cy="${lv}" rx="${W - 3}" ry="${f1(W * 0.16)}" fill="${c.top}"/>`;
+  if (c.squig) s += `<path d="M${f1(cx - W * 0.56)} ${lv - 1}q${f1(W * 0.13)}-4 ${f1(W * 0.26)} 0t${f1(W * 0.26)} 0M${f1(cx + W * 0.1)} ${lv + 2}q${f1(W * 0.13)}-4 ${f1(W * 0.26)} 0" stroke="${c.squig}" stroke-width="3.4" fill="none" stroke-linecap="round"/>`;
+  for (const [fx, dy, r, col] of c.specks) {
+    const x = f1(cx + fx * W), y = lv + dy;
+    s += r < 0 ? `<rect x="${f1(x + r)}" y="${f1(y + r)}" width="${-2 * r}" height="${-2 * r}" rx="1.6" fill="${col}" stroke="${INK}" stroke-width="1.4"/>`
+      : `<circle cx="${x}" cy="${y}" r="${r}" fill="${col}"${r >= 3 ? ` stroke="${INK}" stroke-width="1.4"` : ''}/>`;
+  }
+  if (c.cream) s += `<path d="M${cx - W * 0.5} ${lv}C${cx - W * 0.56} ${lv - 10} ${cx - W * 0.2} ${lv - 16} ${cx} ${lv - 12}C${cx + W * 0.24} ${lv - 16} ${cx + W * 0.56} ${lv - 8} ${cx + W * 0.5} ${lv}Z" fill="${PAPER}" ${O(2)}/>`;
+  return s;
+}
+
 function thankYou(px: number, py: number, k: number, deform: boolean): string {
   const W = 94;
   let s = '';
@@ -483,6 +1126,17 @@ function thankYou(px: number, py: number, k: number, deform: boolean): string {
   s += `<path d="M${px - 36} ${py + 50}H${px + 36}M${px - 27} ${py + 55}H${px + 27}" stroke="#a6adb5" stroke-width="1.4" stroke-linecap="round"/>`;
   return k === 1 ? s : sc(px, py, k, s);
 }
+
+type ClamFood = (cx: number, ys: number, w: number, d: number, anim: boolean) => string;
+const CLAM_FOOD: Partial<Record<FillId, ClamFood>> = {
+  burgerPlate, pancakeStack, wafflePlate, frenchToastPlate, eggsPlate, omelettePlate, baconSausage, hashPlate, homeFries, quesadilla,
+  sandwichHalves, wrapHalves, bagelPlate, avocadoToast, steakPlate, ribsPlate, surfTurf, fishPlate, chickenPlate, dinnerPlate, gyroPlate,
+  meatSlices, sauteedPlate, parmPlate, clamsPlate, crabCakes, friesPile, ringsPile, sticksPile, wingsPile, tendersPile, friedChicken,
+  friedFishPlate, appBites, nachos, tacos, bakedPotato, spinachPie, mixedPlate, saladMound, grapefruitHalf, cakeSlice, pieSlice, wholeCake,
+  pastries, cookies, brownies, muffins, toastSide,
+};
+export const CLAM_FILLS: ReadonlySet<FillId> = new Set(Object.keys(CLAM_FOOD) as FillId[]);
+export const CONTENT_FILLS: ReadonlySet<FillId> = new Set(Object.keys(CONTENT) as FillId[]);
 
 /** Builds the SVG (defs + the one scene) for the current state. */
 export function drawScene(inp: DrawInput): string {
@@ -529,37 +1183,26 @@ export function drawScene(inp: DrawInput): string {
     const sticker = `<g transform="rotate(${o.rot ?? -4} ${sx} ${ys})"><rect x="${sx - 34}" y="${ys - 22}" width="68" height="44" rx="3" fill="${PAPER}" ${O(2.4)}/>
       <rect x="${sx - 32.8}" y="${ys - 20.8}" width="65.6" height="7" fill="${RED}"/>
       ${NAME ? mk(sx, ys + 5, NAME, 19, 60) + mk(sx, ys + 18.5, NUM, 12, 56) : mk(sx, ys + 11, NUM, 19, 60)}</g>`;
-    const fill = (an: boolean, d: number) => {
-      switch (u.fill) {
-        case 'burgerPlate': return burgerPlate(cx, ys, w, d, an);
-        case 'pancakeStack': return pancakeStack(cx, ys, w, d, an);
-        case 'eggsPlate': return eggsPlate(cx, ys, w, d, an);
-        case 'omelettePlate': return omelettePlate(cx, ys, w, d, an);
-        case 'sandwichHalves': return sandwichHalves(cx, ys, w, d, an);
-        case 'steakPlate': return steakPlate(cx, ys, w, d, an);
-        case 'saladMound': return saladMound(cx, ys, w, d, an);
-        default: return '';
-      }
-    };
+    const fill = (an: boolean, d: number) => (CLAM_FOOD[u.fill]?.(cx, ys, w, d, an) ?? '');
     // shut: opaque lid = nothing inside to draw; clear lid = the food shows through it
     if (!anim) return B.clear ? inside + fill(false, 0) + front + lid(true) + sticker : front + lid(true) + sticker;
     const d = o.d ?? 0;
     return `<g class="pl a" style="--d:${d};--h:${o.h ?? 2}"><g class="lidB a">${lid(false)}</g>${inside}${fill(true, d + 0.3)}${front}<g class="lidF a">${lid(true)}</g><g class="stk a">${sticker}</g></g>`;
   }
   /* round deli container (quart), clear plastic with a flat clear lid. Soup is poured in (.fillR), the lid drops on. */
-  function quart(cx: number, by: number, mode: 'anim' | 'closed' | 'static', o: PackOpts = {}): string {
+  function quart(u: PackUnit, cx: number, by: number, mode: 'anim' | 'closed' | 'static', o: PackOpts = {}): string {
     const tw = 54, bw = 44, h = 92, top = by - h, anim = mode === 'anim', id = uid('qt');
     const body = `M${cx - tw} ${top}L${cx - bw} ${by - 5}Q${cx} ${by + 4} ${cx + bw} ${by - 5}L${cx + tw} ${top}Z`;
     const lv = top + 14;
     let s = `<clipPath id="${id}"><path d="${body}"/></clipPath><path d="${body}" fill="#eef4f6" fill-opacity=".55"/>`;
-    s += `<g clip-path="url(#${id})"><g class="${anim ? 'fillR a' : ''}" style="--fh:${h}px;--fd:${f1((o.d ?? 0) + 0.5)}">
+    s += `<g clip-path="url(#${id})"><g class="${anim ? 'fillR a' : ''}" style="--fh:${h}px;--fd:${f1((o.d ?? 0) + 0.5)}">${u.fill !== 'qSoup' && u.fill in CONTENT ? contentSVG(u.fill as QuartFill, cx, lv, tw, h) : `
       <rect x="${cx - 60}" y="${lv}" width="120" height="${h}" fill="#e3a640"/>
       <path d="M${cx - 40} ${lv + 26}q8-7 16 0t16 0t16 0t16 0M${cx - 34} ${lv + 50}q8-7 16 0t16 0t16 0" stroke="#f8e2a2" stroke-width="5" fill="none" stroke-linecap="round"/>
       <circle cx="${cx - 26}" cy="${lv + 38}" r="5.5" fill="#e4702a" ${O(1.8)}/><circle cx="${cx + 20}" cy="${lv + 62}" r="5.5" fill="#e4702a" ${O(1.8)}/><circle cx="${cx + 8}" cy="${lv + 34}" r="4.5" fill="#8fb547" ${O(1.8)}/>
       <path d="M${cx - 12} ${lv + 60}l9-5 8 4-3 8-10 1Z" fill="#f4e7cd" ${O(1.8)}/><path d="M${cx + 24} ${lv + 40}l8-3 6 6-6 6-8-2Z" fill="#f4e7cd" ${O(1.8)}/>
       <ellipse cx="${cx}" cy="${lv}" rx="${tw - 3}" ry="8.5" fill="#efbc55"/>
       <path d="M${cx - 30} ${lv - 1}q7-4 14 0t14 0M${cx + 6} ${lv + 2}q7-4 14 0" stroke="#f8e2a2" stroke-width="3.4" fill="none" stroke-linecap="round"/>
-      <circle cx="${cx + 26}" cy="${lv - 2}" r="3.4" fill="#e4702a"/><circle cx="${cx - 18}" cy="${lv + 3}" r="3" fill="#8fb547"/></g></g>`;
+      <circle cx="${cx + 26}" cy="${lv - 2}" r="3.4" fill="#e4702a"/><circle cx="${cx - 18}" cy="${lv + 3}" r="3" fill="#8fb547"/>`}</g></g>`;
     s += `<path d="${body}" fill="none" ${O(2.8)}/><path d="M${cx - tw + 9} ${top + 10}L${cx - bw + 6} ${by - 16}" stroke="#fff" stroke-width="4.5" stroke-linecap="round" opacity=".8"/>
       <ellipse cx="${cx}" cy="${top}" rx="${tw}" ry="9" fill="none" ${O(2.6)}/>`;
     const lid = `<path d="M${cx - tw - 3} ${top - 3}V${top + 3}A${tw + 3} 10 0 0 0 ${cx + tw + 3} ${top + 3}V${top - 3}Z" fill="#e6eef1" fill-opacity=".8" ${O(2.4)}/>
@@ -574,13 +1217,13 @@ export function drawScene(inp: DrawInput): string {
     return anim ? `<g class="pl a" style="--d:${o.d ?? 0};--h:${o.h ?? 2}">${s}</g>` : s;
   }
   /* clear to-go cup: shake visible through the wall, whipped cream + cherry under a clear dome lid, red straw */
-  function shakeCup(cx: number, by: number, mode: 'anim' | 'closed' | 'static'): string {
+  function shakeCup(cx: number, by: number, mode: 'anim' | 'closed' | 'static', tint = '#6b3820'): string {
     const tw = 33, bw = 23, h = 122, top = by - h, anim = mode === 'anim', clipId = uid('sk');
     const A = (cls: string, d: number, inner: string) => (anim ? `<g class="${cls} a" style="--d:${d}">${inner}</g>` : inner);
     const body = `M${cx - tw} ${top}L${cx - bw} ${by}H${cx + bw}L${cx + tw} ${top}Z`;
     let s = `<clipPath id="${clipId}"><path d="${body}"/></clipPath><path d="${body}" fill="#eef4f3" fill-opacity=".7"/>`;
-    s += `<g clip-path="url(#${clipId})"><g class="${anim ? 'fillR a' : ''}" style="--fh:${h}px"><rect x="${cx - 40}" y="${top + 7}" width="80" height="${h}" fill="#6b3820"/>
-      <path d="M${cx - 36} ${top + 38}q12 7 24 0t24 0t24 0M${cx - 36} ${top + 76}q12 7 24 0t24 0t24 0" stroke="#86502f" stroke-width="3" fill="none"/></g></g>`;
+    s += `<g clip-path="url(#${clipId})"><g class="${anim ? 'fillR a' : ''}" style="--fh:${h}px"><rect x="${cx - 40}" y="${top + 7}" width="80" height="${h}" fill="${tint}"/>
+      <path d="M${cx - 36} ${top + 38}q12 7 24 0t24 0t24 0M${cx - 36} ${top + 76}q12 7 24 0t24 0t24 0" stroke="#fff" stroke-opacity=".22" stroke-width="3" fill="none"/></g></g>`;
     s += `<path d="${body}" fill="none" ${O(2.8)}/><path d="M${cx - 23} ${top + 12}L${cx - 16} ${by - 14}" stroke="#fff" stroke-width="4.2" stroke-linecap="round" opacity=".85"/>`;
     s += A('dl', 1.6, `<path d="M${cx - tw + 3} ${top + 2}C${cx - tw - 3} ${top - 10} ${cx - 18} ${top - 18} ${cx - 9} ${top - 13}C${cx - 7} ${top - 25} ${cx + 11} ${top - 25} ${cx + 11} ${top - 13}C${cx + 21} ${top - 18} ${cx + tw + 3} ${top - 9} ${cx + tw - 3} ${top + 2}Z" fill="${PAPER}" ${O(2.6)}/>
       <path d="M${cx - 19} ${top - 5}q8 4 16 0M${cx + 2} ${top - 7}q8 4 16 0" stroke="#d9cfbd" stroke-width="2.4" fill="none" stroke-linecap="round"/>
@@ -609,12 +1252,81 @@ export function drawScene(inp: DrawInput): string {
       <rect x="${cx + 6}" y="${top - 14}" width="13" height="3.6" rx="1.8" fill="${INK}"/>`);
     return s;
   }
+  /* small 8 oz deli cup (sides, dips, cup desserts): same clear plastic as the quart, smaller, with its own sticker */
+  function cup(u: PackUnit, cx: number, by: number, mode: 'anim' | 'closed' | 'static', o: PackOpts = {}): string {
+    const tw = 36, bw = 29, h = 58, top = by - h, anim = mode === 'anim', id = uid('cp');
+    const body = `M${cx - tw} ${top}L${cx - bw} ${by - 4}Q${cx} ${by + 3} ${cx + bw} ${by - 4}L${cx + tw} ${top}Z`;
+    const f = (u.fill in CONTENT ? u.fill : 'cMash') as QuartFill | CupFill;
+    let s = `<clipPath id="${id}"><path d="${body}"/></clipPath><path d="${body}" fill="#eef4f6" fill-opacity=".55"/>`;
+    s += `<g clip-path="url(#${id})"><g class="${anim ? 'fillR a' : ''}" style="--fh:${h}px;--fd:${f1((o.d ?? 0) + 0.5)}">${contentSVG(f, cx, top + 12, tw, h)}</g></g>`;
+    s += `<path d="${body}" fill="none" ${O(2.6)}/><path d="M${cx - tw + 7} ${top + 8}L${cx - bw + 5} ${by - 12}" stroke="#fff" stroke-width="3.6" stroke-linecap="round" opacity=".8"/>
+      <ellipse cx="${cx}" cy="${top}" rx="${tw}" ry="7" fill="none" ${O(2.4)}/>`;
+    const lid = `<path d="M${cx - tw - 3} ${top - 3}V${top + 2}A${tw + 3} 8 0 0 0 ${cx + tw + 3} ${top + 2}V${top - 3}Z" fill="#e6eef1" fill-opacity=".8" ${O(2.2)}/>
+      <ellipse cx="${cx}" cy="${top - 3}" rx="${tw + 3}" ry="8" fill="#f1f6f8" fill-opacity=".72" ${O(2.2)}/><path d="M${cx - 22} ${top - 7}q10-4 22-3" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/>`;
+    s += anim ? `<g class="dl a" style="--d:${f1((o.h ?? 2) - 0.3)}">${lid}</g>` : lid;
+    const sticker = `<g transform="rotate(-3 ${cx} ${by - 22})"><rect x="${cx - 24}" y="${by - 38}" width="48" height="26" rx="3" fill="${PAPER}" ${O(2.2)}/>
+      <rect x="${cx - 22.8}" y="${by - 36.8}" width="45.6" height="5" fill="${RED}"/>${mk(cx, by - 18, NAME || NUM, 12, 42)}</g>`;
+    s += anim ? `<g class="stk a">${sticker}</g>` : sticker;
+    return anim ? `<g class="pl a" style="--d:${o.d ?? 0};--h:${o.h ?? 2}">${s}</g>` : s;
+  }
+  /* cold cup: clear, flat lid, straw. The drink's colour comes from the item (tint); cocktails get a lime wheel. */
+  function coldCup(u: PackUnit, cx: number, by: number, mode: 'anim' | 'closed' | 'static'): string {
+    const tw = 30, bw = 22, h = 104, top = by - h, anim = mode === 'anim', id = uid('cc');
+    const A = (d: number, inner: string) => (anim ? `<g class="dl a" style="--d:${d}">${inner}</g>` : inner);
+    const tint = u.tint ?? '#4a2412', clear = /^#e4efe8$/i.test(tint), opaque = /^#(fbf8f0|efe2c6)$/i.test(tint);
+    const body = `M${cx - tw} ${top}L${cx - bw} ${by}H${cx + bw}L${cx + tw} ${top}Z`;
+    let liq = `<rect x="${cx - 40}" y="${top + 12}" width="80" height="${h}" fill="${tint}"${clear ? ' fill-opacity=".55"' : ''}/>`;
+    if (!opaque) liq += [[-12, 18], [6, 22], [-4, 34], [12, 40]].map(([dx, dy]) => `<rect x="${cx + dx - 6}" y="${top + dy}" width="12" height="11" rx="2.5" fill="#fff" fill-opacity=".55" stroke="#fff" stroke-width="1.4"/>`).join('');
+    if (clear) liq += `<circle cx="${cx - 8}" cy="${top + 70}" r="2.4" fill="#fff"/><circle cx="${cx + 6}" cy="${top + 58}" r="2" fill="#fff"/><circle cx="${cx}" cy="${top + 84}" r="2.4" fill="#fff"/>`;
+    if (u.fill === 'cocktail') liq += `<circle cx="${cx + 10}" cy="${top + 26}" r="10" fill="#b8d86a" stroke="#7cab3a" stroke-width="2"/><path d="M${cx + 2} ${top + 26}h16M${cx + 10} ${top + 18}v16" stroke="#7cab3a" stroke-width="1.4"/>`;
+    let s = `<clipPath id="${id}"><path d="${body}"/></clipPath><path d="${body}" fill="#eef4f3" fill-opacity=".7"/>`;
+    s += `<g clip-path="url(#${id})"><g class="${anim ? 'fillR a' : ''}" style="--fh:${h}px">${liq}</g></g>`;
+    s += `<path d="${body}" fill="none" ${O(2.8)}/><path d="M${cx - 21} ${top + 12}L${cx - 15} ${by - 14}" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".85"/>`;
+    s += A(1.6, `<rect x="${cx - tw - 4}" y="${top - 7}" width="${2 * tw + 8}" height="10" rx="3" fill="#e3ebec" fill-opacity=".9" ${O(2.4)}/><ellipse cx="${cx}" cy="${top - 7}" rx="${tw + 2}" ry="4" fill="#f1f6f8" ${O(2)}/>`);
+    s += A(1.95, `<path d="M${cx + 8} ${top - 6}L${cx + 18} ${top - 62}" stroke="${INK}" stroke-width="10" stroke-linecap="round"/><path d="M${cx + 8} ${top - 6}L${cx + 18} ${top - 62}" stroke="${u.fill === 'cocktail' ? '#2a8a3a' : RED}" stroke-width="5" stroke-linecap="round"/>`);
+    return s;
+  }
+  /* bottle: beer (brown, crown cap, red label) or wine (dark green, foil, cream label with the wine's colour) */
+  function bottle(u: PackUnit, cx: number, by: number, mode: 'anim' | 'closed' | 'static'): string {
+    const wine = u.fill === 'wine', anim = mode === 'anim';
+    const [w, sh, nk, top, glass] = wine ? [16, 92, 6, 142, '#2f4a2a'] : [15, 74, 6, 118, '#6b3a14'];
+    const body = `M${cx - w} ${by - 4}Q${cx - w} ${by} ${cx - w + 4} ${by}H${cx + w - 4}Q${cx + w} ${by} ${cx + w} ${by - 4}V${by - sh}Q${cx + w} ${by - sh - 14} ${cx + nk} ${by - sh - 26}V${by - top}H${cx - nk}V${by - sh - 26}Q${cx - w} ${by - sh - 14} ${cx - w} ${by - sh}Z`;
+    let s = `<path d="${body}" fill="${glass}" ${O()}/><path d="M${cx - w + 5} ${by - 10}V${by - sh + 4}" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity=".45"/>`;
+    s += wine
+      ? `<rect x="${cx - w}" y="${by - 66}" width="${2 * w}" height="40" fill="#f4ead6" ${O(2.4)}/><rect x="${cx - w + 5}" y="${by - 56}" width="${2 * w - 10}" height="12" fill="${u.tint ?? '#7a1a2a'}"/><rect x="${cx - nk - 1}" y="${by - top - 2}" width="${2 * nk + 2}" height="22" fill="${RED}" ${O(2)}/>`
+      : `<rect x="${cx - w}" y="${by - 58}" width="${2 * w}" height="30" fill="#fbf3e6" ${O(2.4)}/><rect x="${cx - w}" y="${by - 50}" width="${2 * w}" height="12" fill="${RED}"/><rect x="${cx - nk - 2}" y="${by - top - 5}" width="${2 * nk + 4}" height="7" rx="1.5" fill="#d9d4cb" ${O(2)}/>`;
+    return anim ? `<g class="dl a" style="--d:.4">${s}</g>` : s;
+  }
+  /* sundae cup: clear cup, scoops + whipped cream + cherry under a clear dome; banana split shows the banana halves */
+  function sundaeCup(u: PackUnit, cx: number, by: number, mode: 'anim' | 'closed' | 'static'): string {
+    const tw = 34, bw = 25, h = 60, top = by - h, anim = mode === 'anim';
+    const A = (cls: string, d: number, inner: string) => (anim ? `<g class="${cls} a" style="--d:${d}">${inner}</g>` : inner);
+    let s = `<path d="M${cx - tw} ${top}L${cx - bw} ${by}H${cx + bw}L${cx + tw} ${top}Z" fill="#eef4f3" fill-opacity=".7"/>`;
+    s += A('dl', 0.6, `<rect x="${cx - tw + 4}" y="${top + 26}" width="${2 * tw - 8}" height="${h - 28}" fill="#6b3820" opacity=".85"/>` +
+      (u.fill === 'bananaSplit' ? `<path d="M${cx - tw + 2} ${top + 6}Q${cx - 20} ${top + 30} ${cx - 6} ${top + 26}" stroke="${INK}" stroke-width="11" fill="none" stroke-linecap="round"/><path d="M${cx - tw + 2} ${top + 6}Q${cx - 20} ${top + 30} ${cx - 6} ${top + 26}" stroke="#f6e08a" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <path d="M${cx + tw - 2} ${top + 6}Q${cx + 20} ${top + 30} ${cx + 6} ${top + 26}" stroke="${INK}" stroke-width="11" fill="none" stroke-linecap="round"/><path d="M${cx + tw - 2} ${top + 6}Q${cx + 20} ${top + 30} ${cx + 6} ${top + 26}" stroke="#f6e08a" stroke-width="6" fill="none" stroke-linecap="round"/>` : ''));
+    s += A('dl', 1.0, `<circle cx="${cx - 12}" cy="${top + 8}" r="14" fill="#f4a3b0" ${O(2.4)}/><circle cx="${cx + 12}" cy="${top + 8}" r="14" fill="#f6ecd0" ${O(2.4)}/>` +
+      (u.fill === 'scoops' ? '' : `<circle cx="${cx}" cy="${top - 2}" r="13" fill="#6b3820" ${O(2.4)}/>`));
+    if (u.fill !== 'scoops') {
+      s += A('dl', 1.35, `<path d="M${cx - 18} ${top - 8}C${cx - 24} ${top - 18} ${cx - 10} ${top - 28} ${cx - 2} ${top - 22}C${cx + 6} ${top - 34} ${cx + 22} ${top - 22} ${cx + 16} ${top - 10}Z" fill="${PAPER}" ${O(2.4)}/>
+        <circle cx="${cx + 1}" cy="${top - 32}" r="6" fill="${RED}" ${O(2.2)}/>`);
+    }
+    s += `<path d="M${cx - tw} ${top}L${cx - bw} ${by}H${cx + bw}L${cx + tw} ${top}Z" fill="none" ${O(2.8)}/><path d="M${cx - 24} ${top + 8}L${cx - 18} ${by - 10}" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8"/>`;
+    s += A('dl', 1.7, `<rect x="${cx - tw - 4}" y="${top - 4}" width="${2 * tw + 8}" height="8" rx="2.5" fill="#e3ebec" ${O(2.2)}/>
+      <path d="M${cx - tw + 1} ${top - 4}C${cx - tw + 1} ${top - 54} ${cx + tw - 1} ${top - 54} ${cx + tw - 1} ${top - 4}" fill="#eef6f7" fill-opacity=".3" ${O(2.6)}/>
+      <path d="M${cx - 24} ${top - 14}C${cx - 22} ${top - 30} ${cx - 12} ${top - 40} ${cx - 1} ${top - 41}" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" opacity=".95"/>`);
+    return s;
+  }
   const packOf = (u: PackUnit, cx: number, by: number, mode: 'anim' | 'closed' | 'static', o: PackOpts = {}): string => {
     switch (u.pack) {
       case 'clam': return clam(u, cx, by, mode, o);
-      case 'quart': return quart(cx, by, mode, o);
-      case 'shakeCup': return shakeCup(cx, by, mode);
+      case 'quart': return quart(u, cx, by, mode, o);
+      case 'cup': return cup(u, cx, by, mode, o);
+      case 'shakeCup': return shakeCup(cx, by, mode, u.tint);
       case 'hotCup': return hotCup(cx, by, mode);
+      case 'coldCup': return coldCup(u, cx, by, mode);
+      case 'bottle': return bottle(u, cx, by, mode);
+      case 'sundaeCup': return sundaeCup(u, cx, by, mode);
     }
   };
 
@@ -661,7 +1373,7 @@ export function drawScene(inp: DrawInput): string {
   function bagContents(cx: number, by: number): string {
     let s = '', y = by - 6;
     plan.bagged.forEach((u) => {
-      const k = Math.min(0.62, (BAGW * 0.8) / PACK_W[u.pack]), hgt = (u.pack === 'clam' ? 130 : 104) * k;
+      const k = Math.min(0.62, (BAGW * 0.8) / PACK_W[u.pack]), hgt = (u.pack === 'clam' ? 130 : u.pack === 'cup' ? 72 : 104) * k;
       s += sc(cx, y, k, packOf(u, cx, y, 'closed', { rot: 0 }));
       y -= hgt - 6;
     });
@@ -780,7 +1492,7 @@ export function drawScene(inp: DrawInput): string {
     baggedP.forEach((u, j) => {
       const d = f1(0.1 + 0.08 * j), h = f1(2.1 + 0.6 * j);
       s += shadow(u.x, 404, u.w * 0.44) + packOf(u, u.x, 404, 'anim', { d, h, rot: j % 2 ? 3 : -5, stx: j % 2 ? 6 : 0 });
-      hot.push([u.x - u.w * 0.18, 300, f1(0.9 + j * 0.4), 0.7], [u.x + u.w * 0.2, 306, f1(1.15 + j * 0.4), 0.6]);
+      if (!u.cold) hot.push([u.x - u.w * 0.18, 300, f1(0.9 + j * 0.4), 0.7], [u.x + u.w * 0.2, 306, f1(1.15 + j * 0.4), 0.6]);
     });
     drinksP.forEach((u, j) => { if (u.pack === 'hotCup') hot.push([u.x, 288, f1(1.7 + j * 0.3), 0.8]); });
     s += shadow(bagP.x, 404, BAGW * 0.5) + `<g class="pl a" style="--d:.34">${bagOpen(bagP.x, 404)}</g>`;
