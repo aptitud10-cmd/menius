@@ -134,6 +134,21 @@ describe('drawScene', () => {
   });
   const scenes: KitchenSceneId[] = ['wait', 'kitchen', 'plating', 'up', 'home', 'curb', 'door', 'handed'];
 
+  it('solo bebidas: portavasos en vez de bolsa (el helado en copa no cuenta como bebida)', () => {
+    const drinks = planScene([{ name: 'Orange Juice', category: 'Beverages', qty: 1 }, { name: 'Coffee', qty: 2 }]);
+    expect(drinks.drinksOnly).toBe(true);
+    expect(planScene([{ name: 'Hot Fudge Sundae', qty: 1 }]).drinksOnly).toBe(false);
+    expect(planScene([{ name: 'Coke', qty: 1 }, { name: 'French Fries', qty: 1 }]).drinksOnly).toBe(false);
+    const pk = { bag: 'plastic-white', print: 'thank-you', containers: 'kraft' } as const;
+    for (const scene of ['plating', 'up', 'home'] as const) {
+      expect(drawScene(base({ scene, pk }))).toMatch(/THANK/);
+      const svg = drawScene(base({ scene, pk, plan: drinks }));
+      expect(svg).not.toMatch(/THANK/);
+      expect(svg).not.toMatch(/undefined|NaN/);
+    }
+    expect(drawScene(base({ scene: 'up', plan: drinks }))).toMatch(/>ANA</);
+  });
+
   it.each(scenes)('dibuja la escena %s solo una vez y con sus ids prefijados', (scene) => {
     const svg = drawScene(base({ scene }));
     expect(svg.length).toBeGreaterThan(1000);
@@ -199,6 +214,17 @@ describe('"casi listo" del ticket = empacando para llevar, nunca emplatando', ()
     expect(boxingCopy(false, true, 'La Esquina')).toMatchObject({ stamp: 'Empacando', lead: 'Lo están empacando para llevar. Buen momento para salir hacia La Esquina.' });
     for (const en of [true, false]) for (const pickup of [true, false]) {
       expect(JSON.stringify(boxingCopy(en, pickup, 'R'))).not.toMatch(/plat|emplat/i);
+    }
+  });
+  it('solo bebidas: el texto habla de tapas, no de empacar', () => {
+    expect(boxingCopy(true, true, 'R', true)).toEqual({
+      headline: 'Almost ready — head over!',
+      lead: 'Your drinks are getting their lids. Good time to head to R.',
+      stamp: 'Lids on',
+    });
+    expect(boxingCopy(false, false, 'R', true)).toMatchObject({ stamp: 'Tapando', lead: 'Les están poniendo la tapa a tus bebidas.' });
+    for (const en of [true, false]) for (const pickup of [true, false]) {
+      expect(JSON.stringify(boxingCopy(en, pickup, 'R', true))).not.toMatch(/box|empac|embols|plat/i);
     }
   });
   it('ningún texto visible del seguimiento dice Plating / Emplatando', () => {

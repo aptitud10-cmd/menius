@@ -1481,13 +1481,49 @@ export function drawScene(inp: DrawInput): string {
   let ux = 358 - tu / 2;
   drinksP.forEach((u) => { u.ux = ux + u.w / 2; ux += u.w + 22; });
   bagP.ux = ux + BAGW / 2;
-  const K = f1(Math.min(1.3, 696 / total) * 100) / 100;
+  /* drinks only: no bag. The drinks ride in a kraft cup carrier (two pockets, handle in the middle), on every pass scene. */
+  const carrier = plan.drinksOnly;
+  const CSLOT = Math.max(68, ...drinksP.map((u) => u.w)) + 14, CW = 2 * CSLOT + 30, CBY = 398;
+  if (carrier) drinksP.forEach((u, j) => { u.x = u.ux = 358 + (j ? 1 : -1) * (CSLOT / 2 + 8); });
+  const K = carrier ? 1.3 : f1(Math.min(1.3, 696 / total) * 100) / 100;
   const boxesMore = morePill(plan.moreUnits, en);
+  function carrierBack(cx: number, by: number): string {
+    const hw = 12, top = by - 122;
+    return `<path d="M${cx - hw} ${by - 30}V${top + 12}Q${cx - hw} ${top} ${cx} ${top}Q${cx + hw} ${top} ${cx + hw} ${top + 12}V${by - 30}Z" fill="${KR}" ${O(2.6)}/>
+      <rect x="${cx - 5.5}" y="${top + 12}" width="11" height="28" rx="5.5" fill="${KR_IN}" ${O(2.2)}/>
+      <path d="M${cx - hw + 4.5} ${top + 48}V${by - 36}" stroke="${KR_HI}" stroke-width="2.6" stroke-linecap="round"/>`;
+  }
+  function carrierFront(cx: number, by: number): string {
+    const L = cx - CW / 2, R2 = cx + CW / 2, h = 36, top = by - h;
+    let s = `<path d="M${L} ${top}L${L + 6} ${by - 5}Q${L + 7} ${by} ${L + 13} ${by}H${R2 - 13}Q${R2 - 7} ${by} ${R2 - 6} ${by - 5}L${R2} ${top}Z" fill="${KR}" ${O()}/>`;
+    // one moulded pocket per cup, bulging out of the tray
+    for (const x of [cx - CSLOT / 2 - 8, cx + CSLOT / 2 + 8]) {
+      const a = x - CSLOT / 2 + 5, b = x + CSLOT / 2 - 5;
+      s += `<path d="M${a} ${top + 2}Q${a - 2} ${by - 6} ${a + 12} ${by - 5}H${b - 12}Q${b + 2} ${by - 6} ${b} ${top + 2}" fill="${KR_TOP}" ${O(2.4)}/>
+        <path d="M${a + 7} ${top + 9}Q${a + 6} ${by - 14} ${a + 14} ${by - 12}" stroke="${KR_HI}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+    }
+    return s + `<rect x="${L - 4}" y="${top - 5}" width="${CW + 8}" height="9" rx="3" fill="${KR_HI}" ${O(2.4)}/>`;
+  }
+  /* the name sticker on the carrier, like the one on the deli cups */
+  const carrierSticker = (cx: number, by: number) => `<g transform="rotate(-3 ${cx} ${by - 18})"><rect x="${cx - 25}" y="${by - 33}" width="50" height="26" rx="3" fill="${PAPER}" ${O(2.2)}/>
+    <rect x="${cx - 23.8}" y="${by - 31.8}" width="47.6" height="5" fill="${RED}"/>${mk(cx, by - 13, NAME || NUM, 12, 44)}</g>`;
+  /* the full carrier with its drinks (closed), for ORDER UP and PICKED UP */
+  const carrierFull = (sticker: string) => carrierBack(358, 404) + drinksP.map((u) => packOf(u, u.ux, CBY, 'static')).join('') + carrierFront(358, 404) + sticker;
 
   /* ALMOST READY: containers open on the pass, food drops in, lids swing shut one by one, sticker; drinks get their lids; the empty bag waits open. */
   function packSVG(): string {
     let s = '';
     const hot: Wisp[] = [];
+    if (carrier) {
+      // the empty carrier lands first, then each drink drops into its pocket and gets its lid
+      s += shadow(358, 404, CW * 0.5) + `<g class="pl a" style="--d:.05">${carrierBack(358, 404)}</g>`;
+      drinksP.forEach((u, j) => {
+        s += `<g class="pl a" style="--d:${f1(0.3 + j * 0.12)}">${packOf(u, u.x, CBY, 'anim')}</g>`;
+        if (u.pack === 'hotCup') hot.push([u.x, 282, f1(1.7 + j * 0.3), 0.8]);
+      });
+      s += `<g class="pl a" style="--d:.05">${carrierFront(358, 404)}</g>`;
+      return passTop() + sc(358, 404, K, s + `<g class="bst">${hotWisps(hot)}</g>`) + boxesMore;
+    }
     drinksP.forEach((u, j) => { s += shadow(u.x, 404, u.w * 0.45) + `<g class="pl a" style="--d:${f1(0.05 + j * 0.08)}">${packOf(u, u.x, 404, 'anim')}</g>`; });
     baggedP.forEach((u, j) => {
       const d = f1(0.1 + 0.08 * j), h = f1(2.1 + 0.6 * j);
@@ -1502,13 +1538,17 @@ export function drawScene(inp: DrawInput): string {
      (under the heat lamp for pickup / onto the front counter for delivery). */
   function upSVG(): string {
     const fx = bagP.x - bagP.ux, n = baggedP.length, lift = isPlastic ? 176 : 140;
-    let s = drinksP.map((u) => shadow(u.ux, 404, u.w * 0.45)).join('') + shadow(bagP.ux, 404, BAGW * 0.5);
+    let s = carrier
+      ? shadow(358, 404, CW * 0.5) + carrierFull(`<g class="tkt a">${carrierSticker(358, 404)}</g>`)
+      : drinksP.map((u) => shadow(u.ux, 404, u.w * 0.45)).join('') + shadow(bagP.ux, 404, BAGW * 0.5);
+    if (!carrier) {
     drinksP.forEach((u) => { s += `<g class="sld a" style="--fx:${f1(u.x - u.ux)}px">${packOf(u, u.ux, 404, 'static')}</g>`; });
     const flyers = baggedP.map((u, j) => {
       const ax = u.x - fx, fs = f1(Math.min(0.8, BAGW * 0.86 / u.w) * 100) / 100;
       return `<g class="fb a" style="--d:${f1(0.15 + j * (n > 2 ? 0.28 : 0.35))};--dx:${f1(bagP.ux - ax)}px;--fs:${fs};--fm:${f1((1 + fs) / 2 * 100) / 100};--fl:${lift}px">${packOf(u, ax, 404, 'closed', { rot: j % 2 ? 3 : -5, stx: j % 2 ? 6 : 0 })}</g>`;
     }).join('');
     s += `<g class="sld a" style="--fx:${f1(fx)}px">${bagUp(bagP.ux, 404, flyers)}</g>`;
+    }
     const base = inp.delivery
       ? `<rect x="-4" y="352" width="724" height="64" fill="#ece6db" ${O()}/>
       <path d="M-4 360H720" stroke="#fbf8f2" stroke-width="3"/>
@@ -1525,8 +1565,10 @@ export function drawScene(inp: DrawInput): string {
   }
   /* PICKED UP (pickup): bag + drinks are lifted off the pass; the torn stub ends on the ticket spike, stamped PICKED UP. */
   function homeSVG(): string {
-    const items = drinksP.map((u, j) => `<g class="lift a" style="--d:${f1(0.15 + j * 0.1)}">${packOf(u, u.ux, 404, 'static')}</g>`).join('') +
-      `<g class="lift a" style="--d:.38">${bagClosed(bagP.ux, 404)}</g>`;
+    const items = carrier
+      ? `<g class="lift a" style="--d:.2">${carrierFull(carrierSticker(358, 404))}</g>`
+      : drinksP.map((u, j) => `<g class="lift a" style="--d:${f1(0.15 + j * 0.1)}">${packOf(u, u.ux, 404, 'static')}</g>`).join('') +
+        `<g class="lift a" style="--d:.38">${bagClosed(bagP.ux, 404)}</g>`;
     const kLbl = en ? 'PICKUP NUMBER' : 'TU NÚMERO';
     const num = inp.num || '—';
     const nw = Math.min(150, num.length * 32.7), nx = 348 - nw / 2;
