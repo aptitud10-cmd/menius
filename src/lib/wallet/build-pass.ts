@@ -1,6 +1,7 @@
 import 'server-only';
 import { PKPass } from 'passkit-generator';
-import { formatPhoneNumber, formatPhoneNumberIntl } from 'react-phone-number-input';
+// libphonenumber-js y no react-phone-number-input: este corre en el servidor (sin React.Component).
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { mix } from '@/lib/color-contrast';
 import { supabaseLoader } from '@/lib/image-loader';
@@ -83,7 +84,8 @@ export async function buildOrderPass(db: SupabaseClient, order: WalletOrderRow &
     total: Number(it.line_total ?? it.unit_price) || 0,
     img: it.product && !it.product.hide_image ? it.product.image_url : null,
   }));
-  const phone = r.phone ? (formatPhoneNumber(r.phone) || formatPhoneNumberIntl(r.phone) || r.phone) : '';
+  const parsed = r.phone ? parsePhoneNumberFromString(r.phone) : undefined;
+  const phone = r.phone ? (parsed?.formatNational() || parsed?.formatInternational() || r.phone) : '';
   const c = passContent({ ...(order as unknown as WalletOrder), items }, r, Date.now(), phone);
 
   const appUrl = cfg.webServiceURL.replace(/\/api\/wallet$/, '');
