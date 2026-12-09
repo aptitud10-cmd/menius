@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import {
-  Printer, Volume2, VolumeX, MoreVertical, X, History, Pause, Flame, LogOut, Check, Undo2, AlertTriangle, WifiOff,
+  Printer, Volume2, VolumeX, MoreVertical, X, History, Pause, Flame, LogOut, Tablet, Check, Undo2, AlertTriangle, WifiOff,
 } from 'lucide-react';
 import { updateOrderStatus, undoOrderStatus, setPauseOrders, setBusyMode } from '@/lib/actions/restaurant';
 import { setKitchenStationDone } from '@/lib/actions/kitchen-stations';
@@ -58,7 +58,7 @@ const TXT = {
     autoPrint: 'Imprimir al entrar a cocina', soundBlocked: 'Sin sonido: toca la pantalla para activarlo', sound: 'Sonido', pause: 'Pausar pedidos online', busy: 'Modo ocupado',
     busyDesc: 'Suma minutos al tiempo prometido para que los tickets no se pongan rojos en un pico. Dura 1 hora y se apaga solo; se ve también en el mostrador.',
     busyFailed: 'No se pudo cambiar el modo ocupado. Revisa la conexión.',
-    stations: 'Estación', all: 'Todas', exit: 'Salir de la cocina', paused: 'Pausado', resume: 'Reanudar',
+    stations: 'Estación', all: 'Todas', exit: 'Salir de la cocina', linkTablet: 'Vincular tablet de cocina', paused: 'Pausado', resume: 'Reanudar',
     oosTitle: (n: string) => `¿Marcar "${n}" como agotado?`, oosDesc: 'Se oculta del menú online hasta que lo vuelvas a activar.',
     oosOk: 'Agotado (86)', cancel: 'Cancelar', oosDone: 'Marcado como agotado', oosErr: 'No se pudo marcar como agotado',
     pauseFor: 'Pausar por', p30: '30 min', p60: '1 hora', p120: '2 horas', pToday: 'Hasta mañana',
@@ -82,7 +82,7 @@ const TXT = {
     autoPrint: 'Print when it reaches the kitchen', soundBlocked: 'No sound: tap the screen to turn it on', sound: 'Sound', pause: 'Pause online orders', busy: 'Busy mode',
     busyDesc: 'Adds minutes to the promised time so tickets don’t turn red during a rush. Lasts 1 hour and turns off on its own; the counter sees it too.',
     busyFailed: 'Couldn’t change busy mode. Check the connection.',
-    stations: 'Station', all: 'All', exit: 'Leave kitchen', paused: 'Paused', resume: 'Resume',
+    stations: 'Station', all: 'All', exit: 'Leave kitchen', linkTablet: 'Connect a kitchen tablet', paused: 'Paused', resume: 'Resume',
     oosTitle: (n: string) => `Mark "${n}" as sold out?`, oosDesc: 'It’s hidden from the online menu until you turn it back on.',
     oosOk: 'Sold out (86)', cancel: 'Cancel', oosDone: 'Marked as sold out', oosErr: 'Couldn’t mark it as sold out',
     pauseFor: 'Pause for', p30: '30 min', p60: '1 hour', p120: '2 hours', pToday: 'Until tomorrow',
@@ -703,6 +703,12 @@ export function KDSView({ initialOrders, restaurantId, restaurantName, currency,
                 ))}
               </div>
             </div>
+          )}
+          {/* Navegador del dueño: aprobar el código que muestra la app MENIUS Kitchen. */}
+          {!inKitchenApp && (
+            <Link href="/link" className="flex items-center gap-3 h-14 border-b text-[16px] font-bold" style={{ borderColor: C.line }}>
+              <span style={{ color: C.sub }}><Tablet className="w-5 h-5" /></span> {T.linkTablet}
+            </Link>
           )}
           <p className="text-[13px] font-medium py-3" style={{ color: C.mute }}>{T.longPressHint}</p>
           {!inKitchenApp && (
