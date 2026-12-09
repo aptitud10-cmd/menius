@@ -34,6 +34,8 @@ export interface KitchenSceneProps {
   /** Horas reales ya formateadas ("8:04"); undefined = no se muestra hora. */
   acceptedAt?: string;
   readyAt?: string;
+  /** Pickup sin toque de "Listo": hora en que DEBERÍA estar (aceptó + minutos de preparación). */
+  dueAt?: string;
   pickedAt?: string;
   driverName: string | null;
   houseNumber: string | null;
@@ -126,7 +128,9 @@ export function KitchenScene(props: KitchenSceneProps) {
       case 'up': return delivery
         // Neutro: en Buccaneer "Listo" llega cuando el repartidor escanea la bolsa (ya la tiene en la mano).
         ? (en ? `Ready${at(props.readyAt, ' ')} · heading out shortly` : `Listo${at(props.readyAt, ' ')} · sale en un momento`)
-        : (en ? `Order up${at(props.readyAt, ' ')} · under the heat lamp` : `Listo${at(props.readyAt, ' ')} · bajo la lámpara`);
+        : !props.readyAt && props.dueAt
+          ? (en ? `Should be up · ${props.dueAt}` : `Debería estar listo · ${props.dueAt}`)
+          : (en ? `Order up${at(props.readyAt, ' ')} · under the heat lamp` : `Listo${at(props.readyAt, ' ')} · bajo la lámpara`);
       case 'home': return en ? `Picked up${at(props.pickedAt, ' ')} · enjoy${name ? `, ${name}` : ''}` : `Recogido${at(props.pickedAt, ' ')} · buen provecho${name ? `, ${name}` : ''}`;
       default: return '';
     }
@@ -140,7 +144,9 @@ export function KitchenScene(props: KitchenSceneProps) {
       case 'plating': return en ? `Drawing: your order is boxed up to go and labeled ${tag}. The bag waits open next to it.` : `Dibujo: tu pedido está en sus envases para llevar, con la etiqueta ${tag}. La bolsa espera abierta al lado.`;
       case 'up': return delivery
         ? (en ? `Drawing: your bag, with a ticket that says ${tag}, waits on the front counter next to a DELIVERY PICK-UP sign.` : `Dibujo: tu bolsa, con un ticket que dice ${tag}, espera en el mostrador junto al letrero de los repartidores.`)
-        : (en ? `Drawing: your order is bagged, with a ticket that says ${tag}, under the heat lamp.` : `Dibujo: tu pedido está embolsado, con un ticket que dice ${tag}, bajo la lámpara de calor.`);
+        : !props.readyAt && props.dueAt
+          ? (en ? `Drawing: by now your order should be bagged, with a ticket that says ${tag}, under the heat lamp.` : `Dibujo: a esta hora tu pedido ya debería estar embolsado, con un ticket que dice ${tag}, bajo la lámpara de calor.`)
+          : (en ? `Drawing: your order is bagged, with a ticket that says ${tag}, under the heat lamp.` : `Dibujo: tu pedido está embolsado, con un ticket que dice ${tag}, bajo la lámpara de calor.`);
       case 'home': return en ? `Drawing: the pass is empty and the heat lamp is off. Your ticket stub is on the spike, stamped PICKED UP${at(props.pickedAt, ' ')}.` : `Dibujo: el pase está vacío y la lámpara apagada. Tu talón está en el pincho, sellado RECOGIDO${at(props.pickedAt, ' ')}.`;
       case 'curb': return en ? `Drawing: ${driver ?? 'the driver'} rides an e-bike with your order from ${R}.` : `Dibujo: ${driver ?? 'el repartidor'} sale de ${R} en bicicleta eléctrica con tu pedido.`;
       case 'door': return en ? 'Drawing of your front door: the doorbell rings and the bag with your name is on the doormat.' : 'Dibujo de tu puerta: suena el timbre y la bolsa con tu nombre está en el tapete.';
