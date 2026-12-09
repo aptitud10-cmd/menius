@@ -990,9 +990,31 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     if (['confirmed', 'preparing'].includes(o.status)) return 'kitchen';
     return null;
   })();
+  // Mapa en vivo del viaje (ticket): con GPS se monta dentro del cuadro de la escena.
+  const locStale = (locAgeMin != null && locAgeMin >= 2) || offline;
+  const liveLabel = locStale ? (en ? `Location from ${fmtClock(Number.isFinite(locMs) ? locMs : now)}` : `Ubicación de las ${fmtClock(Number.isFinite(locMs) ? locMs : now)}`) : (en ? 'LIVE GPS' : 'GPS EN VIVO');
+  const liveMap = ticket && isDelivery && onTheWay && !atDoor && hasDriverGps ? (
+    <DeliveryMap
+      restaurantAddress={restaurantAddress}
+      deliveryAddress={o.delivery_address}
+      restaurantName={restaurantName}
+      driverLat={liveDriverCoords?.lat ?? o.driver_lat ?? null}
+      driverLng={liveDriverCoords?.lng ?? o.driver_lng ?? null}
+      deliveryLat={o.delivery_lat ?? null}
+      deliveryLng={o.delivery_lng ?? null}
+      restaurantLat={restaurantLat}
+      restaurantLng={restaurantLng}
+      locale={locale}
+      onEtaUpdate={onLiveEta}
+      dark
+      driverBike
+    />
+  ) : null;
+  const mapInScene = kitchenScene === 'curb' && liveMap != null;
   const sceneBlock = kitchenScene ? (
     <KitchenScene
       scene={kitchenScene}
+      map={mapInScene ? <TicketMap live={!locStale} liveLabel={liveLabel}>{liveMap}</TicketMap> : undefined}
       delivery={isDelivery}
       items={ticketItems.map((it) => ({ name: it.name, qty: it.qty, category: it.category }))}
       packaging={storeOv.trackerPackaging}
@@ -1111,28 +1133,13 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       label: label(st.key, st.label),
       time: (i < stepNow || i === stepNow || stepNow === 99) && Number.isFinite(st.at) && !(st.key === 'accepted' && pendingAccept) ? hm(st.at) : '',
     }));
-    const locStale = (locAgeMin != null && locAgeMin >= 2) || offline;
+    // Con GPS el mapa va DENTRO del cuadro de la escena (abg5: la bici arranca y el mapa
+    // ocupa el mismo cuadro); sin GPS el ticket explica que aparecerá ahí arriba.
     const trip = isDelivery && onTheWay && !atDoor ? (
-      hasDriverGps ? (
-        <TicketMap live={!locStale} liveLabel={locStale ? (en ? `Location from ${fmtClock(Number.isFinite(locMs) ? locMs : now)}` : `Ubicación de las ${fmtClock(Number.isFinite(locMs) ? locMs : now)}`) : (en ? 'LIVE GPS' : 'GPS EN VIVO')}>
-          <DeliveryMap
-            restaurantAddress={restaurantAddress}
-            deliveryAddress={o.delivery_address}
-            restaurantName={restaurantName}
-            driverLat={liveDriverCoords?.lat ?? o.driver_lat ?? null}
-            driverLng={liveDriverCoords?.lng ?? o.driver_lng ?? null}
-            deliveryLat={o.delivery_lat ?? null}
-            deliveryLng={o.delivery_lng ?? null}
-            restaurantLat={restaurantLat}
-            restaurantLng={restaurantLng}
-            locale={locale}
-            onEtaUpdate={onLiveEta}
-            dark
-            driverBike
-          />
-        </TicketMap>
+      mapInScene ? null : hasDriverGps ? (
+        <TicketMap live={!locStale} liveLabel={liveLabel}>{liveMap}</TicketMap>
       ) : (
-        <TicketNoGps initial={R.trim().charAt(0).toUpperCase() || 'R'} text={en ? `${driverName ?? 'Your driver'}'s location shows up here when ${driverName ? 'they share' : 'it is shared'} it.` : 'La ubicación del repartidor aparece aquí cuando la comparte.'} />
+        <TicketNoGps initial={R.trim().charAt(0).toUpperCase() || 'R'} text={en ? `${driverName ?? 'Your driver'}'s location shows up in the picture above when ${driverName ? 'they share' : 'it is shared'} it.` : 'La ubicación del repartidor aparece en el dibujo de arriba cuando la comparte.'} />
       )
     ) : null;
     const qAhead = isPending || ['confirmed', 'preparing'].includes(o.status) ? Math.max(0, Number(o.queue_ahead) || 0) : 0;

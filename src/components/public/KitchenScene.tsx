@@ -10,7 +10,7 @@
  * .enter). Al cargar la página se ve el último cuadro del estado, quieto.
  * prefers-reduced-motion = siempre el cuadro final.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Anton, Permanent_Marker } from 'next/font/google';
 import { drawScene, type DrawInput } from './kitchenSceneDraw';
 import { PACKAGING_DEFAULT, planScene, type KitchenSceneId, type SceneItem, type TrackerPackaging } from '@/lib/kitchen-scene';
@@ -39,6 +39,8 @@ export interface KitchenSceneProps {
   houseNumber: string | null;
   /** Visita #10 (cliente que repite): todo más corto y sin confeti. Gancho listo, apagado en esta fase. */
   calm?: boolean;
+  /** Mapa en vivo (solo 'curb' con GPS): la bici arranca y el mapa ocupa este mismo cuadro (abg5). */
+  map?: ReactNode;
 }
 
 const KITCHEN_FAMILY: ReadonlySet<KitchenSceneId> = new Set<KitchenSceneId>(['wait', 'kitchen', 'plating', 'up', 'home']);
@@ -51,10 +53,34 @@ export function KitchenScene(props: KitchenSceneProps) {
   const { scene, delivery, items, restaurantName, en, calm = false } = props;
   // La escena anterior decide si hay llegada animada: primer render = cuadro final quieto.
   const [shown, setShown] = useState<{ scene: KitchenSceneId; enter: boolean; confetti: boolean }>({ scene, enter: false, confetti: false });
+  // Salida en bici (abg5 c4): park = estacionada · go = arranca hacia la derecha · map = el mapa ocupa el cuadro.
+  // Página cargada ya en camino y con GPS → el mapa directo.
+  const hasMap = scene === 'curb' && props.map != null;
+  const [ride, setRide] = useState<'park' | 'go' | 'map'>(() => (hasMap ? 'map' : 'park'));
   if (shown.scene !== scene) {
     const still = prefersReducedMotion();
     setShown({ scene, enter: !still, confetti: !still && !calm && scene === 'handed' });
+    setRide(hasMap && still ? 'map' : 'park');
   }
+  const k = calm ? 0.45 : 1;
+  const enteredAt = useRef(0);
+  useEffect(() => { enteredAt.current = Date.now(); }, [scene]);
+  useEffect(() => {
+    if (!hasMap || ride !== 'park') return;
+    // Sin movimiento (reduced motion): el mapa directo. Recién llegada a 'curb': primero la bolsa
+    // cae en la caja, se cierra la tapa y se prende el faro (~2,3 s), después arranca.
+    const still = prefersReducedMotion();
+    const wait = still || !shown.enter ? 0 : Math.max(0, enteredAt.current + 2300 * k - Date.now());
+    const t = setTimeout(() => setRide(still ? 'map' : 'go'), wait);
+    return () => clearTimeout(t);
+  }, [hasMap, ride, shown.enter, k]);
+  useEffect(() => {
+    if (ride !== 'go') return;
+    const t = setTimeout(() => setRide('map'), 1100 * k);
+    return () => clearTimeout(t);
+  }, [ride, k]);
+  // Si el GPS se pierde, la bici vuelve a verse estacionada (nunca una calle vacía).
+  const rideNow = hasMap ? ride : 'park';
 
   const name = (props.customerName ?? '').trim().split(/\s+/)[0]?.slice(0, 12) ?? '';
   const label = name.toUpperCase();
@@ -98,9 +124,8 @@ export function KitchenScene(props: KitchenSceneProps) {
           : (en ? `On the line${at(props.acceptedAt, ' since ')}` : `En la cocina${at(props.acceptedAt, ' desde las ')}`);
       case 'plating': return en ? `Boxing it up to go · ${n} ${n === 1 ? 'item' : 'items'}` : `Empacando para llevar · ${n} ${n === 1 ? 'plato' : 'platos'}`;
       case 'up': return delivery
-        ? (driver
-          ? (en ? `On the counter${at(props.readyAt, ' ')} · waiting for ${driver}` : `Listo${at(props.readyAt, ' ')} · esperando a ${driver}`)
-          : (en ? `On the counter${at(props.readyAt, ' ')} · for the driver` : `Listo${at(props.readyAt, ' ')} · para el repartidor`))
+        // Neutro: en Buccaneer "Listo" llega cuando el repartidor escanea la bolsa (ya la tiene en la mano).
+        ? (en ? `Ready${at(props.readyAt, ' ')} · heading out shortly` : `Listo${at(props.readyAt, ' ')} · sale en un momento`)
         : (en ? `Order up${at(props.readyAt, ' ')} · under the heat lamp` : `Listo${at(props.readyAt, ' ')} · bajo la lámpara`);
       case 'home': return en ? `Picked up${at(props.pickedAt, ' ')} · enjoy${name ? `, ${name}` : ''}` : `Recogido${at(props.pickedAt, ' ')} · buen provecho${name ? `, ${name}` : ''}`;
       default: return '';
@@ -125,7 +150,7 @@ export function KitchenScene(props: KitchenSceneProps) {
 
   const enter = shown.enter && shown.scene === scene;
   const kitchenFamily = KITCHEN_FAMILY.has(scene);
-  const cls = [s.view, enter ? s.enter : '', calm ? s.calm : '', anton.variable, marker.variable].filter(Boolean).join(' ');
+  const cls = [s.view, enter ? s.enter : '', rideNow !== 'park' ? s.go : '', calm ? s.calm : '', anton.variable, marker.variable].filter(Boolean).join(' ');
   return (
     // key = escena: un estado nuevo monta el dibujo de nuevo, así las animaciones de llegada arrancan desde cero.
     <div key={scene} className={cls} data-scene={scene} data-flow={delivery ? 'delivery' : 'pickup'} role="img" aria-label={aria}>
@@ -140,6 +165,8 @@ export function KitchenScene(props: KitchenSceneProps) {
           </>
         )}
       </div>
+      {/* Montado desde el principio (carga mientras la bici sale), visible al terminar la salida. */}
+      {hasMap && <div className={s.map} data-on={rideNow === 'map' ? '' : undefined}>{props.map}</div>}
     </div>
   );
 }
