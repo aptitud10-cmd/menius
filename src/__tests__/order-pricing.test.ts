@@ -3,10 +3,7 @@ import {
   computeUnitPrice,
   canonicalizeModifiers,
   computeOrderTotals,
-  resolveCommission,
-  computeApplicationFeeCents,
-  internationalCardSurchargeCents,
-  feeModelFor,
+  isFreeTierPlan,
   tipAllowedFor,
   tipOptions,
   customTipAmount,
@@ -313,64 +310,38 @@ describe('computeOrderTotals', () => {
   });
 });
 
-// ── resolveCommission ─────────────────────────────────────────────────────────
+// ── isFreeTierPlan ────────────────────────────────────────────────────────────
 
-describe('resolveCommission', () => {
+describe('isFreeTierPlan', () => {
   const now = new Date('2024-06-15T12:00:00Z');
 
-  it('commission_plan=true → 4% (400 bps), not free tier', () => {
-    const r = resolveCommission(true, null, now);
-    expect(r.commissionBps).toBe(400);
-    expect(r.isFreeTier).toBe(false);
-  });
-
   it('no subscription → free tier', () => {
-    const r = resolveCommission(false, null, now);
-    expect(r.isFreeTier).toBe(true);
-    expect(r.commissionBps).toBe(0);
+    expect(isFreeTierPlan(null, now)).toBe(true);
   });
 
-  it('active subscription → 0% commission, not free tier', () => {
-    const r = resolveCommission(false, { status: 'active' }, now);
-    expect(r.commissionBps).toBe(0);
-    expect(r.isFreeTier).toBe(false);
+  it('active subscription → not free tier', () => {
+    expect(isFreeTierPlan({ status: 'active' }, now)).toBe(false);
   });
 
-  it('past_due subscription → 0% commission, not free tier', () => {
-    const r = resolveCommission(false, { status: 'past_due' }, now);
-    expect(r.commissionBps).toBe(0);
-    expect(r.isFreeTier).toBe(false);
+  it('past_due without past_due_since (legacy) → not free tier', () => {
+    expect(isFreeTierPlan({ status: 'past_due' }, now)).toBe(false);
   });
 
-  it('valid trial → 0% commission, not free tier', () => {
-    const trialEnd = '2024-06-20T00:00:00Z'; // future
-    const r = resolveCommission(false, { status: 'trialing', trial_end: trialEnd }, now);
-    expect(r.commissionBps).toBe(0);
-    expect(r.isFreeTier).toBe(false);
+  it('past_due inside the 7-day grace → not free tier; after it → free tier', () => {
+    expect(isFreeTierPlan({ status: 'past_due', past_due_since: '2024-06-10T12:00:00Z' }, now)).toBe(false);
+    expect(isFreeTierPlan({ status: 'past_due', past_due_since: '2024-06-08T12:00:00Z' }, now)).toBe(true);
+  });
+
+  it('valid trial → not free tier', () => {
+    expect(isFreeTierPlan({ status: 'trialing', trial_end: '2024-06-20T00:00:00Z' }, now)).toBe(false);
   });
 
   it('expired trial → free tier', () => {
-    const trialEnd = '2024-06-10T00:00:00Z'; // past
-    const r = resolveCommission(false, { status: 'trialing', trial_end: trialEnd }, now);
-    expect(r.isFreeTier).toBe(true);
+    expect(isFreeTierPlan({ status: 'trialing', trial_end: '2024-06-10T00:00:00Z' }, now)).toBe(true);
   });
 
   it('cancelled subscription with no trial → free tier', () => {
-    const r = resolveCommission(false, { status: 'cancelled', trial_end: null }, now);
-    expect(r.isFreeTier).toBe(true);
-  });
-
-  it('commission_plan takes priority over subscription status', () => {
-    // Even with no subscription, commission_plan=true means 4%
-    const r = resolveCommission(true, null, now);
-    expect(r.commissionBps).toBe(400);
-    expect(r.isFreeTier).toBe(false);
-  });
-
-  it('free tier blocks online payments (integration guard)', () => {
-    const { isFreeTier } = resolveCommission(false, null, now);
-    // The route uses isFreeTier to block payment_method='online'
-    expect(isFreeTier).toBe(true);
+    expect(isFreeTierPlan({ status: 'cancelled', trial_end: null }, now)).toBe(true);
   });
 });
 
@@ -478,47 +449,10 @@ describe('customTipAmount', () => {
   });
 });
 
-// ── computeApplicationFeeCents ────────────────────────────────────────────────
+// ── Direct charges: el cobro nace en la cuenta del restaurante ────────────────
 
-describe('computeApplicationFeeCents', () => {
-  it('planes de suscripción en USD: traslada el procesamiento de Stripe (2.9% + 30¢)', () => {
-    // $30.00 → 87¢ + 30¢
-    expect(computeApplicationFeeCents(3000, 0, 'usd', 0)).toBe(117);
-    expect(computeApplicationFeeCents(3000, 0, 'USD', 0)).toBe(117);
-  });
-
-  it('planes de suscripción: el restaurante paga el Stripe de TODO, propina incluida (MENIUS en $0)', () => {
-    // $20 comida + $3 propina = $23 → Stripe le cobra a MENIUS 2.9% de 2300 + 30 = 97
-    expect(computeApplicationFeeCents(2300, 300, 'usd', 0)).toBe(97);
-    expect(computeApplicationFeeCents(2300, 300, 'usd', 0)).toBe(computeApplicationFeeCents(2300, 0, 'usd', 0));
-  });
-
-  it('commission_plan: la comisión nunca se calcula sobre la propina (NY §196-d)', () => {
-    // $50 + $5 propina → 4% de 5000 (200) + solo el 2.9% de procesamiento de la propina (15)
-    expect(computeApplicationFeeCents(5500, 500, 'usd', 400)).toBe(215);
-    expect(computeApplicationFeeCents(3000, 0, 'usd', 400)).toBe(120);
-  });
-
-  it('propina inválida (negativa, NaN) o mayor al total: no rompe la cuenta', () => {
-    expect(computeApplicationFeeCents(3000, -100, 'usd', 400)).toBe(120);
-    expect(computeApplicationFeeCents(3000, Number.NaN, 'usd', 400)).toBe(120);
-    expect(computeApplicationFeeCents(300, 500, 'usd', 400)).toBe(9);
-  });
-
-  it('otras monedas sin comisión: 0 (no hay tabla de tarifas por país)', () => {
-    expect(computeApplicationFeeCents(30000, 0, 'mxn', 0)).toBe(0);
-  });
-
-  it('nunca supera el monto cobrado', () => {
-    expect(computeApplicationFeeCents(20, 0, 'usd', 0)).toBe(20);
-  });
-
-  it('monto cero o negativo: 0', () => {
-    expect(computeApplicationFeeCents(0, 0, 'usd', 0)).toBe(0);
-    expect(computeApplicationFeeCents(-100, 0, 'usd', 400)).toBe(0);
-  });
-
-  it('las 3 rutas que cobran pasan la propina por separado (guarda de regresión)', () => {
+describe('direct charges (guarda de regresión)', () => {
+  it('las 3 rutas que cobran no mandan application fee ni transfer al restaurante', () => {
     const fs = require('node:fs') as typeof import('node:fs');
     const path = require('node:path') as typeof import('node:path');
     const routes = [
@@ -528,35 +462,24 @@ describe('computeApplicationFeeCents', () => {
     ];
     for (const r of routes) {
       const src = fs.readFileSync(path.join(process.cwd(), r), 'utf8');
-      const calls = src.match(/computeApplicationFeeCents\([^;]*;/g) ?? [];
-      expect(calls.length, `${r} debería calcular el application fee`).toBeGreaterThan(0);
-      for (const c of calls) expect(c, `${r}: tiene que pasar la propina`).toMatch(/tip/i);
+      expect(src, `${r}: sin application_fee_amount`).not.toMatch(/application_fee_amount\s*:/);
+      expect(src, `${r}: sin transfer_data`).not.toMatch(/transfer_data\s*:/);
+      expect(src, `${r}: sin on_behalf_of`).not.toMatch(/on_behalf_of\s*:/);
+      expect(src, `${r}: crea el cobro en la cuenta del restaurante`).toMatch(/stripeAccount/);
     }
   });
-});
 
-// ── internationalCardSurchargeCents ───────────────────────────────────────────
-
-describe('internationalCardSurchargeCents', () => {
-  it('tarjeta extranjera en USD con passthrough: 1.5%', () => {
-    expect(internationalCardSurchargeCents(3000, 'usd', 'MX', 'passthrough')).toBe(45);
-    expect(internationalCardSurchargeCents(3000, 'USD', 'gb', 'passthrough')).toBe(45);
-  });
-
-  it('tarjeta de EE.UU. o sin país: 0', () => {
-    expect(internationalCardSurchargeCents(3000, 'usd', 'US', 'passthrough')).toBe(0);
-    expect(internationalCardSurchargeCents(3000, 'usd', null, 'passthrough')).toBe(0);
-  });
-
-  it('commission_plan, otra moneda o pagos viejos sin fee_model: 0', () => {
-    expect(internationalCardSurchargeCents(3000, 'usd', 'MX', 'commission')).toBe(0);
-    expect(internationalCardSurchargeCents(3000, 'mxn', 'US', 'passthrough')).toBe(0);
-    expect(internationalCardSurchargeCents(3000, 'usd', 'MX', undefined)).toBe(0);
-  });
-
-  it('feeModelFor: 4% es commission, 0% es passthrough', () => {
-    expect(feeModelFor(400)).toBe('commission');
-    expect(feeModelFor(0)).toBe('passthrough');
+  it('las rutas con Checkout guardan la cuenta en el pedido ANTES de crear la sesión', () => {
+    const fs = require('node:fs') as typeof import('node:fs');
+    const path = require('node:path') as typeof import('node:path');
+    for (const r of ['src/app/api/orders/route.ts', 'src/app/api/payments/checkout/route.ts']) {
+      const src = fs.readFileSync(path.join(process.cwd(), r), 'utf8');
+      const save = src.search(/update\(\{\s*stripe_account_id:\s*connectedAccount\s*\}\)/);
+      const create = src.indexOf('checkout.sessions.create(');
+      expect(save, `${r}: guarda orders.stripe_account_id`).toBeGreaterThan(-1);
+      expect(create, `${r}: crea la sesión`).toBeGreaterThan(-1);
+      expect(save, `${r}: la cuenta se guarda antes de la sesión`).toBeLessThan(create);
+    }
   });
 });
 

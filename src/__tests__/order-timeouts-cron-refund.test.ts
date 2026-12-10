@@ -58,7 +58,7 @@ const req = () => new Request('http://localhost/api/cron/order-timeouts', { head
 function paidPending(p: Row = {}): Row {
   return {
     id: 'o1', order_number: 'ORD-1', restaurant_id: 'r1', status: 'pending', order_type: 'pickup',
-    payment_method: 'online', payment_status: 'paid', payment_intent_id: 'pi_123', scheduled_for: null,
+    payment_method: 'online', payment_status: 'paid', payment_intent_id: 'pi_123', stripe_account_id: 'acct_1', scheduled_for: null,
     created_at: ago(20), updated_at: ago(16), prepared_at: null, customer_arrived_at: null,
     customer_name: 'Ana', customer_email: 'ana@example.com', customer_phone: null, driver_tracking_token: null,
     cancellation_reason: null, ...p,
@@ -73,7 +73,7 @@ describe('cron order-timeouts: pagado y no aceptado', () => {
     mockRefundList.mockResolvedValue({ data: [] });
   });
 
-  it('cancela, reembolsa el total con reverse_transfer y avisa al cliente ya reembolsado', async () => {
+  it('cancela, reembolsa el total en la cuenta del restaurante y avisa al cliente ya reembolsado', async () => {
     orders = [paidPending()];
     let statusWhenRefunded: unknown;
     let paymentWhenNotified: unknown;
@@ -84,10 +84,12 @@ describe('cron order-timeouts: pagado y no aceptado', () => {
     const body = await res.json();
 
     expect(statusWhenRefunded).toBe('cancelled'); // primero se cancela, después se cobra la devolución
+    // Direct charge: el reembolso se emite en la cuenta Stripe guardada en el pedido.
     expect(mockRefundCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ payment_intent: 'pi_123', reverse_transfer: true, refund_application_fee: false }),
-      { idempotencyKey: `not-accepted-refund:pi_123:${new Date().toISOString().slice(0, 13)}` },
+      expect.objectContaining({ payment_intent: 'pi_123', reason: 'requested_by_customer' }),
+      { stripeAccount: 'acct_1', idempotencyKey: `not-accepted-refund:pi_123:${new Date().toISOString().slice(0, 13)}` },
     );
+    expect(mockRefundCreate.mock.calls[0][0]).not.toHaveProperty('reverse_transfer');
     expect(orders[0]).toMatchObject({ status: 'cancelled', payment_status: 'refunded', cancellation_reason: 'not_accepted' });
     expect(paymentWhenNotified).toBe('refunded'); // el email dice "reembolsado"
     expect(body.refunded).toEqual(['ORD-1']);
@@ -114,9 +116,18 @@ describe('cron order-timeouts: pagado y no aceptado', () => {
     mockRefundList.mockResolvedValue({ data: [{ id: 're_old', status: 'failed' }] });
 
     const body = await (await GET(req())).json();
+    expect(mockRefundList).toHaveBeenCalledWith({ payment_intent: 'pi_123', limit: 10 }, { stripeAccount: 'acct_1' });
     expect(mockRefundCreate).not.toHaveBeenCalled();
     expect(orders[0].payment_status).toBe('paid');
     expect(body.refundNeedsHuman).toEqual(['ORD-1']);
+  });
+
+  it('pagado sin cuenta Stripe guardada: no llama a Stripe, queda cobrado y figura como reembolso fallido', async () => {
+    orders = [paidPending({ stripe_account_id: null })];
+    const body = await (await GET(req())).json();
+    expect(mockRefundCreate).not.toHaveBeenCalled();
+    expect(orders[0]).toMatchObject({ status: 'cancelled', payment_status: 'paid' });
+    expect(body.refundFailed).toEqual(['ORD-1']);
   });
 
   it('"ya reembolsado" en Stripe cuenta como éxito', async () => {

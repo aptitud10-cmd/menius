@@ -20,12 +20,17 @@ export type AlertOrder = {
   restaurantName: string | null;
 };
 
-/** Pedido para un aviso a los admins, por id o por PaymentIntent (solo si es único). */
-export async function findOrderForAlert(by: { orderId?: string | null; paymentIntentId?: string | null }): Promise<AlertOrder | null> {
+/**
+ * Pedido para un aviso, por id o por PaymentIntent (solo si es único).
+ * Con `stripeAccount` solo vale un pedido cobrado en esa cuenta Stripe: el
+ * dueño tiene el panel completo y podría inventar un pago con datos de otro.
+ */
+export async function findOrderForAlert(by: { orderId?: string | null; paymentIntentId?: string | null; stripeAccount?: string | null }): Promise<AlertOrder | null> {
   if (!by.orderId && !by.paymentIntentId) return null;
-  const q = createAdminClient()
+  let q = createAdminClient()
     .from('orders')
     .select('id, order_number, customer_name, customer_email, customer_phone, restaurants(name)');
+  if (by.stripeAccount) q = q.eq('stripe_account_id', by.stripeAccount);
   const { data: rows } = by.orderId
     ? await q.eq('id', by.orderId).limit(2)
     : await q.eq('payment_intent_id', by.paymentIntentId as string).limit(2);
@@ -80,8 +85,8 @@ export async function emailAdmins(opts: {
 type OwnerEmail = { subject: string; title: string; intro: string; rows: [string, string][] };
 
 /**
- * Email al dueño del restaurante de un pedido (disputas: a él se le descuentan
- * la multa y el monto). Va a la dirección de avisos del restaurante o, si no
+ * Email al dueño del restaurante de un pedido (disputas, reembolsos fallidos:
+ * con direct charges pasan en su cuenta Stripe). Va a la dirección de avisos del restaurante o, si no
  * hay, al email de su cuenta; en el idioma del restaurante. Nunca lanza.
  */
 export async function emailRestaurantOwner(orderId: string, build: (en: boolean) => OwnerEmail) {

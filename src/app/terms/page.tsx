@@ -148,47 +148,42 @@ function ContentEs() {
         — los clientes del restaurante solo pueden pagar en efectivo.
       </p>
       <p>
-        Los pagos en línea se procesan mediante Stripe Connect con la cuenta de
-        Stripe del propio restaurante, y el dinero de cada pedido se deposita
-        en esa cuenta. El restaurante figura como comercio en el resumen de la
-        tarjeta del comensal. MENIUS no cobra comisión por pedido: 0% de
-        comisión de MENIUS en el plan Pro.
+        Los pagos en línea se cobran directamente en la cuenta de Stripe
+        propia del restaurante, que el restaurante abre a su nombre al
+        conectar Stripe desde MENIUS y administra desde su panel de Stripe. Al
+        conectarla, el restaurante acepta el Acuerdo de Servicios de Stripe. El
+        dinero de cada pedido se deposita en esa cuenta y el restaurante figura
+        como comercio en el resumen de la tarjeta del comensal. MENIUS no cobra
+        comisión por pedido (0% de comisión de MENIUS en el plan Pro) y no
+        recibe ni retiene dinero de esos pagos.
       </p>
       <p>
-        Las tarifas de procesamiento de Stripe (2.9% + 30¢ por pago con
+        Las tarifas de procesamiento de Stripe (hoy 2.9% + 30¢ por pago con
         tarjeta en USD, más un 1.5% adicional en tarjetas internacionales) las
-        paga el restaurante y se descuentan automáticamente de cada pago.
+        cobra Stripe directamente al restaurante, según los precios de Stripe
+        para su cuenta.
       </p>
       <p>
-        <strong>Reembolsos:</strong> los reembolsos a comensales se descuentan
-        del saldo de Stripe del restaurante. Stripe no devuelve su tarifa de
+        <strong>Reembolsos:</strong> los reembolsos a comensales salen del
+        saldo de la cuenta de Stripe del restaurante, ya sea que se hagan desde
+        MENIUS o desde el panel de Stripe. Stripe no devuelve su tarifa de
         procesamiento en los pagos reembolsados.
       </p>
       <p>
         <strong>Contracargos y disputas:</strong> en los pagos con tarjeta el
         comerciante es el restaurante, y los contracargos, disputas y reclamos
-        de fraude de esos pagos son su responsabilidad. Cuando un comensal abre
-        una disputa, Stripe cobra una tarifa de disputa (hoy USD 15 en pagos en
-        dólares) que no devuelve aunque la disputa se gane; esa tarifa se le
-        traslada al restaurante. Si la disputa se contesta y se pierde, Stripe
-        cobra una segunda tarifa (hoy USD 15) que también se traslada al
-        restaurante, además del monto disputado.
-      </p>
-      <p>
-        Para cobrar estos importes, MENIUS puede descontarlos de los pagos y
-        transferencias del restaurante, incluso revirtiendo parte de la
-        transferencia de otro pedido; el monto de una disputa perdida se
-        recupera revirtiendo la transferencia del pedido disputado. Si no se
-        pueden descontar así, siguen a cargo del restaurante y MENIUS puede
-        pedirle que los pague. MENIUS le avisa al restaurante por email cuando
-        se abre una disputa y cuando se resuelve, y puede preparar la respuesta
-        al banco con los datos del pedido.
+        de fraude de esos pagos son su responsabilidad y se gestionan en su
+        cuenta de Stripe. Stripe le cobra directamente al restaurante el monto
+        disputado y sus tarifas de disputa (hoy USD 15 en pagos en dólares).
+        MENIUS le avisa al restaurante por email cuando se abre una disputa y
+        cuando se resuelve, y puede dejar cargados en Stripe los datos del
+        pedido como evidencia para que el restaurante la revise y la envíe.
       </p>
       <p>
         Si el banco de un comensal avisa a Stripe de un posible fraude en un
         pago de USD 15 o menos, MENIUS puede reembolsar ese pago
-        automáticamente para evitar la disputa y su tarifa. Ese reembolso se
-        descuenta del restaurante como cualquier otro reembolso.
+        automáticamente desde la cuenta de Stripe del restaurante para evitar
+        la disputa y su tarifa.
       </p>
       <p>
         Si cancelas el plan Pro y regresas al plan Free, los pagos online
@@ -532,49 +527,41 @@ function ContentEn() {
         — the restaurant's customers can only pay in cash.
       </p>
       <p>
-        Online payments are processed through Stripe Connect using the
-        restaurant&apos;s own Stripe account, and the money from each order is
-        deposited into that account. The restaurant appears as the merchant on
-        the diner&apos;s card statement. MENIUS does not charge a per-order
-        commission: 0% MENIUS commission on the Pro plan.
+        Online payments are charged directly on the restaurant&apos;s own
+        Stripe account, which the restaurant opens in its own name when it
+        connects Stripe from MENIUS and manages from its Stripe dashboard. By
+        connecting it, the restaurant accepts the Stripe Services Agreement.
+        The money from each order is deposited into that account, and the
+        restaurant appears as the merchant on the diner&apos;s card statement.
+        MENIUS does not charge a per-order commission (0% MENIUS commission on
+        the Pro plan) and does not receive or hold money from those payments.
       </p>
       <p>
-        Stripe processing fees (2.9% + 30¢ per card payment in USD, plus an
-        additional 1.5% on international cards) are paid by the restaurant and
-        are automatically deducted from each payment.
+        Stripe processing fees (currently 2.9% + 30¢ per card payment in USD,
+        plus an additional 1.5% on international cards) are charged by Stripe
+        directly to the restaurant, under Stripe&apos;s pricing for its
+        account.
       </p>
       <p>
-        <strong>Refunds:</strong> refunds to diners are deducted from the
-        restaurant&apos;s Stripe balance. Stripe does not return its processing
-        fee on refunded payments.
+        <strong>Refunds:</strong> refunds to diners come out of the
+        restaurant&apos;s Stripe balance, whether they are issued from MENIUS
+        or from the Stripe dashboard. Stripe does not return its processing fee
+        on refunded payments.
       </p>
       <p>
         <strong>Chargebacks and disputes:</strong> for card payments the
         restaurant is the merchant, and chargebacks, disputes and fraud claims
-        on those payments are the restaurant&apos;s responsibility. When a
-        diner opens a dispute, Stripe charges a dispute fee (currently USD 15
-        on U.S. dollar payments) that it does not return even if the dispute is
-        won; that fee is passed on to the restaurant. If the dispute is
-        contested and lost, Stripe charges a second fee (currently USD 15) that
-        is also passed on to the restaurant, in addition to the disputed
-        amount.
-      </p>
-      <p>
-        To collect these amounts, MENIUS may deduct them from the
-        restaurant&apos;s payments and transfers, including by reversing part
-        of the transfer for another order; the amount of a lost dispute is
-        recovered by reversing the transfer for the disputed order. If they
-        cannot be deducted that way, they remain the restaurant&apos;s
-        responsibility and MENIUS may ask the restaurant to pay them. MENIUS
-        notifies the restaurant by email when a dispute is opened and when it
-        is resolved, and may prepare the response to the bank with the order
-        details.
+        on those payments are the restaurant&apos;s responsibility and are
+        handled in its Stripe account. Stripe charges the disputed amount and
+        its dispute fees (currently USD 15 on U.S. dollar payments) directly to
+        the restaurant. MENIUS notifies the restaurant by email when a dispute
+        is opened and when it is resolved, and may load the order details into
+        Stripe as evidence for the restaurant to review and submit.
       </p>
       <p>
         If a diner&apos;s bank warns Stripe of possible fraud on a payment of
-        USD 15 or less, MENIUS may refund that payment automatically to avoid
-        the dispute and its fee. That refund is deducted from the restaurant
-        like any other refund.
+        USD 15 or less, MENIUS may refund that payment automatically from the
+        restaurant&apos;s Stripe account to avoid the dispute and its fee.
       </p>
       <p>
         If you cancel the Pro plan and return to the Free plan, online payments
@@ -778,11 +765,11 @@ function getHero(locale: LandingV2Locale) {
   if (locale === "en")
     return {
       title: "Terms & Conditions",
-      date: "Last updated: November 25, 2026",
+      date: "Last updated: December 10, 2026",
     };
   return {
     title: "Términos y Condiciones",
-    date: "Última actualización: 25 de noviembre de 2026",
+    date: "Última actualización: 10 de diciembre de 2026",
   };
 }
 

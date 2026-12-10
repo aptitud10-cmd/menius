@@ -27,19 +27,13 @@ Tipos: `'free' | 'starter' | 'pro' | 'business'`
 - Aliases legacy: `basic`→`starter`, `enterprise`→`business` (`resolvePlanId()`)
 - Trial: 14 días, plan `starter` estado `trialing`
 
-Comisiones online (pagos con tarjeta):
-- free: no permite online
-- starter/pro/business activos: **0%**
-- trial: 0%
-- Wompi (Colombia): 0% MENIUS (Wompi cobra aparte)
-
-Plan Comisión 4% (INTERNO — no público desde 2026-04-29):
-- Columna `restaurants.commission_plan = true` → cobra 4% por orden online + features tier "starter"
-- Activación SOLO desde `/admin/restaurant?id=XXX` (botón "Activar plan 4%")
-- Endpoint admin: `/api/admin/toggle-commission-plan` (verifyAdmin + UUID validation)
-- Country gating: bloqueado en Colombia (Wompi no soporta application_fee)
-- Toda la lógica de cobro 4% sigue activa en `/api/orders`, `/api/payments/checkout`, `/api/payments/intent` y `/api/billing/commissions`
-- NO mostrar este plan en landing, FAQ, signup ni dashboard del cliente — uso solo para clientes especiales
+Pagos online con tarjeta (desde 2026-12-10): **direct charges** en la cuenta Stripe PROPIA del restaurante
+(`controller`: panel full, fees.payer=account, losses.payments=stripe → `RESTAURANT_ACCOUNT_CONTROLLER`).
+- MENIUS cobra 0% por pedido y no paga tarifas de Stripe/Connect ni responde por reembolsos/disputas
+- Todo cobro/reembolso/disputa va con `{ stripeAccount }`; `orders.stripe_account_id` = cuenta que cobró
+- Webhook de pagos = destino "Connected accounts": validar `event.account` == `orders.stripe_account_id`
+- free: no permite online · Wompi (Colombia): 0% MENIUS (Wompi cobra aparte)
+- Plan Comisión 4%: ELIMINADO (2026-12-10). No reintroducir.
 
 ## Órdenes
 Estados DB: `pending|confirmed|preparing|ready|delivered|cancelled`

@@ -20,9 +20,7 @@ import {
   computeUnitPrice,
   canonicalizeModifiers,
   computeOrderTotals,
-  resolveCommission,
-  computeApplicationFeeCents,
-  feeModelFor,
+  isFreeTierPlan,
   tipAllowedFor,
   utensilsRequested,
 } from "@/lib/order-pricing";
@@ -60,7 +58,6 @@ interface OrderRestaurantRow {
   tax_rate: number | null;
   tax_included: boolean | null;
   tax_label: string | null;
-  commission_plan: boolean | null;
   order_types_enabled: string[] | null;
   payment_methods_enabled: string[] | null;
 }
@@ -268,7 +265,7 @@ export async function POST(request: NextRequest) {
     const { data: restaurant, error: restaurantDbError } = await adminDb
       .from("restaurants")
       .select(
-        "id, slug, delivery_fee, delivery_radius_km, delivery_min_order, latitude, longitude, name, currency, locale, notification_email, notification_whatsapp, notifications_enabled, orders_paused_until, operating_hours, timezone, tax_rate, tax_included, tax_label, commission_plan, order_types_enabled, payment_methods_enabled",
+        "id, slug, delivery_fee, delivery_radius_km, delivery_min_order, latitude, longitude, name, currency, locale, notification_email, notification_whatsapp, notifications_enabled, orders_paused_until, operating_hours, timezone, tax_rate, tax_included, tax_label, order_types_enabled, payment_methods_enabled",
       )
       .eq("id", restaurant_id)
       .eq("is_active", true)
@@ -361,18 +358,16 @@ export async function POST(request: NextRequest) {
               .join(","),
           )
           .limit(1),
-        restaurant.commission_plan === true
-          ? Promise.resolve({ data: null, error: null })
-          : adminDb
-              .from("subscriptions")
-              .select("status, trial_end, current_period_end, plan_id, past_due_since")
-              .eq("restaurant_id", restaurant_id)
-              .maybeSingle(),
+        adminDb
+          .from("subscriptions")
+          .select("status, trial_end, current_period_end, plan_id, past_due_since")
+          .eq("restaurant_id", restaurant_id)
+          .maybeSingle(),
       ]);
       // A card order would be rejected later if the plan has no online
       // payments; if the plan can't be read, let the cash order through.
       const planAllowsOnline =
-        !subRes.error && onlinePaymentsAllowedByPlan(restaurant.commission_plan === true, subRes.data);
+        !subRes.error && onlinePaymentsAllowedByPlan(subRes.data);
       if (
         stripeRow?.stripe_onboarding_complete &&
         stripeRow?.stripe_account_id &&
@@ -510,39 +505,29 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Commission rate in basis points (bps). Applied as Stripe application_fee_amount
-    // on online payments where the restaurant uses Stripe Connect.
-    // commission_plan: 4% | all subscription plans: 0% | trial: 0% | free: no online payments
-    let commissionBps = 0;
+    // Plan gratis = sin pagos online. MENIUS no cobra comisión por pedido: el
+    // cobro con tarjeta es direct charge en la cuenta Stripe del restaurante.
     let isFreeTier = false; // hoisted so it's accessible in the Stripe Connect block below
 
     // Check subscription — enforce monthly limit for FREE-tier restaurants
     try {
-      let sub: { status: string; trial_end?: string | null } | null = null;
-      if (restaurant.commission_plan !== true) {
-        // adminDb: con la anon key RLS no deja leer subscriptions → sub
-        // llegaba siempre null y el gate de plan decidía sobre nada.
-        const { data } = await adminDb
-          .from("subscriptions")
-          .select(
-            "status, trial_end, current_period_end, plan_id, past_due_since",
-          )
-          .eq("restaurant_id", restaurant_id)
-          .maybeSingle();
-        sub = data;
-      }
-      ({ commissionBps, isFreeTier } = resolveCommission(
-        restaurant.commission_plan === true,
-        sub,
-      ));
+      // adminDb: con la anon key RLS no deja leer subscriptions → sub
+      // llegaba siempre null y el gate de plan decidía sobre nada.
+      const { data: sub } = await adminDb
+        .from("subscriptions")
+        .select(
+          "status, trial_end, current_period_end, plan_id, past_due_since",
+        )
+        .eq("restaurant_id", restaurant_id)
+        .maybeSingle();
+      isFreeTier = isFreeTierPlan(sub);
     } catch (subErr) {
       logger.warn(
         "Subscription check failed during order creation — proceeding without plan enforcement",
         { error: subErr },
       );
-      // On subscription check failure: treat as non-free (don't block), 0% commission
+      // On subscription check failure: treat as non-free (don't block)
       isFreeTier = false;
-      commissionBps = 0;
     }
 
     const productIds = parsed.data.items.map((i) => i.product_id);
@@ -1716,14 +1701,16 @@ export async function POST(request: NextRequest) {
           },
         ];
 
-        // Application fee: Stripe's processing at cost on the full charge, tip
-        // included, for subscription plans. commission_plan: 4% only on the non-tip part.
-        const applicationFeeAmount = computeApplicationFeeCents(
-          Math.round(total * 100), // currency units → cents
-          Math.round(tipAmt * 100),
-          restaurant.currency || "usd",
-          commissionBps,
-        );
+        // Direct charge: el pago nace en la cuenta Stripe del restaurante, que
+        // paga las tarifas de Stripe y responde por reembolsos y disputas.
+        // Se guarda en el pedido qué cuenta lo cobra ANTES de crear la sesión:
+        // el webhook solo acepta el pago si viene de esa cuenta, y los
+        // reembolsos se emiten ahí. Si falla, el catch de abajo deshace el pedido.
+        const { error: acctErr } = await adminDb
+          .from("orders")
+          .update({ stripe_account_id: connectedAccount })
+          .eq("id", order.id);
+        if (acctErr) throw new Error(`could not save stripe_account_id: ${acctErr.message}`);
 
         const sessionParams: import("stripe").Stripe.Checkout.SessionCreateParams =
           {
@@ -1732,8 +1719,7 @@ export async function POST(request: NextRequest) {
             // Solo tarjeta (Apple Pay / Google Pay entran acá), igual que
             // /api/payments/checkout. Sin esto Checkout usa los métodos
             // dinámicos del dashboard: uno asíncrono (ACH) puede confirmarse
-            // después de cancelado el pedido, y Klarna/Afterpay cobran más que
-            // la tarifa de tarjeta que cubre el application fee.
+            // después de cancelado el pedido.
             payment_method_types: ["card"],
             // custToken (solo lectura): el token del driver permite cambiar el estado
             // del pedido y no debe quedar en Stripe ni en el historial del cliente.
@@ -1741,21 +1727,14 @@ export async function POST(request: NextRequest) {
             cancel_url: `${appUrl}/${restaurant.slug}/orden/${order.order_number}?paid=false&t=${custToken}`,
             metadata: { order_id: order.id, order_number: order.order_number },
             payment_intent_data: {
-              transfer_data: { destination: connectedAccount },
-              // The restaurant is the merchant of record: its name on the
-              // diner's card statement, settled in its country.
-              on_behalf_of: connectedAccount,
               metadata: {
                 order_id: order.id,
                 order_number: order.order_number,
-                fee_model: feeModelFor(commissionBps),
               },
-              ...(applicationFeeAmount > 0 && {
-                  application_fee_amount: applicationFeeAmount,
-                }),
             },
           };
         const session = await stripe.checkout.sessions.create(sessionParams, {
+          stripeAccount: connectedAccount,
           idempotencyKey: `order-session:${order.id}`,
         });
         stripeUrl = session.url;

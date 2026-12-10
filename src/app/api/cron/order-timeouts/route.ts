@@ -48,6 +48,7 @@ type Row = TimeoutOrder & {
   customer_phone: string | null;
   driver_tracking_token: string | null;
   payment_intent_id: string | null;
+  stripe_account_id: string | null;
   total: number | string | null;
 };
 
@@ -58,9 +59,11 @@ type Db = ReturnType<typeof createAdminClient>;
  * PaymentIntent, y "ya reembolsado" cuenta como éxito. Devuelve true si el
  * pedido quedó marcado 'refunded'.
  */
-async function refundNotAccepted(db: Db, o: { id: string; order_number: string; payment_intent_id: string }): Promise<boolean> {
+async function refundNotAccepted(db: Db, o: { id: string; order_number: string; payment_intent_id: string; stripe_account_id: string | null }): Promise<boolean> {
   try {
-    const refund = await refundStripePayment(o.payment_intent_id, {
+    // Direct charge: el reembolso sale de la cuenta Stripe que cobró el pedido.
+    if (!o.stripe_account_id) throw new Error('paid order without stripe_account_id');
+    const refund = await refundStripePayment(o.payment_intent_id, o.stripe_account_id, {
       reason: 'requested_by_customer',
       // Clave por hora: un rechazo por saldo se reintenta de verdad cada hora.
       idempotencyKey: refundRetryKey('not-accepted-refund', o.payment_intent_id),
@@ -102,7 +105,7 @@ export async function GET(req: Request) {
 
   const { data, error } = await db
     .from('orders')
-    .select('id, order_number, restaurant_id, status, order_type, payment_method, payment_status, payment_intent_id, scheduled_for, created_at, updated_at, prepared_at, customer_arrived_at, customer_name, customer_email, customer_phone, driver_tracking_token, total')
+    .select('id, order_number, restaurant_id, status, order_type, payment_method, payment_status, payment_intent_id, stripe_account_id, scheduled_for, created_at, updated_at, prepared_at, customer_arrived_at, customer_name, customer_email, customer_phone, driver_tracking_token, total')
     .in('status', OPEN_ORDER_STATUSES)
     .order('created_at', { ascending: true })
     .limit(500);
@@ -123,7 +126,7 @@ export async function GET(req: Request) {
   // en una vuelta anterior). Ventana de 30 días: más atrás ya es caso manual.
   const { data: stuck, error: stuckErr } = await db
     .from('orders')
-    .select('id, order_number, status, payment_status, cancellation_reason, payment_intent_id')
+    .select('id, order_number, status, payment_status, cancellation_reason, payment_intent_id, stripe_account_id')
     .eq('status', 'cancelled')
     .eq('payment_status', 'paid')
     .eq('cancellation_reason', NOT_ACCEPTED_REASON)
@@ -137,7 +140,7 @@ export async function GET(req: Request) {
     // a mandarlo a la misma tarjeta falla igual y se repetía todos los días.
     // Lo resuelve una persona: refund.failed ya mandó el email a los admins.
     try {
-      if (await hasFailedRefund(o.payment_intent_id as string)) {
+      if (o.stripe_account_id && await hasFailedRefund(o.payment_intent_id as string, o.stripe_account_id)) {
         refundNeedsHuman.push(o.order_number);
         continue;
       }
@@ -145,7 +148,7 @@ export async function GET(req: Request) {
       logger.warn('refund list failed — retry skipped this round', { orderId: o.id, error: err instanceof Error ? err.message : String(err) });
       continue;
     }
-    const ok = await refundNotAccepted(db, { id: o.id, order_number: o.order_number, payment_intent_id: o.payment_intent_id as string });
+    const ok = await refundNotAccepted(db, { id: o.id, order_number: o.order_number, payment_intent_id: o.payment_intent_id as string, stripe_account_id: o.stripe_account_id ?? null });
     (ok ? refunded : refundFailed).push(o.order_number);
   }
 
@@ -182,7 +185,7 @@ export async function GET(req: Request) {
     // Reembolso antes del aviso: el email lee payment_status y dice
     // "reembolsado" o "reembolso en camino" según cómo quedó.
     if (action.kind === 'refund_not_accepted' && o.payment_intent_id) {
-      const ok = await refundNotAccepted(db, { id: o.id, order_number: o.order_number, payment_intent_id: o.payment_intent_id });
+      const ok = await refundNotAccepted(db, { id: o.id, order_number: o.order_number, payment_intent_id: o.payment_intent_id, stripe_account_id: o.stripe_account_id });
       (ok ? refunded : refundFailed).push(o.order_number);
     }
 

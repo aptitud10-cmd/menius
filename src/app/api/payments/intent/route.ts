@@ -5,7 +5,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimitAsync, getClientIP } from "@/lib/rate-limit";
 import { getStripe } from "@/lib/stripe";
 import { captureError } from "@/lib/error-reporting";
-import { computeApplicationFeeCents, feeModelFor } from "@/lib/order-pricing";
 import type { PaymentErrorCode } from "@/lib/payments/payment-errors";
 
 export async function POST(request: NextRequest) {
@@ -40,7 +39,7 @@ export async function POST(request: NextRequest) {
     const { data: order } = await adminDb
       .from("orders")
       .select(
-        "id, status, total, tip_amount, order_number, payment_intent_id, payment_status, restaurant_id, customer_token, payment_method, restaurants ( currency, stripe_account_id, stripe_onboarding_complete, commission_plan )",
+        "id, status, total, order_number, payment_intent_id, payment_status, restaurant_id, customer_token, payment_method, stripe_account_id, restaurants ( currency, stripe_account_id, stripe_onboarding_complete )",
       )
       .eq("id", order_id)
       .maybeSingle();
@@ -76,12 +75,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Idempotency: if a PaymentIntent already exists for this order, retrieve and return it
-    if (order.payment_intent_id) {
+    const rest = (order as any)?.restaurants;
+    const connectedAccount: string | null = rest?.stripe_onboarding_complete
+      ? (rest?.stripe_account_id ?? null)
+      : null;
+
+    // Idempotency: if a PaymentIntent already exists for this order, retrieve and return it.
+    // Solo si se creó en la cuenta actual del restaurante: el botón de Apple
+    // Pay se carga con esa cuenta y no puede confirmar un pago de otra.
+    const prevAccount = (order as { stripe_account_id?: string | null }).stripe_account_id ?? null;
+    if (order.payment_intent_id && connectedAccount && prevAccount === connectedAccount) {
       const stripeClient = getStripe();
       try {
         const existing = await stripeClient.paymentIntents.retrieve(
           order.payment_intent_id,
+          {},
+          { stripeAccount: connectedAccount },
         );
         // Cobrado pero el webhook todavía no marcó el pedido: confirmar de
         // nuevo ese PaymentIntent da error en Stripe.js.
@@ -97,17 +106,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const rest = (order as any)?.restaurants;
     const currency = (rest?.currency || "usd").toLowerCase();
     const amount = Math.round(Number(order.total) * 100);
 
     if (amount <= 0) {
       return NextResponse.json({ error: "Monto inválido", code: "invalid_amount" satisfies PaymentErrorCode }, { status: 400 });
     }
-
-    const connectedAccount: string | null = rest?.stripe_onboarding_complete
-      ? (rest?.stripe_account_id ?? null)
-      : null;
 
     if (!connectedAccount) {
       return NextResponse.json(
@@ -120,45 +124,34 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const commissionBps = (rest as any)?.commission_plan === true ? 400 : 0;
-    // Stripe's processing at cost on the full charge, tip included, for subscription
-    // plans. commission_plan: 4% only on the non-tip part.
-    const applicationFeeAmount = computeApplicationFeeCents(
-      amount,
-      Math.round(Number(order.tip_amount ?? 0) * 100),
-      currency,
-      commissionBps,
-    );
-
+    // Direct charge: el pago nace en la cuenta Stripe del restaurante, que paga
+    // las tarifas de Stripe y responde por reembolsos y disputas.
     const intentParams: import("stripe").Stripe.PaymentIntentCreateParams = {
       amount,
       currency,
       metadata: {
         order_id: order.id,
         order_number: order.order_number ?? "",
-        fee_model: feeModelFor(commissionBps),
       },
-      transfer_data: { destination: connectedAccount },
-      // The restaurant is the merchant of record (its name on the statement).
-      on_behalf_of: connectedAccount,
-      ...(applicationFeeAmount > 0 && {
-          application_fee_amount: applicationFeeAmount,
-        }),
     };
 
     const stripe = getStripe();
-    const paymentIntent = await stripe.paymentIntents.create(intentParams);
+    const paymentIntent = await stripe.paymentIntents.create(intentParams, {
+      stripeAccount: connectedAccount,
+    });
 
-    // Persist so retries return the same PI instead of creating duplicates.
+    // Persist so retries return the same PI instead of creating duplicates, y
+    // la cuenta que lo cobra (el webhook solo acepta el pago si viene de ahí;
+    // los reembolsos se emiten ahí).
     // Si no se guarda, un reintento crearía un segundo cobro: se cancela este
     // PaymentIntent (todavía sin confirmar) y el cliente vuelve a intentar.
     const { error: saveErr } = await adminDb
       .from("orders")
-      .update({ payment_intent_id: paymentIntent.id })
+      .update({ payment_intent_id: paymentIntent.id, stripe_account_id: connectedAccount })
       .eq("id", order_id);
     if (saveErr) {
       captureError(saveErr, { route: "/api/payments/intent", orderId: order_id, step: "save-pi" });
-      await stripe.paymentIntents.cancel(paymentIntent.id).catch(() => {});
+      await stripe.paymentIntents.cancel(paymentIntent.id, {}, { stripeAccount: connectedAccount }).catch(() => {});
       return NextResponse.json(
         { error: "Error creating payment intent", code: "payment_start_failed" satisfies PaymentErrorCode },
         { status: 500 },

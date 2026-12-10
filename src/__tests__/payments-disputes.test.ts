@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+/**
+ * Direct charges: la disputa vive en la cuenta Stripe del restaurante. MENIUS
+ * no cobra multas ni revierte transfers; precarga la evidencia en esa cuenta,
+ * le avisa al dueño (nunca a los admins) y devuelve solo los avisos de fraude
+ * chicos.
+ */
+
 const mockFindOrder = vi.fn();
 const mockEmailAdmins = vi.fn();
 const mockEmailOwner = vi.fn();
@@ -19,12 +26,27 @@ vi.mock('@/lib/payments/stripe-refund', () => ({
   isAlreadyRefundedError: (e: { code?: string }) => e?.code === 'charge_already_refunded',
 }));
 
+// Base: select encadenable (eq/order/limit/maybeSingle/await) por tabla;
+// update().eq().eq() para marcar el pedido reembolsado.
+const tableRows: Record<string, unknown> = {};
+const selectEqCalls: [string, string, unknown][] = [];
+function selectChain(table: string) {
+  const result = () => ({ data: tableRows[table] ?? (table === 'orders' ? null : []), error: null });
+  const c: Record<string, unknown> = {
+    eq: (k: string, v: unknown) => { selectEqCalls.push([table, k, v]); return c; },
+    order: () => c,
+    limit: () => Promise.resolve(result()),
+    maybeSingle: () => Promise.resolve(result()),
+    then: (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(result()).then(res, rej),
+  };
+  return c;
+}
 const mockOrderUpdateEq2 = vi.fn().mockResolvedValue({ error: null });
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
-    from: () => ({
+    from: (table: string) => ({
       update: () => ({ eq: () => ({ eq: mockOrderUpdateEq2 }) }),
-      select: () => ({ eq: () => ({ maybeSingle: vi.fn().mockResolvedValue({ data: null }) }) }),
+      select: () => selectChain(table),
     }),
   }),
 }));
@@ -32,15 +54,12 @@ vi.mock('@/lib/error-reporting', () => ({ captureError: vi.fn() }));
 
 const now = Math.floor(Date.now() / 1000);
 const day = 86_400;
+const ACCT = 'acct_rest';
 
-function fakeStripe(transfers: { id: string; amount: number; amount_reversed: number; created: number; currency?: string }[]) {
+/** Stripe simulado: sin `transfers` a propósito — con direct charges no se tocan. */
+function fakeStripe() {
   return {
-    charges: { retrieve: vi.fn().mockResolvedValue({ id: 'ch_1', transfer: 'tr_disputed', amount: 2900, currency: 'usd', refunded: false, payment_intent: 'pi_1' }) },
-    transfers: {
-      retrieve: vi.fn().mockResolvedValue({ id: 'tr_disputed', amount: 2900, amount_reversed: 0, destination: 'acct_1' }),
-      list: vi.fn().mockResolvedValue({ data: transfers.map((t) => ({ currency: 'usd', ...t })) }),
-      createReversal: vi.fn().mockResolvedValue({ id: 'trr_1' }),
-    },
+    charges: { retrieve: vi.fn().mockResolvedValue({ id: 'ch_1', amount: 2900, currency: 'usd', refunded: false, payment_intent: 'pi_1' }) },
     disputes: { update: vi.fn().mockResolvedValue({}) },
   };
 }
@@ -50,121 +69,104 @@ const dispute = (over: Record<string, unknown> = {}) => ({
   evidence_details: { due_by: now + 7 * day, submission_count: 0 }, ...over,
 });
 
-describe('multa de disputa al restaurante', () => {
-  beforeEach(() => vi.clearAllMocks());
+const orderRow = {
+  order_number: 'ORD-1', created_at: '2026-11-20T14:05:00Z', order_type: 'pickup', total: 29,
+  customer_name: 'Ana', customer_email: 'ana@example.com', customer_phone: null, delivery_address: null,
+  customer_arrived_at: null, driver_picked_up_at: null, driver_delivered_at: null, delivery_photo_url: null,
+  restaurants: { name: 'Buccaneer', slug: 'buccaneer', address: '1 Main St', timezone: 'America/New_York' },
+};
 
-  it('descuenta $15 de otro pago de hace más de 2 días, nunca del pedido disputado', async () => {
-    const { chargeDisputeFeeToRestaurant } = await import('@/lib/payments/disputes');
-    const stripe = fakeStripe([
-      { id: 'tr_disputed', amount: 2900, amount_reversed: 0, created: now - 3 * day },
-      { id: 'tr_today', amount: 4000, amount_reversed: 0, created: now - 3600 },
-      { id: 'tr_old', amount: 3000, amount_reversed: 0, created: now - 5 * day },
-    ]);
-    const res = await chargeDisputeFeeToRestaurant(stripe as never, dispute() as never, 'received');
-    expect(res).toEqual({ ok: true, transferId: 'tr_old' });
-    expect(stripe.transfers.createReversal).toHaveBeenCalledWith(
-      'tr_old',
-      { amount: 1500, metadata: { dispute_id: 'dp_1', reason: 'dispute_fee_received' } },
-      { idempotencyKey: 'dispute-fee:dp_1:received' },
-    );
-  });
+type Build = (en: boolean) => { subject: string; intro: string; rows: [string, string][] };
+const lastOwnerEmail = (en: boolean) => {
+  const call = mockEmailOwner.mock.calls.at(-1) as [string, Build];
+  return { orderId: call[0], ...call[1](en) };
+};
 
-  it('sin pagos viejos usa uno reciente; sin ninguno con saldo, avisa que hay que cobrarla a mano', async () => {
-    const { chargeDisputeFeeToRestaurant } = await import('@/lib/payments/disputes');
-    const recent = fakeStripe([{ id: 'tr_today', amount: 4000, amount_reversed: 0, created: now - 60 }]);
-    expect(await chargeDisputeFeeToRestaurant(recent as never, dispute() as never, 'received')).toEqual({ ok: true, transferId: 'tr_today' });
-
-    const none = fakeStripe([{ id: 'tr_small', amount: 2000, amount_reversed: 1000, created: now - 5 * day }]);
-    const res = await chargeDisputeFeeToRestaurant(none as never, dispute() as never, 'received');
-    expect(res.ok).toBe(false);
-    expect(none.transfers.createReversal).not.toHaveBeenCalled();
-  });
-
-  it('moneda distinta de USD: no adivina la multa', async () => {
-    const { chargeDisputeFeeToRestaurant } = await import('@/lib/payments/disputes');
-    const stripe = fakeStripe([{ id: 'tr_old', amount: 3000, amount_reversed: 0, created: now - 5 * day }]);
-    const res = await chargeDisputeFeeToRestaurant(stripe as never, dispute({ currency: 'mxn' }) as never, 'received');
-    expect(res.ok).toBe(false);
-    expect(stripe.charges.retrieve).not.toHaveBeenCalled();
-  });
-
-  it('disputa abierta: cobra la multa, precarga evidencia sin enviarla y avisa', async () => {
-    const { handleDisputeCreated } = await import('@/lib/payments/disputes');
-    mockFindOrder.mockResolvedValue({ id: 'order-1', order_number: 'ORD-1', restaurantName: 'Buccaneer' });
-    const stripe = fakeStripe([{ id: 'tr_old', amount: 3000, amount_reversed: 0, created: now - 5 * day }]);
-    await handleDisputeCreated(stripe as never, dispute() as never);
-    expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
-    expect(mockEmailAdmins).toHaveBeenCalledWith(expect.objectContaining({
-      rows: expect.arrayContaining([['Multa $15', 'cobrada al restaurante']]),
-    }));
-  });
-
-  it('perdida tras contestarla: monto del pedido + segunda multa', async () => {
-    const { handleDisputeClosed } = await import('@/lib/payments/disputes');
-    const stripe = fakeStripe([{ id: 'tr_old', amount: 3000, amount_reversed: 0, created: now - 5 * day }]);
-    await handleDisputeClosed(stripe as never, dispute({ status: 'lost', evidence_details: { submission_count: 1 } }) as never);
-    expect(stripe.transfers.createReversal).toHaveBeenCalledWith('tr_disputed', expect.objectContaining({ amount: 2900 }), { idempotencyKey: 'dispute-reversal:dp_1' });
-    expect(stripe.transfers.createReversal).toHaveBeenCalledWith('tr_old', expect.objectContaining({ amount: 1500 }), { idempotencyKey: 'dispute-fee:dp_1:countered' });
-  });
-
-  it('perdida sin contestar: solo el monto (no hubo segunda multa)', async () => {
-    const { handleDisputeClosed } = await import('@/lib/payments/disputes');
-    const stripe = fakeStripe([{ id: 'tr_old', amount: 3000, amount_reversed: 0, created: now - 5 * day }]);
-    await handleDisputeClosed(stripe as never, dispute({ status: 'lost' }) as never);
-    expect(stripe.transfers.createReversal).toHaveBeenCalledTimes(1);
-    expect(stripe.transfers.createReversal).toHaveBeenCalledWith('tr_disputed', expect.anything(), expect.anything());
-  });
-
-  it('ganada: no se toca nada (la primera multa ya se cobró al abrirse)', async () => {
-    const { handleDisputeClosed } = await import('@/lib/payments/disputes');
-    const stripe = fakeStripe([]);
-    await handleDisputeClosed(stripe as never, dispute({ status: 'won', evidence_details: { submission_count: 1 } }) as never);
-    expect(stripe.transfers.createReversal).not.toHaveBeenCalled();
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
+  selectEqCalls.length = 0;
+  for (const k of Object.keys(tableRows)) delete tableRows[k];
+  mockFindOrder.mockResolvedValue({ id: 'order-1', order_number: 'ORD-1', restaurantName: 'Buccaneer', customer_name: 'Ana' });
+  mockRefund.mockResolvedValue({ id: 're_1', status: 'succeeded' });
 });
 
-describe('aviso al dueño del restaurante', () => {
-  type Build = (en: boolean) => { subject: string; intro: string; rows: [string, string][] };
-  const lastOwnerEmail = (en: boolean) => {
-    const call = mockEmailOwner.mock.calls.at(-1) as [string, Build];
-    return { orderId: call[0], ...call[1](en) };
-  };
-  beforeEach(() => {
-    mockEmailOwner.mockReset();
-    mockFindOrder.mockResolvedValue({ id: 'order-1', order_number: 'ORD-1', restaurantName: 'Buccaneer', customer_name: 'Ana' });
-  });
-
-  it('disputa abierta: le avisa el monto, la multa y hasta cuándo mandar pruebas', async () => {
+describe('disputa abierta (charge.dispute.created)', () => {
+  it('busca el pedido solo en la cuenta del evento, precarga la evidencia ahí sin enviarla y avisa al dueño', async () => {
+    tableRows.orders = orderRow;
     const { handleDisputeCreated } = await import('@/lib/payments/disputes');
-    const stripe = fakeStripe([{ id: 'tr_old', amount: 3000, amount_reversed: 0, created: now - 5 * day }]);
-    await handleDisputeCreated(stripe as never, dispute() as never);
+    const stripe = fakeStripe();
+    await handleDisputeCreated(stripe as never, dispute() as never, ACCT);
+
+    expect(mockFindOrder).toHaveBeenCalledWith({ paymentIntentId: 'pi_1', stripeAccount: ACCT });
+    expect(stripe.disputes.update).toHaveBeenCalledWith(
+      'dp_1',
+      { evidence: expect.objectContaining({ customer_email_address: 'ana@example.com' }), submit: false },
+      { stripeAccount: ACCT },
+    );
+
     const es = lastOwnerEmail(false);
     expect(es.orderId).toBe('order-1');
     expect(es.subject).toContain('#ORD-1');
     expect(es.intro).toContain('29.00 USD');
-    expect(es.intro).toContain('ya se descontó');
+    expect(es.intro).toContain('Ya dejamos cargados los datos del pedido');
     expect(es.rows).toContainEqual(['Motivo', 'Dice que no hizo la compra']);
     expect(lastOwnerEmail(true).subject).toBe('A customer disputed a card charge — order #ORD-1');
+    expect(mockEmailAdmins).not.toHaveBeenCalled();
   });
 
-  it('perdida tras contestarla: monto + la segunda multa', async () => {
-    const { handleDisputeClosed } = await import('@/lib/payments/disputes');
-    const stripe = fakeStripe([{ id: 'tr_old', amount: 3000, amount_reversed: 0, created: now - 5 * day }]);
-    await handleDisputeClosed(stripe as never, dispute({ status: 'lost', evidence_details: { submission_count: 1 } }) as never);
-    expect(lastOwnerEmail(false).intro).toContain('Se descontaron 29.00 USD de tus pagos, más $15 por haber contestado el caso.');
+  it('si no se pudo precargar la evidencia, el aviso le pide cargarla', async () => {
+    const { handleDisputeCreated } = await import('@/lib/payments/disputes');
+    const stripe = fakeStripe();
+    await handleDisputeCreated(stripe as never, dispute() as never, ACCT);
+    expect(stripe.disputes.update).not.toHaveBeenCalled();
+    expect(lastOwnerEmail(false).intro).toContain('Carga la evidencia');
   });
 
-  it('ganada: le avisa que no se descuenta nada más', async () => {
+  it('sin pedido identificado en esa cuenta: no toca la disputa ni le escribe a nadie', async () => {
+    mockFindOrder.mockResolvedValue(null);
+    const { handleDisputeCreated } = await import('@/lib/payments/disputes');
+    const stripe = fakeStripe();
+    await handleDisputeCreated(stripe as never, dispute() as never, ACCT);
+    expect(stripe.disputes.update).not.toHaveBeenCalled();
+    expect(mockEmailOwner).not.toHaveBeenCalled();
+    expect(mockEmailAdmins).not.toHaveBeenCalled();
+  });
+});
+
+describe('disputa cerrada (charge.dispute.closed)', () => {
+  it('perdida: le avisa al dueño que Stripe descuenta el monto de su cuenta', async () => {
     const { handleDisputeClosed } = await import('@/lib/payments/disputes');
-    await handleDisputeClosed(fakeStripe([]) as never, dispute({ status: 'won' }) as never);
+    await handleDisputeClosed(fakeStripe() as never, dispute({ status: 'lost' }) as never, ACCT);
+    expect(mockFindOrder).toHaveBeenCalledWith({ paymentIntentId: 'pi_1', stripeAccount: ACCT });
+    const es = lastOwnerEmail(false);
+    expect(es.subject).toBe('Contracargo perdido — pedido #ORD-1');
+    expect(es.intro).toContain('Stripe descuenta los 29.00 USD de tu cuenta');
+    expect(mockEmailAdmins).not.toHaveBeenCalled();
+  });
+
+  it('ganada: le avisa que Stripe le devuelve el monto', async () => {
+    const { handleDisputeClosed } = await import('@/lib/payments/disputes');
+    await handleDisputeClosed(fakeStripe() as never, dispute({ status: 'won' }) as never, ACCT);
     expect(lastOwnerEmail(false).subject).toBe('Contracargo ganado — pedido #ORD-1');
   });
 
-  it('sin pedido identificado: no le escribe a nadie', async () => {
-    const { handleDisputeCreated } = await import('@/lib/payments/disputes');
+  it('otro cierre (p. ej. warning_closed) o sin pedido: no avisa', async () => {
+    const { handleDisputeClosed } = await import('@/lib/payments/disputes');
+    await handleDisputeClosed(fakeStripe() as never, dispute({ status: 'warning_closed' }) as never, ACCT);
     mockFindOrder.mockResolvedValue(null);
-    await handleDisputeCreated(fakeStripe([]) as never, dispute() as never);
+    await handleDisputeClosed(fakeStripe() as never, dispute({ status: 'lost' }) as never, ACCT);
     expect(mockEmailOwner).not.toHaveBeenCalled();
+  });
+});
+
+describe('findOrderForAlert', () => {
+  it('con stripeAccount filtra por la cuenta que cobró el pedido', async () => {
+    const actual = await vi.importActual<typeof import('@/lib/payments/admin-alerts')>('@/lib/payments/admin-alerts');
+    tableRows.orders = [{ id: 'order-1', order_number: 'ORD-1', customer_name: 'Ana', customer_email: null, customer_phone: null, restaurants: { name: 'Buccaneer' } }];
+    const found = await actual.findOrderForAlert({ paymentIntentId: 'pi_1', stripeAccount: ACCT });
+    expect(found?.id).toBe('order-1');
+    expect(selectEqCalls).toContainEqual(['orders', 'stripe_account_id', ACCT]);
+    expect(selectEqCalls).toContainEqual(['orders', 'payment_intent_id', 'pi_1']);
   });
 });
 
@@ -199,45 +201,54 @@ describe('evidencia para el banco', () => {
 });
 
 describe('aviso temprano de fraude', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockFindOrder.mockResolvedValue({ id: 'order-1', order_number: 'ORD-1', restaurantName: 'Buccaneer', customer_name: 'Ana' });
-    mockRefund.mockResolvedValue({ id: 're_1', status: 'succeeded' });
-  });
-
-  it('$15 o menos: lo devuelve solo y marca el pedido reembolsado', async () => {
+  it('$15 o menos: lo devuelve solo en la cuenta del restaurante, marca el pedido y avisa al dueño', async () => {
     const { handleEarlyFraudWarning } = await import('@/lib/payments/disputes');
-    const stripe = fakeStripe([]);
+    const stripe = fakeStripe();
     stripe.charges.retrieve.mockResolvedValue({ id: 'ch_1', amount: 1200, currency: 'usd', refunded: false, payment_intent: 'pi_1' });
-    await handleEarlyFraudWarning(stripe as never, { id: 'issfr_1', actionable: true, charge: 'ch_1', fraud_type: 'made_with_stolen_card' });
-    expect(mockRefund).toHaveBeenCalledWith('pi_1', expect.objectContaining({ reason: 'fraudulent', idempotencyKey: 'efw-refund:issfr_1' }));
+    await handleEarlyFraudWarning(stripe as never, { id: 'issfr_1', actionable: true, charge: 'ch_1', fraud_type: 'made_with_stolen_card' }, ACCT);
+    expect(stripe.charges.retrieve).toHaveBeenCalledWith('ch_1', {}, { stripeAccount: ACCT });
+    expect(mockFindOrder).toHaveBeenCalledWith({ paymentIntentId: 'pi_1', stripeAccount: ACCT });
+    expect(mockRefund).toHaveBeenCalledWith('pi_1', ACCT, expect.objectContaining({ reason: 'fraudulent', idempotencyKey: 'efw-refund:issfr_1' }));
     expect(mockOrderUpdateEq2).toHaveBeenCalledWith('payment_status', 'paid');
-    expect(mockEmailAdmins).toHaveBeenCalledTimes(1);
-    // El dueño se entera: el reembolso sale de sus pagos.
+    expect(mockEmailAdmins).not.toHaveBeenCalled();
     expect(mockEmailOwner).toHaveBeenCalledTimes(1);
     const mail = mockEmailOwner.mock.calls[0][1](false);
     expect(mail.subject).toContain('Cobro devuelto por posible fraude');
     expect(mail.intro).toContain('12.00 USD');
   });
 
-  it('más de $15: no devuelve, avisa para decidir', async () => {
+  it('$15 o menos pero sin pedido nuestro en esa cuenta: no devuelve ni avisa', async () => {
+    mockFindOrder.mockResolvedValue(null);
     const { handleEarlyFraudWarning } = await import('@/lib/payments/disputes');
-    const stripe = fakeStripe([]);
-    await handleEarlyFraudWarning(stripe as never, { id: 'issfr_2', actionable: true, charge: 'ch_1' });
+    const stripe = fakeStripe();
+    stripe.charges.retrieve.mockResolvedValue({ id: 'ch_1', amount: 1200, currency: 'usd', refunded: false, payment_intent: 'pi_1' });
+    await handleEarlyFraudWarning(stripe as never, { id: 'issfr_4', actionable: true, charge: 'ch_1' }, ACCT);
     expect(mockRefund).not.toHaveBeenCalled();
-    expect(mockEmailAdmins).toHaveBeenCalledWith(expect.objectContaining({ intro: expect.stringContaining('No se devolvió solo') }));
+    expect(mockOrderUpdateEq2).not.toHaveBeenCalled();
+    expect(mockEmailOwner).not.toHaveBeenCalled();
+  });
+
+  it('más de $15 (o en otra moneda): no devuelve, avisa al dueño para decidir', async () => {
+    const { handleEarlyFraudWarning } = await import('@/lib/payments/disputes');
+    await handleEarlyFraudWarning(fakeStripe() as never, { id: 'issfr_2', actionable: true, charge: 'ch_1' }, ACCT);
+    const mxn = fakeStripe();
+    mxn.charges.retrieve.mockResolvedValue({ id: 'ch_1', amount: 1000, currency: 'mxn', refunded: false, payment_intent: 'pi_1' });
+    await handleEarlyFraudWarning(mxn as never, { id: 'issfr_5', actionable: true, charge: 'ch_1' }, ACCT);
+    expect(mockRefund).not.toHaveBeenCalled();
+    expect(mockEmailAdmins).not.toHaveBeenCalled();
+    expect(mockEmailOwner).toHaveBeenCalledTimes(2);
     const mail = mockEmailOwner.mock.calls[0][1](true);
     expect(mail.subject).toContain('Possible fraud');
     expect(mail.intro).toContain('refunding it now from Orders');
   });
 
-  it('no accionable (ya tiene disputa o está devuelto): no hace nada más que avisar', async () => {
+  it('no accionable (ya tiene disputa o está devuelto): no hace nada', async () => {
     const { handleEarlyFraudWarning } = await import('@/lib/payments/disputes');
-    const stripe = fakeStripe([]);
+    const stripe = fakeStripe();
     stripe.charges.retrieve.mockResolvedValue({ id: 'ch_1', amount: 1000, currency: 'usd', refunded: false, payment_intent: 'pi_1' });
-    await handleEarlyFraudWarning(stripe as never, { id: 'issfr_3', actionable: false, charge: 'ch_1' });
+    await handleEarlyFraudWarning(stripe as never, { id: 'issfr_3', actionable: false, charge: 'ch_1' }, ACCT);
     expect(mockRefund).not.toHaveBeenCalled();
-    expect(mockEmailAdmins).toHaveBeenCalledTimes(1);
+    expect(mockEmailAdmins).not.toHaveBeenCalled();
     expect(mockEmailOwner).not.toHaveBeenCalled();
   });
 });

@@ -5,7 +5,9 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { NextResponse } from 'next/server';
 import { getStripe } from '@/lib/stripe';
 import { getTenant } from '@/lib/auth/get-tenant';
-import { isConnectAccountReady, summarizeConnectAccount } from '@/lib/payments/connect-account';
+import { isConnectAccountReady, isDirectChargeAccount, summarizeConnectAccount } from '@/lib/payments/connect-account';
+import { registerWalletDomain } from '@/lib/payments/wallet-domain';
+import { captureError } from '@/lib/error-reporting';
 
 export async function GET() {
   try {
@@ -35,13 +37,25 @@ export async function GET() {
     const readyToProcessPayments =
       account.capabilities?.card_payments === 'active';
 
-    const isComplete = isConnectAccountReady(account);
+    // Una cuenta Express del modelo viejo no cobra directo: el dueño la
+    // reemplaza tocando "Conectar" otra vez (/api/connect/onboard).
+    const directCharge = isDirectChargeAccount(account);
+    const isComplete = directCharge && isConnectAccountReady(account);
 
     if (isComplete && !restaurant.stripe_onboarding_complete) {
       await createAdminClient()
         .from('restaurants')
         .update({ stripe_onboarding_complete: true })
         .eq('id', restaurant.id);
+    }
+
+    // Apple Pay / Google Pay: dominio registrado en la cuenta del restaurante.
+    // Cada vez que se abre Configuración (si ya está, no hace nada): así se
+    // recupera solo si el webhook falló.
+    if (isComplete) {
+      await registerWalletDomain(account.id).catch((e: unknown) => {
+        captureError(e, { route: '/api/connect/status', step: 'wallet_domain', accountId: account.id });
+      });
     }
 
     if (!isComplete && restaurant.stripe_onboarding_complete) {
@@ -51,13 +65,16 @@ export async function GET() {
         .eq('id', restaurant.id);
     }
 
+    const summary = summarizeConnectAccount(account);
+    if (!directCharge && summary.state === 'active') summary.state = 'incomplete';
+
     return NextResponse.json({
       connected: true,
       onboarding_complete: isComplete,
       ready_to_process_payments: readyToProcessPayments,
       account_id: restaurant.stripe_account_id,
       // state: not_connected | incomplete | in_review | rejected | active
-      ...summarizeConnectAccount(account),
+      ...summary,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Error';

@@ -11,6 +11,9 @@ interface WalletButtonProps {
   /** ISO country of the restaurant's Stripe account (US, MX, …). Apple Pay
    *  requires the correct country or the sheet won't appear / will be rejected. */
   country: string;
+  /** Cuenta Stripe del restaurante (acct_…): el pago es un direct charge en
+   *  esa cuenta, así que Stripe.js se carga con ella. */
+  stripeAccount: string;
   label: string;
   onSuccess: (orderId: string, orderNumber: string) => void;
   onError: (msg: string) => void;
@@ -33,14 +36,28 @@ function paymentFailedText(locale: string): string {
     : 'El pago no se completó. Inténtalo de nuevo o usa otra tarjeta.';
 }
 
-const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
-  ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
-  : null;
+// Un Stripe.js por cuenta de restaurante (direct charges): el PaymentIntent
+// vive en esa cuenta y Apple Pay solo aparece si el dominio está registrado
+// en ella (registerWalletDomain).
+const stripeByAccount = new Map<string, Promise<Stripe | null>>();
+function stripeFor(account: string): Promise<Stripe | null> | null {
+  const pk = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+  if (!pk || !account) return null;
+  let p = stripeByAccount.get(account);
+  if (!p) {
+    p = loadStripe(pk, { stripeAccount: account });
+    // Suppress unhandled rejection when Stripe fails to load (e.g. CSP, 503)
+    p.catch(() => {});
+    stripeByAccount.set(account, p);
+  }
+  return p;
+}
 
 export function WalletButton({
   amount,
   currency,
   country,
+  stripeAccount,
   label,
   onSuccess,
   onError,
@@ -67,6 +84,7 @@ export function WalletButton({
   }, [paying]);
 
   useEffect(() => {
+    const stripePromise = stripeFor(stripeAccount);
     if (!stripePromise) return;
     let cancelled = false;
 
@@ -173,11 +191,6 @@ export function WalletButton({
 
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Suppress unhandled rejection when Stripe fails to load (e.g. CSP, 503)
-  useEffect(() => {
-    if (stripePromise) stripePromise.catch(() => {});
   }, []);
 
   useEffect(() => {

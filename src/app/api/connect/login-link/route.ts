@@ -2,14 +2,17 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
-import { getStripe } from '@/lib/stripe';
 import { getTenant } from '@/lib/auth/get-tenant';
 import { createClient } from '@/lib/supabase/server';
 import { captureError } from '@/lib/error-reporting';
 
 /**
- * One-time link to the owner's Stripe Express dashboard (payouts, bank account,
- * pending requests from Stripe). Owner only; tablets never get it.
+ * Link al panel de Stripe del dueño (pagos, banco, reembolsos, disputas).
+ * Owner only; tablets never get it.
+ *
+ * Direct charges: la cuenta es del restaurante, con el panel completo de
+ * Stripe, y el dueño entra con su propio usuario en dashboard.stripe.com. Los
+ * login links de un solo uso existen solo para cuentas Express (modelo viejo).
  */
 export async function POST(request: NextRequest) {
   try {
@@ -41,10 +44,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'NOT_CONNECTED' }, { status: 400 });
     }
 
-    const link = await getStripe().accounts.createLoginLink(restaurant.stripe_account_id);
-    return NextResponse.json({ url: link.url });
+    return NextResponse.json({ url: 'https://dashboard.stripe.com/' });
   } catch (err: unknown) {
-    // Stripe refuses the link while the account has not finished onboarding.
     captureError(err, { route: '/api/connect/login-link' });
     return NextResponse.json({ error: 'LOGIN_LINK_FAILED' }, { status: 502 });
   }

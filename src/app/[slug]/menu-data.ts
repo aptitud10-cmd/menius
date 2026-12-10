@@ -259,10 +259,7 @@ async function fetchMenuDataFromDB(slug: string): Promise<MenuData | null> {
     // Same plan rule /api/orders uses to reject card payments (403). If the
     // subscription read failed, do not hide cards (the server also fails open).
     const onlinePaymentsAllowed = subResult.ok
-      ? onlinePaymentsAllowedByPlan(
-          (restaurant as { commission_plan?: boolean | null }).commission_plan === true,
-          subData,
-        )
+      ? onlinePaymentsAllowedByPlan(subData)
       : true;
 
     const DAILY_FREE_LIMIT = 3;
@@ -436,7 +433,9 @@ async function fetchMenuDataFromDB(slug: string): Promise<MenuData | null> {
       stripe_account_id: stripeAccountId,
       ...rest
     } = restaurant as Record<string, unknown>;
-    // The checkout only checks that a Stripe account exists — never send the id.
+    // Direct charges: Apple Pay / Google Pay cargan Stripe.js con la cuenta del
+    // restaurante, así que el id (acct_…, público en Stripe: no da acceso a
+    // nada sin la clave secreta) viaja al checkout.
     // Pro can hide the "Powered by MENIUS" footer (Settings). Paid tiers only:
     // onlinePaymentsAllowed is false exactly on the free tier, so a lapsed
     // subscription brings the footer back without touching the saved choice.
@@ -448,7 +447,7 @@ async function fetchMenuDataFromDB(slug: string): Promise<MenuData | null> {
       (overrides as Record<string, unknown>).hide_menius_branding === true;
     const publicRestaurant = {
       ...rest,
-      stripe_account_id: stripeAccountId ? 'connected' : null,
+      stripe_account_id: (stripeAccountId as string | null) ?? null,
       online_payments_allowed: onlinePaymentsAllowed,
       hide_menius_branding: hideMeniusBranding,
     };

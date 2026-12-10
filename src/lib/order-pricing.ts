@@ -219,10 +219,6 @@ export function computeOrderTotals(input: OrderTotalsInput): OrderTotals {
   return { subtotal, tipAmt, deliveryFeeAmt, totalDiscountAmt, taxAmt, total };
 }
 
-export type CommissionPlanResult =
-  | { allowed: true; commissionBps: number; isFreeTier: false }
-  | { allowed: false; commissionBps: 0; isFreeTier: true };
-
 export interface SubscriptionSnapshot {
   status: string;
   trial_end?: string | null;
@@ -234,42 +230,30 @@ export interface SubscriptionSnapshot {
 /** Debe coincidir con PAST_DUE_GRACE_DAYS en src/lib/auth/check-plan.ts */
 const PAST_DUE_GRACE_DAYS = 7;
 
-export function resolveCommission(
-  commissionPlan: boolean,
+/**
+ * ¿El restaurante está en el plan gratis (sin pagos online)? Pago vigente =
+ * suscripción activa, prueba vigente o past_due dentro de los días de gracia.
+ */
+export function isFreeTierPlan(
   sub: SubscriptionSnapshot | null,
   now: Date = new Date(),
-): { commissionBps: number; isFreeTier: boolean } {
-  if (commissionPlan) return { commissionBps: 400, isFreeTier: false };
-
-  if (!sub) return { commissionBps: 0, isFreeTier: true };
+): boolean {
+  if (!sub) return true;
 
   const { status } = sub;
-  const trialStillValid = sub.trial_end && new Date(sub.trial_end) > now;
-
-  if (status === "active") return { commissionBps: 0, isFreeTier: false };
+  if (status === "active") return false;
 
   if (status === "past_due") {
     // Sin timestamp legacy: no cortar al cliente del que no tenemos datos de grace.
-    if (!sub.past_due_since) return { commissionBps: 0, isFreeTier: false };
+    if (!sub.past_due_since) return false;
     const graceEnd =
       new Date(sub.past_due_since).getTime() + PAST_DUE_GRACE_DAYS * 86400_000;
-    // Dentro del grace period: plan pago vigente. Vencido: degradar a free tier.
-    if (now.getTime() < graceEnd)
-      return { commissionBps: 0, isFreeTier: false };
-    return { commissionBps: 0, isFreeTier: true };
+    return now.getTime() >= graceEnd;
   }
 
-  if (trialStillValid) return { commissionBps: 0, isFreeTier: false };
-
-  return { commissionBps: 0, isFreeTier: true };
+  const trialStillValid = !!sub.trial_end && new Date(sub.trial_end) > now;
+  return !trialStillValid;
 }
-
-/**
- * Tarifa estándar de Stripe para tarjetas en EE.UU. (2.9% + 30¢).
- * Con destination charges Stripe le cobra esta tarifa a la PLATAFORMA, no al
- * restaurante; por eso se traslada vía application_fee.
- */
-export const STRIPE_US_CARD_FEE = { bps: 290, fixedCents: 30 } as const;
 
 /**
  * Cubiertos, servilletas y salsas: solo si el cliente los pidió EXPLÍCITAMENTE.
@@ -279,69 +263,4 @@ export const STRIPE_US_CARD_FEE = { bps: 290, fixedCents: 30 } as const;
  */
 export function utensilsRequested(value: unknown): boolean {
   return value === true;
-}
-
-/**
- * Application fee de un pago online, en centavos.
- * `totalCents` es TODO lo cobrado (propina incluida); `tipCents` la parte que es propina.
- * - Planes de suscripción en USD: el restaurante paga el procesamiento de Stripe
- *   completo, al costo, propina incluida (2.9% + 30¢ sobre el total). MENIUS no
- *   gana ni pierde. NY permite trasladar el costo proporcional de tarjeta de la
- *   propina (12 NYCRR 146-2.20).
- * - commission_plan (commissionBps > 0): la comisión se calcula SOLO sobre lo que
- *   no es propina (Labor Law §196-d: nadie puede quedarse parte de la propina);
- *   sobre la propina se traslada solo el % de procesamiento, al costo.
- * - otras monedas: 0 — la tarifa varía por país y no hay tabla todavía.
- */
-export function computeApplicationFeeCents(
-  totalCents: number,
-  tipCents: number,
-  currency: string,
-  commissionBps: number,
-): number {
-  if (totalCents <= 0) return 0;
-  const tip = Number.isFinite(tipCents) && tipCents > 0 ? Math.min(tipCents, totalCents) : 0;
-  let fee = 0;
-  if (commissionBps > 0) {
-    fee =
-      Math.round(((totalCents - tip) * commissionBps) / 10000) +
-      Math.round((tip * STRIPE_US_CARD_FEE.bps) / 10000);
-  } else if (currency.toLowerCase() === "usd") {
-    fee =
-      Math.round((totalCents * STRIPE_US_CARD_FEE.bps) / 10000) +
-      STRIPE_US_CARD_FEE.fixedCents;
-  }
-  return Math.min(fee, totalCents);
-}
-
-/**
- * Recargo de Stripe para tarjetas internacionales en EE.UU. (+1.5%, stripe.com/pricing).
- * No se conoce el país de la tarjeta al crear el pago, así que no puede ir en el
- * application_fee: se cobra después, revirtiendo esa parte del transfer.
- */
-export const STRIPE_INTL_CARD_SURCHARGE_BPS = 150;
-
-/** Modelo de fee guardado en la metadata del PaymentIntent. */
-export type FeeModel = "passthrough" | "commission";
-
-/**
- * Centavos a recuperar del restaurante por una tarjeta internacional.
- * Solo aplica al modelo passthrough en USD; el 4% de commission_plan ya cubre
- * el procesamiento por acuerdo.
- */
-export function internationalCardSurchargeCents(
-  amountCents: number,
-  currency: string,
-  cardCountry: string | null | undefined,
-  feeModel: string | null | undefined,
-): number {
-  if (feeModel !== "passthrough") return 0;
-  if (currency.toLowerCase() !== "usd") return 0;
-  if (!cardCountry || cardCountry.toUpperCase() === "US") return 0;
-  if (amountCents <= 0) return 0;
-  return Math.round((amountCents * STRIPE_INTL_CARD_SURCHARGE_BPS) / 10000);
-}
-
-export function feeModelFor(commissionBps: number): FeeModel {
-  return commissionBps > 0 ? "commission" : "passthrough";
 }

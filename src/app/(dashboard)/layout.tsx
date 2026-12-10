@@ -66,7 +66,7 @@ export default async function DashboardLayout({
       .eq("restaurant_id", restaurantId)
       .maybeSingle(),
     // El plan del menú lateral sale de la misma fuente que los gates del
-    // backend (commission_plan, gracia de past_due, trial vigente): así el
+    // backend (gracia de past_due, trial vigente): así el
     // dueño no ve candados que el servidor no aplica, ni al revés.
     // `subscription` se sigue leyendo aparte solo para TrialBanner.
     getEffectivePlanId(restaurantId),

@@ -71,23 +71,13 @@ export async function getEffectivePlanLimits(
  * Resolves the effective plan ID for a restaurant.
  *
  * Priority:
- *  1. commission_plan = true  → 'starter' (pay-per-order model, no subscription needed)
- *  2. Active subscription → subscription.plan_id
- *  3. past_due within grace period → subscription.plan_id; after grace → 'free'
- *  4. Valid trial → plan_id (usually 'starter')
- *  5. Otherwise → 'free'
+ *  1. Active subscription → subscription.plan_id
+ *  2. past_due within grace period → subscription.plan_id; after grace → 'free'
+ *  3. Valid trial → plan_id (usually 'starter')
+ *  4. Otherwise → 'free'
  */
 export async function getEffectivePlanId(restaurantId: string): Promise<string> {
   const supabase = await createClient();
-
-  // Commission-plan restaurants get starter-level access without a subscription.
-  const { data: rest } = await supabase
-    .from('restaurants')
-    .select('commission_plan')
-    .eq('id', restaurantId)
-    .maybeSingle();
-
-  if ((rest as any)?.commission_plan === true) return 'starter';
 
   const { data: sub } = await supabase
     .from('subscriptions')

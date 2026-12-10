@@ -37,9 +37,24 @@ vi.mock('@/lib/rate-limit', () => ({
 const mockCaptureError = vi.fn();
 vi.mock('@/lib/error-reporting', () => ({ captureError: (...a: unknown[]) => mockCaptureError(...a) }));
 
+/** Controller de una cuenta propia del restaurante (direct charges). */
+const DIRECT_CONTROLLER = {
+  fees: { payer: 'account' },
+  losses: { payments: 'stripe' },
+  requirement_collection: 'stripe',
+  stripe_dashboard: { type: 'full' },
+};
+/** Controller de una Express del modelo viejo (destination charges). */
+const EXPRESS_CONTROLLER = {
+  fees: { payer: 'application' },
+  losses: { payments: 'application' },
+  requirement_collection: 'stripe',
+  stripe_dashboard: { type: 'express' },
+};
+
 const restaurant = {
   id: 'r1', name: 'Buccaneer', stripe_account_id: null as string | null, country_code: 'US',
-  currency: 'USD', commission_plan: false, locale: 'en',
+  currency: 'USD', locale: 'en',
 };
 
 function post() {
@@ -106,6 +121,7 @@ describe('POST /api/connect/onboard — owner-facing errors', () => {
 
   it('happy path still returns the onboarding url', async () => {
     mockMaybeSingle.mockResolvedValue({ data: { ...restaurant, stripe_account_id: 'acct_1' }, error: null });
+    mockRetrieve.mockResolvedValue({ id: 'acct_1', country: 'US', details_submitted: true, controller: DIRECT_CONTROLLER });
     mockLinkCreate.mockResolvedValue({ url: 'https://connect.stripe.com/setup/x' });
     const { POST } = await import('@/app/api/connect/onboard/route');
     const res = await POST(post() as never);
@@ -115,7 +131,7 @@ describe('POST /api/connect/onboard — owner-facing errors', () => {
 
   it('B1: cuenta sin terminar en otro país → se borra y se crea en el país de la tienda', async () => {
     mockMaybeSingle.mockResolvedValue({ data: { ...restaurant, stripe_account_id: 'acct_mx' }, error: null });
-    mockRetrieve.mockResolvedValue({ id: 'acct_mx', country: 'MX', details_submitted: false });
+    mockRetrieve.mockResolvedValue({ id: 'acct_mx', country: 'MX', details_submitted: false, controller: DIRECT_CONTROLLER });
     mockDel.mockResolvedValue({ deleted: true });
     mockAccountCreate.mockResolvedValue({ id: 'acct_us' });
     mockLinkCreate.mockResolvedValue({ url: 'https://connect.stripe.com/x' });
@@ -129,7 +145,7 @@ describe('POST /api/connect/onboard — owner-facing errors', () => {
 
   it('B1: con el alta terminada, la cuenta existente no se toca', async () => {
     mockMaybeSingle.mockResolvedValue({ data: { ...restaurant, stripe_account_id: 'acct_mx' }, error: null });
-    mockRetrieve.mockResolvedValue({ id: 'acct_mx', country: 'MX', details_submitted: true });
+    mockRetrieve.mockResolvedValue({ id: 'acct_mx', country: 'MX', details_submitted: true, controller: DIRECT_CONTROLLER });
     mockLinkCreate.mockResolvedValue({ url: 'https://connect.stripe.com/x' });
     const { POST } = await import('@/app/api/connect/onboard/route');
     const res = await POST(post() as never);
@@ -137,5 +153,48 @@ describe('POST /api/connect/onboard — owner-facing errors', () => {
     expect(mockDel).not.toHaveBeenCalled();
     expect(mockAccountCreate).not.toHaveBeenCalled();
     expect(mockLinkCreate.mock.calls[0][0].account).toBe('acct_mx');
+  });
+
+  it('cuenta nueva: propia del restaurante (controller de direct charges), solo card_payments', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: restaurant, error: null });
+    mockAccountCreate.mockResolvedValue({ id: 'acct_new' });
+    mockLinkCreate.mockResolvedValue({ url: 'https://connect.stripe.com/x' });
+    const { POST } = await import('@/app/api/connect/onboard/route');
+    const res = await POST(post() as never);
+    expect(res.status).toBe(200);
+    const params = mockAccountCreate.mock.calls[0][0];
+    expect(params.controller).toEqual(DIRECT_CONTROLLER);
+    expect(params.type).toBeUndefined();
+    expect(params.capabilities).toEqual({ card_payments: { requested: true } });
+    expect(params.country).toBe('US');
+    expect(mockUpdateEq).toHaveBeenCalledWith('id', 'r1');
+    expect(mockLinkCreate.mock.calls[0][0].account).toBe('acct_new');
+  });
+
+  it('Express del modelo viejo con el alta terminada: se reemplaza por una nueva, sin borrarla', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: { ...restaurant, stripe_account_id: 'acct_express' }, error: null });
+    mockRetrieve.mockResolvedValue({ id: 'acct_express', country: 'US', details_submitted: true, controller: EXPRESS_CONTROLLER });
+    mockAccountCreate.mockResolvedValue({ id: 'acct_direct' });
+    mockLinkCreate.mockResolvedValue({ url: 'https://connect.stripe.com/x' });
+    const { POST } = await import('@/app/api/connect/onboard/route');
+    const res = await POST(post() as never);
+    expect(res.status).toBe(200);
+    expect(mockDel).not.toHaveBeenCalled();
+    expect(mockAccountCreate).toHaveBeenCalledTimes(1);
+    expect(mockAccountCreate.mock.calls[0][0].controller).toEqual(DIRECT_CONTROLLER);
+    expect(mockLinkCreate.mock.calls[0][0].account).toBe('acct_direct');
+  });
+
+  it('Express del modelo viejo sin terminar: se borra y se crea una nueva', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: { ...restaurant, stripe_account_id: 'acct_express' }, error: null });
+    mockRetrieve.mockResolvedValue({ id: 'acct_express', country: 'US', details_submitted: false, controller: EXPRESS_CONTROLLER });
+    mockDel.mockResolvedValue({ deleted: true });
+    mockAccountCreate.mockResolvedValue({ id: 'acct_direct' });
+    mockLinkCreate.mockResolvedValue({ url: 'https://connect.stripe.com/x' });
+    const { POST } = await import('@/app/api/connect/onboard/route');
+    const res = await POST(post() as never);
+    expect(res.status).toBe(200);
+    expect(mockDel).toHaveBeenCalledWith('acct_express');
+    expect(mockLinkCreate.mock.calls[0][0].account).toBe('acct_direct');
   });
 });

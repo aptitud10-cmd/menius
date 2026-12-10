@@ -2,11 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const mockMaybeSingle = vi.fn();
 const mockUpdateEq = vi.fn();
+const mockUpdate = vi.fn((_patch: unknown) => ({ eq: mockUpdateEq }));
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: mockMaybeSingle }) }),
-      update: () => ({ eq: mockUpdateEq }),
+      update: (patch: unknown) => mockUpdate(patch),
     }),
   }),
 }));
@@ -32,8 +33,8 @@ const ORDER_ID = '11111111-2222-3333-4444-555555555555';
 const baseOrder = {
   id: ORDER_ID, status: 'pending', total: 29, tip_amount: 0, order_number: 'BUC-0001',
   payment_intent_id: null as string | null, payment_status: 'pending', restaurant_id: 'r1',
-  customer_token: 'tok-cliente', payment_method: 'wallet',
-  restaurants: { currency: 'usd', stripe_account_id: 'acct_1', stripe_onboarding_complete: true, commission_plan: false },
+  customer_token: 'tok-cliente', payment_method: 'wallet', stripe_account_id: null as string | null,
+  restaurants: { currency: 'usd', stripe_account_id: 'acct_1', stripe_onboarding_complete: true },
 };
 
 function post(t: string | null = 'tok-cliente') {
@@ -80,12 +81,36 @@ describe('POST /api/payments/intent', () => {
   });
 
   it('PaymentIntent ya cobrado pero el webhook no llegó: alreadyPaid, sin clientSecret', async () => {
-    mockMaybeSingle.mockResolvedValue({ data: { ...baseOrder, payment_intent_id: 'pi_1' }, error: null });
+    mockMaybeSingle.mockResolvedValue({ data: { ...baseOrder, payment_intent_id: 'pi_1', stripe_account_id: 'acct_1' }, error: null });
     mockPIRetrieve.mockResolvedValue({ id: 'pi_1', status: 'succeeded', client_secret: 'secret_1' });
     const { POST } = await import('@/app/api/payments/intent/route');
     const res = await POST(post() as never);
     expect(await res.json()).toEqual({ alreadyPaid: true });
+    expect(mockPIRetrieve).toHaveBeenCalledWith('pi_1', {}, { stripeAccount: 'acct_1' });
     expect(mockPICreate).not.toHaveBeenCalled();
+  });
+
+  it('PaymentIntent pendiente de la misma cuenta: devuelve el mismo clientSecret', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: { ...baseOrder, payment_intent_id: 'pi_1', stripe_account_id: 'acct_1' }, error: null });
+    mockPIRetrieve.mockResolvedValue({ id: 'pi_1', status: 'requires_payment_method', client_secret: 'secret_1' });
+    const { POST } = await import('@/app/api/payments/intent/route');
+    const res = await POST(post() as never);
+    expect(await res.json()).toEqual({ clientSecret: 'secret_1' });
+    expect(mockPICreate).not.toHaveBeenCalled();
+  });
+
+  it('PaymentIntent de otra cuenta (o del modelo viejo, sin cuenta): no lo reusa, crea uno nuevo en la cuenta actual', async () => {
+    const { POST } = await import('@/app/api/payments/intent/route');
+    for (const prev of ['acct_old', null]) {
+      vi.clearAllMocks();
+      mockUpdateEq.mockResolvedValue({ error: null });
+      mockMaybeSingle.mockResolvedValue({ data: { ...baseOrder, payment_intent_id: 'pi_old', stripe_account_id: prev }, error: null });
+      mockPICreate.mockResolvedValue({ id: 'pi_new', client_secret: 'secret_new' });
+      const res = await POST(post() as never);
+      expect(await res.json()).toEqual({ clientSecret: 'secret_new' });
+      expect(mockPIRetrieve).not.toHaveBeenCalled();
+      expect(mockPICreate.mock.calls[0][1]).toEqual({ stripeAccount: 'acct_1' });
+    }
   });
 
   it('no se pudo guardar el PaymentIntent: lo cancela y responde 500 (evita un segundo cobro)', async () => {
@@ -96,7 +121,7 @@ describe('POST /api/payments/intent', () => {
     const res = await POST(post() as never);
     expect(res.status).toBe(500);
     expect((await res.json()).code).toBe('payment_start_failed');
-    expect(mockPICancel).toHaveBeenCalledWith('pi_new');
+    expect(mockPICancel).toHaveBeenCalledWith('pi_new', {}, { stripeAccount: 'acct_1' });
     expect(mockCaptureError).toHaveBeenCalled();
   });
 
@@ -108,6 +133,22 @@ describe('POST /api/payments/intent', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ clientSecret: 'secret_new' });
     expect(mockPICancel).not.toHaveBeenCalled();
+  });
+
+  it('direct charge: crea el PaymentIntent EN la cuenta del restaurante, sin transfer ni application fee, y guarda la cuenta', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: baseOrder, error: null });
+    mockPICreate.mockResolvedValue({ id: 'pi_new', client_secret: 'secret_new' });
+    const { POST } = await import('@/app/api/payments/intent/route');
+    await POST(post() as never);
+    const [params, opts] = mockPICreate.mock.calls[0];
+    expect(opts).toEqual({ stripeAccount: 'acct_1' });
+    expect(params).toEqual({
+      amount: 2900,
+      currency: 'usd',
+      metadata: { order_id: ORDER_ID, order_number: 'BUC-0001' },
+    });
+    expect(mockUpdate).toHaveBeenCalledWith({ payment_intent_id: 'pi_new', stripe_account_id: 'acct_1' });
+    expect(mockUpdateEq).toHaveBeenCalledWith('id', ORDER_ID);
   });
 
   it('stable codes: cancelled order, bad amount, restaurant without Stripe', async () => {

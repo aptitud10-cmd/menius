@@ -7,15 +7,41 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getStripe, getPaymentsWebhookSecret } from '@/lib/stripe';
 import { captureError } from '@/lib/error-reporting';
 import { sendPaymentConfirmedNotifications } from '@/lib/notifications/order-notifications';
-import { internationalCardSurchargeCents } from '@/lib/order-pricing';
 import { refundStripePayment, isAlreadyRefundedError, isStripePaymentIntent, refundRetryKey, hasFailedRefund } from '@/lib/payments/stripe-refund';
 import { NOT_ACCEPTED_REASON } from '@/lib/orders/order-timeouts';
-import { idOf, formatCents, findOrderForAlert, emailAdmins } from '@/lib/payments/admin-alerts';
+import { idOf, formatCents, findOrderForAlert, emailRestaurantOwner } from '@/lib/payments/admin-alerts';
 import { handleDisputeCreated, handleDisputeClosed, handleEarlyFraudWarning, type DisputeLike } from '@/lib/payments/disputes';
 
 const logger = createLogger('payments-webhook');
 
-async function updateOrderPayment(orderId: string, status: 'paid' | 'failed', paymentIntent?: string) {
+/*
+ * Direct charges (2026-12-10): cada pago nace en la cuenta Stripe del
+ * restaurante. Este endpoint es un destino "Connected accounts" en Stripe y
+ * cada evento trae `event.account`. El dueño tiene el panel completo de Stripe
+ * y podría crear un pago con metadata de otro pedido: por eso un evento solo
+ * toca un pedido cuyo orders.stripe_account_id es la cuenta del evento.
+ */
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** ¿El pedido se cobra en esta cuenta Stripe? Lanza si la DB falla (Stripe reintenta). */
+async function orderChargedIn(orderId: string, stripeAccount: string): Promise<boolean> {
+  if (!UUID_RE.test(orderId)) return false;
+  const { data, error } = await createAdminClient()
+    .from('orders')
+    .select('stripe_account_id')
+    .eq('id', orderId)
+    .maybeSingle();
+  if (error) throw new Error(`order ${orderId} lookup failed: ${error.message}`);
+  const ok = !!data && data.stripe_account_id === stripeAccount;
+  if (!ok) {
+    logger.warn('Payment event for an order not charged in this account — ignored', { orderId, stripeAccount });
+    captureError(new Error('Stripe event account does not match the order'), { orderId, stripeAccount });
+  }
+  return ok;
+}
+
+async function updateOrderPayment(orderId: string, status: 'paid' | 'failed', stripeAccount: string, paymentIntent?: string) {
   const adminDb = createAdminClient();
   let q = adminDb
     .from('orders')
@@ -44,7 +70,7 @@ async function updateOrderPayment(orderId: string, status: 'paid' | 'failed', pa
 
   if (!data) {
     logger.info('Order already in target payment status, skipping notifications', { orderId, status });
-    if (status === 'paid' && paymentIntent) await refundIfDuplicatePayment(orderId, paymentIntent);
+    if (status === 'paid' && paymentIntent) await refundIfDuplicatePayment(orderId, paymentIntent, stripeAccount);
     return;
   }
 
@@ -53,7 +79,7 @@ async function updateOrderPayment(orderId: string, status: 'paid' | 'failed', pa
   // y la plata vuelve sola.
   if (status === 'paid' && data.status === 'cancelled') {
     if (paymentIntent && data.cancellation_reason !== NOT_ACCEPTED_REASON) {
-      await refundPaymentForCancelledOrder(orderId, paymentIntent);
+      await refundPaymentForCancelledOrder(orderId, paymentIntent, stripeAccount);
     }
     return;
   }
@@ -72,7 +98,7 @@ async function updateOrderPayment(orderId: string, status: 'paid' | 'failed', pa
  * completo y solo. Mismo PaymentIntent = el mismo pago avisado por dos eventos
  * (session.completed + payment_intent.succeeded) → no se toca.
  */
-async function refundIfDuplicatePayment(orderId: string, paymentIntentId: string) {
+async function refundIfDuplicatePayment(orderId: string, paymentIntentId: string, stripeAccount: string) {
   const { data: ord } = await createAdminClient()
     .from('orders')
     .select('payment_status, payment_intent_id, status, cancellation_reason')
@@ -87,14 +113,14 @@ async function refundIfDuplicatePayment(orderId: string, paymentIntentId: string
     && kept.payment_status === 'paid'
     && kept.cancellation_reason !== NOT_ACCEPTED_REASON
   ) {
-    await refundPaymentForCancelledOrder(orderId, paymentIntentId);
+    await refundPaymentForCancelledOrder(orderId, paymentIntentId, stripeAccount);
     return;
   }
   // 'refunded' también: el pedido ya se canceló y devolvió (Fase C), así que un
   // segundo cobro con otro PaymentIntent no tiene pedido que lo respalde.
   if (!kept || !['paid', 'refunded'].includes(kept.payment_status ?? '') || !kept.payment_intent_id || kept.payment_intent_id === paymentIntentId) return;
   try {
-    const refund = await refundStripePayment(paymentIntentId, {
+    const refund = await refundStripePayment(paymentIntentId, stripeAccount, {
       reason: 'duplicate',
       idempotencyKey: refundRetryKey('dup-refund', paymentIntentId),
       metadata: { order_id: orderId, kept_payment_intent: kept.payment_intent_id },
@@ -117,16 +143,16 @@ async function refundIfDuplicatePayment(orderId: string, paymentIntentId: string
  * Si Stripe rechaza, se relanza → 500 → Stripe reintenta el evento y se vuelve
  * a intentar (refundIfDuplicatePayment detecta el caso en el reintento).
  */
-async function refundPaymentForCancelledOrder(orderId: string, paymentIntentId: string) {
+async function refundPaymentForCancelledOrder(orderId: string, paymentIntentId: string, stripeAccount: string) {
   if (!isStripePaymentIntent(paymentIntentId)) return;
   // El banco ya rechazó un reembolso de este pago: reintentar a la misma
   // tarjeta falla igual. Lo resuelve una persona (refund.failed avisó).
-  if (await hasFailedRefund(paymentIntentId)) {
+  if (await hasFailedRefund(paymentIntentId, stripeAccount)) {
     logger.warn('Cancelled order still charged — refund already failed once, needs a human', { orderId, paymentIntentId });
     return;
   }
   try {
-    await refundStripePayment(paymentIntentId, {
+    await refundStripePayment(paymentIntentId, stripeAccount, {
       reason: 'requested_by_customer',
       idempotencyKey: refundRetryKey('cancelled-order-refund', paymentIntentId),
       metadata: { order_id: orderId, reason: 'paid_after_cancel' },
@@ -143,57 +169,6 @@ async function refundPaymentForCancelledOrder(orderId: string, paymentIntentId: 
 
   logger.warn('Payment for a cancelled order refunded automatically', { orderId, paymentIntentId });
   captureError(new Error('Payment arrived for a cancelled order — refunded automatically'), { orderId, paymentIntentId });
-}
-
-/**
- * Tarjetas internacionales: Stripe cobra +1.5% a la plataforma y el país de la
- * tarjeta recién se conoce después del pago, así que no pudo ir en el
- * application_fee. Se recupera revirtiendo esa parte del transfer al restaurante.
- * Idempotente por charge: checkout.session.completed y payment_intent.succeeded
- * pueden llegar los dos para el mismo pago.
- */
-async function recoverInternationalCardSurcharge(
-  stripe: ReturnType<typeof getStripe>,
-  paymentIntentId: string,
-) {
-  const pi = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge'] });
-  const charge = pi.latest_charge;
-  if (!charge || typeof charge === 'string') return;
-
-  const surcharge = internationalCardSurchargeCents(
-    charge.amount,
-    charge.currency,
-    charge.payment_method_details?.card?.country,
-    pi.metadata?.fee_model,
-  );
-  if (surcharge <= 0) return;
-
-  const transferId = idOf(charge.transfer as string | { id: string } | null);
-  if (!transferId) {
-    logger.warn('International card without transfer — surcharge not recovered', { chargeId: charge.id });
-    return;
-  }
-
-  // Si el pago ya se devolvió (pedido cancelado, Fase C) el transfer está
-  // revertido entero: pedir más de lo que queda da error → 500 → Stripe
-  // reintentaría el evento durante días.
-  const transfer = await stripe.transfers.retrieve(transferId);
-  const amount = Math.min(surcharge, transfer.amount - transfer.amount_reversed);
-  if (amount <= 0) {
-    logger.info('International card surcharge skipped — transfer already reversed', { chargeId: charge.id, transferId });
-    return;
-  }
-
-  await stripe.transfers.createReversal(
-    transferId,
-    { amount, metadata: { charge_id: charge.id, reason: 'international_card_surcharge' } },
-    { idempotencyKey: `intl-card-fee:${charge.id}` },
-  );
-  logger.info('International card surcharge recovered from restaurant', {
-    chargeId: charge.id,
-    country: charge.payment_method_details?.card?.country,
-    surcharge: amount,
-  });
 }
 
 export async function POST(request: NextRequest) {
@@ -231,12 +206,19 @@ export async function POST(request: NextRequest) {
     }
 
     const session = event.data.object as any;
-    const orderId = session.metadata?.order_id;
+    const orderId: string | undefined = session.metadata?.order_id;
+    // Sin cuenta conectada no es un pago de un restaurante (los de la
+    // suscripción de MENIUS van a /api/billing/webhook): no hay nada que hacer.
+    const account = event.account;
+    if (!account) {
+      logger.info('Payments event without a connected account — ignored', { type: event.type, eventId: event.id });
+      return NextResponse.json({ received: true });
+    }
 
     try {
       switch (event.type) {
         case 'checkout.session.completed': {
-          if (orderId && session.payment_status === 'paid') {
+          if (orderId && session.payment_status === 'paid' && await orderChargedIn(orderId, account)) {
             // El monto cobrado tiene que cubrir el total del pedido. Si no, no se
             // marca pagado (el Counter lo mostraría como cobrado) y se avisa.
             const { data: ord } = await createAdminClient()
@@ -250,33 +232,30 @@ export async function POST(request: NextRequest) {
               captureError(new Error('Stripe checkout amount below order total'), { orderId, amountTotal: session.amount_total, expectedCents });
               break;
             }
-            await updateOrderPayment(orderId, 'paid', session.payment_intent ?? '');
-            if (session.payment_intent) {
-              await recoverInternationalCardSurcharge(stripe, idOf(session.payment_intent) as string);
-            }
+            await updateOrderPayment(orderId, 'paid', account, idOf(session.payment_intent) ?? '');
           }
           break;
         }
 
         case 'checkout.session.async_payment_succeeded': {
-          if (orderId) {
-            await updateOrderPayment(orderId, 'paid', session.payment_intent ?? '');
+          if (orderId && await orderChargedIn(orderId, account)) {
+            await updateOrderPayment(orderId, 'paid', account, idOf(session.payment_intent) ?? '');
             logger.info('Async payment succeeded (OXXO/SPEI)', { orderId });
           }
           break;
         }
 
         case 'checkout.session.async_payment_failed': {
-          if (orderId) {
-            await updateOrderPayment(orderId, 'failed');
+          if (orderId && await orderChargedIn(orderId, account)) {
+            await updateOrderPayment(orderId, 'failed', account);
             logger.warn('Async payment failed (OXXO/SPEI)', { orderId });
           }
           break;
         }
 
         case 'checkout.session.expired': {
-          if (orderId) {
-            await updateOrderPayment(orderId, 'failed');
+          if (orderId && await orderChargedIn(orderId, account)) {
+            await updateOrderPayment(orderId, 'failed', account);
             // El cliente abandonó el pago: el pedido nunca se mostró en cocina
             // (isAwaitingOnlinePayment) y ya no se puede pagar con esta sesión.
             // Se cancela para que no quede 'pending' colgado para siempre.
@@ -293,7 +272,7 @@ export async function POST(request: NextRequest) {
         }
 
         case 'payment_intent.succeeded': {
-          if (orderId) {
+          if (orderId && await orderChargedIn(orderId, account)) {
             // Misma guarda de monto que checkout.session.completed (W2).
             const { data: ord } = await createAdminClient()
               .from('orders')
@@ -306,83 +285,94 @@ export async function POST(request: NextRequest) {
               captureError(new Error('Stripe PaymentIntent amount below order total'), { orderId, amountReceived: session.amount_received, expectedCents });
               break;
             }
-            await updateOrderPayment(orderId, 'paid', session.id ?? '');
-            logger.info('PaymentIntent succeeded (Apple Pay / Google Pay)', { orderId });
-            await recoverInternationalCardSurcharge(stripe, session.id);
+            await updateOrderPayment(orderId, 'paid', account, session.id ?? '');
+            logger.info('PaymentIntent succeeded', { orderId });
           }
           break;
         }
 
         case 'payment_intent.payment_failed': {
-          if (orderId) {
-            await updateOrderPayment(orderId, 'failed', session.id ?? '');
+          if (orderId && await orderChargedIn(orderId, account)) {
+            await updateOrderPayment(orderId, 'failed', account, session.id ?? '');
             logger.warn('PaymentIntent failed', { orderId });
           }
+          break;
+        }
+
+        case 'charge.refunded': {
+          // El dueño devolvió el pago desde su panel de Stripe (o lo hicimos
+          // nosotros: entonces el pedido ya figura 'refunded' y no cambia nada).
+          // Solo reembolsos totales: uno parcial no cambia el estado del pedido.
+          const charge = event.data.object as unknown as { id: string; refunded?: boolean; payment_intent?: string | { id: string } | null };
+          const chargePi = idOf(charge.payment_intent);
+          if (!charge.refunded || !chargePi) {
+            logger.info('Partial or unlinked refund — order unchanged', { chargeId: charge.id, account });
+            break;
+          }
+          const { error: refErr } = await adminDb
+            .from('orders')
+            .update({ payment_status: 'refunded', updated_at: new Date().toISOString() })
+            .eq('payment_intent_id', chargePi)
+            .eq('stripe_account_id', account)
+            .eq('payment_status', 'paid');
+          if (refErr) throw new Error(`charge.refunded: order update failed: ${refErr.message}`);
           break;
         }
 
         case 'refund.failed': {
           // Un reembolso aceptado por Stripe que después falla (cuenta del
           // cliente cerrada, etc.): el pedido figuraba 'refunded' y el cliente
-          // sigue cobrado. Vuelve a 'paid' (es la verdad) y se avisa por email:
-          // el cron y el webhook ven el reembolso fallido en Stripe y no lo
-          // reintentan, porque a la misma tarjeta fallaría igual.
+          // sigue cobrado. Vuelve a 'paid' (es la verdad) y se avisa al dueño:
+          // la plata volvió a su cuenta de Stripe y él tiene que devolverla por
+          // otro medio. No se reintenta solo: a la misma tarjeta fallaría igual.
           const refund = event.data.object as unknown as { id: string; amount?: number; currency?: string; payment_intent?: string | { id: string } | null; metadata?: Record<string, string> | null; failure_reason?: string | null };
-          let refundOrderId = refund.metadata?.order_id ?? null;
           const refundPi = idOf(refund.payment_intent);
-          // Reembolsos sin metadata (los viejos, o hechos a mano desde el
-          // dashboard de Stripe): se busca el pedido por su PaymentIntent.
-          if (!refundOrderId && refundPi) {
-            const { data: byPi } = await adminDb.from('orders').select('id').eq('payment_intent_id', refundPi).limit(2);
-            if (byPi?.length === 1) refundOrderId = byPi[0].id as string;
-          }
-          if (refundOrderId) {
+          const failedOrder = await findOrderForAlert(
+            refund.metadata?.order_id
+              ? { orderId: refund.metadata.order_id, stripeAccount: account }
+              : { paymentIntentId: refundPi, stripeAccount: account },
+          );
+          if (failedOrder) {
             await adminDb
               .from('orders')
               .update({ payment_status: 'paid', updated_at: new Date().toISOString() })
-              .eq('id', refundOrderId)
+              .eq('id', failedOrder.id)
               .eq('payment_status', 'refunded');
           }
-          logger.error('Stripe refund failed after being accepted', { refundId: refund.id, orderId: refundOrderId, reason: refund.failure_reason ?? null });
-          captureError(new Error('Stripe refund failed'), { refundId: refund.id, orderId: refundOrderId, paymentIntent: refundPi, reason: refund.failure_reason ?? null });
-          // Nadie lo reintenta solo (a la misma tarjeta fallaría igual): una
-          // persona tiene que devolver la plata por otro medio.
-          const failedOrder = await findOrderForAlert({ orderId: refundOrderId, paymentIntentId: refundPi });
-          const failedAmount = formatCents(refund.amount ?? 0, refund.currency);
-          await emailAdmins({
-            subject: `⚠️ Reembolso fallido: ${failedOrder?.order_number ?? refund.id} — ${failedAmount}`,
-            title: 'Un reembolso falló: el cliente sigue cobrado',
-            intro: 'El banco del cliente rechazó la devolución (tarjeta cerrada, perdida, etc.) y Stripe devolvió el monto al saldo de MENIUS. No se reintenta solo: hay que devolverle la plata al cliente por otro medio y avisarle.',
-            rows: [
-              ['Restaurante', failedOrder?.restaurantName ?? 'no encontrado'],
-              ['Pedido', failedOrder?.order_number ?? 'no encontrado'],
-              ['Monto', failedAmount],
-              ['Motivo', refund.failure_reason ?? '—'],
-              ['Cliente', failedOrder?.customer_name ?? '—'],
-              ['Email', failedOrder?.customer_email ?? '—'],
-              ['Teléfono', failedOrder?.customer_phone ?? '—'],
-              ['Reembolso', refund.id],
-            ],
-            link: { href: `https://dashboard.stripe.com/payments/${encodeURIComponent(refundPi ?? '')}`, label: 'Abrir el pago en Stripe' },
-          });
+          logger.warn('Stripe refund failed after being accepted', { refundId: refund.id, account, orderId: failedOrder?.id ?? null, reason: refund.failure_reason ?? null });
+          if (failedOrder) {
+            const n = failedOrder.order_number;
+            const failedAmount = formatCents(refund.amount ?? 0, refund.currency);
+            await emailRestaurantOwner(failedOrder.id, (en) => ({
+              subject: en ? `A refund failed — order #${n}` : `Un reembolso falló — pedido #${n}`,
+              title: en ? 'A refund failed: the customer still has the charge' : 'Un reembolso falló: el cliente sigue cobrado',
+              intro: en
+                ? `The customer's bank rejected the ${failedAmount} refund for order #${n} (closed or lost card, etc.). Stripe put the money back in your Stripe account. Return it to the customer another way (cash, transfer) and let them know.`
+                : `El banco del cliente rechazó la devolución de ${failedAmount} del pedido #${n} (tarjeta cerrada, perdida, etc.). Stripe devolvió la plata a tu cuenta de Stripe. Devuélvesela al cliente por otro medio (efectivo, transferencia) y avísale.`,
+              rows: [
+                [en ? 'Order' : 'Pedido', `#${n}`],
+                [en ? 'Customer' : 'Cliente', failedOrder.customer_name ?? '—'],
+                [en ? 'Phone' : 'Teléfono', failedOrder.customer_phone ?? '—'],
+                [en ? 'Amount' : 'Monto', failedAmount],
+              ],
+            }));
+          }
           break;
         }
 
         case 'charge.dispute.created': {
-          // Multa al restaurante + evidencia precargada + email (nunca lanza).
-          await handleDisputeCreated(stripe, event.data.object as unknown as DisputeLike);
+          // Evidencia precargada en la cuenta del restaurante + aviso al dueño.
+          await handleDisputeCreated(stripe, event.data.object as unknown as DisputeLike, account);
           break;
         }
 
         case 'charge.dispute.closed': {
-          // Perdida: monto y segunda multa al restaurante. Lanza si Stripe
-          // falla al revertir el monto → 500 y Stripe reintenta.
-          await handleDisputeClosed(stripe, event.data.object as unknown as DisputeLike);
+          await handleDisputeClosed(stripe, event.data.object as unknown as DisputeLike, account);
           break;
         }
 
         case 'radar.early_fraud_warning.created': {
-          await handleEarlyFraudWarning(stripe, event.data.object as unknown as Parameters<typeof handleEarlyFraudWarning>[1]);
+          await handleEarlyFraudWarning(stripe, event.data.object as unknown as Parameters<typeof handleEarlyFraudWarning>[1], account);
           break;
         }
 

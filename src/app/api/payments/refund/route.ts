@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenant } from '@/lib/auth/get-tenant';
-import { getStripe } from '@/lib/stripe';
+import { refundStripePayment } from '@/lib/payments/stripe-refund';
 import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
 import { broadcastOrderUpdate } from '@/lib/realtime/broadcast-order';
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
     // Fetch order — verify it belongs to this tenant's restaurant
     const { data: order, error: orderErr } = await adminDb
       .from('orders')
-      .select('id, order_number, total, payment_status, payment_intent_id, status, promo_code, restaurant_id, customer_name, customer_email, customer_phone, order_type, delivery_address, driver_tracking_token')
+      .select('id, order_number, total, payment_status, payment_intent_id, stripe_account_id, status, promo_code, restaurant_id, customer_name, customer_email, customer_phone, order_type, delivery_address, driver_tracking_token')
       .eq('id', order_id)
       .eq('restaurant_id', tenant.restaurantId)
       .maybeSingle();
@@ -82,32 +82,23 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Sin chequear stripe_onboarding_complete: el cobro vive en la plataforma
-    // (destination charge) y siempre se puede devolver. Antes, si Stripe le
-    // pedía un dato al restaurante y la bandera se apagaba, el dueño no podía
-    // cancelar ni devolver un pedido ya cobrado. Si la cuenta conectada no
-    // tiene saldo para revertir el transfer, Stripe lo rechaza abajo (502).
-    const stripe = getStripe();
+    // Direct charge: el cobro vive en la cuenta Stripe del restaurante (la que
+    // quedó guardada en el pedido) y el reembolso sale de ahí. Sin chequear
+    // stripe_onboarding_complete: un pedido ya cobrado siempre se puede devolver.
+    const stripeAccount = (order as { stripe_account_id?: string | null }).stripe_account_id;
+    if (!stripeAccount) {
+      logger.error('Paid Stripe order without stripe_account_id', { orderId: order.id });
+      return NextResponse.json({ error: 'No se encontró la cuenta de Stripe de este pago. Devuélvelo desde tu panel de Stripe.', code: 'stripe_failed' satisfies RefundErrorCode }, { status: 502 });
+    }
 
-    // Destination charges are created on the platform account (transfer_data.destination).
-    // Refunds must also be issued from the platform — no stripeAccount header.
-    // Stripe does NOT reverse the transfer by default: without reverse_transfer the
-    // restaurant keeps the funds and the platform balance covers the refund.
-    // refund_application_fee stays false: Stripe doesn't return its processing fee
-    // on refunds, and the application fee is what covers it.
-    let refund: Awaited<ReturnType<typeof stripe.refunds.create>>;
+    let refund: Awaited<ReturnType<typeof refundStripePayment>>;
     try {
-      refund = await stripe.refunds.create({
-        payment_intent: order.payment_intent_id,
+      refund = await refundStripePayment(order.payment_intent_id, stripeAccount, {
         reason: refundReason as 'duplicate' | 'fraudulent' | 'requested_by_customer',
-        reverse_transfer: true,
-        refund_application_fee: false,
         // El webhook refund.failed ubica el pedido por esto para reabrir el cobro.
         metadata: { order_id: order.id },
       });
     } catch (stripeErr: unknown) {
-      // With reverse_transfer, Stripe returns an error (instead of a pending refund)
-      // when the connected account's balance can't cover the reversal.
       logger.error('Stripe refund rejected', {
         orderId: order.id,
         error: stripeErr instanceof Error ? stripeErr.message : String(stripeErr),

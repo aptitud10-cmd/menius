@@ -28,23 +28,40 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 // ── Stripe mock ───────────────────────────────────────────────────────────────
+// Direct charges: el webhook ya no toca transfers ni lee cargos/PaymentIntents
+// (el recargo internacional y las reversiones se eliminaron).
 const mockConstructEvent = vi.fn();
-const mockChargeRetrieve = vi.fn();
-const mockTransferRetrieve = vi.fn();
-const mockCreateReversal = vi.fn();
-const mockPIRetrieve = vi.fn();
 const mockRefundCreate = vi.fn();
 const mockRefundList = vi.fn();
 vi.mock('@/lib/stripe', () => ({
   getStripe: () => ({
     webhooks: { constructEvent: mockConstructEvent },
-    charges: { retrieve: mockChargeRetrieve },
-    paymentIntents: { retrieve: mockPIRetrieve },
     refunds: { create: mockRefundCreate, list: mockRefundList },
-    transfers: { retrieve: mockTransferRetrieve, createReversal: mockCreateReversal },
   }),
   getPaymentsWebhookSecret: () => 'whsec_test',
 }));
+
+// ── Disputas / avisos de fraude: su lógica se prueba en payments-disputes ─────
+const { mockDisputeCreated, mockDisputeClosed, mockEarlyFraud } = vi.hoisted(() => ({
+  mockDisputeCreated: vi.fn(),
+  mockDisputeClosed: vi.fn(),
+  mockEarlyFraud: vi.fn(),
+}));
+vi.mock('@/lib/payments/disputes', () => ({
+  handleDisputeCreated: mockDisputeCreated,
+  handleDisputeClosed: mockDisputeClosed,
+  handleEarlyFraudWarning: mockEarlyFraud,
+}));
+
+// ── Avisos: findOrderForAlert real (pasa por la base simulada); emails espiados ─
+const { mockEmailOwner, mockEmailAdmins } = vi.hoisted(() => ({
+  mockEmailOwner: vi.fn(),
+  mockEmailAdmins: vi.fn(),
+}));
+vi.mock('@/lib/payments/admin-alerts', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/payments/admin-alerts')>('@/lib/payments/admin-alerts');
+  return { ...actual, emailRestaurantOwner: mockEmailOwner, emailAdmins: mockEmailAdmins };
+});
 
 // ── Notifications mock (fire-and-forget — don't let it throw) ─────────────────
 const { mockPaymentConfirmed, mockSendEmail } = vi.hoisted(() => ({
@@ -67,8 +84,9 @@ vi.mock('@/lib/crypto/secrets', () => ({
   encryptSecret: (plain: string) => `enc:${plain}`,
 }));
 
+const { mockCaptureError } = vi.hoisted(() => ({ mockCaptureError: vi.fn() }));
 vi.mock('@/lib/error-reporting', () => ({
-  captureError: vi.fn(),
+  captureError: mockCaptureError,
 }));
 
 // ── MercadoPago SDK mock ──────────────────────────────────────────────────────
@@ -110,21 +128,28 @@ function wompiChecksum(body: Record<string, unknown>, secret: string): string {
 
 
 // ─────────────────────────────────────────────────────────────────────────────
-// STRIPE WEBHOOK
+// STRIPE WEBHOOK (direct charges: cada evento viene de la cuenta del restaurante)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function paidIntent(cardCountry: string, feeModel = 'passthrough') {
-  return {
-    id: 'pi_1',
-    metadata: { order_id: 'order-1', fee_model: feeModel },
-    latest_charge: {
-      id: 'ch_1', amount: 3000, currency: 'usd', transfer: 'tr_1',
-      payment_method_details: { card: { country: cardCountry } },
-    },
-  };
+/** Cuenta Stripe del restaurante: la del evento y la guardada en el pedido. */
+const ACCT = 'acct_rest';
+const ORDER_1 = '11111111-1111-4111-8111-111111111111';
+
+// orderChargedIn(): select('stripe_account_id').eq('id', …).maybeSingle().
+// Va por un mock aparte para no mezclarse con la cola de mockMaybeSingle.
+const mockAccountLookup = vi.fn();
+const mockAccountLookupEq = vi.fn((_col: string, _val: unknown) => ({ maybeSingle: mockAccountLookup }));
+
+/** Evento de Stripe de la cuenta conectada del restaurante. */
+function stripeEvent(id: string, type: string, object: unknown, account: string | null = ACCT) {
+  return { id, type, ...(account ? { account } : {}), data: { object } };
 }
 
+const stripeReq = () => makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
+
 describe('POST /api/payments/webhook (Stripe)', () => {
+  const defaultEq = () => ({ eq: mockEq, maybeSingle: mockMaybeSingle, select: mockSelect, neq: mockNeq, order: mockOrder, limit: mockLimit });
+
   beforeEach(() => {
     vi.clearAllMocks();
     // Resetear la queue de Once para evitar que Onces no consumidos contaminen tests siguientes
@@ -137,15 +162,18 @@ describe('POST /api/payments/webhook (Stripe)', () => {
     mockPaymentConfirmed.mockResolvedValue(undefined);
     mockSendEmail.mockResolvedValue(true);
     mockDeleteEq.mockResolvedValue({ error: null });
-    process.env.ADMIN_EMAIL = 'a@x.com, b@x.com';
     mockRefundList.mockResolvedValue({ data: [] });
-    mockPIRetrieve.mockResolvedValue(paidIntent('US'));
+    mockEmailOwner.mockResolvedValue(undefined);
+    // Por defecto el pedido se cobra en la cuenta del evento.
+    mockAccountLookup.mockResolvedValue({ data: { stripe_account_id: ACCT }, error: null });
     mockUpdate.mockReturnValue({ eq: mockEq });
-    mockEq.mockReturnValue({ eq: mockEq, maybeSingle: mockMaybeSingle, select: mockSelect, neq: mockNeq, order: mockOrder, limit: mockLimit });
+    mockEq.mockImplementation(defaultEq as never);
     mockOrder.mockReturnValue({ limit: mockLimit, maybeSingle: mockMaybeSingle });
     mockLimit.mockReturnValue({ maybeSingle: mockMaybeSingle });
     mockNeq.mockReturnValue({ select: mockSelect, maybeSingle: mockMaybeSingle, order: mockOrder, neq: mockNeq });
-    mockSelect.mockReturnValue({ eq: mockEq, maybeSingle: mockMaybeSingle, neq: mockNeq, order: mockOrder });
+    mockSelect.mockImplementation(((cols?: string) => (cols === 'stripe_account_id'
+      ? { eq: mockAccountLookupEq }
+      : { eq: mockEq, maybeSingle: mockMaybeSingle, neq: mockNeq, order: mockOrder })) as never);
   });
 
   it('returns 400 when stripe-signature header is missing', async () => {
@@ -170,141 +198,186 @@ describe('POST /api/payments/webhook (Stripe)', () => {
   });
 
   it('returns 200 immediately for duplicate event (idempotency)', async () => {
-    mockConstructEvent.mockReturnValue({ id: 'evt_dup', type: 'checkout.session.completed', data: { object: {} } });
-    // Simulate already processed
-    mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'evt_dup' }, error: null });
+    const session = { metadata: { order_id: ORDER_1 }, payment_status: 'paid', payment_intent: 'pi_1', amount_total: 2500 };
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_dup', 'checkout.session.completed', session));
+    // Simulate already processed (unique violation on processed_webhook_events)
+    mockInsert.mockResolvedValueOnce({ error: { code: '23505', message: 'duplicate key' } });
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     // update should NOT have been called
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
+  // ── Cuenta del evento ───────────────────────────────────────────────────────
+  it('evento sin cuenta conectada (no es de un restaurante): 200 y no toca ningún pedido', async () => {
+    const session = { metadata: { order_id: ORDER_1 }, payment_status: 'paid', payment_intent: 'pi_1', amount_total: 2500 };
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_noacct', 'checkout.session.completed', session, null));
+    const { POST } = await import('@/app/api/payments/webhook/route');
+    const res = await POST(stripeReq() as never);
+    expect(res.status).toBe(200);
+    expect(mockAccountLookup).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockRefundCreate).not.toHaveBeenCalled();
+  });
+
+  it('pago de OTRA cuenta Stripe con el order_id de este pedido: lo ignora (no lo marca pagado) y avisa a Sentry', async () => {
+    const session = { metadata: { order_id: ORDER_1 }, payment_status: 'paid', payment_intent: 'pi_evil', amount_total: 2500 };
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_evil', 'checkout.session.completed', session, 'acct_other'));
+    mockMaybeSingle.mockResolvedValue({ data: { total: 25 }, error: null });
+    const { POST } = await import('@/app/api/payments/webhook/route');
+    const res = await POST(stripeReq() as never);
+    expect(res.status).toBe(200);
+    expect(mockAccountLookupEq).toHaveBeenCalledWith('id', ORDER_1);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockPaymentConfirmed).not.toHaveBeenCalled();
+    expect(mockCaptureError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Stripe event account does not match the order' }),
+      { orderId: ORDER_1, stripeAccount: 'acct_other' },
+    );
+  });
+
+  it('payment_intent.succeeded de otra cuenta, o de un pedido sin cuenta guardada: no lo marca pagado', async () => {
+    const { POST } = await import('@/app/api/payments/webhook/route');
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_pi_evil', 'payment_intent.succeeded', { id: 'pi_x', metadata: { order_id: ORDER_1 } }, 'acct_other'));
+    expect((await POST(stripeReq() as never)).status).toBe(200);
+
+    mockAccountLookup.mockResolvedValue({ data: { stripe_account_id: null }, error: null });
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_pi_legacy', 'payment_intent.succeeded', { id: 'pi_x', metadata: { order_id: ORDER_1 } }));
+    expect((await POST(stripeReq() as never)).status).toBe(200);
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('order_id que no es un UUID: no consulta la base ni marca nada', async () => {
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_bad', 'payment_intent.succeeded', { id: 'pi_x', metadata: { order_id: 'order-1' } }));
+    const { POST } = await import('@/app/api/payments/webhook/route');
+    expect((await POST(stripeReq() as never)).status).toBe(200);
+    expect(mockAccountLookup).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('si falla la consulta de la cuenta del pedido: 500 y libera el evento para que Stripe reintente', async () => {
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_lookup', 'payment_intent.succeeded', { id: 'pi_1', metadata: { order_id: ORDER_1 } }));
+    mockAccountLookup.mockResolvedValue({ data: null, error: { message: 'connection reset' } });
+    const { POST } = await import('@/app/api/payments/webhook/route');
+    const res = await POST(stripeReq() as never);
+    expect(res.status).toBe(500);
+    expect(mockDeleteEq).toHaveBeenCalledWith('event_id', 'evt_lookup');
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  // ── Pagos ───────────────────────────────────────────────────────────────────
   it('marks order as paid for checkout.session.completed with payment_status=paid', async () => {
-    const session = { metadata: { order_id: 'order-1' }, payment_status: 'paid', payment_intent: 'pi_1', amount_total: 2500 };
-    mockConstructEvent.mockReturnValue({ id: 'evt_1', type: 'checkout.session.completed', data: { object: session } });
+    const session = { metadata: { order_id: ORDER_1 }, payment_status: 'paid', payment_intent: 'pi_1', amount_total: 2500 };
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_1', 'checkout.session.completed', session));
     // Amount check: order total matches the charged amount
     mockMaybeSingle.mockResolvedValueOnce({ data: { total: 25 }, error: null });
     // updateOrderPayment: neq → select → maybeSingle returns the updated row
-    mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'order-1' }, error: null });
-    mockUpsert.mockResolvedValue({ error: null });
+    mockMaybeSingle.mockResolvedValueOnce({ data: { id: ORDER_1 }, error: null });
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
-    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'paid' }));
+    expect(mockAccountLookupEq).toHaveBeenCalledWith('id', ORDER_1);
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'paid', payment_intent_id: 'pi_1' }));
   });
 
-  it('refunds a second, different payment for an order that was already paid', async () => {
-    const session = { metadata: { order_id: 'order-dup' }, payment_status: 'paid', payment_intent: 'pi_B', amount_total: 2500 };
-    mockConstructEvent.mockReturnValue({ id: 'evt_dup_pay', type: 'checkout.session.completed', data: { object: session } });
+  it('refunds a second, different payment for an order that was already paid (en la cuenta del restaurante)', async () => {
+    const session = { metadata: { order_id: ORDER_1 }, payment_status: 'paid', payment_intent: 'pi_B', amount_total: 2500 };
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_dup_pay', 'checkout.session.completed', session));
     mockMaybeSingle.mockResolvedValueOnce({ data: { total: 25 }, error: null });           // monto
     mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });                    // ya estaba pagado
     mockMaybeSingle.mockResolvedValueOnce({ data: { payment_status: 'paid', payment_intent_id: 'pi_A' }, error: null });
     mockRefundCreate.mockResolvedValue({ id: 're_1' });
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     expect(mockRefundCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ payment_intent: 'pi_B', reason: 'duplicate', reverse_transfer: true }),
-      { idempotencyKey: expect.stringMatching(/^dup-refund:pi_B:\d{4}-\d{2}-\d{2}T\d{2}$/) },
+      expect.objectContaining({ payment_intent: 'pi_B', reason: 'duplicate' }),
+      { stripeAccount: ACCT, idempotencyKey: expect.stringMatching(/^dup-refund:pi_B:\d{4}-\d{2}-\d{2}T\d{2}$/) },
     );
+    expect(mockRefundCreate.mock.calls[0][0]).not.toHaveProperty('reverse_transfer');
   });
 
   it('cobro doble cuyo reembolso falla: 500 y libera el evento para que Stripe reintente', async () => {
-    const session = { metadata: { order_id: 'order-dup' }, payment_status: 'paid', payment_intent: 'pi_B', amount_total: 2500 };
-    mockConstructEvent.mockReturnValue({ id: 'evt_dup_fail', type: 'checkout.session.completed', data: { object: session } });
+    const session = { metadata: { order_id: ORDER_1 }, payment_status: 'paid', payment_intent: 'pi_B', amount_total: 2500 };
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_dup_fail', 'checkout.session.completed', session));
     mockMaybeSingle.mockResolvedValueOnce({ data: { total: 25 }, error: null });
     mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
     mockMaybeSingle.mockResolvedValueOnce({ data: { payment_status: 'paid', payment_intent_id: 'pi_A' }, error: null });
     mockRefundCreate.mockRejectedValue(Object.assign(new Error('insufficient balance'), { code: 'balance_insufficient' }));
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(500);
     expect(mockDeleteEq).toHaveBeenCalledWith('event_id', 'evt_dup_fail');
   });
 
   it('does NOT refund when the same payment arrives twice (session + payment_intent events)', async () => {
-    const session = { metadata: { order_id: 'order-same' }, payment_status: 'paid', payment_intent: 'pi_A', amount_total: 2500 };
-    mockConstructEvent.mockReturnValue({ id: 'evt_same_pay', type: 'checkout.session.completed', data: { object: session } });
+    const session = { metadata: { order_id: ORDER_1 }, payment_status: 'paid', payment_intent: 'pi_A', amount_total: 2500 };
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_same_pay', 'checkout.session.completed', session));
     mockMaybeSingle.mockResolvedValueOnce({ data: { total: 25 }, error: null });
     mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
     mockMaybeSingle.mockResolvedValueOnce({ data: { payment_status: 'paid', payment_intent_id: 'pi_A' }, error: null });
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     expect(mockRefundCreate).not.toHaveBeenCalled();
   });
 
   it('does NOT mark paid when the charged amount is below the order total', async () => {
-    const session = { metadata: { order_id: 'order-1b' }, payment_status: 'paid', payment_intent: 'pi_1b', amount_total: 1800 };
-    mockConstructEvent.mockReturnValue({ id: 'evt_1b', type: 'checkout.session.completed', data: { object: session } });
+    const session = { metadata: { order_id: ORDER_1 }, payment_status: 'paid', payment_intent: 'pi_1b', amount_total: 1800 };
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_1b', 'checkout.session.completed', session));
     mockMaybeSingle.mockResolvedValueOnce({ data: { total: 25 }, error: null });
-    mockUpsert.mockResolvedValue({ error: null });
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     expect(mockUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'paid' }));
   });
 
   it('does NOT update order for checkout.session.completed with payment_status=unpaid', async () => {
-    const session = { metadata: { order_id: 'order-2' }, payment_status: 'unpaid', payment_intent: null };
-    mockConstructEvent.mockReturnValue({ id: 'evt_2', type: 'checkout.session.completed', data: { object: session } });
-    mockMaybeSingle.mockResolvedValue({ data: null, error: null });
-    mockUpsert.mockResolvedValue({ error: null });
+    const session = { metadata: { order_id: ORDER_1 }, payment_status: 'unpaid', payment_intent: null };
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_2', 'checkout.session.completed', session));
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it('marks order as paid for checkout.session.async_payment_succeeded', async () => {
-    const session = { metadata: { order_id: 'order-3' }, payment_intent: 'pi_3' };
-    mockConstructEvent.mockReturnValue({ id: 'evt_3', type: 'checkout.session.async_payment_succeeded', data: { object: session } });
-    mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
-    mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'order-3' }, error: null });
-    mockUpsert.mockResolvedValue({ error: null });
+    const session = { metadata: { order_id: ORDER_1 }, payment_intent: 'pi_3' };
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_3', 'checkout.session.async_payment_succeeded', session));
+    mockMaybeSingle.mockResolvedValueOnce({ data: { id: ORDER_1 }, error: null });
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'paid' }));
   });
 
   it('marks order as failed for checkout.session.async_payment_failed', async () => {
-    const session = { metadata: { order_id: 'order-4' } };
-    mockConstructEvent.mockReturnValue({ id: 'evt_4', type: 'checkout.session.async_payment_failed', data: { object: session } });
-    mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
-    mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'order-4' }, error: null });
-    mockUpsert.mockResolvedValue({ error: null });
+    const session = { metadata: { order_id: ORDER_1 } };
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_4', 'checkout.session.async_payment_failed', session));
+    mockMaybeSingle.mockResolvedValueOnce({ data: { id: ORDER_1 }, error: null });
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'failed' }));
   });
 
   it('marks order as failed for checkout.session.expired', async () => {
-    const session = { metadata: { order_id: 'order-5' } };
-    mockConstructEvent.mockReturnValue({ id: 'evt_5', type: 'checkout.session.expired', data: { object: session } });
-    mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
-    mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'order-5' }, error: null });
-    mockUpsert.mockResolvedValue({ error: null });
+    const session = { metadata: { order_id: ORDER_1 } };
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_5', 'checkout.session.expired', session));
+    mockMaybeSingle.mockResolvedValueOnce({ data: { id: ORDER_1 }, error: null });
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'failed' }));
     // Un pedido ya cobrado nunca pasa a 'failed'.
@@ -312,116 +385,70 @@ describe('POST /api/payments/webhook (Stripe)', () => {
   });
 
   it('marks order as paid for payment_intent.succeeded (Apple Pay / Google Pay)', async () => {
-    const session = { id: 'pi_6', metadata: { order_id: 'order-6' } };
-    mockConstructEvent.mockReturnValue({ id: 'evt_6', type: 'payment_intent.succeeded', data: { object: session } });
-    mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
-    mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'order-6' }, error: null });
-    mockUpsert.mockResolvedValue({ error: null });
+    const pi = { id: 'pi_6', metadata: { order_id: ORDER_1 } };
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_6', 'payment_intent.succeeded', pi));
+    mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });              // guarda de monto: sin total
+    mockMaybeSingle.mockResolvedValueOnce({ data: { id: ORDER_1 }, error: null });
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
-    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'paid' }));
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'paid', payment_intent_id: 'pi_6' }));
   });
 
-  // ── Contracargos: los paga el restaurante ──────────────────────────────────
-  const dispute = (status: string) => ({
-    id: 'dp_1', amount: 3000, charge: 'ch_1', payment_intent: 'pi_1', status,
+  // ── charge.refunded: el dueño devolvió desde su panel de Stripe ────────────
+  it('charge.refunded total: marca reembolsado el pedido de ese PaymentIntent EN esa cuenta, solo si estaba pagado', async () => {
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_cr', 'charge.refunded', { id: 'ch_1', refunded: true, payment_intent: 'pi_r' }));
+    const { POST } = await import('@/app/api/payments/webhook/route');
+    const res = await POST(stripeReq() as never);
+    expect(res.status).toBe(200);
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'refunded' }));
+    expect(mockEq).toHaveBeenCalledWith('payment_intent_id', 'pi_r');
+    expect(mockEq).toHaveBeenCalledWith('stripe_account_id', ACCT);
+    expect(mockEq).toHaveBeenCalledWith('payment_status', 'paid');
   });
 
-  it('charge.dispute.closed perdida: revierte el transfer al restaurante', async () => {
-    mockConstructEvent.mockReturnValue({ id: 'evt_dp1', type: 'charge.dispute.closed', data: { object: dispute('lost') } });
-    mockChargeRetrieve.mockResolvedValue({ id: 'ch_1', transfer: 'tr_1' });
-    mockTransferRetrieve.mockResolvedValue({ id: 'tr_1', amount: 3000, amount_reversed: 0, destination: 'acct_1' });
-    mockCreateReversal.mockResolvedValue({ id: 'trr_1' });
+  it('charge.refunded parcial: no cambia el pedido', async () => {
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_cr2', 'charge.refunded', { id: 'ch_1', refunded: false, payment_intent: 'pi_r' }));
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
-    expect(mockCreateReversal).toHaveBeenCalledWith(
-      'tr_1',
-      expect.objectContaining({ amount: 3000 }),
-      { idempotencyKey: 'dispute-reversal:dp_1' },
-    );
-  });
-  it('charge.dispute.closed perdida: no revierte más de lo que queda en el transfer', async () => {
-    mockConstructEvent.mockReturnValue({ id: 'evt_dp2', type: 'charge.dispute.closed', data: { object: dispute('lost') } });
-    mockChargeRetrieve.mockResolvedValue({ id: 'ch_1', transfer: 'tr_1' });
-    // Ya se había reembolsado $10 del pedido
-    mockTransferRetrieve.mockResolvedValue({ id: 'tr_1', amount: 3000, amount_reversed: 1000, destination: 'acct_1' });
-    mockCreateReversal.mockResolvedValue({ id: 'trr_2' });
-    const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
-    expect(res.status).toBe(200);
-    expect(mockCreateReversal).toHaveBeenCalledWith('tr_1', expect.objectContaining({ amount: 2000 }), expect.anything());
-  });
-  it('charge.dispute.closed ganada: no toca el transfer', async () => {
-    mockConstructEvent.mockReturnValue({ id: 'evt_dp3', type: 'charge.dispute.closed', data: { object: dispute('won') } });
-
-    const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
-    expect(res.status).toBe(200);
-    expect(mockCreateReversal).not.toHaveBeenCalled();
-  });
-  it('charge.dispute.created: manda email a cada admin con el pedido y no revierte nada todavía', async () => {
-    mockConstructEvent.mockReturnValue({
-      id: 'evt_dp4', type: 'charge.dispute.created',
-      data: { object: { ...dispute('needs_response'), currency: 'usd', reason: 'fraudulent', evidence_details: { due_by: 1767225600 } } },
-    });
-    const limit = vi.fn().mockResolvedValue({ data: [{ id: 'order-1', order_number: 'BUC-0042', restaurants: { name: 'Buccaneer' } }], error: null });
-    mockEq.mockImplementation(((col: string) => (col === 'payment_intent_id'
-      ? { limit }
-      : { eq: mockEq, maybeSingle: mockMaybeSingle, select: mockSelect, neq: mockNeq, order: mockOrder, limit: mockLimit })) as never);
-
-    const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
-    expect(res.status).toBe(200);
-    expect(mockCreateReversal).not.toHaveBeenCalled();
-    expect(mockSendEmail).toHaveBeenCalledTimes(2);
-    expect(mockSendEmail).toHaveBeenCalledWith(expect.objectContaining({
-      to: 'a@x.com',
-      subject: expect.stringContaining('BUC-0042'),
-      html: expect.stringContaining('Buccaneer'),
-    }));
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
-  it('charge.dispute.created sin pedido encontrado: igual avisa', async () => {
-    mockConstructEvent.mockReturnValue({ id: 'evt_dp6', type: 'charge.dispute.created', data: { object: dispute('needs_response') } });
-    const limit = vi.fn().mockResolvedValue({ data: [], error: null });
-    mockEq.mockImplementation(((col: string) => (col === 'payment_intent_id'
-      ? { limit }
-      : { eq: mockEq, maybeSingle: mockMaybeSingle, select: mockSelect, neq: mockNeq, order: mockOrder, limit: mockLimit })) as never);
+  // ── Disputas y avisos de fraude: en la cuenta del evento ──────────────────
+  it('disputas y avisos de fraude: los handlers reciben la cuenta del evento', async () => {
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
-    expect(res.status).toBe(200);
-    expect(mockSendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: expect.stringContaining('dp_1') }));
-  });
-  it('si la reversión falla, responde 500 para que Stripe reintente', async () => {
-    mockConstructEvent.mockReturnValue({ id: 'evt_dp5', type: 'charge.dispute.closed', data: { object: dispute('lost') } });
-    mockChargeRetrieve.mockRejectedValue(new Error('stripe down'));
-    const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
-    expect(res.status).toBe(500);
-    expect(mockCreateReversal).not.toHaveBeenCalled();
+    const dispute = { id: 'dp_1', amount: 3000, charge: 'ch_1', payment_intent: 'pi_1', status: 'needs_response' };
+    const efw = { id: 'issfr_1', actionable: true, charge: 'ch_1' };
+    const cases = [
+      ['charge.dispute.created', dispute, mockDisputeCreated],
+      ['charge.dispute.closed', { ...dispute, status: 'lost' }, mockDisputeClosed],
+      ['radar.early_fraud_warning.created', efw, mockEarlyFraud],
+    ] as const;
+    for (const [type, obj, handler] of cases) {
+      mockConstructEvent.mockReturnValue(stripeEvent(`evt_${type}`, type, obj));
+      const res = await POST(stripeReq() as never);
+      expect(res.status).toBe(200);
+      expect(handler).toHaveBeenCalledWith(expect.anything(), obj, ACCT);
+    }
+    expect(mockEmailAdmins).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   // ── refund.failed: el pedido vuelve a "pagado" ──────────────────────────────
-  const refundFailed = (metadata: Record<string, string> | null) => ({
-    id: 'evt_rf', type: 'refund.failed',
-    data: { object: { id: 're_9', payment_intent: 'pi_9', metadata, failure_reason: 'expired_or_canceled_card' } },
-  });
-  const defaultEq = () => ({ eq: mockEq, maybeSingle: mockMaybeSingle, select: mockSelect, neq: mockNeq, order: mockOrder, limit: mockLimit });
+  const refundFailed = (metadata: Record<string, string> | null) =>
+    stripeEvent('evt_rf', 'refund.failed', { id: 're_9', amount: 2900, currency: 'usd', payment_intent: 'pi_9', metadata, failure_reason: 'expired_or_canceled_card' });
+  const order9 = { id: 'order-9', order_number: 'BUC-0099', customer_name: 'Ana', customer_email: 'ana@example.com', customer_phone: '+1555', restaurants: { name: 'Buccaneer' } };
 
-  it('refund.failed con metadata: reabre el cobro de ese pedido', async () => {
+  it('refund.failed con metadata: reabre el cobro de ese pedido (buscado solo en la cuenta del evento)', async () => {
     mockConstructEvent.mockReturnValue(refundFailed({ order_id: 'order-9' }));
+    const limit = vi.fn().mockResolvedValue({ data: [order9], error: null });
+    mockEq.mockImplementation(((col: string) => (col === 'id' ? { limit, eq: mockEq, select: mockSelect } : defaultEq())) as never);
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
+    expect(mockEq).toHaveBeenCalledWith('stripe_account_id', ACCT);
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'paid' }));
     expect(mockEq).toHaveBeenCalledWith('id', 'order-9');
     expect(mockEq).toHaveBeenCalledWith('payment_status', 'refunded');
@@ -432,100 +459,52 @@ describe('POST /api/payments/webhook (Stripe)', () => {
     const limit = vi.fn().mockResolvedValue({ data: [{ id: 'order-9' }], error: null });
     mockEq.mockImplementation(((col: string) => (col === 'payment_intent_id' ? { limit } : defaultEq())) as never);
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
+    expect(mockEq).toHaveBeenCalledWith('stripe_account_id', ACCT);
     expect(mockEq).toHaveBeenCalledWith('payment_intent_id', 'pi_9');
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'paid' }));
     expect(mockEq).toHaveBeenCalledWith('id', 'order-9');
   });
 
-  it('refund.failed: avisa por email a cada admin con el pedido y el cliente', async () => {
+  it('refund.failed: avisa al dueño del restaurante (no a los admins) con el pedido y el cliente', async () => {
     mockConstructEvent.mockReturnValue(refundFailed({ order_id: 'order-9' }));
-    const limit = vi.fn().mockResolvedValue({
-      data: [{ id: 'order-9', order_number: 'BUC-0099', customer_name: 'Ana', customer_email: 'ana@example.com', customer_phone: '+1555', restaurants: { name: 'Buccaneer' } }],
-      error: null,
-    });
+    const limit = vi.fn().mockResolvedValue({ data: [order9], error: null });
     mockEq.mockImplementation(((col: string) => (col === 'id' ? { limit, eq: mockEq, select: mockSelect } : defaultEq())) as never);
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
-    expect(mockSendEmail).toHaveBeenCalledTimes(2);
-    expect(mockSendEmail).toHaveBeenCalledWith(expect.objectContaining({
-      to: 'b@x.com',
-      subject: expect.stringContaining('BUC-0099'),
-      html: expect.stringContaining('ana@example.com'),
-    }));
-    mockEq.mockImplementation(defaultEq as never);
+    expect(mockEmailAdmins).not.toHaveBeenCalled();
+    expect(mockSendEmail).not.toHaveBeenCalled();
+    expect(mockEmailOwner).toHaveBeenCalledTimes(1);
+    const [orderId, build] = mockEmailOwner.mock.calls[0] as [string, (en: boolean) => { subject: string; intro: string; rows: [string, string][] }];
+    expect(orderId).toBe('order-9');
+    const es = build(false);
+    expect(es.subject).toBe('Un reembolso falló — pedido #BUC-0099');
+    expect(es.intro).toContain('29.00 USD');
+    expect(es.rows).toContainEqual(['Teléfono', '+1555']);
+    expect(build(true).subject).toBe('A refund failed — order #BUC-0099');
   });
 
-  it('refund.failed sin metadata y con el PaymentIntent en 2 pedidos: no toca ninguno', async () => {
+  it('refund.failed sin metadata y con el PaymentIntent en 2 pedidos: no toca ninguno ni avisa', async () => {
     mockConstructEvent.mockReturnValue(refundFailed(null));
     const limit = vi.fn().mockResolvedValue({ data: [{ id: 'order-9' }, { id: 'order-10' }], error: null });
     mockEq.mockImplementation(((col: string) => (col === 'payment_intent_id' ? { limit } : defaultEq())) as never);
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     expect(mockUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'paid' }));
-  });
-
-  // ── Tarjetas internacionales: el +1.5% lo paga el restaurante ───────────────
-  const succeeded = () => ({
-    id: 'evt_pi', type: 'payment_intent.succeeded',
-    data: { object: { id: 'pi_1', metadata: { order_id: 'order-1' } } },
-  });
-
-  it('tarjeta internacional: recupera el 1.5% revirtiendo el transfer', async () => {
-    mockConstructEvent.mockReturnValue(succeeded());
-    mockPIRetrieve.mockResolvedValue(paidIntent('MX'));
-    mockTransferRetrieve.mockResolvedValue({ id: 'tr_1', amount: 2900, amount_reversed: 0, destination: 'acct_1' });
-    mockCreateReversal.mockResolvedValue({ id: 'trr_intl' });
-    mockMaybeSingle.mockResolvedValue({ data: { id: 'order-1' }, error: null });
-
-    const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    const res = await POST(req as never);
-
-    expect(res.status).toBe(200);
-    expect(mockCreateReversal).toHaveBeenCalledWith(
-      'tr_1',
-      expect.objectContaining({ amount: 45 }), // 1.5% de $30.00
-      { idempotencyKey: 'intl-card-fee:ch_1' },
-    );
-  });
-
-  it('tarjeta de EE.UU.: no hay recargo', async () => {
-    mockConstructEvent.mockReturnValue(succeeded());
-    mockPIRetrieve.mockResolvedValue(paidIntent('US'));
-    mockMaybeSingle.mockResolvedValue({ data: { id: 'order-1' }, error: null });
-
-    const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    await POST(req as never);
-
-    expect(mockCreateReversal).not.toHaveBeenCalled();
-  });
-
-  it('tarjeta internacional con el pago ya devuelto: no intenta revertir (evita 500 en bucle)', async () => {
-    mockConstructEvent.mockReturnValue(succeeded());
-    mockPIRetrieve.mockResolvedValue(paidIntent('MX'));
-    mockTransferRetrieve.mockResolvedValue({ id: 'tr_1', amount: 2900, amount_reversed: 2900, destination: 'acct_1' });
-    mockMaybeSingle.mockResolvedValue({ data: null, error: null });
-
-    const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
-    expect(res.status).toBe(200);
-    expect(mockCreateReversal).not.toHaveBeenCalled();
+    expect(mockEmailOwner).not.toHaveBeenCalled();
   });
 
   // ── B1: un error de base no se traga el pago ────────────────────────────────
+  const succeeded = () => stripeEvent('evt_pi', 'payment_intent.succeeded', { id: 'pi_1', metadata: { order_id: ORDER_1 } });
+
   it('PaymentIntent por menos que el total del pedido: no lo marca pagado (W2)', async () => {
-    mockConstructEvent.mockReturnValue({
-      id: 'evt_pi_low', type: 'payment_intent.succeeded',
-      data: { object: { id: 'pi_1', amount_received: 1000, metadata: { order_id: 'order-1' } } },
-    });
+    mockConstructEvent.mockReturnValue(stripeEvent('evt_pi_low', 'payment_intent.succeeded', { id: 'pi_1', amount_received: 1000, metadata: { order_id: ORDER_1 } }));
     mockMaybeSingle.mockResolvedValueOnce({ data: { total: 29 }, error: null });
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     expect(mockUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'paid' }));
     expect(mockPaymentConfirmed).not.toHaveBeenCalled();
@@ -537,7 +516,7 @@ describe('POST /api/payments/webhook (Stripe)', () => {
     mockMaybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'connection reset' } });
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(500);
     expect(mockDelete).toHaveBeenCalled();
     expect(mockDeleteEq).toHaveBeenCalledWith('event_id', 'evt_pi');
@@ -545,20 +524,21 @@ describe('POST /api/payments/webhook (Stripe)', () => {
   });
 
   // ── W3: pago que llega para un pedido ya cancelado ──────────────────────────
-  it('pago para un pedido cancelado: lo devuelve solo y no avisa "pago confirmado"', async () => {
+  it('pago para un pedido cancelado: lo devuelve solo (en la cuenta del restaurante) y no avisa "pago confirmado"', async () => {
     mockConstructEvent.mockReturnValue(succeeded());
     mockMaybeSingle.mockResolvedValueOnce({ data: { total: 29 }, error: null }); // guarda de monto (W2)
-    mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'order-1', status: 'cancelled', cancellation_reason: null }, error: null });
+    mockMaybeSingle.mockResolvedValueOnce({ data: { id: ORDER_1, status: 'cancelled', cancellation_reason: null }, error: null });
     mockRefundCreate.mockResolvedValue({ id: 're_late', status: 'pending' });
-    mockTransferRetrieve.mockResolvedValue({ id: 'tr_1', amount: 2900, amount_reversed: 2900, destination: 'acct_1' });
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
+    expect(mockRefundList).toHaveBeenCalledWith({ payment_intent: 'pi_1', limit: 10 }, { stripeAccount: ACCT });
     expect(mockRefundCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ payment_intent: 'pi_1', reverse_transfer: true, metadata: expect.objectContaining({ reason: 'paid_after_cancel' }) }),
-      { idempotencyKey: expect.stringMatching(/^cancelled-order-refund:pi_1:\d{4}-\d{2}-\d{2}T\d{2}$/) },
+      expect.objectContaining({ payment_intent: 'pi_1', metadata: expect.objectContaining({ reason: 'paid_after_cancel' }) }),
+      { stripeAccount: ACCT, idempotencyKey: expect.stringMatching(/^cancelled-order-refund:pi_1:\d{4}-\d{2}-\d{2}T\d{2}$/) },
     );
+    expect(mockRefundCreate.mock.calls[0][0]).not.toHaveProperty('reverse_transfer');
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'refunded' }));
     expect(mockPaymentConfirmed).not.toHaveBeenCalled();
   });
@@ -566,12 +546,11 @@ describe('POST /api/payments/webhook (Stripe)', () => {
   it('pago para un pedido cancelado con un reembolso ya rechazado por el banco: no reintenta', async () => {
     mockConstructEvent.mockReturnValue(succeeded());
     mockMaybeSingle.mockResolvedValueOnce({ data: { total: 29 }, error: null }); // guarda de monto (W2)
-    mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'order-1', status: 'cancelled', cancellation_reason: null }, error: null });
+    mockMaybeSingle.mockResolvedValueOnce({ data: { id: ORDER_1, status: 'cancelled', cancellation_reason: null }, error: null });
     mockRefundList.mockResolvedValue({ data: [{ id: 're_old', status: 'failed' }] });
-    mockTransferRetrieve.mockResolvedValue({ id: 'tr_1', amount: 2900, amount_reversed: 0, destination: 'acct_1' });
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     expect(mockRefundCreate).not.toHaveBeenCalled();
     expect(mockPaymentConfirmed).not.toHaveBeenCalled();
@@ -580,10 +559,10 @@ describe('POST /api/payments/webhook (Stripe)', () => {
   it('pago para un pedido cancelado por "nadie aceptó": no reembolsa acá (lo hace el cron)', async () => {
     mockConstructEvent.mockReturnValue(succeeded());
     mockMaybeSingle.mockResolvedValueOnce({ data: { total: 29 }, error: null }); // guarda de monto (W2)
-    mockMaybeSingle.mockResolvedValueOnce({ data: { id: 'order-1', status: 'cancelled', cancellation_reason: 'not_accepted' }, error: null });
+    mockMaybeSingle.mockResolvedValueOnce({ data: { id: ORDER_1, status: 'cancelled', cancellation_reason: 'not_accepted' }, error: null });
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     expect(mockRefundCreate).not.toHaveBeenCalled();
     expect(mockPaymentConfirmed).not.toHaveBeenCalled();
@@ -595,25 +574,13 @@ describe('POST /api/payments/webhook (Stripe)', () => {
     mockMaybeSingle.mockResolvedValueOnce({ data: null, error: null });
     mockMaybeSingle.mockResolvedValueOnce({ data: { payment_status: 'paid', payment_intent_id: 'pi_1', status: 'cancelled', cancellation_reason: 'Cliente pidio cancelar' }, error: null });
     mockRefundCreate.mockResolvedValue({ id: 're_retry', status: 'pending' });
-    mockTransferRetrieve.mockResolvedValue({ id: 'tr_1', amount: 2900, amount_reversed: 2900, destination: 'acct_1' });
 
     const { POST } = await import('@/app/api/payments/webhook/route');
-    const res = await POST(makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' }) as never);
+    const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     expect(mockRefundCreate).toHaveBeenCalledTimes(1);
+    expect(mockRefundCreate.mock.calls[0][1]).toMatchObject({ stripeAccount: ACCT });
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'refunded' }));
-  });
-
-  it('commission_plan con tarjeta internacional: no hay recargo (el 4% ya lo cubre)', async () => {
-    mockConstructEvent.mockReturnValue(succeeded());
-    mockPIRetrieve.mockResolvedValue(paidIntent('MX', 'commission'));
-    mockMaybeSingle.mockResolvedValue({ data: { id: 'order-1' }, error: null });
-
-    const { POST } = await import('@/app/api/payments/webhook/route');
-    const req = makeRequest('http://localhost/api/payments/webhook', 'body', { 'stripe-signature': 'sig' });
-    await POST(req as never);
-
-    expect(mockCreateReversal).not.toHaveBeenCalled();
   });
 });
 

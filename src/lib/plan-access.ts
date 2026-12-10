@@ -17,9 +17,8 @@ export function meetsMinPlan(currentPlan: string, minPlan: string): boolean {
  *
  * Wrapper de conveniencia sobre `getEffectivePlanId` (fuente única, en
  * `auth/check-plan.ts`): deriva el restaurantId del contexto de dashboard para
- * los callers de páginas que no lo tienen a mano. Antes esta función duplicaba
- * la lógica de resolución de plan pero OMITÍA `commission_plan`, tratando a los
- * clientes del plan 4% como 'free' y negándoles features tier starter.
+ * los callers de páginas que no lo tienen a mano (antes duplicaba la lógica de
+ * resolución de plan y se desincronizaba).
  */
 export async function getDashboardPlan(): Promise<string> {
   const { restaurantId } = await getDashboardContext();

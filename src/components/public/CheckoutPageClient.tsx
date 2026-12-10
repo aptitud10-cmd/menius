@@ -2217,6 +2217,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
             amount={displayTotal}
             currency={restaurant.currency}
             country={restaurant.country_code || 'US'}
+            stripeAccount={restaurant.stripe_account_id ?? ''}
             label={restaurant.name}
             onCreateOrder={createOrderForWallet}
             onSuccess={(oid, onum) => { setWalletPaying(false); handleWalletSuccess(oid, onum); }}

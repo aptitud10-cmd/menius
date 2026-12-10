@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { captureError } from '@/lib/error-reporting';
 import { ONBOARD_ERROR_TEXT as ONBOARD_TEXT, type OnboardErrorCode } from '@/lib/payments/payment-errors';
+import { RESTAURANT_ACCOUNT_CONTROLLER, isDirectChargeAccount } from '@/lib/payments/connect-account';
 
 export async function POST(request: NextRequest) {
   // Spanish until the restaurant (and its locale) is known.
@@ -34,7 +35,7 @@ export async function POST(request: NextRequest) {
     const supabase = await createClient();
     const { data: restaurant } = await supabase
       .from('restaurants')
-      .select('id, name, stripe_account_id, country_code, currency, commission_plan, locale')
+      .select('id, name, stripe_account_id, country_code, currency, locale')
       .eq('id', tenant.restaurantId)
       .maybeSingle();
 
@@ -43,14 +44,10 @@ export async function POST(request: NextRequest) {
     }
     en = (restaurant as { locale?: string | null }).locale === 'en';
 
-    // Commission plan users get Stripe Connect without a paid subscription.
-    // For all others, require Starter or above.
-    const isCommissionPlan = (restaurant as { commission_plan: boolean | null }).commission_plan === true;
-    if (!isCommissionPlan) {
-      const hasOnlinePayments = await hasPlanAccess(restaurant.id, 'starter');
-      if (!hasOnlinePayments) {
-        return fail('plan_required', 403);
-      }
+    // Pagos online: plan pago (o prueba) obligatorio.
+    const hasOnlinePayments = await hasPlanAccess(restaurant.id, 'starter');
+    if (!hasOnlinePayments) {
+      return fail('plan_required', 403);
     }
 
     const countryCode = (restaurant.country_code ?? '').toUpperCase();
@@ -74,19 +71,29 @@ export async function POST(request: NextRequest) {
 
     let accountId = restaurant.stripe_account_id;
 
-    // B1: una cuenta creada con el país equivocado (p. ej. México porque el
-    // navegador estaba en español) y SIN terminar el alta no sirve: Stripe no
-    // deja cambiarle el país. Si el dueño ya corrigió el país de la tienda, se
-    // descarta y se crea una nueva. Con el alta terminada no se toca.
+    // Una cuenta guardada que no sirve se reemplaza por una nueva:
+    // - del modelo viejo (Express, destination charges): no cobra directo y
+    //   Stripe no deja convertirla;
+    // - B1: creada con el país equivocado (p. ej. México porque el navegador
+    //   estaba en español) y SIN terminar el alta: Stripe no deja cambiarle el
+    //   país. Con el alta terminada en el país correcto no se toca.
     if (accountId) {
       try {
         const existing = await stripe.accounts.retrieve(accountId);
-        if (!existing.details_submitted && existing.country && existing.country.toUpperCase() !== stripeCountry) {
+        const wrongCountry = !existing.details_submitted
+          && !!existing.country
+          && existing.country.toUpperCase() !== stripeCountry;
+        if (!isDirectChargeAccount(existing) || wrongCountry) {
           const old = accountId;
           accountId = null;
-          await stripe.accounts.del(old).catch((e: unknown) => {
-            captureError(e, { route: '/api/connect/onboard', step: 'delete_wrong_country', accountId: old });
-          });
+          // Solo se borran las que nunca terminaron el alta (las de MENIUS se
+          // pueden borrar con saldo en cero); una con alta completa queda en
+          // Stripe y el dueño sigue usándola desde su panel si quiere.
+          if (!existing.details_submitted) {
+            await stripe.accounts.del(old).catch((e: unknown) => {
+              captureError(e, { route: '/api/connect/onboard', step: 'delete_replaced', accountId: old });
+            });
+          }
         }
       } catch (e) {
         // Si no se puede leer, se sigue con la que hay (como antes).
@@ -95,8 +102,9 @@ export async function POST(request: NextRequest) {
     }
 
     if (!accountId) {
+      // Cuenta propia del restaurante (direct charges): ver RESTAURANT_ACCOUNT_CONTROLLER.
       const account = await stripe.accounts.create({
-        type: 'express',
+        controller: RESTAURANT_ACCOUNT_CONTROLLER,
         country: stripeCountry,
         email: tenant.email,
         business_profile: {
@@ -104,7 +112,6 @@ export async function POST(request: NextRequest) {
         },
         capabilities: {
           card_payments: { requested: true },
-          transfers: { requested: true },
         },
       });
 
