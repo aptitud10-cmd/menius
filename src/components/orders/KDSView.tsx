@@ -1,103 +1,60 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import Link from 'next/link';
-import {
-  Printer, Volume2, VolumeX, MoreVertical, X, History, Pause, Flame, LogOut, Tablet, Check, Undo2, AlertTriangle, WifiOff,
-} from 'lucide-react';
+import { useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore, type CSSProperties } from 'react';
 import { updateOrderStatus, undoOrderStatus, setPauseOrders, setBusyMode } from '@/lib/actions/restaurant';
-import { setKitchenStationDone } from '@/lib/actions/kitchen-stations';
-import { cn } from '@/lib/utils';
+import { setKitchenStationDone, type StationDoneResult } from '@/lib/actions/kitchen-stations';
 import { useRealtimeOrders } from '@/hooks/use-realtime-orders';
 import { useNotifications } from '@/hooks/use-notifications';
 import { useLeaderTab } from '@/hooks/use-leader-tab';
-import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
-import { isAllergyText, stripNoteLabel } from './counter/ui';
-import {
-  kitchenItems, counterItems, kitchenTiming, shortOrderNumber, shortCustomerName,
-  type KitchenItem, type KitchenRawItem,
-} from '@/lib/kitchen';
-import { OrderReceipt } from './OrderReceipt';
-import type { Order, OrderStatus } from '@/types';
 import { useCloudPrnt } from '@/hooks/use-cloudprnt';
 import { usePauseSync } from '@/hooks/use-pause-sync';
-import { BUSY_CHOICES, BUSY_DURATION_MIN, BUSY_OFF, busyExtraAt, busyFromRow, type BusyState } from '@/lib/busy-mode';
+import { counterItems, shortOrderNumber, shortCustomerName, allStationsDone, type KitchenRawItem, type KitchenItem } from '@/lib/kitchen';
+import { BUSY_DURATION_MIN, BUSY_OFF, busyExtraAt, busyFromRow, type BusyState } from '@/lib/busy-mode';
+import { getScreenTheme, kitchenExtraCssVars, themeCssVars } from '@/lib/counter-themes';
+import { cutoffLabel } from '@/lib/daily-menu';
+import { OrderReceipt } from './OrderReceipt';
+import { counterText, isAllergyText, stripNoteLabel } from './counter/ui';
+import { StoreStatusSheet } from './counter/CounterChrome';
+import type { Order, OrderStatus } from '@/types';
+import {
+  CANCELLED_SHOW_MS, etaOf, startOf, ticketTime, isInKitchenNow, isUpcoming, itemsFor, stationsOf, allDayRows,
+  stationLook, isAuthError, viewportScale, type StationIcon, type StationTone,
+} from './kds/model';
+import { kdsText, type KdsLang } from './kds/text';
+import { C, tableOf } from './kds/ui';
+import { Ticket, CancelledTicket, type TicketView } from './kds/Ticket';
+import { Rail, type RailEntry, type RailHandle, type RailSummary } from './kds/Rail';
+import { TopBar, Band, BoardHead, AllDayPanel, UpcomingPanel, EmptyKitchen, MoreButton, KdsToast, type PillState, type UpcomingRow } from './kds/Chrome';
+import { SettingsPanel, SoldOutModal, ExpiredModal, HistoryView, StationPicker, type HistoryRow, type PickerStation } from './kds/Panels';
+import { useKitchenTheme } from './kds/use-kitchen-theme';
+import { getSupabaseBrowser } from '@/lib/supabase/browser';
 
 /*
- * Pantalla de cocina (rediseño 2026-11-13, investigación Toast/Square/Fresh/Oracle):
+ * Pantalla de cocina (KDS). Rediseño 2026-12-09 con el estilo del Counter (maqueta
+ * aprobada: .specify/docs/kds-auditoria/maqueta-kds.html):
  * - La cocina ve SOLO lo que cocina (categories.send_to_kitchen); lo del mostrador queda
- *   como una línea al pie del ticket.
- * - Nada de caja: sin precios, pago ni teléfono.
- * - Un toque: LISTO. El Counter ya deja el pedido en preparación al aceptarlo.
- * - Color solo cuando hay que actuar: ámbar al 75% del tiempo prometido, rojo al pasarse.
- * - Alergias arriba de todo, en rojo. Opciones siempre visibles, con el formato del ticket.
- * - "All Day": cuántos de cada plato hay pendientes.
+ *   como una línea al pie del ticket. Nada de caja: sin precios, pago ni teléfono.
+ * - Un toque: Listo (con Deshacer y Recuperar). Tocar un plato lo tacha; mantenerlo
+ *   apretado lo marca agotado (86).
+ * - Riel de columnas de ~240 px en el orden de vencimiento: 5 tickets a 1280 × 800.
+ * - Semáforo del Counter: ámbar al 75 % del tiempo prometido, rojo al pasarse.
+ * - Tokens del Counter (Claro/Oscuro del restaurante; sin elegir → Oscuro).
  */
 
-/** Estados que están en la cocina. 'pending' lo acepta el Counter; 'ready' ya salió. */
-const KITCHEN_STATUSES = new Set(['confirmed', 'preparing', 'almost_ready']);
-const AUTO_ARCHIVE_MIN = 120;
-const DEFAULT_ETA_MIN = 15;
-const CANCELLED_SHOW_MS = 120_000;
-
-const C = {
-  bg: '#0c0d0f', card: '#17191d', line: '#262a30', ink: '#f4f5f7', sub: '#a3a9b3', mute: '#6b717c',
-  ok: '#22c55e', warn: '#f5a524', late: '#ef4444', no: '#ff6b6b', note: '#fbbf24',
-};
-
-const TXT = {
-  es: {
-    kitchen: 'Cocina', inKitchen: 'en cocina', late: (n: number): string => (n === 1 ? 'atrasado' : 'atrasados'),
-    waitingCounter: (n: number) => `${n} esperando en Counter`, online: 'En línea',
-    offline: 'Sin conexión', queued: (n: number) => `${n} cambio${n === 1 ? '' : 's'} se envía${n === 1 ? '' : 'n'} al volver la conexión`,
-    upcoming: (n: number): string => (n === 1 ? 'programado' : 'programados'), ready: 'LISTO', readyAt: 'listo', lateBy: (m: number) => `+${m} min tarde`, scheduled: 'programado',
-    atCounter: 'en mostrador', table: 'MESA', allergy: 'ALERGIA', note: 'Nota', allDay: 'ALL DAY',
-    recall: 'Recuperar', empty: 'Cocina al día', emptyDesc: 'Los pedidos aparecen acá cuando el Counter los acepta.',
-    undone: 'Deshacer', markedReady: 'listo', cancelled: 'CANCELADO', ok: 'OK', history: 'Historial',
-    historyDesc: 'Pedidos que salieron de la cocina en las últimas 6 horas.', noHistory: 'Todavía no salió ningún pedido.',
-    autoPrint: 'Imprimir al entrar a cocina', soundBlocked: 'Sin sonido: toca la pantalla para activarlo', sound: 'Sonido', pause: 'Pausar pedidos online', busy: 'Modo ocupado',
-    busyDesc: 'Suma minutos al tiempo prometido para que los tickets no se pongan rojos en un pico. Dura 1 hora y se apaga solo; se ve también en el mostrador.',
-    busyFailed: 'No se pudo cambiar el modo ocupado. Revisa la conexión.',
-    stations: 'Estación', all: 'Todas', exit: 'Salir de la cocina', linkTablet: 'Vincular tablet de cocina', paused: 'Pausado', resume: 'Reanudar',
-    oosTitle: (n: string) => `¿Marcar "${n}" como agotado?`, oosDesc: 'Se oculta del menú online hasta que lo vuelvas a activar.',
-    oosOk: 'Agotado (86)', cancel: 'Cancelar', oosDone: 'Marcado como agotado', oosErr: 'No se pudo marcar como agotado',
-    pauseFor: 'Pausar por', p30: '30 min', p60: '1 hora', p120: '2 horas', pToday: 'Hasta mañana',
-    pauseFailed: 'No se pudo cambiar la pausa. Revisa la conexión.',
-    paidRefund: 'Este pedido está pagado: cancélalo desde el Counter para devolverle el dinero al cliente',
-    status: { ready: 'Listo', served: 'Servido', out_for_delivery: 'En camino', delivered: 'Entregado', completed: 'Cerrado', cancelled: 'Cancelado' } as Record<string, string>,
-    reprint: 'Reimprimir', longPressHint: 'Mantené apretado un plato para marcarlo agotado (86).',
-    pickTitle: '¿Qué cocina esta pantalla?', pickSub: 'Si la pones en la parrilla, ve solo los platos de la parrilla. Lo eliges una vez y la pantalla lo recuerda.',
-    pickAll: 'Toda la cocina', pickAllDesc: 'Todos los platos que van a cocina', pickOpen: 'Abrir la cocina',
-    pickConnected: 'Conectada a', pickFoot: 'Se cambia después desde el menú de la cocina.',
-  },
-  en: {
-    kitchen: 'Kitchen', inKitchen: 'in kitchen', late: () => 'late',
-    waitingCounter: (n: number) => `${n} waiting at Counter`, online: 'Online',
-    offline: 'Offline', queued: (n: number) => `${n} change${n === 1 ? '' : 's'} will sync when back online`,
-    upcoming: (): string => 'scheduled', ready: 'READY', readyAt: 'due', lateBy: (m: number) => `+${m} min late`, scheduled: 'scheduled',
-    atCounter: 'at the counter', table: 'TABLE', allergy: 'ALLERGY', note: 'Note', allDay: 'ALL DAY',
-    recall: 'Recall', empty: 'All caught up', emptyDesc: 'Orders show up here once the Counter accepts them.',
-    undone: 'Undo', markedReady: 'ready', cancelled: 'CANCELLED', ok: 'OK', history: 'History',
-    historyDesc: 'Orders that left the kitchen in the last 6 hours.', noHistory: 'No orders have left the kitchen yet.',
-    autoPrint: 'Print when it reaches the kitchen', soundBlocked: 'No sound: tap the screen to turn it on', sound: 'Sound', pause: 'Pause online orders', busy: 'Busy mode',
-    busyDesc: 'Adds minutes to the promised time so tickets don’t turn red during a rush. Lasts 1 hour and turns off on its own; the counter sees it too.',
-    busyFailed: 'Couldn’t change busy mode. Check the connection.',
-    stations: 'Station', all: 'All', exit: 'Leave kitchen', linkTablet: 'Connect a kitchen tablet', paused: 'Paused', resume: 'Resume',
-    oosTitle: (n: string) => `Mark "${n}" as sold out?`, oosDesc: 'It’s hidden from the online menu until you turn it back on.',
-    oosOk: 'Sold out (86)', cancel: 'Cancel', oosDone: 'Marked as sold out', oosErr: 'Couldn’t mark it as sold out',
-    pauseFor: 'Pause for', p30: '30 min', p60: '1 hour', p120: '2 hours', pToday: 'Until tomorrow',
-    pauseFailed: 'Couldn’t change the pause. Check the connection.',
-    paidRefund: 'This order is paid — cancel it from the Counter to refund the customer',
-    status: { ready: 'Ready', served: 'Served', out_for_delivery: 'On the way', delivered: 'Delivered', completed: 'Closed', cancelled: 'Cancelled' } as Record<string, string>,
-    reprint: 'Reprint', longPressHint: 'Press and hold a dish to mark it sold out (86).',
-    pickTitle: 'What does this screen cook?', pickSub: 'Put it on the grill and it shows only the grill’s dishes. You choose once and the screen remembers.',
-    pickAll: 'The whole kitchen', pickAllDesc: 'Every dish that goes to the kitchen', pickOpen: 'Open the kitchen',
-    pickConnected: 'Connected to', pickFoot: 'You can change it later from the kitchen menu.',
-  },
-};
-type T = typeof TXT.es;
-
 interface KDSStation { id: string; name: string; color: string; position: number }
+
+/** Solo para la vista previa de desarrollo (/preview-kds): estados que no se pueden provocar sin datos reales. */
+export interface KdsPreview {
+  expired?: boolean;
+  offline?: boolean;
+  queued?: number;
+  soundBlocked?: boolean;
+  cancelled?: Order[];
+  view?: 'scheduled' | 'history';
+  allDay?: boolean;
+  /** Pedidos que se muestran como recién llegados ("Nuevo"). */
+  fresh?: string[];
+}
 
 interface Props {
   initialOrders: Order[];
@@ -106,89 +63,112 @@ interface Props {
   currency: string;
   restaurantPhone?: string;
   restaurantAddress?: string;
-  restaurantSlug: string;
+  restaurantSlug?: string;
   taxLabel?: string;
   taxIncluded?: boolean;
   kdsStations?: KDSStation[];
+  /** Platos asignados a cada estación (para el selector). */
+  stationDishCount?: Record<string, number>;
   /** restaurants.orders_paused_until al cargar — la pausa vive en la DB. */
   initialPausedUntil?: string | null;
   initialBusy?: { extra: number; until: string | null };
   /** Abierta en la app MENIUS Kitchen: sin salidas al Counter ni al panel, y elige estación la primera vez. */
   inKitchenApp?: boolean;
+  /** Idioma de la tienda (restaurants.locale); cada tablet lo puede cambiar en Ajustes. */
+  locale?: string;
+  /** counter_settings.screen_theme tal como está guardado (null = no hay fila de ajustes del Counter → Oscuro). */
+  initialTheme?: string | null;
+  /** restaurants.day_cutoff: a qué hora vuelve un plato agotado "hasta mañana". */
+  dayCutoff?: string | null;
+  preview?: KdsPreview;
 }
 
 /** Estación elegida en ESTA tablet (por tienda). 'all' = toda la cocina. */
 const stationKey = (restaurantId: string) => `menius-kds-station:${restaurantId}`;
+/** Idioma de la pantalla, por tablet (la misma clave que el Counter). */
+const LANG_KEY = 'counter-screen-lang';
+const ALLDAY_KEY = 'menius-kds-allday';
+const UNDO_MS = 6000;
 
-/** station: LISTO desde el filtro de una estación (deshacer también la desmarca). */
-interface Bumped { orderId: string; num: string; prev: OrderStatus; ts: number; station?: string }
+/** Estaciones que ya marcaron Listo en este pedido (migración 20261127). */
+const stationsDoneOf = (o: Order | undefined): string[] => o?.kitchen_stations_done ?? [];
 
-/** Estaciones que ya marcaron LISTO en este pedido (migración 20261127). */
-const stationsDoneOf = (o: Order): string[] => (o as { kitchen_stations_done?: string[] | null }).kitchen_stations_done ?? [];
+/** station: Listo desde el filtro de una estación. stationOnly: el pedido sigue en las otras. */
+interface Bumped { orderId: string; num: string; prev: OrderStatus; ts: number; station?: string; stationOnly?: boolean }
 
-interface View {
-  order: Order;
-  items: KitchenItem[];
-  counter: { qty: number; name: string }[];
-  allergies: string[];
-  timing: ReturnType<typeof kitchenTiming>;
-  eta: number;
+type QueueItem =
+  | { kind: 'status'; id: string; status: OrderStatus; prev: OrderStatus; num: string }
+  | { kind: 'station'; id: string; station: string; done: boolean; before: string[]; num: string };
+
+interface ToastState { id: number; text: string; tone: 'ok' | 'error'; ms: number; undo?: () => void }
+
+/** Escala de la pantalla según el tamaño de la ventana (1 hasta 1280 × 800). */
+function useViewportScale(): number {
+  return useSyncExternalStore(
+    (cb) => { window.addEventListener('resize', cb); return () => window.removeEventListener('resize', cb); },
+    () => viewportScale(window.innerWidth, window.innerHeight),
+    () => 1,
+  );
 }
 
-const etaOf = (o: Order, busyExtra: number) => (Number(o.estimated_ready_minutes) || DEFAULT_ETA_MIN) + busyExtra;
-/** Programado: entra a cocina a la hora de retiro menos el tiempo de preparación. */
-const fireAtOf = (o: Order, eta: number) => (o.scheduled_for ? new Date(o.scheduled_for).getTime() - eta * 60_000 : null);
-/** Desde cuándo corre el timer: la hora de disparo (programados) o cuando el Counter lo aceptó. */
-const startOf = (o: Order, eta: number) => {
-  const fire = fireAtOf(o, eta);
-  if (fire !== null && Number.isFinite(fire)) return new Date(fire).toISOString();
-  return ((o as unknown as { prepared_at?: string | null }).prepared_at) || o.created_at;
-};
+function useMinWidth(px: number): boolean {
+  return useSyncExternalStore(
+    (cb) => { const m = window.matchMedia(`(min-width: ${px}px)`); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); },
+    () => window.matchMedia(`(min-width: ${px}px)`).matches,
+    () => true,
+  );
+}
 
-export function KDSView({ initialOrders, restaurantId, restaurantName, currency, restaurantPhone, restaurantAddress, taxLabel, taxIncluded, kdsStations = [], initialPausedUntil = null, initialBusy, inKitchenApp = false }: Props) {
-  const { locale } = useDashboardLocale();
-  const isEn = locale === 'en';
-  const T: T = isEn ? TXT.en : TXT.es;
+export function KDSView({
+  initialOrders, restaurantId, restaurantName, currency, restaurantPhone, restaurantAddress, taxLabel, taxIncluded,
+  kdsStations = [], stationDishCount = {}, initialPausedUntil = null, initialBusy, inKitchenApp = false,
+  locale = 'es', initialTheme = null, dayCutoff = null, preview,
+}: Props) {
+  const live = !preview;
 
-  const [stationFilter, setStationFilter] = useState<string>('all');
-  const [printOrder, setPrintOrder] = useState<Order | null>(null);
-  const [newIds, setNewIds] = useState<Set<string>>(new Set());
-  const [struck, setStruck] = useState<Record<string, number[]>>({});
-  const [bumps, setBumps] = useState<Bumped[]>([]);
-  const [undoFor, setUndoFor] = useState<Bumped | null>(null);
-  const undoTimer = useRef<NodeJS.Timeout | null>(null);
-  const [selectedIdx, setSelectedIdx] = useState(0);
-  const [kbUsed, setKbUsed] = useState(false);
-  // Modo ocupado compartido con el Counter (lib/busy-mode.ts): se apaga solo.
-  const [busy, setBusy] = useState<BusyState>(() => (initialBusy ? busyFromRow(initialBusy.extra, initialBusy.until) : BUSY_OFF));
-  const [sheet, setSheet] = useState<null | 'menu' | 'history' | 'pause' | 'busy'>(null);
-  const [oos, setOos] = useState<{ productId: string; name: string } | null>(null);
-  const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
-  const toastTimer = useRef<NodeJS.Timeout | null>(null);
-  const showToast = useCallback((msg: string, ok: boolean, ms = 4000) => {
+  /* ── Idioma: el de la tienda; cada tablet lo puede cambiar ── */
+  const [lang, setLang] = useState<KdsLang>(locale === 'en' ? 'en' : 'es');
+  useEffect(() => {
+    if (!live) return;
+    try { const v = localStorage.getItem(LANG_KEY); if (v === 'es' || v === 'en') setLang(v); } catch { /* sin storage */ }
+  }, [live]);
+  const chooseLang = useCallback((l: KdsLang) => { setLang(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* sin storage */ } }, []);
+  const T = kdsText(lang);
+
+  /* ── Apariencia: la del restaurante (Counter); sin elegir → Oscuro ── */
+  const themeId = useKitchenTheme(restaurantId, initialTheme, live);
+  const rootStyle = useMemo(() => {
+    const th = getScreenTheme(themeId);
+    return { ...themeCssVars(th.tokens), ...kitchenExtraCssVars(th.mode), colorScheme: th.mode, background: C.bg, color: C.ink } as CSSProperties;
+  }, [themeId]);
+
+  /* ── Reloj: los tickets dicen minutos, alcanza con un tick cada 5 s ── */
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(t); }, []);
+
+  /* ── Aviso (con Deshacer y cuenta regresiva) ── */
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = useCallback((t: Omit<ToastState, 'id'>) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast({ msg, ok });
-    toastTimer.current = setTimeout(() => setToast(null), ms);
+    const id = Date.now() + Math.random();
+    setToast({ ...t, id });
+    toastTimer.current = setTimeout(() => setToast((c) => (c?.id === id ? null : c)), t.ms);
   }, []);
+  const hideToast = useCallback(() => { if (toastTimer.current) clearTimeout(toastTimer.current); setToast(null); }, []);
 
-  const [autoPrint, setAutoPrint] = useState(() => typeof window !== 'undefined' && localStorage.getItem('menius-auto-print') === 'true');
-  // La pausa es la misma del Counter (restaurants.orders_paused_until).
+  /* ── Modo ocupado y pausa (compartidos con el Counter) ── */
+  const [busy, setBusy] = useState<BusyState>(() => (initialBusy ? busyFromRow(initialBusy.extra, initialBusy.until) : BUSY_OFF));
   const [pausedUntil, setPausedUntil] = useState<number | null>(() => {
     const ms = initialPausedUntil ? new Date(initialPausedUntil).getTime() : NaN;
     return Number.isFinite(ms) && ms > Date.now() ? ms : null;
   });
-
-  /* Reloj: un tick por segundo mueve timers y colores. */
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => { if (pausedUntil && now >= pausedUntil) setPausedUntil(null); }, [now, pausedUntil]);
   const busyExtra = busyExtraAt(busy, now);
   const pauseSync = usePauseSync(setPausedUntil, setBusy);
 
-  /* Conexión */
+  /* ── Conexión y sesión ── */
   const [online, setOnline] = useState(true);
-  const offlineQueue = useRef<{ id: string; status: OrderStatus; prev: OrderStatus; num: string }[]>([]);
-  const [queuedCount, setQueuedCount] = useState(0);
   const flushRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     const off = () => setOnline(false);
@@ -213,73 +193,184 @@ export function KDSView({ initialOrders, restaurantId, restaurantName, currency,
     return () => { alive = false; document.removeEventListener('visibilitychange', vis); lock?.release().catch(() => {}); };
   }, []);
 
-  /* Tiempo real. El aviso no es al entrar el pedido (todavía 'pending', es del Counter)
+  /* Tiempo real. El aviso no es al crearse el pedido (todavía 'pending', es del Counter)
      sino cuando llega a la cocina — ver más abajo. */
   const { soundEnabled, setSoundEnabled, updateTabTitle, playSound, audioBlocked } = useNotifications({ defaultTitle: 'KDS — MENIUS', watchAudio: true });
   const isLeader = useLeaderTab(`menius-kds-leader:${restaurantId}`);
   // Cerrados de más de 12 h fuera de memoria: el KDS queda abierto días.
-  const { orders, updateOrderLocally } = useRealtimeOrders({ restaurantId, initialOrders, pruneClosedOlderThanMs: 12 * 3600_000 });
+  const { orders, updateOrderLocally, rtStatus, lastSyncAt, authLost } = useRealtimeOrders({ restaurantId, initialOrders, pruneClosedOlderThanMs: 12 * 3600_000 });
+  const ordersRef = useRef(orders);
+  ordersRef.current = orders;
 
-  /* Lo que está en la cocina, el más urgente primero (orden estable: la hora prometida no cambia). */
-  const kitchenAll = useMemo(() => orders.filter((o) =>
-    KITCHEN_STATUSES.has(o.status) && kitchenItems(o.items as unknown as KitchenRawItem[]).length > 0,
-  ), [orders]);
-  const kitchen = useMemo(() => kitchenAll.filter((o) => {
-    const age = (now - new Date(startOf(o, etaOf(o, busyExtra))).getTime()) / 60000;
-    return age >= 0 && age <= AUTO_ARCHIVE_MIN;
-  }), [kitchenAll, now, busyExtra]);
-  /** Programados que todavía no entran a cocina. */
-  const upcoming = kitchenAll.filter((o) => new Date(startOf(o, etaOf(o, busyExtra))).getTime() > now).length;
+  // Sesión vencida: la base rechaza todo (authLost del tiempo real) o una acción devolvió
+  // "No autenticado". Antes la pantalla seguía diciendo "En línea" y no entraba nada.
+  const [actionAuthLost, setActionAuthLost] = useState(false);
+  // Un "No autenticado" de una acción (o un 401 del stock) es solo una sospecha: un token
+  // que se estaba renovando también lo da. Se confirma con Supabase antes de bloquear la
+  // cocina; sin red no se decide nada (lo resuelve el próximo intento o el sondeo).
+  const authCheck = useRef(false);
+  const suspectAuth = useCallback(() => {
+    if (!live || authCheck.current) return;
+    authCheck.current = true;
+    void (async () => {
+      try {
+        const { data, error } = await getSupabaseBrowser().auth.getUser();
+        const dead = error ? (error.status === 401 || error.status === 403 || /jwt|session|refresh token/i.test(error.message)) : !data.user;
+        if (dead) setActionAuthLost(true);
+        else showToast({ text: T.actionFailed, tone: 'error', ms: 4500 });
+      } catch { /* sin red */ } finally { authCheck.current = false; }
+    })();
+  }, [live, showToast, T]);
+  const expired = live ? (authLost || actionAuthLost) : !!preview?.expired;
+  const [expiredAt, setExpiredAt] = useState<number | null>(null);
+  useEffect(() => { if (expired && expiredAt === null) setExpiredAt(Date.now()); }, [expired, expiredAt]);
 
-  const views: View[] = useMemo(() => kitchen
+  const stale = live && (now - lastSyncAt > 75_000 || (rtStatus !== 'connected' && now - lastSyncAt > 35_000));
+  const offline = live ? (!online || stale) : !!preview?.offline;
+  const [offlineSince, setOfflineSince] = useState<number | null>(null);
+  useEffect(() => { setOfflineSince((p) => (offline ? p ?? Date.now() - (live ? 0 : 120_000) : null)); }, [offline, live]);
+
+  /* ── Estaciones ── */
+  const stations = useMemo(() => kdsStations.map((s, i) => ({ ...s, ...stationLook(s.name, i) })), [kdsStations]);
+  const stationById = useMemo(() => new Map(stations.map((s) => [s.id, s])), [stations]);
+  const [stationFilter, setStationFilter] = useState<string>('all');
+  // 'first': primera vez en la app Kitchen (hay que elegir); 'change': desde la barra o Ajustes (se puede cancelar).
+  const [picking, setPicking] = useState<false | 'first' | 'change'>(false);
+  const [allDayOpen, setAllDayOpen] = useState(!!preview?.allDay);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    // La estación se recuerda por tablet. Una estación borrada o sin platos vuelve a "todas".
+    // En la app Kitchen, si hay estaciones y nunca se eligió, se pregunta antes de abrir.
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(stationKey(restaurantId)); } catch { /* sin storage */ }
+    if (saved && (saved === 'all' || kdsStations.some((s) => s.id === saved))) setStationFilter(saved);
+    else if (inKitchenApp && kdsStations.length > 0) setPicking('first');
+    if (live) { try { if (localStorage.getItem(ALLDAY_KEY) === '1') setAllDayOpen(true); } catch { /* sin storage */ } }
+    setMounted(true);
+    // Solo al montar: la lista de estaciones viene del servidor y no cambia en vivo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const chooseStation = useCallback((id: string) => {
+    setStationFilter(id);
+    try { localStorage.setItem(stationKey(restaurantId), id); } catch { /* sin storage */ }
+  }, [restaurantId]);
+  const curStation = stationFilter !== 'all' ? stationById.get(stationFilter) ?? null : null;
+
+  /* ── Vistas y paneles ── */
+  const [view, setView] = useState<'board' | 'scheduled' | 'history'>(preview?.view ?? 'board');
+  const toggleAllDay = () => setAllDayOpen((v) => { try { localStorage.setItem(ALLDAY_KEY, v ? '0' : '1'); } catch { /* sin storage */ } return !v; });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [storeOpen, setStoreOpen] = useState(false);
+  const [printOrder, setPrintOrder] = useState<Order | null>(null);
+  const [soldOut, setSoldOut] = useState<{ productId: string; name: string; orderId: string; index: number } | null>(null);
+  const [struck, setStruck] = useState<Record<string, number[]>>({});
+  const [bumps, setBumps] = useState<Bumped[]>([]);
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const [kbUsed, setKbUsed] = useState(false);
+  const [autoPrint, setAutoPrint] = useState(() => typeof window !== 'undefined' && localStorage.getItem('menius-auto-print') === 'true');
+  const isWide = useMinWidth(880);
+  const scale = useViewportScale();
+
+  const timeFmt = useCallback((ms: number) => new Date(ms).toLocaleTimeString(T.locale, { hour: 'numeric', minute: '2-digit' }), [T.locale]);
+
+  /* ── Lo que está en la cocina ── */
+  const titleOf = useCallback((o: Order) => {
+    const num = shortOrderNumber(o.order_number);
+    const table = tableOf(o);
+    const dine = (o.order_type ?? 'dine_in') === 'dine_in';
+    const name = shortCustomerName(o.customer_name);
+    const generic = !name || /^(cliente|customer|guest|invitado)$/i.test(name);
+    if (name && !(dine && generic && table)) return { title: name, showKind: true, table, num };
+    if (dine && table) return { title: `${T.dineIn} ${table}`, showKind: false, table, num };
+    return { title: name ?? `#${num}`, showKind: true, table, num };
+  }, [T.dineIn]);
+
+  const views: TicketView[] = useMemo(() => orders
+    .filter((o) => isInKitchenNow(o, now))
     .map((o) => {
-      const raw = o.items as unknown as KitchenRawItem[];
-      const items = kitchenItems(raw, stationFilter);
+      const items = itemsFor(o, stationFilter);
+      // Sin minutos guardados: 15 + el modo ocupado de ahora (con minutos, ya lo traen).
       const eta = etaOf(o, busyExtra);
+      const start = startOf(o, eta);
       const allergies: string[] = [];
       if (isAllergyText(o.notes)) allergies.push(stripNoteLabel(o.notes));
       for (const it of items) if (it.note && isAllergyText(it.note)) allergies.push(`${stripNoteLabel(it.note)} — ${it.name}`);
-      return { order: o, items, counter: counterItems(raw), allergies, eta, timing: kitchenTiming(startOf(o, eta), eta, now) };
+      const done = stationsDoneOf(o);
+      const others = stationFilter === 'all' ? [] : stationsOf(o).filter((id) => id !== stationFilter)
+        .map((id) => ({ name: stationById.get(id)?.name ?? '', done: done.includes(id) })).filter((x) => x.name);
+      const sched = o.scheduled_for ? new Date(o.scheduled_for).getTime() : NaN;
+      return {
+        order: o, items, allergies, others,
+        counter: counterItems(o.items as unknown as KitchenRawItem[]),
+        time: ticketTime(start, eta, now),
+        scheduledAt: Number.isFinite(sched) ? sched : null,
+        ...titleOf(o),
+        orderNote: o.notes?.trim() && !isAllergyText(o.notes) ? stripNoteLabel(o.notes.trim()) : null,
+      };
     })
-    // Con filtro, lo que esta estación ya terminó sale de su pantalla (el pedido
-    // sigue en las otras estaciones hasta que terminen todas).
+    // Con filtro, lo que esta estación ya terminó sale de su pantalla (el pedido sigue en
+    // las otras estaciones hasta que terminen todas).
     .filter((v) => v.items.length > 0 && (stationFilter === 'all' || !stationsDoneOf(v.order).includes(stationFilter)))
-    .sort((a, b) => a.timing.dueAt - b.timing.dueAt), [kitchen, stationFilter, busyExtra, now]);
+    .sort((a, b) => a.time.dueAt - b.time.dueAt || a.order.created_at.localeCompare(b.order.created_at)),
+  [orders, now, stationFilter, stationById, titleOf, busyExtra]);
 
-  /* Pedidos que llegan a la cocina: brillo + sonido (+ impresión si está activada).
-     Pedidos cancelados mientras estaban en pantalla: se marcan, no desaparecen de golpe. */
+  const upcoming: UpcomingRow[] = useMemo(() => orders
+    .filter((o) => isUpcoming(o, now) && itemsFor(o, stationFilter).length > 0)
+    .sort((a, b) => startOf(a) - startOf(b))
+    .map((o) => ({
+      order: o, ...titleOf(o),
+      fires: timeFmt(startOf(o)),
+      due: o.scheduled_for ? timeFmt(new Date(o.scheduled_for).getTime()) : '',
+      items: itemsFor(o, stationFilter).map((it) => ({ qty: it.qty, name: it.name })),
+    })), [orders, now, stationFilter, titleOf, timeFmt]);
+
+  /* ── Pedidos que llegan a la cocina (brillo + sonido + impresión) y cancelados ── */
   const seen = useRef<Map<string, Order> | null>(null);
+  const seenStation = useRef(stationFilter);
   const recalled = useRef<Set<string>>(new Set());
-  const [cancelledShown, setCancelledShown] = useState<{ order: Order; ts: number }[]>([]);
+  const [tintIds, setTintIds] = useState<Set<string>>(new Set());
+  const [freshIds, setFreshIds] = useState<Set<string>>(() => new Set(preview?.fresh ?? []));
+  const [cancelledShown, setCancelledShown] = useState<{ order: Order; ts: number }[]>(() => (preview?.cancelled ?? []).map((order) => ({ order, ts: Date.now() })));
   const isLeaderRef = useRef(isLeader); isLeaderRef.current = isLeader;
   // Con impresora CloudPRNT activa no se imprime desde acá (SPEC impresión §1b regla 3).
-  const cloud = useCloudPrnt();
+  // Con cacheKey: hasta la primera respuesta vale lo último que se supo (no imprime doble).
+  const cloud = useCloudPrnt(live, restaurantId);
   const cloudRef = useRef(false);
   cloudRef.current = cloud.active;
-  const printCfg = useRef({ autoPrint, restaurantName, restaurantPhone, restaurantAddress, currency, taxLabel, taxIncluded, locale });
-  printCfg.current = { autoPrint, restaurantName, restaurantPhone, restaurantAddress, currency, taxLabel, taxIncluded, locale };
+  // El ticket impreso va en el idioma de la tienda, no en el de esta pantalla (como el Counter).
+  const storeLang: KdsLang = locale === 'en' ? 'en' : 'es';
+  const printCfg = useRef({ autoPrint, restaurantName, restaurantPhone, restaurantAddress, currency, taxLabel, taxIncluded, lang: storeLang });
+  printCfg.current = { autoPrint, restaurantName, restaurantPhone, restaurantAddress, currency, taxLabel, taxIncluded, lang: storeLang };
   useEffect(() => {
-    const current = new Map(kitchen.map((o) => [o.id, o]));
-    if (seen.current === null) { seen.current = current; return; }
-    const fresh = kitchen.filter((o) => !seen.current!.has(o.id) && !recalled.current.has(o.id));
-    for (const o of kitchen) recalled.current.delete(o.id);
+    // Por estación: suena e imprime solo lo que llega a ESTA pantalla (antes, un pedido solo
+    // de plancha sonaba en la tablet de la parrilla).
+    const current = new Map(views.map((v) => [v.order.id, v.order]));
+    if (seen.current === null || seenStation.current !== stationFilter) {
+      seen.current = current; seenStation.current = stationFilter; return;
+    }
+    const prevSeen = seen.current;
+    const fresh = views.filter((v) => !prevSeen.has(v.order.id) && !recalled.current.has(v.order.id)).map((v) => v.order);
+    for (const v of views) recalled.current.delete(v.order.id);
     if (fresh.length > 0) {
-      setNewIds((p) => { const n = new Set(p); fresh.forEach((o) => n.add(o.id)); return n; });
-      setTimeout(() => setNewIds((p) => { const n = new Set(p); fresh.forEach((o) => n.delete(o.id)); return n; }), 10_000);
+      const ids = fresh.map((o) => o.id);
+      setTintIds((p) => new Set([...p, ...ids]));
+      setFreshIds((p) => new Set([...p, ...ids]));
+      setTimeout(() => setTintIds((p) => { const n = new Set(p); ids.forEach((id) => n.delete(id)); return n; }), 3000);
+      setTimeout(() => setFreshIds((p) => { const n = new Set(p); ids.forEach((id) => n.delete(id)); return n; }), 60_000);
       if (isLeaderRef.current) {
         playSound(fresh.some((o) => o.order_type === 'delivery') ? 'urgent' : 'normal');
         const c = printCfg.current;
-        if (c.autoPrint && !cloudRef.current) {
+        if (c.autoPrint && !cloudRef.current && live) {
           void import('./OrderReceipt').then(({ quickPrintOrder }) => {
-            for (const o of fresh) quickPrintOrder(o, c.restaurantName, c.restaurantPhone, c.restaurantAddress, c.currency, c.taxLabel, c.taxIncluded, c.locale);
+            for (const o of fresh) quickPrintOrder(o, c.restaurantName, c.restaurantPhone, c.restaurantAddress, c.currency, c.taxLabel, c.taxIncluded, c.lang);
           });
         }
       }
     }
     const gone: Order[] = [];
-    seen.current.forEach((prev, id) => {
+    prevSeen.forEach((prev, id) => {
       if (current.has(id)) return;
-      const nowOrder = orders.find((o) => o.id === id);
+      const nowOrder = ordersRef.current.find((o) => o.id === id);
       if (nowOrder?.status === 'cancelled') gone.push(nowOrder ?? prev);
     });
     if (gone.length > 0) {
@@ -287,217 +378,285 @@ export function KDSView({ initialOrders, restaurantId, restaurantName, currency,
       if (isLeaderRef.current) playSound('urgent');
     }
     seen.current = current;
-  }, [kitchen, orders, playSound]);
+  }, [views, stationFilter, playSound, live]);
   useEffect(() => {
     if (cancelledShown.some((c) => now - c.ts > CANCELLED_SHOW_MS)) setCancelledShown((p) => p.filter((c) => now - c.ts <= CANCELLED_SHOW_MS));
   }, [now, cancelledShown]);
+  // La sesión murió: que se oiga (la cocina dejó de recibir pedidos).
+  const expiredRang = useRef(false);
+  useEffect(() => {
+    if (expired && !expiredRang.current && live && isLeaderRef.current) { expiredRang.current = true; playSound('urgent'); }
+  }, [expired, live, playSound]);
 
   useEffect(() => { updateTabTitle(views.length); }, [views.length, updateTabTitle]);
   useEffect(() => { setSelectedIdx((i) => Math.min(i, Math.max(0, views.length - 1))); }, [views.length]);
 
-  /* All Day: cuántos de cada plato faltan (los tachados ya salieron). */
-  const allDay = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const v of views) {
-      const done = new Set(struck[v.order.id] ?? []);
-      for (const it of v.items) if (!done.has(it.index)) m.set(it.name, (m.get(it.name) ?? 0) + it.qty);
-    }
-    return Array.from(m.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [views, struck]);
-
-  const lateCount = views.filter((v) => v.timing.state === 'late').length;
-  const pendingInCounter = orders.filter((o) => o.status === 'pending').length;
+  const allDay = useMemo(() => allDayRows(views.map((v) => ({ orderId: v.order.id, items: v.items })), struck), [views, struck]);
+  const lateCount = views.filter((v) => v.time.state === 'late').length;
+  const pendingInCounter = orders.filter((o) => o.status === 'pending' && !o.scheduled_for).length;
 
   /* ── Acciones ── */
-  const friendlyError = useCallback((e: string) => (e === 'PAID_ORDER_NEEDS_REFUND' ? T.paidRefund : e), [T]);
+  const fail = useCallback((e: string, prefix = '') => {
+    if (isAuthError(e)) { suspectAuth(); return; }
+    showToast({ text: `${prefix}${e === 'PAID_ORDER_NEEDS_REFUND' ? T.paidRefund : e}`, tone: 'error', ms: 4500 });
+  }, [T, showToast, suspectAuth]);
+
   // 'network' = no llegó al servidor (se encola); {error} = el servidor lo rechazó.
   const sendStatus = useCallback(async (id: string, next: OrderStatus): Promise<{ error?: string } | 'network'> => {
+    if (!live) return {};
     try { return (await updateOrderStatus(id, next)) ?? {}; } catch { return 'network'; }
-  }, []);
+  }, [live]);
+  const sendStation = useCallback(async (id: string, station: string, done: boolean, before: string[]): Promise<StationDoneResult | 'network'> => {
+    if (!live) {
+      const o = ordersRef.current.find((x) => x.id === id);
+      const set = done ? Array.from(new Set([...before, station])) : before.filter((s) => s !== station);
+      return { stationsDone: set, allDone: done && allStationsDone(o?.items as unknown as KitchenRawItem[], set) };
+    }
+    try { return await setKitchenStationDone(id, station, done); } catch { return 'network'; }
+  }, [live]);
+
+  // Cola sin conexión: Listo (de todo el pedido o de una estación) y sus deshacer, en orden.
+  const queue = useRef<QueueItem[]>([]);
+  const [queuedCount, setQueuedCount] = useState(preview?.queued ?? 0);
+  const syncCount = useCallback(() => setQueuedCount(queue.current.length), []);
   const flushing = useRef(false);
+  const drop = (item: QueueItem) => { const at = queue.current.indexOf(item); if (at !== -1) queue.current.splice(at, 1); };
   const flushQueue = useCallback(async () => {
-    // Un solo reenvío a la vez, en el orden en que se hicieron los cambios.
     if (!navigator.onLine || flushing.current) return;
     flushing.current = true;
     try {
-      while (offlineQueue.current.length) {
-        const item = offlineQueue.current[0];
-        const r = await sendStatus(item.id, item.status);
+      while (queue.current.length) {
+        const item = queue.current[0];
+        const tag = `#${shortOrderNumber(item.num)}: `;
+        if (item.kind === 'status') {
+          const r = await sendStatus(item.id, item.status);
+          if (r === 'network') break;
+          drop(item);
+          if (r.error) { updateOrderLocally(item.id, { status: item.prev }); fail(r.error, tag); }
+          continue;
+        }
+        const r = await sendStation(item.id, item.station, item.done, item.before);
         if (r === 'network') break;
-        const at = offlineQueue.current.indexOf(item);
-        if (at !== -1) offlineQueue.current.splice(at, 1);
-        if (r.error) {
-          updateOrderLocally(item.id, { status: item.prev });
-          showToast(`#${shortOrderNumber(item.num)}: ${friendlyError(r.error)}`, false, 5000);
+        drop(item);
+        const closeToo = item.done && !queue.current.some((q) => q.kind === 'status' && q.id === item.id);
+        if ('error' in r) { updateOrderLocally(item.id, { kitchen_stations_done: item.before }); fail(r.error, tag); continue; }
+        if ('stationsDone' in r) updateOrderLocally(item.id, { kitchen_stations_done: r.stationsDone });
+        // Sin la migración (unsupported) o si ya terminaron todas: el pedido entero a 'ready'.
+        if (closeToo && ('unsupported' in r || r.allDone)) {
+          const prev = (ordersRef.current.find((o) => o.id === item.id)?.status ?? 'preparing') as OrderStatus;
+          queue.current.unshift({ kind: 'status', id: item.id, status: 'ready', prev, num: item.num });
+          updateOrderLocally(item.id, { status: 'ready' });
         }
       }
-    } finally { flushing.current = false; }
-    setQueuedCount(offlineQueue.current.length);
-  }, [sendStatus, updateOrderLocally, friendlyError, showToast]);
+    } finally { flushing.current = false; syncCount(); }
+  }, [sendStatus, sendStation, updateOrderLocally, fail, syncCount]);
   flushRef.current = flushQueue;
   // El evento 'online' no garantiza que el servidor responda: reintento cada 15 s.
   useEffect(() => {
-    if (!queuedCount) return;
+    if (!queuedCount || !live) return;
     const iv = setInterval(() => { void flushRef.current(); }, 15_000);
     return () => clearInterval(iv);
-  }, [queuedCount]);
+  }, [queuedCount, live]);
 
-  const bump = useCallback(async (o: Order, station?: string) => {
-    const prev = o.status as OrderStatus;
-    const next: OrderStatus = 'ready';
-    updateOrderLocally(o.id, { status: next });
-    const enqueue = () => {
-      offlineQueue.current.push({ id: o.id, status: next, prev, num: o.order_number });
-      setQueuedCount(offlineQueue.current.length);
-    };
-    if (navigator.onLine && offlineQueue.current.length === 0) {
-      const result = await sendStatus(o.id, next);
-      if (result === 'network') enqueue();
-      else if (result.error) {
-        updateOrderLocally(o.id, { status: prev });
-        showToast(friendlyError(result.error), false);
+  const stationName = useCallback((id?: string) => (id ? stationById.get(id)?.name ?? '' : ''), [stationById]);
+
+  /** Deshace la marca de una estación (el pedido vuelve a su pantalla). */
+  const unmarkStation = useCallback(async (orderId: string, station: string) => {
+    const o = ordersRef.current.find((x) => x.id === orderId);
+    const before = stationsDoneOf(o);
+    if (!before.includes(station)) return;
+    recalled.current.add(orderId);
+    updateOrderLocally(orderId, { kitchen_stations_done: before.filter((s) => s !== station) });
+    // Todavía en la cola (no salió): alcanza con sacarla.
+    const qi = queue.current.findIndex((q) => q.kind === 'station' && q.id === orderId && q.station === station && q.done);
+    if (qi !== -1 && !(qi === 0 && flushing.current)) { queue.current.splice(qi, 1); syncCount(); return; }
+    if (navigator.onLine && queue.current.length === 0) {
+      const r = await sendStation(orderId, station, false, before);
+      if (r !== 'network') {
+        if ('error' in r) { updateOrderLocally(orderId, { kitchen_stations_done: before }); fail(r.error); }
+        else if ('stationsDone' in r) updateOrderLocally(orderId, { kitchen_stations_done: r.stationsDone });
         return;
       }
-    } else enqueue();
-    playSound('success');
-    const b: Bumped = { orderId: o.id, num: o.order_number, prev, ts: Date.now(), station };
-    setBumps((p) => [b, ...p.filter((x) => x.orderId !== o.id)].slice(0, 20));
-    setStruck((p) => { const n = { ...p }; delete n[o.id]; return n; });
-    if (undoTimer.current) clearTimeout(undoTimer.current);
-    setUndoFor(b);
-    undoTimer.current = setTimeout(() => setUndoFor(null), 6000);
-  }, [updateOrderLocally, sendStatus, friendlyError, showToast, playSound]);
+    }
+    queue.current.push({ kind: 'station', id: orderId, station, done: false, before, num: o?.order_number ?? '' });
+    syncCount();
+  }, [updateOrderLocally, sendStation, fail, syncCount]);
 
   /**
-   * LISTO con el filtro de una estación: solo esta estación terminó. El pedido
-   * pasa a 'ready' (bump de siempre) cuando terminaron todas; antes LISTO con
-   * filtro cerraba el pedido entero con platos de otras estaciones sin hacer.
+   * Vuelve un pedido a la cocina (Deshacer, Recuperar, tecla R, Historial). Con estaciones
+   * también desmarca: la de esta pantalla, o todas desde "Toda la cocina". Antes Recuperar
+   * lo dejaba en 'preparing' con todas las estaciones marcadas: invisible en cada tablet filtrada.
+   */
+  const recall = useCallback(async (orderId: string, prev: OrderStatus = 'preparing', unmark?: string[]) => {
+    const o = ordersRef.current.find((x) => x.id === orderId);
+    if (!o) return;
+    hideToast();
+    recalled.current.add(orderId);
+    const done = stationsDoneOf(o);
+    const toUnmark = unmark ?? (stationFilter !== 'all' ? done.filter((s) => s === stationFilter) : done);
+    const cur = o.status as OrderStatus;
+    if (!['confirmed', 'preparing', 'almost_ready'].includes(cur)) {
+      updateOrderLocally(orderId, { status: prev });
+      setBumps((p) => p.filter((x) => x.orderId !== orderId));
+      // Si el cambio todavía no salió (en cola), alcanza con sacarlo de la cola.
+      const qi = queue.current.findIndex((q) => q.kind === 'status' && q.id === orderId && q.status === cur);
+      if (qi !== -1 && !(qi === 0 && flushing.current) && !queue.current.slice(qi + 1).some((q) => q.kind === 'status' && q.id === orderId)) {
+        queue.current.splice(qi, 1);
+        syncCount();
+      } else if (live) {
+        // undoOrderStatus, no updateOrderStatus: la máquina de estados no tiene vuelta atrás.
+        const result = await undoOrderStatus(orderId, prev).catch(() => ({ error: T.offlineErr }));
+        if (result?.error) {
+          recalled.current.delete(orderId);
+          updateOrderLocally(orderId, { status: cur });
+          fail(result.error);
+          return;
+        }
+      }
+    }
+    for (const s of toUnmark) void unmarkStation(orderId, s);
+  }, [stationFilter, updateOrderLocally, syncCount, live, T, fail, unmarkStation, hideToast]);
+
+  const afterBump = useCallback((o: Order, prev: OrderStatus, station?: string, stationOnly = false) => {
+    playSound('success');
+    const num = shortOrderNumber(o.order_number);
+    const b: Bumped = { orderId: o.id, num: o.order_number, prev, ts: Date.now(), station, stationOnly };
+    if (!stationOnly) setBumps((p) => [b, ...p.filter((x) => x.orderId !== o.id)].slice(0, 20));
+    setStruck((p) => { const n = { ...p }; delete n[o.id]; return n; });
+    showToast({
+      text: stationOnly && station ? T.stationReady(num, stationName(station)) : T.markedReady(num),
+      tone: 'ok', ms: UNDO_MS,
+      undo: () => {
+        if (b.station && b.stationOnly) { hideToast(); void unmarkStation(b.orderId, b.station); return; }
+        // Cerró el pedido: vuelve a cocina (y a la estación que lo cerró).
+        void recall(b.orderId, b.prev, b.station ? [b.station] : []);
+      },
+    });
+  }, [playSound, showToast, hideToast, T, stationName, unmarkStation, recall]);
+
+  /** Listo de todo el pedido. */
+  const bump = useCallback(async (o: Order, station?: string) => {
+    const prev = o.status as OrderStatus;
+    updateOrderLocally(o.id, { status: 'ready' });
+    const enqueue = () => { queue.current.push({ kind: 'status', id: o.id, status: 'ready', prev, num: o.order_number }); syncCount(); };
+    if (navigator.onLine && queue.current.length === 0) {
+      const r = await sendStatus(o.id, 'ready');
+      if (r === 'network') enqueue();
+      else if (r.error) { updateOrderLocally(o.id, { status: prev }); fail(r.error); return; }
+    } else enqueue();
+    afterBump(o, prev, station);
+  }, [updateOrderLocally, sendStatus, fail, afterBump, syncCount]);
+
+  /**
+   * Listo con el filtro de una estación: solo esta estación terminó. El pedido pasa a
+   * 'ready' cuando terminaron todas. Sin red también se encola (antes volvía atrás).
    */
   const stationBump = useCallback(async (o: Order, station: string) => {
     const before = stationsDoneOf(o);
-    updateOrderLocally(o.id, { kitchen_stations_done: Array.from(new Set([...before, station])) } as Partial<Order>);
-    const r = await setKitchenStationDone(o.id, station, true).catch(() => ({ error: T.offline }));
-    if ('unsupported' in r) {
-      // Sin la migración: como antes, el pedido entero.
-      updateOrderLocally(o.id, { kitchen_stations_done: before } as Partial<Order>);
-      return bump(o);
+    const after = Array.from(new Set([...before, station]));
+    updateOrderLocally(o.id, { kitchen_stations_done: after });
+    if (navigator.onLine && queue.current.length === 0) {
+      const r = await sendStation(o.id, station, true, before);
+      if (r !== 'network') {
+        if ('unsupported' in r) { updateOrderLocally(o.id, { kitchen_stations_done: before }); return bump(o); }
+        if ('error' in r) { updateOrderLocally(o.id, { kitchen_stations_done: before }); fail(r.error); return; }
+        updateOrderLocally(o.id, { kitchen_stations_done: r.stationsDone });
+        if (r.allDone) return bump(o, station);
+        afterBump(o, o.status as OrderStatus, station, true);
+        return;
+      }
     }
-    if ('error' in r) {
-      updateOrderLocally(o.id, { kitchen_stations_done: before } as Partial<Order>);
-      showToast(friendlyError(r.error), false);
-      return;
+    queue.current.push({ kind: 'station', id: o.id, station, done: true, before, num: o.order_number });
+    const allDone = allStationsDone(o.items as unknown as KitchenRawItem[], after);
+    if (allDone) {
+      queue.current.push({ kind: 'status', id: o.id, status: 'ready', prev: o.status as OrderStatus, num: o.order_number });
+      updateOrderLocally(o.id, { status: 'ready' });
     }
-    updateOrderLocally(o.id, { kitchen_stations_done: r.stationsDone } as Partial<Order>);
-    if (r.allDone) return bump(o, station);
-    playSound('success');
-    setStruck((p) => { const n = { ...p }; delete n[o.id]; return n; });
-    const b: Bumped = { orderId: o.id, num: o.order_number, prev: o.status as OrderStatus, ts: Date.now(), station };
-    if (undoTimer.current) clearTimeout(undoTimer.current);
-    setUndoFor(b);
-    undoTimer.current = setTimeout(() => setUndoFor(null), 6000);
-  }, [updateOrderLocally, bump, friendlyError, showToast, playSound, T]);
+    syncCount();
+    afterBump(o, o.status as OrderStatus, station, !allDone);
+  }, [updateOrderLocally, sendStation, bump, fail, afterBump, syncCount]);
 
-  /** Deshace la marca de una estación (vuelve a su pantalla). */
-  const unmarkStation = useCallback(async (orderId: string, station: string) => {
-    const o = orders.find((x) => x.id === orderId);
-    const before = o ? stationsDoneOf(o) : [];
-    updateOrderLocally(orderId, { kitchen_stations_done: before.filter((s) => s !== station) } as Partial<Order>);
-    const r = await setKitchenStationDone(orderId, station, false).catch(() => ({ error: T.offline }));
-    if ('error' in r) {
-      updateOrderLocally(orderId, { kitchen_stations_done: before } as Partial<Order>);
-      showToast(friendlyError(r.error), false);
-    } else if ('stationsDone' in r) {
-      updateOrderLocally(orderId, { kitchen_stations_done: r.stationsDone } as Partial<Order>);
-    }
-  }, [orders, updateOrderLocally, friendlyError, showToast, T]);
-
-  /** LISTO desde la pantalla actual: con filtro de estación, solo esa estación. */
-  const bumpHere = useCallback((o: Order) => (
-    stationFilter !== 'all' ? stationBump(o, stationFilter) : bump(o)
-  ), [stationFilter, stationBump, bump]);
-
-  /** Vuelve un pedido a la cocina (deshacer o recuperar). */
-  const recall = useCallback(async (orderId: string, prev: OrderStatus = 'preparing') => {
-    const o = orders.find((x) => x.id === orderId);
-    if (!o) return;
-    const cur = o.status as OrderStatus;
-    setUndoFor(null); if (undoTimer.current) clearTimeout(undoTimer.current);
-    recalled.current.add(orderId);
-    updateOrderLocally(orderId, { status: prev });
-    setBumps((p) => p.filter((x) => x.orderId !== orderId));
-    // Si el cambio todavía no salió (en cola), alcanza con sacarlo de la cola.
-    const qi = offlineQueue.current.findIndex((q) => q.id === orderId && q.status === cur);
-    if (qi !== -1 && !(qi === 0 && flushing.current) && !offlineQueue.current.slice(qi + 1).some((q) => q.id === orderId)) {
-      offlineQueue.current.splice(qi, 1);
-      setQueuedCount(offlineQueue.current.length);
-      return;
-    }
-    // undoOrderStatus, no updateOrderStatus: la máquina de estados no tiene vuelta atrás.
-    const result = await undoOrderStatus(orderId, prev).catch(() => ({ error: T.offline }));
-    if (result?.error) {
-      recalled.current.delete(orderId);
-      updateOrderLocally(orderId, { status: cur });
-      showToast(friendlyError(result.error), false);
-    }
-  }, [orders, updateOrderLocally, friendlyError, showToast, T]);
+  const bumpHere = useCallback((o: Order) => (stationFilter !== 'all' ? stationBump(o, stationFilter) : bump(o)), [stationFilter, stationBump, bump]);
 
   const lastRecallable = bumps.find((b) => orders.find((o) => o.id === b.orderId)?.status === 'ready') ?? null;
+  const recallLast = useCallback(() => { if (lastRecallable) void recall(lastRecallable.orderId, lastRecallable.prev, lastRecallable.station ? [lastRecallable.station] : undefined); }, [lastRecallable, recall]);
 
-  const toggleItem = (orderId: string, index: number) => setStruck((p) => {
+  const toggleItem = useCallback((orderId: string, index: number) => setStruck((p) => {
     const cur = new Set(p[orderId] ?? []);
     if (cur.has(index)) cur.delete(index); else cur.add(index);
     return { ...p, [orderId]: Array.from(cur) };
-  });
+  }), []);
 
-  const markOOS = async () => {
-    if (!oos) return;
-    const { productId } = oos;
-    setOos(null);
+  /* ── 86: "Se acabó…" ── */
+  const cutoff = cutoffLabel(dayCutoff, lang === 'en');
+  const postStock = useCallback(async (productId: string, inStock: boolean, auto: boolean): Promise<'ok' | 'auth' | 'fail'> => {
+    if (!live) return 'ok';
     try {
       const res = await fetch('/api/products/stock', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ product_id: productId, in_stock: false }),
+        body: JSON.stringify({ product_id: productId, in_stock: inStock, ...(!inStock && auto ? { until: 'next_cutoff' } : {}) }),
       });
-      showToast(res.ok ? T.oosDone : T.oosErr, res.ok, 3000);
-    } catch { showToast(T.oosErr, false, 3000); }
+      if (res.status === 401) return 'auth';
+      return res.ok ? 'ok' : 'fail';
+    } catch { return 'fail'; }
+  }, [live]);
+  const markSoldOut = async (auto: boolean) => {
+    const s = soldOut;
+    if (!s) return;
+    setSoldOut(null);
+    const r = await postStock(s.productId, false, auto);
+    if (r === 'auth') { suspectAuth(); return; }
+    if (r === 'fail') { showToast({ text: T.soldOutErr, tone: 'error', ms: 4500 }); return; }
+    showToast({
+      text: auto ? T.soldOutAuto(s.name, cutoff) : T.soldOutManual(s.name), tone: 'ok', ms: UNDO_MS,
+      undo: async () => {
+        hideToast();
+        const back = await postStock(s.productId, true, false);
+        if (back === 'auth') suspectAuth();
+        else showToast({ text: back === 'ok' ? T.soldOutBack(s.name) : T.soldOutErr, tone: back === 'ok' ? 'ok' : 'error', ms: 3000 });
+      },
+    });
   };
 
+  /* ── Pausa y modo ocupado ── */
   const doPause = async (min: number) => {
     // 9999 = "Hasta mañana": el servidor usa el corte del restaurante, no la medianoche de la tablet.
     const nextDay = min === 9999;
     const prev = pausedUntil;
     pauseSync.touch();
-    const u = Date.now() + (nextDay ? 60 : min) * 60000; setPausedUntil(u); setSheet(null);
-    const res: { error?: string; pausedUntil?: string | null } = await setPauseOrders(
-      nextDay ? 'next_day' : new Date(u).toISOString(),
-    ).catch(() => ({ error: 'network' }));
-    if (res?.error) { setPausedUntil(prev); showToast(T.pauseFailed, false); return; }
+    const u = Date.now() + (nextDay ? 60 : min) * 60000; setPausedUntil(u); setStoreOpen(false);
+    if (!live) return;
+    const res: { error?: string; pausedUntil?: string | null } = await setPauseOrders(nextDay ? 'next_day' : new Date(u).toISOString()).catch(() => ({ error: 'network' }));
+    if (res?.error) { setPausedUntil(prev); if (isAuthError(res.error)) suspectAuth(); else showToast({ text: T.pauseFailed, tone: 'error', ms: 4500 }); return; }
     if (res?.pausedUntil) setPausedUntil(new Date(res.pausedUntil).getTime());
   };
   const doBusy = async (m: number) => {
     const prev = busy;
     pauseSync.touch();
     setBusy(m > 0 ? { extra: m, until: Date.now() + BUSY_DURATION_MIN * 60000 } : BUSY_OFF);
-    setSheet(null);
+    if (!live) return;
     const res: { error?: string; busyUntil?: string | null } = await setBusyMode(m).catch(() => ({ error: 'network' }));
-    if (res?.error) { setBusy(prev); showToast(T.busyFailed, false); return; }
+    if (res?.error) { setBusy(prev); if (isAuthError(res.error)) suspectAuth(); else showToast({ text: T.busyFailed, tone: 'error', ms: 4500 }); return; }
     if (res?.busyUntil) setBusy({ extra: m, until: new Date(res.busyUntil).getTime() });
   };
   const doUnpause = async () => {
     const prev = pausedUntil;
     pauseSync.touch();
-    setPausedUntil(null);
+    setPausedUntil(null); setStoreOpen(false);
+    if (!live) return;
     const res = await setPauseOrders(null).catch(() => ({ error: 'network' }));
-    if (res?.error) { setPausedUntil(prev); showToast(T.pauseFailed, false); }
+    if (res?.error) { setPausedUntil(prev); if (isAuthError(res.error)) suspectAuth(); else showToast({ text: T.pauseFailed, tone: 'error', ms: 4500 }); }
   };
 
-  /* Teclado / bump bar: Espacio o Enter = LISTO, flechas = elegir, R = recuperar el último. */
+  /* ── Teclado / bump bar: Espacio o Enter = Listo, flechas = elegir, R = recuperar, Esc = cerrar ── */
+  const railRef = useRef<RailHandle>(null);
+  const overlayOpen = settingsOpen || storeOpen || !!soldOut || !!printOrder;
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === 'Escape') { setSheet(null); setOos(null); return; }
-      if (sheet || oos) return;
+      if (e.key === 'Escape') { setSettingsOpen(false); setStoreOpen(false); setSoldOut(null); if (view === 'history') setView('board'); return; }
+      if (overlayOpen || expired || picking || view === 'history') return;
       switch (e.key) {
         case ' ': case 'Enter': {
           e.preventDefault(); setKbUsed(true);
@@ -507,566 +666,190 @@ export function KDSView({ initialOrders, restaurantId, restaurantName, currency,
         case 'ArrowRight': case 'ArrowDown': e.preventDefault(); setKbUsed(true); setSelectedIdx((i) => Math.min(i + 1, views.length - 1)); break;
         case 'ArrowLeft': case 'ArrowUp': e.preventDefault(); setKbUsed(true); setSelectedIdx((i) => Math.max(i - 1, 0)); break;
         case 'r': case 'R':
-          if (!e.ctrlKey && !e.metaKey && lastRecallable) { e.preventDefault(); void recall(lastRecallable.orderId, lastRecallable.prev); }
+          if (!e.ctrlKey && !e.metaKey && lastRecallable) { e.preventDefault(); recallLast(); }
           break;
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [views, selectedIdx, bumpHere, recall, lastRecallable, sheet, oos]);
+  }, [views, selectedIdx, bumpHere, recallLast, lastRecallable, overlayOpen, expired, picking, view]);
 
-  // Todo depende de la hora: hasta montar en el navegador no se pinta nada (si no, la hora
-  // del servidor y la del cliente no coinciden y React descarta el HTML).
-  const [mounted, setMounted] = useState(false);
-  // La estación se recuerda por tablet. Una estación borrada o sin platos vuelve a "todas".
-  // En la app Kitchen, si hay estaciones y nunca se eligió, se pregunta antes de abrir.
-  const [picking, setPicking] = useState(false);
-  useEffect(() => {
-    let saved: string | null = null;
-    try { saved = localStorage.getItem(stationKey(restaurantId)); } catch { /* sin storage */ }
-    if (saved && (saved === 'all' || kdsStations.some((s) => s.id === saved))) setStationFilter(saved);
-    else if (inKitchenApp && kdsStations.length > 0) setPicking(true);
-    setMounted(true);
-    // Solo al montar: la lista de estaciones viene del servidor y no cambia en vivo.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const chooseStation = useCallback((id: string) => {
-    setStationFilter(id);
-    try { localStorage.setItem(stationKey(restaurantId), id); } catch { /* sin storage */ }
-  }, [restaurantId]);
+  /* ── Historial (6 h) ── */
+  const historyRows: { rows: HistoryRow[]; avg: number | null } = useMemo(() => {
+    if (view !== 'history') return { rows: [], avg: null };
+    const rows = orders
+      .filter((o) => !['pending', 'confirmed', 'preparing', 'almost_ready'].includes(o.status)
+        && now - new Date(o.updated_at ?? o.created_at).getTime() < 6 * 3600_000
+        && itemsFor(o, stationFilter).length > 0)
+      .sort((a, b) => new Date(b.updated_at ?? b.created_at).getTime() - new Date(a.updated_at ?? a.created_at).getTime())
+      .map((o) => {
+        const at = new Date(o.updated_at ?? o.created_at).getTime();
+        // "Tardó": solo cuando se sabe cuándo salió de la cocina (sigue en 'ready', o se
+        // marcó Listo en esta pantalla). Después de entregado, updated_at ya no lo dice.
+        const bumped = bumps.find((b) => b.orderId === o.id);
+        const readyAt = bumped?.ts ?? (o.status === 'ready' ? at : null);
+        const took = readyAt != null ? Math.max(1, Math.round((readyAt - startOf(o)) / 60_000)) : null;
+        const pickup = o.order_type === 'pickup';
+        const status = o.status === 'delivered' && pickup ? T.statusAt.picked_up : (T.statusAt[o.status] ?? o.status);
+        return { order: o, ...titleOf(o), status, at: timeFmt(at), took, canRecall: o.status === 'ready' };
+      });
+    const known = rows.map((r) => r.took).filter((t): t is number => t != null && t < 240);
+    return { rows, avg: known.length ? Math.round(known.reduce((s, t) => s + t, 0) / known.length) : null };
+  }, [view, orders, now, stationFilter, bumps, T, titleOf, timeFmt]);
+
+  /* ── Riel ── */
+  const [summary, setSummary] = useState<RailSummary>({ hidden: 0, fresh: 0, late: 0, canBack: false, gap: false });
+  const selectedKey = kbUsed ? views[selectedIdx]?.order.id ?? null : null;
+  const cancelledViews = cancelledShown
+    .map(({ order }) => ({ order, items: itemsFor(order, stationFilter), ...titleOf(order) }))
+    .filter((c) => c.items.length > 0);
+  const entries: RailEntry[] = [
+    ...cancelledViews.map((c) => ({
+      key: `x-${c.order.id}`, fresh: false, late: false,
+      render: () => (
+        <CancelledTicket order={c.order} items={c.items} title={c.title} showKind={c.showKind} table={c.table} num={c.num} T={T}
+          elapsedMin={Math.max(0, Math.floor((now - startOf(c.order)) / 60_000))}
+          onDismiss={() => setCancelledShown((p) => p.filter((x) => x.order.id !== c.order.id))} />
+      ),
+    })),
+    ...views.map((v, idx) => ({
+      key: v.order.id, fresh: freshIds.has(v.order.id), late: v.time.state === 'late',
+      render: ({ simple, tall, moreBelow }: { simple: boolean; tall: boolean; moreBelow: boolean }) => (
+        <Ticket v={v} T={T} stationName={curStation?.name ?? null} stickyReady={simple || tall} reservePad={tall} moreBelow={moreBelow} timeFmt={timeFmt}
+          selected={selectedKey === v.order.id} fresh={freshIds.has(v.order.id)} tint={tintIds.has(v.order.id)}
+          struck={struck[v.order.id] ?? NO_STRUCK}
+          holdIndex={soldOut?.orderId === v.order.id ? soldOut.index : null}
+          onTap={(it: KitchenItem) => toggleItem(v.order.id, it.index)}
+          onLong={(it: KitchenItem) => { if (it.productId) setSoldOut({ productId: it.productId, name: it.name, orderId: v.order.id, index: it.index }); }}
+          onBump={() => { setSelectedIdx(idx); void bumpHere(v.order); }} />
+      ),
+    })),
+  ];
 
   const pauseLeft = pausedUntil ? Math.max(0, Math.ceil((pausedUntil - now) / 60000)) : 0;
-  const clock = new Date(now).toLocaleTimeString(isEn ? 'en-US' : 'es-MX', { hour: 'numeric', minute: '2-digit' });
+  const pill: PillState = expired ? { kind: 'expired' }
+    : offline ? { kind: 'offline' }
+      : pausedUntil ? { kind: 'paused', minsLeft: pauseLeft }
+        : busyExtra > 0 ? { kind: 'busy', extra: busyExtra }
+          : { kind: 'open' };
+  const relink = () => { window.location.assign('/kds'); };
 
-  if (!mounted) return <div className="flex-1" style={{ background: C.bg }} />;
-  if (picking) return <StationPicker T={T} restaurantName={restaurantName} stations={kdsStations} initial={stationFilter}
-    onPick={(id) => { chooseStation(id); setPicking(false); }} />;
+  if (!mounted) return <div className="flex-1" style={rootStyle} />;
+  if (picking && !expired) {
+    const pickerStations: PickerStation[] = stations.map((s) => ({ id: s.id, name: s.name, tone: s.tone as StationTone, icon: s.icon as StationIcon, count: stationDishCount[s.id] ?? null }));
+    return (
+      <div className="flex-1 min-h-0 flex flex-col select-none" style={rootStyle}>
+        <StationPicker T={T} restaurantName={restaurantName} now={now} stations={pickerStations} initial={stationFilter}
+          onPick={(id) => { chooseStation(id); setPicking(false); }}
+          onCancel={picking === 'change' ? () => setPicking(false) : undefined} />
+      </div>
+    );
+  }
+
+  const bottomPanel = !isWide;
+  const panel = view === 'scheduled'
+    ? <UpcomingPanel T={T} rows={upcoming} bottom={bottomPanel} zoom={scale} />
+    : allDayOpen && views.length > 0 ? <AllDayPanel T={T} rows={allDay} bottom={bottomPanel} zoom={scale} /> : null;
+  const hasTickets = entries.length > 0;
+  const soundBlocked = audioBlocked || !!preview?.soundBlocked;
+  const offMin = offlineSince ? Math.floor((now - offlineSince) / 60_000) : 0;
+  // Monitor grande: la barra, la cabecera y los paneles crecen con la pantalla (los tickets
+  // crecen solos con --t en el riel).
+  const zoom: CSSProperties | undefined = scale > 1 ? { zoom: scale } : undefined;
+  const showFoot = hasTickets && (summary.hidden > 0 || summary.canBack);
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col select-none" style={{ background: C.bg, color: C.ink }}>
-      {/* ── Barra superior ── */}
-      <header className="flex items-center gap-[clamp(10px,1.4vw,22px)] px-[clamp(12px,1.5vw,24px)] h-[clamp(56px,4.6vw,72px)] border-b shrink-0" style={{ borderColor: C.line }}>
-        <div className="leading-tight min-w-0">
-          <p className="text-[clamp(17px,1.4vw,24px)] font-extrabold tracking-tight">{T.kitchen}</p>
-          <p className="text-[12px] font-semibold truncate max-w-[180px]" style={{ color: C.mute }}>{restaurantName}</p>
-        </div>
-        <Stat n={views.length} label={T.inKitchen} />
-        {lateCount > 0 && <Stat n={lateCount} label={T.late(lateCount)} color={C.late} />}
-        {upcoming > 0 && <Stat n={upcoming} label={T.upcoming(upcoming)} color={C.sub} />}
-        {pendingInCounter > 0 && (inKitchenApp ? (
-          <span className="hidden md:inline-flex items-center h-9 px-3 rounded-full text-[13px] font-bold" style={{ background: '#1d2a22', color: C.ok }}>
-            {T.waitingCounter(pendingInCounter)}
-          </span>
-        ) : (
-          <Link href="/counter" className="hidden md:inline-flex items-center h-9 px-3 rounded-full text-[13px] font-bold" style={{ background: '#1d2a22', color: C.ok }}>
-            {T.waitingCounter(pendingInCounter)}
-          </Link>
-        ))}
-        {pausedUntil && (
-          <button onClick={doUnpause} className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[13px] font-bold" style={{ background: '#3a0d0d', color: '#ffb4b4' }}>
-            <Pause className="w-3.5 h-3.5" /> {T.paused} · {pauseLeft} min · <span className="underline">{T.resume}</span>
-          </button>
-        )}
-        {busyExtra > 0 && (
-          <button onClick={() => setSheet('busy')} className="inline-flex items-center gap-1 h-9 px-3 rounded-full text-[13px] font-bold" style={{ background: '#3a2a0a', color: C.warn }}>
-            <Flame className="w-3.5 h-3.5" /> +{busyExtra} min
-          </button>
-        )}
-        <div className="flex-1" />
-        {kdsStations.length > 0 && (
-          <div className="hidden lg:flex items-center gap-1">
-            {[{ id: 'all', name: T.all, color: C.ink }, ...kdsStations].map((s) => (
-              <button key={s.id} onClick={() => chooseStation(s.id)}
-                className="h-9 px-3 rounded-full text-[13px] font-bold border"
-                style={stationFilter === s.id ? { background: s.color, color: '#0c0d0f', borderColor: s.color } : { borderColor: C.line, color: C.sub }}>
-                {s.name}
-              </button>
-            ))}
-          </div>
-        )}
-        <span className="hidden sm:inline-flex items-center gap-2 text-[13px] font-bold" style={{ color: online ? C.sub : C.late }}>
-          <i className="w-2.5 h-2.5 rounded-full" style={{ background: online ? C.ok : C.late, boxShadow: `0 0 0 4px ${online ? 'rgba(34,197,94,.15)' : 'rgba(239,68,68,.2)'}` }} />
-          {online ? T.online : T.offline}
-        </span>
-        <span className="text-[clamp(20px,1.7vw,30px)] font-extrabold tabular-nums tracking-tight">{clock}</span>
-        <IconBtn onClick={() => setSoundEnabled(!soundEnabled)} label={T.sound} active={!soundEnabled} danger>
-          {soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
-        </IconBtn>
-        <IconBtn onClick={() => setSheet('menu')} label="Menu"><MoreVertical className="w-5 h-5" /></IconBtn>
-      </header>
+    <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden select-none" style={rootStyle}>
+      <div className="flex-none" style={zoom}>
+      <TopBar T={T} restaurantName={restaurantName}
+        station={curStation ? { name: curStation.name, tone: curStation.tone, icon: curStation.icon } : null}
+        hasStations={stations.length > 0} pill={pill} now={now} scheduledCount={upcoming.length} view={view}
+        soundEnabled={soundEnabled}
+        onStation={() => setPicking('change')}
+        onStatus={expired ? undefined : () => setStoreOpen(true)}
+        onScheduled={() => setView((v) => (v === 'scheduled' ? 'board' : 'scheduled'))}
+        onHistory={() => setView((v) => (v === 'history' ? 'board' : 'history'))}
+        onSound={() => setSoundEnabled(!soundEnabled)}
+        onSettings={() => setSettingsOpen(true)} />
+      </div>
 
-      {audioBlocked && (
-        <button type="button" onClick={() => playSound('success')}
-          className="flex items-center justify-center gap-2 py-2 text-[15px] font-bold shrink-0 w-full"
-          style={{ background: C.warn, color: '#0c0d0f' }}>
-          <VolumeX className="w-4 h-4" /> {T.soundBlocked}
-        </button>
-      )}
+      <div className="flex-none" style={zoom}>
+      {expired ? (
+        <Band tone="crit" icon="alert" title={inKitchenApp ? T.expiredBand : T.expiredBandWeb} action={inKitchenApp ? T.relink : T.relogin} onAction={relink} />
+      ) : offline ? (
+        <Band tone="crit" icon="wifi" title={T.offlineFor(offMin)} sub={queuedCount > 0 ? T.queuedSub(queuedCount) : undefined} />
+      ) : queuedCount > 0 ? (
+        <Band tone="warn" icon="wifi" title={T.sending(queuedCount)} />
+      ) : soundBlocked && soundEnabled ? (
+        <Band tone="warn" icon="sound" title={T.soundBlocked} sub={T.soundBlockedSub} action={T.soundActivate} onAction={() => playSound('success')} />
+      ) : null}
+      </div>
 
-      {(!online || queuedCount > 0) && (
-        <div className="flex items-center justify-center gap-2 py-2 text-[15px] font-bold shrink-0" style={{ background: C.late, color: '#fff' }}>
-          <WifiOff className="w-4 h-4" /> {!online ? T.offline : ''}{!online && queuedCount > 0 ? ' — ' : ''}{queuedCount > 0 ? T.queued(queuedCount) : ''}
-        </div>
-      )}
-
-      <div className="flex-1 min-h-0 flex">
-        {/* ── Tickets ── */}
-        <main className="flex-1 min-w-0 overflow-y-auto p-[clamp(10px,1.1vw,18px)]">
-          {views.length === 0 && cancelledShown.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center gap-2">
-              <Check className="w-14 h-14" style={{ color: C.ok }} />
-              <p className="text-[clamp(22px,2vw,34px)] font-extrabold">{T.empty}</p>
-              <p className="text-[16px] font-medium" style={{ color: C.mute }}>{T.emptyDesc}</p>
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div className={`flex-1 min-h-0 flex flex-col ${expired ? 'opacity-35 grayscale pointer-events-none' : ''}`} aria-hidden={expired || undefined}>
+          {view === 'history' ? (
+            <div className="flex-1 min-h-0 flex flex-col" style={zoom}>
+              <HistoryView T={T} rows={historyRows.rows} avg={historyRows.avg} onBack={() => setView('board')}
+                onReprint={(o) => setPrintOrder(o)} onRecall={(o) => { setView('board'); void recall(o.id, 'preparing'); }} />
             </div>
           ) : (
-            <div className="grid items-start gap-[clamp(10px,1.1vw,18px)]" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(clamp(280px, 19vw, 420px), 1fr))' }}>
-              {cancelledShown.map(({ order }) => (
-                <CancelledTicket key={`x-${order.id}`} order={order} T={T}
-                  onDismiss={() => setCancelledShown((p) => p.filter((c) => c.order.id !== order.id))} />
-              ))}
-              {views.map((v, idx) => (
-                <Ticket key={v.order.id} v={v} T={T} isEn={isEn}
-                  isNew={newIds.has(v.order.id)}
-                  isSelected={kbUsed && idx === selectedIdx}
-                  struck={struck[v.order.id] ?? []}
-                  onToggleItem={(i) => toggleItem(v.order.id, i)}
-                  onLongPress={(it) => it.productId && setOos({ productId: it.productId, name: it.name })}
-                  onBump={() => { setSelectedIdx(idx); void bumpHere(v.order); }} />
-              ))}
-            </div>
-          )}
-        </main>
-
-        {/* ── All Day ── */}
-        <aside className="hidden md:flex flex-col w-[clamp(210px,17vw,320px)] shrink-0 border-l px-[clamp(12px,1.2vw,20px)] py-4" style={{ borderColor: C.line }}>
-          <p className="text-[12px] font-extrabold tracking-[0.14em] mb-2" style={{ color: C.mute }}>{T.allDay}</p>
-          <div className="flex-1 min-h-0 overflow-y-auto">
-            {allDay.map(([name, qty]) => (
-              <div key={name} className="flex items-baseline gap-3 py-2.5 border-b" style={{ borderColor: C.line }}>
-                <b className="text-[clamp(20px,1.7vw,30px)] font-black tabular-nums min-w-[1.6em]" style={{ color: qty > 1 ? C.warn : C.ink }}>{qty}</b>
-                <span className="text-[clamp(15px,1.2vw,20px)] font-semibold leading-snug">{name}</span>
+            <>
+              <div className="flex-none" style={zoom}>
+              <BoardHead T={T} count={views.length} late={lateCount} counterWaiting={pendingInCounter}
+                counterHref={inKitchenApp ? null : '/counter'} kbUsed={kbUsed}
+                recallNum={lastRecallable ? shortOrderNumber(lastRecallable.num) : null}
+                allDayOpen={allDayOpen} showAllDay onRecall={recallLast} onAllDay={toggleAllDay} />
               </div>
-            ))}
-          </div>
-          {lastRecallable && (
-            <button onClick={() => void recall(lastRecallable.orderId, lastRecallable.prev)}
-              className="mt-3 h-12 rounded-xl border flex items-center justify-center gap-2 text-[15px] font-bold active:scale-[0.98]"
-              style={{ borderColor: C.line, color: C.sub }}>
-              <Undo2 className="w-4 h-4" /> {T.recall} #{shortOrderNumber(lastRecallable.num)}
-            </button>
-          )}
-        </aside>
-      </div>
-
-      {/* Deshacer */}
-      {undoFor && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-4 pl-5 pr-2 py-2 rounded-2xl shadow-2xl" style={{ background: '#23262b', border: `1px solid ${C.line}` }}>
-          <span className="text-[16px] font-bold">#{shortOrderNumber(undoFor.num)} {T.markedReady}</span>
-          <button onClick={() => {
-            const u = undoFor;
-            // Solo la estación (el pedido sigue en cocina): se desmarca y listo.
-            if (u.station && orders.find((x) => x.id === u.orderId)?.status !== 'ready') {
-              setUndoFor(null); if (undoTimer.current) clearTimeout(undoTimer.current);
-              void unmarkStation(u.orderId, u.station);
-              return;
-            }
-            // Cerró el pedido (era la última estación): vuelve a cocina y a esa estación.
-            if (u.station) void unmarkStation(u.orderId, u.station);
-            void recall(u.orderId, u.prev);
-          }} className="h-11 px-4 rounded-xl text-[15px] font-extrabold flex items-center gap-1.5" style={{ background: C.ink, color: C.bg }}>
-            <Undo2 className="w-4 h-4" /> {T.undone}
-          </button>
-        </div>
-      )}
-
-      {toast && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl text-[15px] font-bold shadow-2xl max-w-[90vw] text-center" style={{ background: toast.ok ? '#14532d' : '#7f1d1d', color: '#fff' }}>
-          {toast.msg}
-        </div>
-      )}
-
-      {/* ── Menú ── */}
-      {sheet === 'menu' && (
-        <Sheet onClose={() => setSheet(null)}>
-          <MenuRow icon={<History className="w-5 h-5" />} label={T.history} onClick={() => setSheet('history')} />
-          {!cloud.active && <MenuRow icon={<Printer className="w-5 h-5" />} label={T.autoPrint} toggle={autoPrint}
-            onClick={() => { const v = !autoPrint; setAutoPrint(v); localStorage.setItem('menius-auto-print', String(v)); }} />}
-          <MenuRow icon={<Flame className="w-5 h-5" />} label={T.busy} value={busyExtra ? `+${busyExtra} min` : undefined} onClick={() => setSheet('busy')} />
-          <MenuRow icon={<Pause className="w-5 h-5" />} label={T.pause} value={pausedUntil ? `${pauseLeft} min` : undefined} onClick={() => (pausedUntil ? void doUnpause() : setSheet('pause'))} />
-          {kdsStations.length > 0 && (
-            <div className="py-3 border-b lg:hidden" style={{ borderColor: C.line }}>
-              <p className="text-[13px] font-bold mb-2" style={{ color: C.mute }}>{T.stations}</p>
-              <div className="flex flex-wrap gap-2">
-                {[{ id: 'all', name: T.all, color: C.ink }, ...kdsStations].map((s) => (
-                  <button key={s.id} onClick={() => { chooseStation(s.id); setSheet(null); }} className="h-10 px-4 rounded-full text-[14px] font-bold border"
-                    style={stationFilter === s.id ? { background: s.color, color: '#0c0d0f', borderColor: s.color } : { borderColor: C.line, color: C.sub }}>{s.name}</button>
-                ))}
-              </div>
-            </div>
-          )}
-          {/* Navegador del dueño: aprobar el código que muestra la app MENIUS Kitchen. */}
-          {!inKitchenApp && (
-            <Link href="/link" className="flex items-center gap-3 h-14 border-b text-[16px] font-bold" style={{ borderColor: C.line }}>
-              <span style={{ color: C.sub }}><Tablet className="w-5 h-5" /></span> {T.linkTablet}
-            </Link>
-          )}
-          <p className="text-[13px] font-medium py-3" style={{ color: C.mute }}>{T.longPressHint}</p>
-          {!inKitchenApp && (
-            <Link href="/app/orders" className="flex items-center gap-3 h-14 text-[16px] font-bold" style={{ color: C.late }}>
-              <LogOut className="w-5 h-5" /> {T.exit}
-            </Link>
-          )}
-        </Sheet>
-      )}
-
-      {sheet === 'busy' && (
-        <Sheet onClose={() => setSheet(null)} title={T.busy}>
-          <p className="text-[14px] mb-4" style={{ color: C.sub }}>{T.busyDesc}</p>
-          <div className="grid grid-cols-5 gap-2">
-            {BUSY_CHOICES.map((v) => (
-              <button key={v} onClick={() => void doBusy(v)} className="h-16 rounded-2xl text-[20px] font-extrabold"
-                style={busyExtra === v ? { background: C.ink, color: C.bg } : { background: '#23262b', color: C.ink }}>
-                {v === 0 ? '—' : `+${v}`}
-              </button>
-            ))}
-          </div>
-        </Sheet>
-      )}
-
-      {sheet === 'pause' && (
-        <Sheet onClose={() => setSheet(null)} title={T.pause}>
-          <p className="text-[14px] mb-4" style={{ color: C.sub }}>{T.pauseFor}</p>
-          <div className="grid grid-cols-2 gap-2">
-            {[{ v: 30, l: T.p30 }, { v: 60, l: T.p60 }, { v: 120, l: T.p120 }, { v: 9999, l: T.pToday }].map((o) => (
-              <button key={o.v} onClick={() => void doPause(o.v)} className="h-16 rounded-2xl text-[18px] font-extrabold" style={{ background: '#23262b', color: C.ink }}>{o.l}</button>
-            ))}
-          </div>
-        </Sheet>
-      )}
-
-      {sheet === 'history' && (
-        <HistorySheet orders={orders} now={now} T={T} isEn={isEn} onClose={() => setSheet(null)}
-          onRecall={(id) => { setSheet(null); void recall(id, 'preparing'); }}
-          onPrint={(o) => setPrintOrder(o)} />
-      )}
-
-      {oos && (
-        <Sheet onClose={() => setOos(null)} title={T.oosTitle(oos.name)}>
-          <p className="text-[15px] mb-5" style={{ color: C.sub }}>{T.oosDesc}</p>
-          <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => setOos(null)} className="h-14 rounded-2xl text-[17px] font-bold" style={{ background: '#23262b' }}>{T.cancel}</button>
-            <button onClick={() => void markOOS()} className="h-14 rounded-2xl text-[17px] font-extrabold" style={{ background: C.late, color: '#fff' }}>{T.oosOk}</button>
-          </div>
-        </Sheet>
-      )}
-
-      {printOrder && <OrderReceipt order={printOrder} restaurantName={restaurantName} restaurantPhone={restaurantPhone} restaurantAddress={restaurantAddress} currency={currency} taxLabel={taxLabel} taxIncluded={taxIncluded} onClose={() => setPrintOrder(null)} />}
-    </div>
-  );
-}
-
-/* ══════════════════════════════════════════════════════════════════════
-   Ticket
-   ══════════════════════════════════════════════════════════════════════ */
-function Ticket({ v, T, isEn, isNew, isSelected, struck, onToggleItem, onLongPress, onBump }: {
-  v: View; T: T; isEn: boolean; isNew: boolean; isSelected: boolean; struck: number[];
-  onToggleItem: (index: number) => void; onLongPress: (it: KitchenItem) => void; onBump: () => void;
-}) {
-  const { order, items, counter, allergies, timing } = v;
-  const done = new Set(struck);
-  const headStyle = timing.state === 'late'
-    ? { background: C.late, color: '#fff' }
-    : timing.state === 'warn' ? { background: C.warn, color: '#1a1200' } : undefined;
-  const chipBg = timing.state === 'ok' ? 'rgba(255,255,255,.1)' : 'rgba(0,0,0,.18)';
-  const table = (order as unknown as { table?: { name?: string } | null; table_name?: string | null }).table?.name
-    ?? (order as unknown as { table_name?: string | null }).table_name ?? null;
-  // "Mesa 4" ya dice mesa: no repetir "MESA Mesa 4".
-  const tableLabel = table ? (/^(mesa|table)\b/i.test(table.trim()) ? table.trim() : `${T.table} ${table}`) : T.table;
-  const channel = order.order_type === 'dine_in' ? tableLabel.toUpperCase() : order.order_type === 'delivery' ? 'DELIVERY' : 'PICKUP';
-  const who = shortCustomerName(order.customer_name);
-  const scheduled = !!order.scheduled_for;
-  const timeFmt = (ms: number) => new Date(ms).toLocaleTimeString(isEn ? 'en-US' : 'es-MX', { hour: 'numeric', minute: '2-digit' });
-  const orderNote = order.notes?.trim() && !isAllergyText(order.notes) ? stripNoteLabel(order.notes.trim()) : null;
-
-  return (
-    <article
-      className={cn('rounded-2xl overflow-hidden flex flex-col border transition-shadow', isNew && 'kds-card-enter')}
-      style={{
-        background: C.card, borderColor: isSelected ? C.ink : C.line,
-        boxShadow: isNew ? `0 0 0 2px ${C.ok}, 0 0 32px rgba(34,197,94,.28)` : isSelected ? `0 0 0 2px ${C.ink}` : undefined,
-      }}
-    >
-      <header className="flex justify-between items-start gap-3 px-4 pt-3 pb-3" style={headStyle}>
-        <div className="min-w-0">
-          <p className="text-[clamp(26px,2.3vw,40px)] font-black tracking-tight leading-none tabular-nums">#{shortOrderNumber(order.order_number)}</p>
-          <p className="mt-1.5 flex items-center gap-2 text-[clamp(13px,1vw,16px)] font-bold min-w-0">
-            <span className="text-[11px] font-extrabold tracking-[0.06em] px-1.5 py-0.5 rounded-md shrink-0" style={{ background: chipBg }}>{channel}</span>
-            {who && <span className="truncate opacity-90">{who}</span>}
-          </p>
-        </div>
-        <div className="text-right leading-none shrink-0">
-          <p className="text-[clamp(26px,2.3vw,40px)] font-black tabular-nums tracking-tight" style={timing.state === 'ok' ? { color: C.ok } : undefined}>{timing.timer}</p>
-          <p className="mt-1.5 text-[13px] font-bold opacity-85">
-            {timing.state === 'late' ? T.lateBy(timing.lateMin)
-              : scheduled ? `${T.scheduled} ${timeFmt(new Date(order.scheduled_for!).getTime())}`
-              : `${T.readyAt} ${timeFmt(timing.dueAt)}`}
-          </p>
-        </div>
-      </header>
-
-      {allergies.length > 0 && (
-        <div className="flex gap-2 items-start px-4 py-2.5 text-[clamp(15px,1.15vw,19px)] font-extrabold leading-snug border-y" style={{ background: '#3a0d0d', color: '#ffb4b4', borderColor: '#5c1414' }}>
-          <span className="text-[11px] font-black tracking-[0.06em] px-1.5 py-1 rounded-md shrink-0 mt-0.5 flex items-center gap-1" style={{ background: C.late, color: '#fff' }}>
-            <AlertTriangle className="w-3 h-3" /> {T.allergy}
-          </span>
-          <span className="min-w-0">{allergies.join(' · ')}</span>
-        </div>
-      )}
-
-      <div className="px-4 py-1">
-        {items.map((it) => (
-          <ItemRow key={it.index} it={it} done={done.has(it.index)} T={T}
-            onTap={() => onToggleItem(it.index)} onLong={() => onLongPress(it)} />
-        ))}
-      </div>
-
-      {orderNote && (
-        <p className="mx-4 mb-2 pl-2.5 border-l-[3px] text-[clamp(15px,1.15vw,19px)] font-bold" style={{ color: C.note, borderColor: C.note }}>
-          {T.note}: {orderNote}
-        </p>
-      )}
-
-      <footer className="mt-auto px-4 pb-4 pt-2 flex flex-col gap-2.5">
-        {counter.length > 0 && (
-          <p className="text-[clamp(13px,1vw,17px)] font-semibold leading-snug" style={{ color: C.mute }}>
-            + <b style={{ color: C.sub }}>{counter.map((c) => `${c.qty} ${c.name}`).join(' · ')}</b> {T.atCounter}
-          </p>
-        )}
-        <button onClick={onBump}
-          className="h-[clamp(56px,4.4vw,72px)] rounded-xl text-[clamp(18px,1.5vw,24px)] font-black tracking-wider flex items-center justify-center gap-2.5 active:scale-[0.98] transition-transform touch-manipulation"
-          style={{ background: C.ink, color: C.bg }}>
-          {T.ready} <Check className="w-6 h-6" strokeWidth={3} />
-        </button>
-      </footer>
-    </article>
-  );
-}
-
-/** Tocar = tachar (ya salió). Mantener apretado = agotado (86). */
-function ItemRow({ it, done, T, onTap, onLong }: { it: KitchenItem; done: boolean; T: T; onTap: () => void; onLong: () => void }) {
-  const timer = useRef<NodeJS.Timeout | null>(null);
-  const longFired = useRef(false);
-  const start = () => { longFired.current = false; timer.current = setTimeout(() => { longFired.current = true; onLong(); }, 650); };
-  const cancel = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
-  const note = it.note ? stripNoteLabel(it.note) : null;
-  const allergy = isAllergyText(it.note);
-  return (
-    <div
-      role="button" tabIndex={-1}
-      onPointerDown={start} onPointerUp={cancel} onPointerLeave={cancel} onPointerCancel={cancel}
-      onContextMenu={(e) => e.preventDefault()}
-      onClick={() => { if (!longFired.current) onTap(); }}
-      className="py-2.5 border-b last:border-b-0 cursor-pointer touch-manipulation"
-      style={{ borderColor: C.line, opacity: done ? 0.35 : 1 }}
-    >
-      <div className="flex gap-3 items-baseline">
-        <span className="text-[clamp(20px,1.7vw,30px)] font-black tabular-nums min-w-[1.4em]" style={{ color: it.qty > 1 ? C.warn : C.ink }}>{it.qty}</span>
-        <span className={cn('text-[clamp(20px,1.7vw,30px)] font-bold tracking-tight leading-tight', done && 'line-through')}>{it.name}</span>
-      </div>
-      {it.lines.map((l, k) => (
-        <p key={k}
-          className={cn('leading-[1.45] text-[clamp(16px,1.3vw,22px)]', done && 'line-through', l.kind === 'no' ? 'font-extrabold tracking-[0.02em] uppercase' : 'font-medium')}
-          style={{
-            marginLeft: l.indent ? 'calc(1.4em + 30px)' : 'calc(1.4em + 12px)',
-            color: l.kind === 'no' ? C.no : l.kind === 'side' || l.indent ? C.sub : '#d4d8de',
-          }}>
-          {l.indent && <span style={{ color: C.mute }}>↳ </span>}{l.text}
-        </p>
-      ))}
-      {note && (
-        <p className="mt-1 pl-2.5 border-l-[3px] text-[clamp(15px,1.2vw,20px)] font-bold" style={{ marginLeft: 'calc(1.4em + 12px)', color: allergy ? C.no : C.note, borderColor: allergy ? C.no : C.note }}>
-          {allergy ? `${T.allergy}: ` : ''}“{note}”
-        </p>
-      )}
-    </div>
-  );
-}
-
-function CancelledTicket({ order, T, onDismiss }: { order: Order; T: T; onDismiss: () => void }) {
-  const items = kitchenItems(order.items as unknown as KitchenRawItem[]);
-  return (
-    <article className="rounded-2xl overflow-hidden border-2 flex flex-col" style={{ background: '#1f1012', borderColor: C.late }}>
-      <header className="flex justify-between items-center px-4 py-3" style={{ background: C.late, color: '#fff' }}>
-        <p className="text-[clamp(26px,2.3vw,40px)] font-black tabular-nums leading-none">#{shortOrderNumber(order.order_number)}</p>
-        <p className="text-[clamp(18px,1.5vw,24px)] font-black tracking-[0.08em]">{T.cancelled}</p>
-      </header>
-      <div className="px-4 py-2">
-        {items.map((it) => (
-          <p key={it.index} className="py-1.5 text-[clamp(18px,1.5vw,26px)] font-bold line-through" style={{ color: C.sub }}>{it.qty} {it.name}</p>
-        ))}
-      </div>
-      <div className="px-4 pb-4 pt-1 mt-auto">
-        <button onClick={onDismiss} className="w-full h-14 rounded-xl text-[18px] font-black" style={{ background: C.ink, color: C.bg }}>{T.ok}</button>
-      </div>
-    </article>
-  );
-}
-
-function HistorySheet({ orders, now, T, isEn, onClose, onRecall, onPrint }: {
-  orders: Order[]; now: number; T: T; isEn: boolean; onClose: () => void; onRecall: (id: string) => void; onPrint: (o: Order) => void;
-}) {
-  const rows = orders
-    .filter((o) => !['pending', 'confirmed', 'preparing', 'almost_ready'].includes(o.status)
-      && now - new Date(o.updated_at ?? o.created_at).getTime() < 6 * 3600_000
-      && kitchenItems(o.items as unknown as KitchenRawItem[]).length > 0)
-    .sort((a, b) => new Date(b.updated_at ?? b.created_at).getTime() - new Date(a.updated_at ?? a.created_at).getTime());
-  return (
-    <Sheet onClose={onClose} title={T.history} wide>
-      <p className="text-[14px] mb-3" style={{ color: C.sub }}>{T.historyDesc}</p>
-      {rows.length === 0 ? (
-        <p className="py-10 text-center text-[16px] font-semibold" style={{ color: C.mute }}>{T.noHistory}</p>
-      ) : (
-        <div className="max-h-[60vh] overflow-y-auto -mx-1 px-1">
-          {rows.map((o) => {
-            const items = kitchenItems(o.items as unknown as KitchenRawItem[]);
-            const at = new Date(o.updated_at ?? o.created_at).toLocaleTimeString(isEn ? 'en-US' : 'es-MX', { hour: 'numeric', minute: '2-digit' });
-            const cancelled = o.status === 'cancelled';
-            return (
-              <div key={o.id} className="flex items-center gap-3 py-3 border-b" style={{ borderColor: C.line }}>
-                <span className="text-[20px] font-black tabular-nums w-16 shrink-0" style={{ color: cancelled ? C.late : C.ink }}>#{shortOrderNumber(o.order_number)}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[15px] font-bold truncate">{items.map((i) => `${i.qty} ${i.name}`).join(' · ')}</p>
-                  <p className="text-[13px] font-semibold" style={{ color: C.mute }}>
-                    {shortCustomerName(o.customer_name) ?? ''} · {T.status[o.status] ?? o.status} · {at}
-                  </p>
-                </div>
-                <button onClick={() => onPrint(o)} aria-label={T.reprint} className="w-11 h-11 rounded-xl grid place-items-center shrink-0" style={{ background: '#23262b', color: C.sub }}>
-                  <Printer className="w-5 h-5" />
-                </button>
-                {o.status === 'ready' && (
-                  <button onClick={() => onRecall(o.id)} className="h-11 px-4 rounded-xl text-[14px] font-extrabold flex items-center gap-1.5 shrink-0" style={{ background: C.ink, color: C.bg }}>
-                    <Undo2 className="w-4 h-4" /> {T.recall}
-                  </button>
+              <div className={`flex-1 min-h-0 flex gap-4 px-3 ${bottomPanel ? 'flex-col' : ''}`}>
+                {hasTickets ? (
+                  <Rail ref={railRef} entries={entries} selectedKey={selectedKey} scale={scale} onSummary={setSummary} />
+                ) : (
+                  <div className="flex-1 min-h-0 flex flex-col" style={zoom}>
+                    <EmptyKitchen T={T} next={upcoming[0] ? { name: upcoming[0].title, at: upcoming[0].fires } : null} />
+                  </div>
                 )}
+                {panel}
               </div>
-            );
-          })}
+              {showFoot ? (
+                <div className="flex-none h-[60px] flex items-center justify-end px-3 pb-1" style={{ ...zoom, marginBottom: 'env(safe-area-inset-bottom)' }}>
+                  <MoreButton T={T} {...summary} onNext={() => railRef.current?.next()} onBack={() => railRef.current?.start()} />
+                </div>
+              ) : (
+                <div className="flex-none h-3" style={{ marginBottom: 'env(safe-area-inset-bottom)' }} />
+              )}
+            </>
+          )}
         </div>
+        {toast && !expired && (
+          <KdsToast key={toast.id} text={toast.text} tone={toast.tone} ms={toast.ms}
+            undoLabel={toast.undo ? T.undo : undefined} onUndo={toast.undo} />
+        )}
+        {expired && <ExpiredModal T={T} at={timeFmt(expiredAt ?? now)} inKitchenApp={inKitchenApp} onRelink={relink} />}
+      </div>
+
+      {settingsOpen && (
+        <SettingsPanel T={T}
+          stationLabel={stations.length > 0 ? (curStation?.name ?? T.allKitchen) : null}
+          onStation={() => { setSettingsOpen(false); setPicking('change'); }}
+          soundEnabled={soundEnabled} onSound={() => setSoundEnabled(!soundEnabled)} onTest={() => playSound('normal')}
+          showAutoPrint={!cloud.active} autoPrint={autoPrint}
+          onAutoPrint={() => { const v = !autoPrint; setAutoPrint(v); try { localStorage.setItem('menius-auto-print', String(v)); } catch { /* sin storage */ } }}
+          lang={lang} onLang={chooseLang}
+          pill={pill.kind === 'expired' || pill.kind === 'offline' ? null : pill}
+          onStoreStatus={() => { setSettingsOpen(false); setStoreOpen(true); }}
+          inKitchenApp={inKitchenApp} onClose={() => setSettingsOpen(false)} />
       )}
-    </Sheet>
-  );
-}
-
-/* ── Piezas chicas ── */
-function Stat({ n, label, color }: { n: number; label: string; color?: string }) {
-  return (
-    <span className="hidden sm:inline-flex items-baseline gap-1.5 text-[14px] font-semibold" style={{ color: C.sub }}>
-      <b className="text-[clamp(20px,1.6vw,28px)] font-extrabold tabular-nums" style={{ color: color ?? C.ink }}>{n}</b>{label}
-    </span>
-  );
-}
-
-function IconBtn({ children, onClick, label, active, danger }: { children: React.ReactNode; onClick: () => void; label: string; active?: boolean; danger?: boolean }) {
-  return (
-    <button onClick={onClick} aria-label={label} title={label}
-      className="w-11 h-11 rounded-xl grid place-items-center border shrink-0 touch-manipulation"
-      style={{ background: active && danger ? '#3a0d0d' : '#15171a', borderColor: C.line, color: active && danger ? '#ffb4b4' : C.sub }}>
-      {children}
-    </button>
-  );
-}
-
-function Sheet({ children, onClose, title, wide }: { children: React.ReactNode; onClose: () => void; title?: string; wide?: boolean }) {
-  return (
-    <>
-      <div className="fixed inset-0 z-50 bg-black/70" onClick={onClose} />
-      <div className={cn('fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100vw-32px)] rounded-3xl p-5 shadow-2xl border', wide ? 'max-w-2xl' : 'max-w-md')}
-        style={{ background: '#17191d', borderColor: C.line, color: C.ink }}>
-        <div className="flex items-start justify-between gap-3 mb-2">
-          {title ? <h2 className="text-[20px] font-extrabold leading-snug">{title}</h2> : <span />}
-          <button onClick={onClose} className="w-10 h-10 -mt-1 -mr-1 rounded-xl grid place-items-center shrink-0" style={{ color: C.sub }} aria-label="Close"><X className="w-5 h-5" /></button>
-        </div>
-        {children}
-      </div>
-    </>
-  );
-}
-
-function MenuRow({ icon, label, value, toggle, onClick }: { icon: React.ReactNode; label: string; value?: string; toggle?: boolean; onClick: () => void }) {
-  return (
-    <button onClick={onClick} className="w-full flex items-center gap-3 h-14 border-b text-left" style={{ borderColor: C.line }}>
-      <span style={{ color: C.sub }}>{icon}</span>
-      <span className="flex-1 text-[16px] font-bold">{label}</span>
-      {value && <span className="text-[14px] font-bold" style={{ color: C.warn }}>{value}</span>}
-      {toggle !== undefined && (
-        <span className="w-12 h-7 rounded-full p-1 transition-colors" style={{ background: toggle ? C.ok : '#3a3f46' }}>
-          <span className="block w-5 h-5 rounded-full bg-white transition-transform" style={{ transform: toggle ? 'translateX(20px)' : 'none' }} />
-        </span>
+      {storeOpen && (
+        <StoreStatusSheet T={counterText(lang)} isPaused={!!pausedUntil} pauseLeft={pauseLeft} busyExtra={busyExtra} busyUntil={busy.until}
+          onBusy={(m) => void doBusy(m)} onPause={(m) => void doPause(m)} onResume={() => void doUnpause()} onClose={() => setStoreOpen(false)} />
       )}
-    </button>
-  );
-}
-
-/**
- * Primera vez en la app MENIUS Kitchen, si la tienda tiene estaciones: qué platos
- * muestra esta tablet (maqueta 3 aprobada, 2026-12-09). Se recuerda por tablet.
- */
-function StationPicker({ T, restaurantName, stations, initial, onPick }: {
-  T: T; restaurantName: string; stations: KDSStation[]; initial: string; onPick: (id: string) => void;
-}) {
-  const [sel, setSel] = useState(initial);
-  const options = [{ id: 'all', name: T.pickAll, color: '#fafafa', desc: T.pickAllDesc as string | null }, ...stations.map((s) => ({ id: s.id, name: s.name, color: s.color, desc: null }))];
-  const check = (
-    <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden className="shrink-0"><circle cx="12" cy="12" r="11" fill="#05c8a7" /><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#032019" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
-  );
-  return (
-    <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-[clamp(24px,4vh,40px)] px-[clamp(20px,5vw,64px)] py-[clamp(24px,6vh,56px)]" style={{ background: '#050505', color: '#fafafa' }}>
-      <div className="flex flex-wrap justify-between items-center gap-3">
-        <div className="font-display flex items-center gap-3 font-extrabold text-[20px] tracking-[-.04em]">
-          <span className="relative grid place-items-center w-[34px] h-[34px] rounded-[10px] text-[19px]" style={{ background: '#111', border: '1px solid rgba(255,255,255,.08)' }}>
-            M<i className="absolute w-[9px] h-[9px] rounded-full -right-[3px] -top-[3px]" style={{ background: '#ff7a3d', boxShadow: '0 0 0 3px #050505' }} />
-          </span>
-          MENIUS
-          <small className="font-sans font-medium text-[13px] tracking-normal ml-1.5 pl-3" style={{ color: '#8a8a8a', borderLeft: '1px solid rgba(255,255,255,.08)' }}>Kitchen</small>
-        </div>
-        <span className="inline-flex items-center gap-2.5 text-[15px] rounded-full py-2 pl-2.5 pr-4" style={{ color: '#cfcfcf', border: '1px solid rgba(255,255,255,.08)' }}>
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden><circle cx="12" cy="12" r="11" fill="#05c8a7" /><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#032019" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          {T.pickConnected} <b className="font-semibold" style={{ color: '#fafafa' }}>{restaurantName}</b>
-        </span>
-      </div>
-
-      <div className="flex flex-col gap-3">
-        <h1 className="font-display m-0 font-extrabold text-[clamp(32px,4vw,50px)] leading-[1.02] tracking-[-.035em]">{T.pickTitle}</h1>
-        <p className="m-0 text-[clamp(16px,1.4vw,18px)] leading-normal max-w-[720px]" style={{ color: '#8a8a8a' }}>{T.pickSub}</p>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-[18px]" role="radiogroup" aria-label={T.stations}>
-        {options.map((o) => {
-          const on = sel === o.id;
-          return (
-            <button key={o.id} type="button" role="radio" aria-checked={on} onClick={() => setSel(o.id)}
-              className="text-left rounded-[22px] flex items-center gap-[18px] px-7 py-6 min-h-[clamp(96px,18.5vh,148px)]"
-              style={{ background: '#121214', border: `2px solid ${on ? '#05c8a7' : 'rgba(255,255,255,.08)'}`, boxShadow: on ? '0 0 0 6px rgba(5,200,167,.10)' : undefined }}>
-              <span className="w-[18px] h-[18px] rounded-full shrink-0" style={{ background: o.color }} />
-              <span className="flex flex-col gap-1 flex-1 min-w-0">
-                <span className="text-[clamp(20px,2vw,26px)] font-bold tracking-[-.01em]">{o.name}</span>
-                {o.desc && <span className="text-[15px]" style={{ color: '#8a8a8a' }}>{o.desc}</span>}
-              </span>
-              {on && check}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="mt-auto flex flex-wrap justify-between items-center gap-6">
-        <p className="m-0 text-[15px]" style={{ color: '#8a8a8a' }}>{T.pickFoot}</p>
-        <button type="button" onClick={() => onPick(sel)}
-          className="inline-flex items-center gap-3 rounded-[18px] px-10 min-h-[68px] text-[20px] font-bold tracking-[.02em]"
-          style={{ background: '#fafafa', color: '#050505' }}>
-          {T.pickOpen}
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="#050505" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button>
-      </div>
+      {soldOut && <SoldOutModal T={T} name={soldOut.name} cutoff={cutoff} onPick={(auto) => void markSoldOut(auto)} onClose={() => setSoldOut(null)} />}
+      {printOrder && (
+        <OrderReceipt order={printOrder} restaurantName={restaurantName} restaurantPhone={restaurantPhone} restaurantAddress={restaurantAddress}
+          currency={currency} taxLabel={taxLabel} taxIncluded={taxIncluded} onClose={() => setPrintOrder(null)} />
+      )}
     </div>
   );
 }
+
+const NO_STRUCK: number[] = [];

@@ -192,3 +192,43 @@ export function themeCssVars(tokens: ThemeTokens): Record<string, string> {
 export function cssVarName(token: ThemeToken): string {
   return `--kds-${kebab(token)}`;
 }
+
+// ── Pantalla de cocina (KDS, rediseño 2026-12-09) ─────────────────────────────
+// La KDS usa los mismos tokens del Counter (arriba). Esto solo AGREGA lo que el
+// Counter no tiene: tonos NEUTRALES para las estaciones (no chocan con los
+// colores reservados: verde = nuevo, azul/violeta = tipo de pedido, ámbar/rojo =
+// tiempo y peligro) y el anillo de foco del ticket elegido con el teclado.
+// Maqueta aprobada: .specify/docs/kds-auditoria/maqueta-kds.html.
+
+export interface KitchenExtraTokens {
+  stCafe: string;
+  stGrafito: string;
+  stPizarra: string;
+  stArena: string;
+  /** Anillo del ticket elegido con el teclado / bump bar. */
+  focusRing: string;
+}
+
+export const KITCHEN_EXTRA_LIGHT: KitchenExtraTokens = {
+  stCafe: '#8A6D4B',
+  stGrafito: '#48484A',
+  stPizarra: '#5B6670',
+  stArena: '#8C7B55',
+  focusRing: 'rgba(0,0,0,.20)',
+};
+
+export const KITCHEN_EXTRA_DARK: KitchenExtraTokens = {
+  stCafe: '#9C7F5C',
+  stGrafito: '#5A6270',
+  stPizarra: '#62707C',
+  stArena: '#93825C',
+  focusRing: 'rgba(255,255,255,.28)',
+};
+
+/** Variables CSS extra de la cocina (--kds-st-cafe, --kds-focus-ring…). */
+export function kitchenExtraCssVars(mode: 'light' | 'dark'): Record<string, string> {
+  const t = mode === 'dark' ? KITCHEN_EXTRA_DARK : KITCHEN_EXTRA_LIGHT;
+  const vars: Record<string, string> = {};
+  (Object.keys(t) as (keyof KitchenExtraTokens)[]).forEach((k) => { vars[`--kds-${kebab(k)}`] = t[k]; });
+  return vars;
+}
