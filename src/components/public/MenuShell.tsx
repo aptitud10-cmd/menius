@@ -158,7 +158,14 @@ const MENU_POS_TTL_MS = 30 * 60 * 1000;
 
 /** Shows the menu DeepLinkGuard hid while a ?category= / ?item= link lands. */
 function revealDeepLink() {
-  document.documentElement.removeAttribute(DEEP_LINK_ATTR);
+  const root = document.documentElement;
+  if (!root.hasAttribute(DEEP_LINK_ATTR)) return;
+  root.removeAttribute(DEEP_LINK_ATTR);
+  // Fade the menu in over the placeholder cards instead of snapping into view.
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document
+    .getElementById("main-content")
+    ?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
 }
 
 /** The header cart button that is on screen (tablet and desktop headers both render one). */
@@ -3152,6 +3159,22 @@ export function MenuShell({
             } as React.CSSProperties
           }
         >
+          {/* Placeholder cards for a ?category= / ?item= landing (see
+              DeepLinkGuard): zero height, so offsets and scroll are untouched. */}
+          <div aria-hidden="true" className="menu-dl-skel">
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 px-4 pt-3">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <div key={i} className="rounded-2xl bg-white border border-ink-100 overflow-hidden">
+                  <div className="aspect-square skeleton" />
+                  <div className="p-3 space-y-2">
+                    <div className="h-4 w-4/5 rounded-sm bg-ink-100" />
+                    <div className="h-3 w-3/5 rounded-sm bg-ink-100" />
+                    <div className="h-5 w-2/5 rounded-sm bg-ink-100 mt-4" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
           {/* Cover banner — full width, scrolls away naturally with content.
               lg was 288px: on a 1024x768 iPad or a 1280x800 laptop the cover
               plus header pushed the first dishes to y=373, half the screen.

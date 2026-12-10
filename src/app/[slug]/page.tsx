@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { MenuShell } from "@/components/public/MenuShell";
 import { DeepLinkGuard } from "@/components/public/DeepLinkGuard";
+import { EarlyImageReveal } from "@/components/public/EarlyImageReveal";
 import { HighConversionLayout } from "@/components/public/high-conversion/HighConversionLayout"; // Nuevo import
 import { fetchMenuData, fetchRestaurantMeta, fetchAllSlugs } from "./menu-data";
 import { demoRestaurant, demoCategories, demoProducts } from "@/lib/demo-data";
@@ -499,6 +500,7 @@ export default async function SlugMenuPage(props: PageProps) {
         {/* Sin JSON-LD: la demo tiene dirección y teléfono inventados y no
             debe aparecer en Google como un restaurante real (va en noindex). */}
         <DeepLinkGuard />
+        <EarlyImageReveal />
         <MenuShell
           restaurant={demoConfig.restaurant}
           categories={demoConfig.categories}
@@ -613,6 +615,7 @@ export default async function SlugMenuPage(props: PageProps) {
           />
         )}
       <DeepLinkGuard />
+      <EarlyImageReveal />
       <MenuShell
         restaurant={data.restaurant}
         categories={data.categories}

@@ -22,7 +22,10 @@ const SCRIPT = `(function(){try{if(/[?&](category|item)=/.test(location.search))
 export function DeepLinkGuard() {
   return (
     <>
-      <style>{`html[${DEEP_LINK_ATTR}] #main-content{visibility:hidden}`}</style>
+      {/* While hidden, MenuShell's zero-height .menu-dl-skel shows placeholder
+          cards (visibility:visible overrides the hidden parent), so the wait
+          reads as loading instead of an empty page. */}
+      <style>{`html[${DEEP_LINK_ATTR}] #main-content{visibility:hidden}.menu-dl-skel{display:none}html[${DEEP_LINK_ATTR}] .menu-dl-skel{display:block;height:0;overflow:visible;visibility:visible}`}</style>
       <script dangerouslySetInnerHTML={{ __html: SCRIPT }} />
     </>
   );
