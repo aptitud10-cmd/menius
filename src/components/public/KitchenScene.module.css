@@ -17,6 +17,10 @@
   box-shadow: 0 1px 0 rgba(255, 255, 255, .5), 0 10px 24px rgba(40, 30, 10, .18);
 }
 .calm { --k: .45; }
+/* HTML del servidor / antes de hidratar: el cuadro oscuro vacío (si no, se vería el cuadro
+   final y saltaría al inicio de la animación). Si el JS nunca llega, aparece a los 4 s. */
+.boot > * { opacity: 0; animation: ksReveal 0s 4s forwards; }
+@keyframes ksReveal { to { opacity: 1; } }
 .passIn { position: absolute; inset: 0; }
 .layer { position: absolute; inset: 0; pointer-events: none; }
 .housing {

@@ -272,13 +272,24 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
       const mapboxgl = (await import('mapbox-gl')).default;
       mapboxgl.accessToken = MAPBOX_TOKEN;
 
-      // Inject mapbox CSS
-      if (!document.getElementById('mapbox-gl-css')) {
-        const link = document.createElement('link');
-        link.id = 'mapbox-gl-css';
-        link.rel = 'stylesheet';
-        link.href = 'https://api.mapbox.com/mapbox-gl-js/v3.20.0/mapbox-gl.css';
-        document.head.appendChild(link);
+      // CSS de Mapbox ANTES de crear el mapa: sin él, en un celular lento los pines y
+      // el logo se dibujaban fuera de lugar hasta que llegaba (máx. 3 s de espera).
+      let cssLink = document.getElementById('mapbox-gl-css') as HTMLLinkElement | null;
+      if (!cssLink) {
+        cssLink = document.createElement('link');
+        cssLink.id = 'mapbox-gl-css';
+        cssLink.rel = 'stylesheet';
+        cssLink.href = 'https://api.mapbox.com/mapbox-gl-js/v3.20.0/mapbox-gl.css';
+        document.head.appendChild(cssLink);
+      }
+      if (!cssLink.sheet) {
+        const link = cssLink;
+        await new Promise<void>((resolve) => {
+          const done = () => { clearTimeout(t); link.removeEventListener('load', done); link.removeEventListener('error', done); resolve(); };
+          const t = setTimeout(done, 3000);
+          link.addEventListener('load', done);
+          link.addEventListener('error', done);
+        });
       }
 
       if (cancelled || !containerRef.current) return;
@@ -305,6 +316,10 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
         zoom: 14,
         attributionControl: false,
         logoPosition: 'bottom-right',
+        // Mapa fijo: en el celular el dedo que hace scroll lo arrastraba, dos dedos lo
+        // giraban y el doble toque lo agrandaba; quedaba corrido hasta el próximo GPS.
+        // Siempre encuadra repartidor + casa solo (fitBounds en cada posición).
+        interactive: false,
       });
       } catch (err) {
         onFail(err instanceof Error ? err.message : 'map init failed');
