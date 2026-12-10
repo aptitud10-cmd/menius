@@ -576,7 +576,8 @@ CREATE TABLE public.orders (
   driver_accepted_at timestamp with time zone,
   driver_declined_at timestamp with time zone,
   driver_declined_name text,
-  driver_failure_detail text CHECK (driver_failure_detail = ANY (ARRAY['no_show'::text, 'bad_address'::text, 'refused'::text, 'damaged'::text, 'other'::text]))
+  driver_failure_detail text CHECK (driver_failure_detail = ANY (ARRAY['no_show'::text, 'bad_address'::text, 'refused'::text, 'damaged'::text, 'other'::text])),
+  stripe_account_id text
 );
 
 CREATE TABLE public.device_pairings (
