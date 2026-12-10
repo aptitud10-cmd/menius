@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Save, ExternalLink, CheckCircle2, Bell, Mail, Globe, ShoppingBag, CreditCard, Loader2, XCircle, RefreshCw, Camera, Clock, Link2, Languages, Plus, X, Receipt } from 'lucide-react';
+import { Save, ExternalLink, CheckCircle2, Bell, Mail, Globe, ShoppingBag, CreditCard, Loader2, XCircle, RefreshCw, Camera, Clock, Link2, Languages, Plus, X, Receipt, BookOpen } from 'lucide-react';
 import { getCountryList, getUsStateList, COUNTRY_TAX_PRESETS, US_STATE_TAX_RATES, US_CITY_TAX_RATES, computeTaxAmount } from '@/lib/tax-presets';
 import { COUNTRY_CONFIG_LIST, COUNTRY_CONFIGS, UNIQUE_CURRENCIES, US_TIMEZONES, formatTimezone } from '@/lib/country-config';
 import { crossesMidnight, dayHoursError } from '@/lib/orders/business-hours';
@@ -9,6 +9,7 @@ import type { ConnectAccountState } from '@/lib/payments/connect-account';
 import { onboardErrorText } from '@/lib/payments/payment-errors';
 import { SUPPORTED_LOCALES } from '@/lib/i18n';
 import Image from 'next/image';
+import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import type { Restaurant } from '@/types';
 import { PhoneField } from '@/components/ui/PhoneField';
@@ -1634,9 +1635,16 @@ export function RestaurantSettings({
               <Link2 className="w-4 h-4 text-violet-600" />
               <h3 className="text-sm font-semibold text-gray-900">{t.settings_stripeConnect}</h3>
             </div>
-            <p className="text-xs text-gray-500 mb-3">
+            <p className="text-xs text-gray-500 mb-2">
               {t.settings_stripeConnectDesc}
             </p>
+            <Link
+              href="/app/settings/stripe-guide"
+              className="inline-flex items-center gap-1.5 mb-3 text-xs font-medium text-violet-700 hover:text-violet-900 underline underline-offset-2"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              {en ? 'Step-by-step guide: what to answer on each Stripe screen' : 'Guía paso a paso: qué contestar en cada pantalla de Stripe'}
+            </Link>
             {stripeStatus.loading ? (
               <div className="flex items-center gap-2 text-xs text-gray-400">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t.settings_stripeVerifying}
