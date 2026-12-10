@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Pencil, Trash2, Layers, ChevronRight, Ruler, UtensilsCrossed, Flame, Salad, Settings2, X, LayoutList, LayoutGrid, GripVertical, GitBranch, Copy, Link2, Unlink, Loader2, Search, AlertTriangle } from 'lucide-react';
+import { Plus, Pencil, Trash2, Layers, ChevronRight, Ruler, UtensilsCrossed, Flame, Salad, Settings2, X, LayoutList, LayoutGrid, GripVertical, ChevronUp, ChevronDown, GitBranch, Copy, Link2, Unlink, Loader2, Search, AlertTriangle } from 'lucide-react';
 import {
   DndContext,
   closestCenter,
@@ -406,6 +406,34 @@ function ConditionalSelect({
 }
 
 // ── Sortable option row ──────────────────────────────────────────────────────
+// ── Flechas ↑↓ para ordenar en el celular ───────────────────────────────────
+// En pantalla táctil arrastrar la manija choca con el scroll de la página (el
+// dedo que no cae justo en la manija mueve la página). Debajo de sm se ordena
+// con flechas; desde sm sigue el arrastre.
+function MoveButtons({ onUp, onDown, canUp, canDown, lang }: {
+  onUp: () => void;
+  onDown: () => void;
+  canUp: boolean;
+  canDown: boolean;
+  lang: 'es' | 'en';
+}) {
+  // minHeight 0 en línea: la regla global de pantallas táctiles (min-height 44px
+  // a todo botón, sin capa) le gana a la clase min-h-0 y apilaba 88px por fila.
+  // 40x32 por flecha.
+  const btn = 'flex items-center justify-center w-10 h-8 rounded-md text-gray-500 active:bg-gray-200 disabled:opacity-25';
+  const noMinH = { minHeight: 0 };
+  return (
+    <div className="flex flex-col shrink-0 sm:hidden -ml-1">
+      <button type="button" onClick={(e) => { e.stopPropagation(); onUp(); }} disabled={!canUp} className={btn} style={noMinH} aria-label={lang === 'en' ? 'Move up' : 'Subir'}>
+        <ChevronUp className="w-4 h-4" />
+      </button>
+      <button type="button" onClick={(e) => { e.stopPropagation(); onDown(); }} disabled={!canDown} className={btn} style={noMinH} aria-label={lang === 'en' ? 'Move down' : 'Bajar'}>
+        <ChevronDown className="w-4 h-4" />
+      </button>
+    </div>
+  );
+}
+
 function SortableOption({
   opt,
   groupId,
@@ -421,6 +449,10 @@ function SortableOption({
   onUpdate,
   onDelete,
   setOptionForm,
+  onMoveUp,
+  onMoveDown,
+  canMoveUp,
+  canMoveDown,
 }: {
   opt: ModifierOption;
   groupId: string;
@@ -436,6 +468,10 @@ function SortableOption({
   onUpdate: (opt: ModifierOption, groupId: string) => void;
   onDelete: (optionId: string, groupId: string) => void;
   setOptionForm: (f: OptionFormState) => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: opt.id });
   const style: React.CSSProperties = {
@@ -533,10 +569,11 @@ function SortableOption({
 
   return (
     <div ref={setNodeRef} style={style} className="flex items-center gap-2 bg-gray-50 rounded-lg px-2 py-2">
+      <MoveButtons onUp={onMoveUp} onDown={onMoveDown} canUp={canMoveUp} canDown={canMoveDown} lang={lang} />
       <button
         {...attributes}
         {...listeners}
-        className="cursor-grab active:cursor-grabbing p-1 text-gray-300 hover:text-gray-500 shrink-0 touch-none"
+        className="hidden sm:block cursor-grab active:cursor-grabbing p-1 text-gray-300 hover:text-gray-500 shrink-0 touch-none"
         tabIndex={-1}
         aria-label="Drag to reorder"
       >
@@ -610,6 +647,10 @@ function SortableGroup({
   onOptionDragEnd,
   setGroupForm,
   setOptionForm,
+  onMoveUp,
+  onMoveDown,
+  canMoveUp,
+  canMoveDown,
 }: {
   group: ModifierGroup;
   isExpanded: boolean;
@@ -645,6 +686,10 @@ function SortableGroup({
   onOptionDragEnd: (groupId: string, oldIndex: number, newIndex: number) => void;
   setGroupForm: (f: GroupFormState) => void;
   setOptionForm: (f: OptionFormState) => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: group.id });
   const style: React.CSSProperties = {
@@ -741,11 +786,12 @@ function SortableGroup({
         </div>
       ) : (
         <div className="w-full flex items-center gap-2 px-3 py-3 hover:bg-gray-50 transition-colors">
-          {/* Drag handle */}
+          <MoveButtons onUp={onMoveUp} onDown={onMoveDown} canUp={canMoveUp} canDown={canMoveDown} lang={lang} />
+          {/* Drag handle (desde sm; en el celular van las flechas) */}
           <button
             {...attributes}
             {...listeners}
-            className="cursor-grab active:cursor-grabbing p-1 text-gray-300 hover:text-gray-500 shrink-0 touch-none"
+            className="hidden sm:block cursor-grab active:cursor-grabbing p-1 text-gray-300 hover:text-gray-500 shrink-0 touch-none"
             tabIndex={-1}
             aria-label="Drag to reorder"
           >
@@ -755,8 +801,15 @@ function SortableGroup({
           {/* Expand/collapse */}
           <button onClick={onToggleExpand} className="flex items-center gap-2 flex-1 min-w-0 text-left">
             <ChevronRight className={cn('w-4 h-4 text-gray-400 transition-transform shrink-0', isExpanded && 'rotate-90')} />
-            <span className="text-sm font-semibold text-gray-900 truncate">{group.name}</span>
-            <span className="text-[11px] text-gray-400 shrink-0">{group.options.length} {t.modifiers_options}</span>
+            {/* En el celular: nombre arriba (hasta 2 líneas) y debajo "N opciones · regla";
+                en una sola línea el nombre quedaba aplastado a cero por la píldora y los íconos. */}
+            <span className="min-w-0 flex flex-col sm:flex-row sm:items-center sm:gap-2">
+              <span className="text-sm font-semibold text-gray-900 line-clamp-2 sm:line-clamp-none sm:truncate">{group.name}</span>
+              <span className="text-[11px] text-gray-400 shrink-0">
+                {group.options.length} {t.modifiers_options}
+                <span className={cn('sm:hidden', group.is_required && 'text-red-500')}> · {ruleLabel}</span>
+              </span>
+            </span>
           </button>
 
           {dependencyIds(group).length > 0 && (
@@ -777,7 +830,7 @@ function SortableGroup({
               {t.modifiers_sharedBadge}
             </span>
           )}
-          <span className={cn('text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0', group.is_required ? 'bg-red-50 text-red-500' : 'bg-gray-100 text-gray-500')}>
+          <span className={cn('hidden sm:inline text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0', group.is_required ? 'bg-red-50 text-red-500' : 'bg-gray-100 text-gray-500')}>
             {ruleLabel}
           </span>
           {sharedCount > 1 && (
@@ -811,7 +864,7 @@ function SortableGroup({
             onOptionDragEnd(group.id, oldIndex, newIndex);
           }}>
             <SortableContext items={group.options.map(o => o.id)} strategy={verticalListSortingStrategy}>
-              {group.options.map((opt) => (
+              {group.options.map((opt, i) => (
                 <SortableOption
                   key={opt.id}
                   opt={opt}
@@ -828,6 +881,10 @@ function SortableGroup({
                   onUpdate={onUpdateOption}
                   onDelete={onDeleteOption}
                   setOptionForm={setOptionForm}
+                  onMoveUp={() => onOptionDragEnd(group.id, i, i - 1)}
+                  onMoveDown={() => onOptionDragEnd(group.id, i, i + 1)}
+                  canMoveUp={i > 0}
+                  canMoveDown={i < group.options.length - 1}
                 />
               ))}
             </SortableContext>
@@ -1351,21 +1408,33 @@ export function ModifierGroupsEditor({ groups, productId, onUpdate, locale: loca
     }
   };
 
-  const handleGroupDragEnd = async (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
+  // Los guardados de orden van en fila: con las flechas se tocan varias veces
+  // seguidas y, en paralelo, un pedido viejo podía llegar último y pisar el orden.
+  const reorderQueue = useRef<Promise<void>>(Promise.resolve());
+  const enqueueReorder = (task: () => Promise<void>) => {
+    reorderQueue.current = reorderQueue.current.then(task, task);
+  };
+
+  const moveGroup = (oldIndex: number, newIndex: number) => {
+    if (oldIndex < 0 || newIndex < 0 || oldIndex >= items.length || newIndex >= items.length || oldIndex === newIndex) return;
     const before = items;
-    const oldIndex = items.findIndex(g => g.id === active.id);
-    const newIndex = items.findIndex(g => g.id === over.id);
     const reordered = arrayMove(items, oldIndex, newIndex);
     sync(reordered);
-    try {
-      const res = await reorderModifierGroups(productId, reordered.map(g => g.id));
-      if (res?.error) throw new Error(res.error);
-    } catch {
-      sync(before);
-      saveFailed({ es: 'No se guardó el nuevo orden de los grupos.', en: 'The new group order was not saved.' });
-    }
+    enqueueReorder(async () => {
+      try {
+        const res = await reorderModifierGroups(productId, reordered.map(g => g.id));
+        if (res?.error) throw new Error(res.error);
+      } catch {
+        sync(before);
+        saveFailed({ es: 'No se guardó el nuevo orden de los grupos.', en: 'The new group order was not saved.' });
+      }
+    });
+  };
+
+  const handleGroupDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    moveGroup(items.findIndex(g => g.id === active.id), items.findIndex(g => g.id === over.id));
   };
 
   // A single-select group can only have one "included by default" option.
@@ -1554,19 +1623,23 @@ export function ModifierGroupsEditor({ groups, productId, onUpdate, locale: loca
   };
 
   // Option reorder from inside SortableGroup: optimistic, reverted on failure.
-  const handleOptionDragEndLocal = async (groupId: string, oldIndex: number, newIndex: number) => {
+  const handleOptionDragEndLocal = (groupId: string, oldIndex: number, newIndex: number) => {
     const before = items;
     const group = items.find(g => g.id === groupId);
     if (!group) return;
+    const n = group.options.length;
+    if (oldIndex < 0 || newIndex < 0 || oldIndex >= n || newIndex >= n || oldIndex === newIndex) return;
     const reordered = arrayMove(group.options, oldIndex, newIndex);
     sync(items.map(g => g.id === groupId ? { ...g, options: reordered } : g));
-    try {
-      const res = await reorderModifierOptions(groupId, reordered.map(o => o.id));
-      if (res?.error) throw new Error(res.error);
-    } catch {
-      sync(before);
-      saveFailed({ es: 'No se guardó el nuevo orden de las opciones.', en: 'The new option order was not saved.' });
-    }
+    enqueueReorder(async () => {
+      try {
+        const res = await reorderModifierOptions(groupId, reordered.map(o => o.id));
+        if (res?.error) throw new Error(res.error);
+      } catch {
+        sync(before);
+        saveFailed({ es: 'No se guardó el nuevo orden de las opciones.', en: 'The new option order was not saved.' });
+      }
+    });
   };
 
   return (
@@ -1745,7 +1818,7 @@ export function ModifierGroupsEditor({ groups, productId, onUpdate, locale: loca
       <DndContext sensors={groupSensors} collisionDetection={closestCenter} onDragEnd={handleGroupDragEnd}>
         <SortableContext items={items.map(g => g.id)} strategy={verticalListSortingStrategy}>
           <div className="space-y-2">
-            {items.map((group) => (
+            {items.map((group, gi) => (
               <SortableGroup
                 key={group.id}
                 group={group}
@@ -1809,6 +1882,10 @@ export function ModifierGroupsEditor({ groups, productId, onUpdate, locale: loca
                 onOptionDragEnd={handleOptionDragEndLocal}
                 setGroupForm={setGroupForm}
                 setOptionForm={setOptionForm}
+                onMoveUp={() => moveGroup(gi, gi - 1)}
+                onMoveDown={() => moveGroup(gi, gi + 1)}
+                canMoveUp={gi > 0}
+                canMoveDown={gi < items.length - 1}
               />
             ))}
           </div>
