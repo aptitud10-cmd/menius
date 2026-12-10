@@ -133,6 +133,17 @@ const EGGS = [
   'c1000001-0000-0000-0000-000000000004', // Egg Omelettes
   'c1000001-0000-0000-0000-000000000005', // 3 Egg Specialty Omelettes
 ];
+const FARM_FRESH_EGGS = 'c1000001-0000-0000-0000-000000000003';
+const OMELETTES = [
+  'c1000001-0000-0000-0000-000000000004', // Egg Omelettes
+  'c1000001-0000-0000-0000-000000000005', // 3 Egg Specialty Omelettes
+];
+/** Sándwiches cuya descripción dice "pickle" (el Cuban va por id). */
+const SANDWICHES_WITH_PICKLE = [
+  'c1000001-0000-0000-0000-000000000016', // Carving Board
+  'c1000001-0000-0000-0000-000000000019', // Triple Decker Clubs
+  'c1000001-0000-0000-0000-000000000022', // Chicken Breast
+];
 const SALADS = ['c1000001-0000-0000-0000-000000000021'];
 const SAUTEED = ['c1000001-0000-0000-0000-000000000035']; // todas llevan salsa
 const PASTAS = ['c1000001-0000-0000-0000-000000000032'];
@@ -162,13 +173,35 @@ const AGLIO_E_OLIO = '281793e7-ab8d-4dcc-8a43-7eb24f7a5342'; // solo aceite y aj
 
 const BUCCANEER_NOTE_CHIPS: NoteChipRule[] = [
   // Café y té (no la categoría entera: ahí también están las sodas).
+  // Los fríos van por id: ya no hay una pregunta que los distinga.
+  {
+    productIds: [
+      '86eb2c6f-4769-4ecc-8244-d0850709e599', // Iced Coffee
+      '8087441d-f826-44b7-8688-d7741867ffa0', // Iced Tea
+    ],
+    chips: [
+      { en: '1 sugar', es: '1 de azúcar' },
+      { en: '3 sugars', es: '3 de azúcar' },
+      { en: 'Light milk', es: 'Poca leche' },
+    ],
+  },
   {
     whenGroup: 'Sugar in it?',
     chips: [
       { en: '1 sugar', es: '1 de azúcar' },
       { en: '3 sugars', es: '3 de azúcar' },
-      { en: 'Extra hot', es: 'Bien caliente', hideIfGroups: ['Iced coffee or iced tea'] },
+      { en: 'Extra hot', es: 'Bien caliente' },
       { en: 'Light milk', es: 'Poca leche' },
+    ],
+  },
+  // Pedro 2026-12-10: botoncito que no va con el plato = se saca. Las reglas
+  // por plato van ANTES de la de su categoría (gana la primera que calza).
+  {
+    productIds: ['f2d042db-7029-4f83-8e7a-a301c754b03a'], // Pizza Burger: English muffin, no bun
+    chips: [
+      { en: 'Cut in half', es: 'Cortada a la mitad' },
+      { en: 'Well toasted', es: 'Bien tostado' },
+      { en: 'Extra pickles', es: 'Pepinillos extra' },
     ],
   },
   {
@@ -180,20 +213,41 @@ const BUCCANEER_NOTE_CHIPS: NoteChipRule[] = [
     ],
   },
   {
-    categoryIds: SANDWICHES,
+    productIds: ['5953e000-5307-4213-a28f-0a5cd2db2c3f'], // Monte Cristo: es French toast
+    chips: [{ en: 'Cut in half', es: 'Cortado a la mitad' }],
+  },
+  {
+    productIds: [
+      'e2f41964-1c9a-429e-94ae-5744a8c5b364', // Fried Filet of Sole (abierto)
+      'e33aa940-c981-4080-970c-18f5de1e3790', // Fried Tilapia Filet (abierto)
+      'a99085ed-9bc1-4667-900b-8cb0f17ca568', // Open Romanian Steak
+    ],
+    chips: [{ en: 'Well toasted', es: 'Bien tostado' }],
+  },
+  // "Extra pickles" solo donde el plato trae pickle (lo dice la descripción).
+  {
+    categoryIds: SANDWICHES_WITH_PICKLE,
+    productIds: ['67de0a53-d6f6-425b-9932-2b2322517040'], // Cuban Sandwich
     chips: [
       { en: 'Cut in half', es: 'Cortado a la mitad' },
       { en: 'Well toasted', es: 'Bien tostado' },
       { en: 'Extra pickles', es: 'Pepinillos extra' },
     ],
   },
+  {
+    categoryIds: SANDWICHES,
+    chips: [
+      { en: 'Cut in half', es: 'Cortado a la mitad' },
+      { en: 'Well toasted', es: 'Bien tostado' },
+    ],
+  },
   // Pedro 2026-12-06: el hash a veces lo piden bien cocido (antes que la regla de huevos).
+  // Sin "Well done" suelto: los huevos ya se piden en su pregunta.
   {
     productIds: ['378c6b46-1d74-4466-85d1-f76535b13cbf'], // Corned Beef Hash & Two Eggs
     chips: [
       { en: 'Hash well done', es: 'Hash bien cocido' },
       { en: 'Extra crispy home fries', es: 'Home fries bien doradas' },
-      { en: 'Well done', es: 'Bien cocido' },
     ],
   },
   {
@@ -201,14 +255,28 @@ const BUCCANEER_NOTE_CHIPS: NoteChipRule[] = [
     chips: [{ en: 'Well done', es: 'Bien cocido' }],
   },
   {
-    categoryIds: EGGS,
+    productIds: [
+      'c278d57d-5532-4ba5-a503-a37d3ba62d2b', // Avocado Toast (sin home fries)
+      '3aaf98df-892e-4e32-ae4f-43ed96c754ad', // Avocado Toast with Smoked Salmon
+    ],
+    chips: [],
+  },
+  // Omelettes: "bien cocido" es del omelette. En los platos de huevos sueltos
+  // no va: la cocción de los huevos ya es pregunta y "Well done" con steak confunde.
+  {
+    categoryIds: OMELETTES,
     chips: [
       { en: 'Extra crispy home fries', es: 'Home fries bien doradas' },
       { en: 'Well done', es: 'Bien cocido' },
     ],
   },
   {
+    categoryIds: [FARM_FRESH_EGGS],
+    chips: [{ en: 'Extra crispy home fries', es: 'Home fries bien doradas' }],
+  },
+  {
     categoryIds: SALADS,
+    exceptProductIds: ['5616a591-bd19-4bc7-bb41-bf3ee22a22a1'], // Chopped Buffalo: ya viene picada
     chips: [
       { en: 'Chopped', es: 'Picada' },
       // La Caesar ya lo pregunta; BBQ Ranch y Buffalo vienen mezcladas.
