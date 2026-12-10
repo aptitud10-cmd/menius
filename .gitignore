@@ -42,7 +42,7 @@ yarn-error.log*
 supabase/.temp/
 
 # Config local de herramientas de IA (por maquina, no del proyecto)
-.claude/
+.claude/settings.local.json
 .codex/
 
 # Samples de generacion de imagenes: 836K que Vercel serviria publicamente

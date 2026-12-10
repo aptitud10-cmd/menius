@@ -2,9 +2,28 @@
 
 SaaS de menús digitales + POS para restaurantes en LatAm.
 Repo: `github.com/aptitud10-cmd/menius` (main) · Prod: `menius.app` (Vercel auto-deploy)
-Stack: Next.js 14 App Router · Supabase · Stripe Connect · Resend
+Stack: Next.js 16 App Router · React 19 · TypeScript strict · Supabase (RLS multi-tenant) · Stripe Connect · Resend · Tailwind · Zod 4 · Vitest + Playwright
 
-> Detalles extendidos (schema DB, env vars, clientes, crons, dev tool, stack extra) viven en memorias on-demand en `~/.Codex/projects/c--Users-willi-menius/memory/`. Pedime lo que necesites.
+> Detalles extendidos (schema DB, env vars, clientes, crons, dev tool, stack extra) viven en memorias on-demand en `~/.claude/projects/c--Users-willi-menius/memory/`. Pedime lo que necesites.
+
+> **Next.js 16 ≠ lo que tenés en el training.** Antes de escribir código de Next (routing, caching, params, middleware/proxy), leé la guía relevante en `node_modules/next/dist/docs/` y respetá los deprecation notices. El middleware vive en `src/proxy.ts`.
+
+## Comandos
+- `npm run dev` — dev server
+- `npx tsc --noEmit` — typecheck (no hay script, usar esto)
+- `npm run lint` — ESLint sobre `src`
+- `npm test` — Vitest (`src/__tests__/`)
+- `npm run test:e2e` — Playwright (`e2e/`)
+- `npm run build` — build de producción
+
+## Cómo trabajar (obligatorio)
+1. **Tareas grandes → SDD**: spec en `docs/specs/NOMBRE.md` + tasks en `docs/tasks/NOMBRE_TASKS.md`, esperar mi OK, después implementar task por task. Usar `/spec`.
+2. **Antes de editar**: leer los archivos que vas a tocar y sus tests. No asumir firmas ni nombres de columnas.
+3. **Antes de decir "listo"**: correr `/verificar` (typecheck + lint + tests + build). No declarar terminado con errores.
+4. **Cambios de UI**: verificar en el browser con Playwright MCP (mobile 390px primero — los clientes piden desde el celular).
+5. **Si cometés un error que yo te corrijo**: proponé agregar la regla a este archivo.
+6. Commits chicos y descriptivos, en español, convención `feat(scope): ...` / `fix(scope): ...`.
+7. Nunca push directo a `main` sin que yo lo pida — `main` hace auto-deploy a prod.
 
 ## Auth — patrones que NO son derivables
 - Tenant: `getTenant()` → `{ userId, restaurantId } | null`
@@ -58,9 +77,9 @@ Reduce RSC payload de ~2MB → ~200KB en catálogos grandes (ej: Buccaneer).
 **No añadir `modifier_groups` al prop sin actualizar el patrón de lazy load.**
 
 ## Caching
-- ISR menús: `export const revalidate = 300`
-- `unstable_cache` de datos del menú: 1h, tags `menu-data:${slug}`
-- **Al editar menú**: `revalidateTag('menu-data:' + slug)`
+- ISR menús: `export const revalidate = 300` (esta es la capa de cache real del menú)
+- `menu-data.ts` usa `React.cache()` (dedup dentro del render), NO `unstable_cache` con tags
+- **Al editar menú**: `revalidatePublicMenu(slug)` → `revalidatePath` (path-based, no tags)
 - No uses `Date.now()` en queries (rompe cache)
 
 ## Convenciones código
@@ -91,7 +110,7 @@ Filtros por categoría + layout distinto de ProductCard.
 8. Stripe webhooks: verificar signature + 200 rápido
 9. Product slim pattern (arriba)
 10. `ADMIN_EMAIL` puede ser CSV
-11. **Columnas en select explícito**: Si un query usa columnas específicas (no `select('*')`), CADA columna debe tener su migración en `supabase/migrations/`. Antes de hacer un select explícito, verificar que todas las columnas existen buscando en las migraciones. Un select explícito que incluya una columna inexistente en prod rompe TODAS las tiendas (error 42703 → notFound()).
+11. **Columnas en select explícito**: Si un query usa columnas específicas (no `select('*')`), CADA columna debe existir en `supabase/schema.sql` (dump real de prod, fuente de verdad). Antes de hacer un select explícito, verificar TODAS las columnas ahí — NO en `supabase/migrations/`, que está incompleto (muchas columnas se aplicaron a mano sin migración). Un select explícito con una columna inexistente en prod rompe la tienda (error 42703 → notFound()). Regenerar `schema.sql` desde prod tras cualquier cambio de schema (vía MCP Supabase o `supabase db dump`).
 
 ## Android Counter app
 `apps/menius-counter-android/` — APK único para todos los restaurantes.
@@ -103,7 +122,7 @@ Filtros por categoría + layout distinto de ProductCard.
 
 ## Qué NO está aquí (lo leo del repo cuando hace falta)
 - Estructura de directorios → el repo
-- Schema DB completo → `supabase/migration*.sql`
+- Schema DB completo → `supabase/schema.sql` (dump de prod, fuente de verdad — las migraciones están incompletas)
 - Env vars → `.env.local` + `src/lib/env.ts`
 - Precios/límites de planes → `src/lib/plans.ts`
 - Cron schedules → `vercel.json`
