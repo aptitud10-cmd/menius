@@ -27,7 +27,7 @@ import { createLogger } from '@/lib/logger';
 import { broadcastOrderUpdate } from '@/lib/realtime/broadcast-order';
 import { OPEN_ORDER_STATUSES } from '@/lib/order-state';
 import { captureError } from '@/lib/error-reporting';
-import { refundStripePayment, isAlreadyRefundedError, refundRetryKey, hasFailedRefund } from '@/lib/payments/stripe-refund';
+import { refundStripePayment, isAlreadyRefundedError, refundRetryKey, hasFailedRefund, paymentBelongsToOrder } from '@/lib/payments/stripe-refund';
 import {
   classifyTimeout,
   needsRefundRetry,
@@ -63,6 +63,10 @@ async function refundNotAccepted(db: Db, o: { id: string; order_number: string; 
   try {
     // Direct charge: el reembolso sale de la cuenta Stripe que cobró el pedido.
     if (!o.stripe_account_id) throw new Error('paid order without stripe_account_id');
+    // La fila no alcanza como prueba: el cobro tiene que ser de este pedido.
+    if (!(await paymentBelongsToOrder(o.payment_intent_id, o.stripe_account_id, o.id))) {
+      throw new Error('payment does not belong to order (PI metadata.order_id mismatch)');
+    }
     const refund = await refundStripePayment(o.payment_intent_id, o.stripe_account_id, {
       reason: 'requested_by_customer',
       // Clave por hora: un rechazo por saldo se reintenta de verdad cada hora.

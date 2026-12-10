@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
       // no conoce y el próximo clic crearía otra (A7).
       const { error: saveErr } = await createAdminClient()
         .from('restaurants')
-        .update({ stripe_account_id: accountId })
+        .update({ stripe_account_id: accountId, stripe_onboarding_complete: false })
         .eq('id', restaurant.id);
       if (saveErr) {
         captureError(saveErr, { route: '/api/connect/onboard', restaurantId: restaurant.id, accountId });

@@ -123,4 +123,14 @@ describe('POST /api/payments/checkout — error codes', () => {
     expect((await res.json()).code).toBe('payment_start_failed');
     expect(mockSessionCreate).not.toHaveBeenCalled();
   });
+
+  it('pedido ya empezado en OTRA cuenta (el restaurante se reconectó): 409, no pisa la cuenta ni crea sesión', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: { ...baseOrder, stripe_account_id: 'acct_old' }, error: null });
+    const { POST } = await import('@/app/api/payments/checkout/route');
+    const res = await POST(post() as never);
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe('order_closed');
+    expect(mockSessionCreate).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
 });

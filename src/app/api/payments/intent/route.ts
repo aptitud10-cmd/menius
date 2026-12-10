@@ -124,6 +124,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Pedido que ya se empezó a cobrar en OTRA cuenta (el restaurante se
+    // reconectó a mitad de pedido): no se pisa la cuenta, porque un pago viejo
+    // que se complete allá quedaría cobrado y sin marcar. Se pide rehacer.
+    if (prevAccount && prevAccount !== connectedAccount) {
+      return NextResponse.json(
+        { error: "El restaurante cambió su cuenta de pagos. Haz el pedido de nuevo.", code: "order_closed" satisfies PaymentErrorCode },
+        { status: 409 },
+      );
+    }
+
     // Direct charge: el pago nace en la cuenta Stripe del restaurante, que paga
     // las tarifas de Stripe y responde por reembolsos y disputas.
     const intentParams: import("stripe").Stripe.PaymentIntentCreateParams = {

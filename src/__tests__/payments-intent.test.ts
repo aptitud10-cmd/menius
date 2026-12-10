@@ -99,18 +99,25 @@ describe('POST /api/payments/intent', () => {
     expect(mockPICreate).not.toHaveBeenCalled();
   });
 
-  it('PaymentIntent de otra cuenta (o del modelo viejo, sin cuenta): no lo reusa, crea uno nuevo en la cuenta actual', async () => {
+  it('PaymentIntent del modelo viejo (sin cuenta): no lo reusa, crea uno nuevo en la cuenta actual', async () => {
     const { POST } = await import('@/app/api/payments/intent/route');
-    for (const prev of ['acct_old', null]) {
-      vi.clearAllMocks();
-      mockUpdateEq.mockResolvedValue({ error: null });
-      mockMaybeSingle.mockResolvedValue({ data: { ...baseOrder, payment_intent_id: 'pi_old', stripe_account_id: prev }, error: null });
-      mockPICreate.mockResolvedValue({ id: 'pi_new', client_secret: 'secret_new' });
-      const res = await POST(post() as never);
-      expect(await res.json()).toEqual({ clientSecret: 'secret_new' });
-      expect(mockPIRetrieve).not.toHaveBeenCalled();
-      expect(mockPICreate.mock.calls[0][1]).toEqual({ stripeAccount: 'acct_1' });
-    }
+    mockUpdateEq.mockResolvedValue({ error: null });
+    mockMaybeSingle.mockResolvedValue({ data: { ...baseOrder, payment_intent_id: 'pi_old', stripe_account_id: null }, error: null });
+    mockPICreate.mockResolvedValue({ id: 'pi_new', client_secret: 'secret_new' });
+    const res = await POST(post() as never);
+    expect(await res.json()).toEqual({ clientSecret: 'secret_new' });
+    expect(mockPIRetrieve).not.toHaveBeenCalled();
+    expect(mockPICreate.mock.calls[0][1]).toEqual({ stripeAccount: 'acct_1' });
+  });
+
+  it('pedido ya empezado en OTRA cuenta (el restaurante se reconectó): 409, no pisa la cuenta ni crea otro cobro', async () => {
+    const { POST } = await import('@/app/api/payments/intent/route');
+    mockMaybeSingle.mockResolvedValue({ data: { ...baseOrder, payment_intent_id: 'pi_old', stripe_account_id: 'acct_old' }, error: null });
+    const res = await POST(post() as never);
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe('order_closed');
+    expect(mockPICreate).not.toHaveBeenCalled();
+    expect(mockUpdateEq).not.toHaveBeenCalled();
   });
 
   it('no se pudo guardar el PaymentIntent: lo cancela y responde 500 (evita un segundo cobro)', async () => {

@@ -21,8 +21,9 @@ vi.mock('@/lib/auth/get-tenant', () => ({
 
 // ── Stripe mock ───────────────────────────────────────────────────────────────
 const mockRefundCreate = vi.fn();
+const mockPIRetrieve = vi.fn();
 vi.mock('@/lib/stripe', () => ({
-  getStripe: () => ({ refunds: { create: mockRefundCreate } }),
+  getStripe: () => ({ refunds: { create: mockRefundCreate }, paymentIntents: { retrieve: mockPIRetrieve } }),
 }));
 
 vi.mock('@/lib/error-reporting', () => ({ captureError: vi.fn() }));
@@ -67,6 +68,7 @@ describe('POST /api/payments/refund', () => {
     vi.clearAllMocks();
     mockMaybeSingle.mockResolvedValue({ data: paidOrder, error: null });
     mockUpdateEq.mockResolvedValue({ error: null });
+    mockPIRetrieve.mockResolvedValue({ id: 'pi_x', metadata: { order_id: ORDER_ID } });
   });
 
   it('reembolsa en la cuenta Stripe guardada en el pedido (direct charge), sin reverse_transfer', async () => {
@@ -150,5 +152,14 @@ describe('POST /api/payments/refund', () => {
     const res = await POST(makeRequest());
     expect(res.status).toBe(502);
     expect((await res.json()).code).toBe('stripe_failed');
+  });
+
+  it('la fila apunta a un cobro de OTRO pedido (metadata.order_id distinto): 409 y no reembolsa', async () => {
+    mockPIRetrieve.mockResolvedValue({ id: 'pi_x', metadata: { order_id: '22222222-2222-4222-8222-222222222222' } });
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(409);
+    expect(mockPIRetrieve.mock.calls[0][2]).toEqual({ stripeAccount: paidOrder.stripe_account_id });
+    expect(mockRefundCreate).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 });

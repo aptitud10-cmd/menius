@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     const { data: order, error } = await adminDb
       .from('orders')
       .select(`
-        id, order_number, status, total, customer_name, restaurant_id, payment_status, customer_token, payment_method,
+        id, order_number, status, total, customer_name, restaurant_id, payment_status, customer_token, payment_method, stripe_account_id,
         restaurants ( currency, stripe_account_id, stripe_onboarding_complete, name )
       `)
       .eq('id', order_id)
@@ -103,6 +103,13 @@ export async function POST(request: NextRequest) {
     // Se guarda en el pedido qué cuenta lo cobra ANTES de crear la sesión: el
     // webhook solo acepta el pago si viene de esa cuenta, y los reembolsos se
     // emiten ahí aunque el restaurante cambie de cuenta después.
+    // Si el pedido ya se empezó a cobrar en OTRA cuenta (el restaurante se
+    // reconectó a mitad de pedido), no se pisa: un pago viejo que se complete
+    // en la cuenta anterior quedaría cobrado y sin marcar. Se pide rehacer.
+    const prevAccount = (order as { stripe_account_id?: string | null }).stripe_account_id ?? null;
+    if (prevAccount && prevAccount !== connectedAccount) {
+      return NextResponse.json({ error: 'El restaurante cambió su cuenta de pagos. Haz el pedido de nuevo.', code: 'order_closed' satisfies PaymentErrorCode }, { status: 409 });
+    }
     const { error: acctErr } = await adminDb
       .from('orders')
       .update({ stripe_account_id: connectedAccount })

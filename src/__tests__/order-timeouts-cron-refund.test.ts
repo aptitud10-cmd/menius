@@ -42,7 +42,8 @@ vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: (t: s
 
 const mockRefundCreate = vi.fn();
 const mockRefundList = vi.fn();
-vi.mock('@/lib/stripe', () => ({ getStripe: () => ({ refunds: { create: mockRefundCreate, list: mockRefundList } }) }));
+const mockPIRetrieve = vi.fn();
+vi.mock('@/lib/stripe', () => ({ getStripe: () => ({ refunds: { create: mockRefundCreate, list: mockRefundList }, paymentIntents: { retrieve: mockPIRetrieve } }) }));
 vi.mock('@/lib/error-reporting', () => ({ captureError: vi.fn() }));
 vi.mock('@/lib/realtime/broadcast-order', () => ({ broadcastOrderUpdate: vi.fn().mockResolvedValue(undefined) }));
 const mockNotify = vi.fn().mockResolvedValue({ success: true });
@@ -71,6 +72,7 @@ describe('cron order-timeouts: pagado y no aceptado', () => {
     vi.clearAllMocks();
     inserts.length = 0;
     mockRefundList.mockResolvedValue({ data: [] });
+    mockPIRetrieve.mockResolvedValue({ id: 'pi_123', metadata: { order_id: 'o1' } });
   });
 
   it('cancela, reembolsa el total en la cuenta del restaurante y avisa al cliente ya reembolsado', async () => {

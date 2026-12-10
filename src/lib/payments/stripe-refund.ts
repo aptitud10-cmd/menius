@@ -30,6 +30,18 @@ export function refundStripePayment(
   );
 }
 
+/**
+ * ¿Este PaymentIntent, en esta cuenta, es de verdad el cobro de este pedido?
+ * Obligatorio antes de reembolsar con datos leídos de la fila del pedido
+ * (ruta de reembolso, cron): MENIUS pone metadata.order_id en todo PI que crea,
+ * y sin este chequeo una fila adulterada podría apuntar al cobro de otro pedido
+ * u otro restaurante. Si Stripe no encuentra el PI en esa cuenta, lanza.
+ */
+export async function paymentBelongsToOrder(paymentIntentId: string, stripeAccount: string, orderId: string): Promise<boolean> {
+  const pi = await getStripe().paymentIntents.retrieve(paymentIntentId, {}, { stripeAccount });
+  return pi.metadata?.order_id === orderId;
+}
+
 /** Stripe responde esto si el cobro ya estaba devuelto: para nosotros es éxito. */
 export function isAlreadyRefundedError(err: unknown): boolean {
   const code = (err as { code?: unknown } | null)?.code;

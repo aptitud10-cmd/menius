@@ -301,6 +301,9 @@ export async function handleEarlyFraudWarning(stripe: StripeClient, efw: EarlyFr
   } catch (err) {
     logger.error('Early fraud warning handling failed', { efwId: efw.id, stripeAccount, error: err instanceof Error ? err.message : String(err) });
     captureError(err, { efwId: efw.id, stripeAccount, step: 'early-fraud-warning' });
+    // El reembolso automático falló (saldo, cuenta, Stripe caído): el dueño
+    // igual tiene que enterarse para decidir él si lo devuelve.
+    if (order && efw.actionable) ownerOutcome = 'flagged';
   }
 
   // El dueño se entera: el reembolso sale de su cuenta, y con más de $15 la

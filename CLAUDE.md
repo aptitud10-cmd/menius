@@ -33,6 +33,7 @@ Pagos online con tarjeta (desde 2026-12-10): **direct charges** en la cuenta Str
 - Todo cobro/reembolso/disputa va con `{ stripeAccount }`; `orders.stripe_account_id` = cuenta que cobró
 - Webhook de pagos = destino "Connected accounts": validar `event.account` == `orders.stripe_account_id`
 - free: no permite online · Wompi (Colombia): 0% MENIUS (Wompi cobra aparte)
+- Reembolso con datos de la fila del pedido: antes `paymentBelongsToOrder()` (PI.metadata.order_id)
 - Plan Comisión 4%: ELIMINADO (2026-12-10). No reintroducir.
 
 ## Órdenes

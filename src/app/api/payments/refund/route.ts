@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenant } from '@/lib/auth/get-tenant';
-import { refundStripePayment } from '@/lib/payments/stripe-refund';
+import { refundStripePayment, paymentBelongsToOrder } from '@/lib/payments/stripe-refund';
 import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
 import { broadcastOrderUpdate } from '@/lib/realtime/broadcast-order';
@@ -93,6 +93,13 @@ export async function POST(req: NextRequest) {
 
     let refund: Awaited<ReturnType<typeof refundStripePayment>>;
     try {
+      // La fila del pedido no alcanza como prueba: confirmar en Stripe que ese
+      // cobro es de este pedido antes de devolver plata.
+      if (!(await paymentBelongsToOrder(order.payment_intent_id, stripeAccount, order.id))) {
+        logger.error('Refund blocked: payment does not belong to order', { orderId: order.id, stripeAccount });
+        captureError(new Error('Refund blocked: PI metadata.order_id mismatch'), { route: '/api/payments/refund', orderId: order.id });
+        return NextResponse.json({ error: 'Este pago no corresponde a la orden. Devuélvelo desde tu panel de Stripe.', code: 'stripe_failed' satisfies RefundErrorCode }, { status: 409 });
+      }
       refund = await refundStripePayment(order.payment_intent_id, stripeAccount, {
         reason: refundReason as 'duplicate' | 'fraudulent' | 'requested_by_customer',
         // El webhook refund.failed ubica el pedido por esto para reabrir el cobro.

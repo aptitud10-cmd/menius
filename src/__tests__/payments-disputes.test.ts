@@ -242,6 +242,17 @@ describe('aviso temprano de fraude', () => {
     expect(mail.intro).toContain('refunding it now from Orders');
   });
 
+  it('$15 o menos pero el reembolso automático falla: avisa igual al dueño para que decida', async () => {
+    mockRefund.mockRejectedValueOnce(new Error('insufficient balance'));
+    const { handleEarlyFraudWarning } = await import('@/lib/payments/disputes');
+    const stripe = fakeStripe();
+    stripe.charges.retrieve.mockResolvedValue({ id: 'ch_1', amount: 1200, currency: 'usd', refunded: false, payment_intent: 'pi_1' });
+    await handleEarlyFraudWarning(stripe as never, { id: 'issfr_6', actionable: true, charge: 'ch_1' }, ACCT);
+    expect(mockOrderUpdateEq2).not.toHaveBeenCalled();
+    expect(mockEmailOwner).toHaveBeenCalledTimes(1);
+    expect(mockEmailOwner.mock.calls[0][1](false).subject).toContain('Posible fraude');
+  });
+
   it('no accionable (ya tiene disputa o está devuelto): no hace nada', async () => {
     const { handleEarlyFraudWarning } = await import('@/lib/payments/disputes');
     const stripe = fakeStripe();

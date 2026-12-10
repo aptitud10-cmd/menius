@@ -22,15 +22,15 @@ export type AlertOrder = {
 
 /**
  * Pedido para un aviso, por id o por PaymentIntent (solo si es único).
- * Con `stripeAccount` solo vale un pedido cobrado en esa cuenta Stripe: el
+ * Solo vale un pedido cobrado en esa cuenta Stripe (obligatoria): el
  * dueño tiene el panel completo y podría inventar un pago con datos de otro.
  */
-export async function findOrderForAlert(by: { orderId?: string | null; paymentIntentId?: string | null; stripeAccount?: string | null }): Promise<AlertOrder | null> {
-  if (!by.orderId && !by.paymentIntentId) return null;
+export async function findOrderForAlert(by: { orderId?: string | null; paymentIntentId?: string | null; stripeAccount: string }): Promise<AlertOrder | null> {
+  if ((!by.orderId && !by.paymentIntentId) || !by.stripeAccount) return null;
   let q = createAdminClient()
     .from('orders')
     .select('id, order_number, customer_name, customer_email, customer_phone, restaurants(name)');
-  if (by.stripeAccount) q = q.eq('stripe_account_id', by.stripeAccount);
+  q = q.eq('stripe_account_id', by.stripeAccount);
   const { data: rows } = by.orderId
     ? await q.eq('id', by.orderId).limit(2)
     : await q.eq('payment_intent_id', by.paymentIntentId as string).limit(2);
