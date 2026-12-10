@@ -101,6 +101,9 @@ Filtros por categoría + layout distinto de ProductCard.
 - Build: Android Studio Hedgehog+, JDK 17, API 26+
 - Multi-tenant: cada restaurante inicia sesión con su cuenta MENIUS
 
+## Planes bloqueados (NO ejecutar ni proponer)
+- **GTM 1→20 restaurantes** → `.specify/docs/gtm/` (local, sin trackear) — ⛔ BLOQUEADO hasta: alcance de lanzamiento cerrado + Buccaneer 30 días en vivo con ≥15 pedidos directos/semana y dueño como referencia.
+
 ## Qué NO está aquí (lo leo del repo cuando hace falta)
 - Estructura de directorios → el repo
 - Schema DB completo → `supabase/migration*.sql`
