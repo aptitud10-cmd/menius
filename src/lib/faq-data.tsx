@@ -50,7 +50,7 @@ const es: FaqCategory[] = [
     title: 'Tu menú',
     icon: '',
     questions: [
-      { q: '¿Puedo agregar fotos a mis platos?', a: 'Sí. Sube tus propias fotos desde el panel. Para los platos sin foto, Pro puede crear una foto con IA. Si prefieres que nos encarguemos, nos mandas fotos de tus platos sacadas con el celular y las mejoramos con IA por $10 por plato.' },
+      { q: '¿Puedo agregar fotos a mis platos?', a: 'Sí. Sube tus propias fotos desde el panel. Para los platos sin foto, Pro puede crear una foto con IA. Si prefieres que nos encarguemos, nos mandas fotos de tus platos sacadas con el celular y las mejoramos con IA, incluido en el Setup profesional.' },
       { q: '¿Puedo agregar variantes y extras a mis productos?', a: 'Sí. Puedes agregar variantes (como tamaño: chico, mediano, grande) con diferencia de precio, y extras (como queso extra, tocino, aguacate) con precio adicional. Tus clientes los seleccionan al agregar el producto al carrito, igual que en las mejores apps de delivery.' },
       { q: '¿Mi menú puede estar en más de un idioma?', a: 'Sí. Tu menú puede mostrarse en varios idiomas, y cada cliente lo ve en el suyo.' },
       { q: '¿Cómo funcionan los códigos QR?', a: 'MENIUS genera un código QR único para cada mesa de tu restaurante. Los imprimes y los colocas en las mesas. Cuando un cliente escanea el QR, ve tu menú con la mesa ya seleccionada automáticamente. También puedes compartir un enlace directo para pedidos de pickup o delivery.' },
@@ -166,7 +166,7 @@ const en: FaqCategory[] = [
     title: 'Your menu',
     icon: '',
     questions: [
-      { q: 'Can I add photos to my dishes?', a: 'Yes. Upload your own photos from the dashboard. For dishes without one, Pro can create an AI photo. If you’d rather we handle it, send us phone photos of your dishes and we enhance them with AI for $10 per dish.' },
+      { q: 'Can I add photos to my dishes?', a: 'Yes. Upload your own photos from the dashboard. For dishes without one, Pro can create an AI photo. If you’d rather we handle it, send us phone photos of your dishes and we enhance them with AI, included in the Professional Setup.' },
       { q: 'Can I add variants and extras to my products?', a: 'Yes. You can add variants (like size: small, medium, large) with price differences, and extras (like extra cheese, bacon, avocado) with additional cost. Your customers select them when adding the product to their cart, just like in the best delivery apps.' },
       { q: 'Can my menu be in more than one language?', a: 'Yes. Your menu can be shown in several languages, and each customer sees it in theirs.' },
       { q: 'How do QR codes work?', a: 'MENIUS generates a unique QR code for each table in your restaurant. You print them and place them on the tables. When a customer scans the QR, they see your menu with the table already selected automatically. You can also share a direct link for pickup or delivery orders.' },

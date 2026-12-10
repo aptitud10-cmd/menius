@@ -15,8 +15,9 @@ import { AiPhotoTry, type AiPhotoExample, type AiPhotoTryText } from './AiPhotoT
  *   categoría, con una referencia de estilo por categoría. "Fotos con IA" en
  *   Productos lo hace para todos los platos sin foto.
  * - Incluido en Pro (y en la prueba); el plan Free no lo tiene.
- * - El servicio de fotos profesionales ($10/plato, setup) es otra cosa: parte
- *   de fotos reales de tus platos (mismo texto que /setup-profesional).
+ * - El servicio de fotos profesionales (incluido en el setup, sin precio por
+ *   plato: decisión de Pedro 2026-12-10) es otra cosa: parte de fotos reales
+ *   de tus platos (mismo texto que /setup-profesional).
  * Sin tiempos prometidos y sin nombres de proveedores.
  */
 
@@ -26,12 +27,12 @@ export async function generateMetadata(): Promise<Metadata> {
   return locale === 'en'
     ? {
         title: 'AI photos for your menu',
-        description: 'In your MENIUS dashboard, AI creates a photo of a dish from its name, description and category. Included in Pro. Send us phone photos of your real dishes and we enhance them for $10 per dish (optional).',
+        description: 'In your MENIUS dashboard, AI creates a photo of a dish from its name, description and category. Included in Pro. Send us phone photos of your real dishes and we enhance them, included in the setup.',
         alternates: { canonical: '/ai-fotos' },
       }
     : {
         title: 'Fotos con IA para tu menú',
-        description: 'En tu panel de MENIUS, la IA crea la foto de un plato a partir de su nombre, su descripción y su categoría. Incluido en Pro. Si nos mandas fotos de tus platos reales sacadas con el celular, las mejoramos por $10 por plato (opcional).',
+        description: 'En tu panel de MENIUS, la IA crea la foto de un plato a partir de su nombre, su descripción y su categoría. Incluido en Pro. Si nos mandas fotos de tus platos reales sacadas con el celular, las mejoramos, incluido en el setup.',
         alternates: { canonical: '/ai-fotos' },
       };
 }
@@ -85,16 +86,15 @@ const T: Record<LandingV2Locale, {
         link: { href: '#try', label: 'Try it below' },
       },
       {
-        tag: 'Optional',
         title: 'Professional photos',
         for: 'You send us phone photos; we do the rest.',
-        price: '$10',
-        priceWord: false,
-        unit: 'per dish',
+        price: 'Included',
+        priceWord: true,
+        unit: 'in the setup',
         items: [
           'You send us photos of your dishes, taken with your phone',
           'We enhance them with AI so they look like a professional shoot',
-          'Optional: you choose which dishes',
+          'If a dish has no photo, we create it with AI',
         ],
         link: { href: '/setup-profesional', label: 'See Professional Setup' },
       },
@@ -154,16 +154,15 @@ const T: Record<LandingV2Locale, {
         link: { href: '#try', label: 'Pruébala abajo' },
       },
       {
-        tag: 'Opcional',
         title: 'Fotos profesionales',
         for: 'Nos mandas fotos del celular; nosotros hacemos el resto.',
-        price: '$10',
-        priceWord: false,
-        unit: 'por plato',
+        price: 'Incluidas',
+        priceWord: true,
+        unit: 'en el setup',
         items: [
           'Nos mandas fotos de tus platos, sacadas con el celular',
           'Las mejoramos con IA para que se vean como una sesión profesional',
-          'Opcional: tú eliges qué platos',
+          'Si un plato no tiene foto, la creamos con IA',
         ],
         link: { href: '/setup-profesional', label: 'Ver el Setup profesional' },
       },
