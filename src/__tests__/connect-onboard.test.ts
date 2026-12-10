@@ -165,7 +165,7 @@ describe('POST /api/connect/onboard — owner-facing errors', () => {
     const params = mockAccountCreate.mock.calls[0][0];
     expect(params.controller).toEqual(DIRECT_CONTROLLER);
     expect(params.type).toBeUndefined();
-    expect(params.capabilities).toEqual({ card_payments: { requested: true } });
+    expect(params.capabilities).toEqual({ card_payments: { requested: true }, transfers: { requested: true } });
     expect(params.country).toBe('US');
     expect(mockUpdateEq).toHaveBeenCalledWith('id', 'r1');
     expect(mockLinkCreate.mock.calls[0][0].account).toBe('acct_new');

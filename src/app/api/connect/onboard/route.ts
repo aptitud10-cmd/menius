@@ -110,8 +110,12 @@ export async function POST(request: NextRequest) {
         business_profile: {
           name: restaurant.name,
         },
+        // Stripe no acepta card_payments sin transfers (probado en test mode
+        // 2026-12-10: "Accounts do not currently support card_payments without
+        // transfers"). transfers no cambia quién cobra ni quién responde.
         capabilities: {
           card_payments: { requested: true },
+          transfers: { requested: true },
         },
       });
 
