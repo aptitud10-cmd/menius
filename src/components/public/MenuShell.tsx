@@ -3160,9 +3160,10 @@ export function MenuShell({
           }
         >
           {/* Placeholder cards for a ?category= / ?item= landing (see
-              DeepLinkGuard): zero height, so offsets and scroll are untouched. */}
+              DeepLinkGuard): zero height, so offsets and scroll are untouched. pt-16 clears the
+              round header buttons that float over the (hidden) cover on phones. */}
           <div aria-hidden="true" className="menu-dl-skel">
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 px-4 pt-3">
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 px-4 pt-16 md:pt-3">
               {[0, 1, 2, 3, 4, 5].map((i) => (
                 <div key={i} className="rounded-2xl bg-white border border-ink-100 overflow-hidden">
                   <div className="aspect-square skeleton" />
