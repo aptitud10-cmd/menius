@@ -868,7 +868,6 @@ CREATE TABLE public.restaurants (
   google_business_url text,
   domain_verified boolean NOT NULL DEFAULT false,
   config_overrides jsonb DEFAULT '{}'::jsonb,
-  commission_plan boolean NOT NULL DEFAULT false,
   cuisine_type text,
   is_legacy_free boolean NOT NULL DEFAULT false,
   hero_video_url text,

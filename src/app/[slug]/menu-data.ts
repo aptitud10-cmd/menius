@@ -427,7 +427,6 @@ async function fetchMenuDataFromDB(slug: string): Promise<MenuData | null> {
       fiscal_razon_social: _fRazon,
       fiscal_regimen_fiscal: _fRegimen,
       fiscal_lugar_expedicion: _fLugar,
-      commission_plan: _commission,
       is_legacy_free: _legacy,
       tags: _tags,
       stripe_account_id: stripeAccountId,
