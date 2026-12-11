@@ -93,7 +93,7 @@ import { usablePaymentMethods } from "@/lib/payments/online-ready";
 import { DEEP_LINK_ATTR } from "./DeepLinkGuard";
 import { ActiveOrderPill } from "./ActiveOrderPill";
 import { uniqueTopic } from '@/lib/supabase/realtime-topic';
-import { postToMeniusApp } from '@/lib/native-app';
+import { inMeniusApp, postToMeniusApp } from '@/lib/native-app';
 interface ReviewStats {
   average: number;
   total: number;
@@ -222,6 +222,7 @@ export function MenuShell({
   // App MENIUS de clientes: le dice qué restaurante está abierto (lo guarda como
   // "su" restaurante, con logo y color). Fuera de la app no hace nada.
   useEffect(() => {
+    if (!inMeniusApp()) return;
     const r = restaurant as { logo_url?: string | null; brand_color?: string | null };
     postToMeniusApp({
       type: 'restaurant_info',
