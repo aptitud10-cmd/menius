@@ -117,8 +117,28 @@ const ORDERS: Order[] = [
   }),
 ];
 
+// ?rush=N: N pedidos de hora pico (mitad nuevos, el resto preparando/listos) para
+// ver cómo se lee el Counter con la cola llena.
+const RUSH_NAMES = ['Carlos Medina', 'Jenny Wu', 'Peter Novak', 'Sofia Reyes', 'Dan Murphy', 'Aisha Khan', 'Bill Russo', 'Nina Patel', 'Omar Haddad', 'Lucy Chen', 'Frank Dolan', 'Grace Kim', 'Hector Vega', 'Iris Moore', 'Jack Byrne', 'Kara Singh', 'Leo Santos', 'Mia Rossi', 'Ned Fox', 'Olga Ivanova'];
+function rushOrders(n: number): Order[] {
+  const out: Order[] = [];
+  for (let i = 0; i < n; i++) {
+    const status = i < Math.ceil(n / 2) ? 'pending' : i % 3 === 0 ? 'ready' : 'preparing';
+    const delivery = i % 3 === 1;
+    out.push(order({
+      id: `r${i}`, order_number: `ORD-261211-${String(100 + i).padStart(3, '0')}`, status,
+      customer_name: RUSH_NAMES[i % RUSH_NAMES.length], customer_order_count: i % 4 === 0 ? 1 : 6,
+      order_type: delivery ? 'delivery' : 'pickup', delivery_address: delivery ? '32-15 94th St, East Elmhurst, NY' : undefined,
+      total: 14 + ((i * 7.35) % 40), created_at: ago(1 + i * 2),
+      notes: i === 2 ? 'ALLERGY: peanuts' : '',
+      items: [item(`ri${i}`, 1 + (i % 2), 'Cheeseburger', 12.5, { lines: [['French Fries'], ['Medium']] })],
+    }));
+  }
+  return out;
+}
+
 export default async function PreviewCounterPage(
-  props: { searchParams: Promise<{ empty?: string; lang?: string; alert?: string; z?: string; theme?: string; owner?: string; panel?: string; modal?: string; name?: string; busy?: string }> }
+  props: { searchParams: Promise<{ empty?: string; lang?: string; alert?: string; z?: string; theme?: string; owner?: string; panel?: string; modal?: string; name?: string; busy?: string; rush?: string }> }
 ) {
   const searchParams = await props.searchParams;
   // ?name=... cambia el nombre del local (capturas públicas para Google Play sin un restaurante real).
@@ -129,7 +149,7 @@ export default async function PreviewCounterPage(
   if (process.env.NODE_ENV === 'production') notFound();
   return (
     <CounterView
-      initialOrders={searchParams.empty ? [] : ORDERS}
+      initialOrders={searchParams.empty ? [] : searchParams.rush ? rushOrders(Math.min(40, Number(searchParams.rush) || 12)) : ORDERS}
       restaurantId={RID}
       restaurantName={searchParams.name?.slice(0, 40) || 'Buccaneer Diner'}
       currency="USD"
