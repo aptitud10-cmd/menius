@@ -16,6 +16,7 @@ export const maxDuration = 60;
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { effectivePlanFromSubscription, planMeets, type PlanSubscriptionRow } from '@/lib/auth/check-plan';
 import { sendEmail } from '@/lib/notifications/email';
 import { cleanSenderName } from '@/lib/notifications/customer-email';
 import { createLogger, maskEmail } from '@/lib/logger';
@@ -87,7 +88,7 @@ export async function GET(request: NextRequest) {
   const db = createAdminClient();
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app';
   const nowMs = Date.now();
-  const results = { restaurants: 0, considered: 0, sent: 0, failed: 0, skipped_no_address: 0, query_errors: 0 };
+  const results = { restaurants: 0, considered: 0, sent: 0, failed: 0, skipped_no_address: 0, skipped_no_plan: 0, query_errors: 0 };
 
   const { data: rests, error } = await db
     .from('restaurants')
@@ -99,9 +100,32 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: false, error: 'query_failed' }, { status: 500 });
   }
 
-  for (const r of (rests ?? []) as MarketingRestaurant[]) {
+  // El toggle exige Pro al prenderlo; acá se vuelve a mirar en cada corrida, así
+  // un restaurante que bajó a Free (o se le venció la prueba) deja de mandar.
+  const withKinds = ((rests ?? []) as MarketingRestaurant[]).filter(
+    (r) => enabledKinds(r.tags).length > 0 && r.notifications_enabled !== false,
+  );
+  const proIds = new Set<string>();
+  if (withKinds.length > 0) {
+    const { data: subs, error: subErr } = await db
+      .from('subscriptions')
+      .select('restaurant_id, plan_id, status, trial_end, past_due_since')
+      .in('restaurant_id', withKinds.map((r) => r.id));
+    if (subErr) {
+      logger.error('subscriptions query failed', { error: subErr.message });
+      return NextResponse.json({ ok: false, error: 'query_failed' }, { status: 500 });
+    }
+    for (const sub of (subs ?? []) as (PlanSubscriptionRow & { restaurant_id: string })[]) {
+      if (planMeets(effectivePlanFromSubscription(sub, nowMs), 'pro')) proIds.add(sub.restaurant_id);
+    }
+  }
+
+  for (const r of withKinds) {
     const kinds = enabledKinds(r.tags);
-    if (kinds.length === 0 || r.notifications_enabled === false) continue;
+    if (!proIds.has(r.id)) {
+      results.skipped_no_plan++;
+      continue;
+    }
     const tz = r.timezone || 'America/New_York';
     const hourNow = localHour(nowMs, tz);
     // Fuera de 10:00–19:59 del restaurante no se escribe a nadie.
