@@ -647,7 +647,7 @@ CREATE TABLE public.print_jobs (
   restaurant_id uuid NOT NULL,
   printer_id uuid NOT NULL,
   order_id uuid,
-  kind text NOT NULL CHECK ((kind = ANY (ARRAY['order'::text, 'reprint'::text, 'test'::text]))),
+  kind text NOT NULL CHECK ((kind = ANY (ARRAY['order'::text, 'reprint'::text, 'test'::text, 'qr'::text]))),
   status text NOT NULL DEFAULT 'queued'::text CHECK ((status = ANY (ARRAY['queued'::text, 'sent'::text, 'printed'::text, 'failed'::text, 'cancelled'::text]))),
   not_before timestamp with time zone,
   attempts smallint NOT NULL DEFAULT 0,
