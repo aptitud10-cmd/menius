@@ -683,8 +683,18 @@ export function CounterView({
   };
   // Hoja con el QR de la tienda en la impresora del mostrador (para dar en mano).
   const [qrPrinting, setQrPrinting] = useState(false);
+  // Dos toques: el primero solo arma el botón (un toque al frenar el scroll del
+  // menú no gasta papel); si no llega el segundo en 4 s, se desarma solo.
+  const [qrArmed, setQrArmed] = useState(false);
+  useEffect(() => {
+    if (!qrArmed) return;
+    const id = window.setTimeout(() => setQrArmed(false), 4000);
+    return () => window.clearTimeout(id);
+  }, [qrArmed]);
   const printQrOnPrinter = async () => {
     if (qrPrinting) return;
+    if (!qrArmed) { setQrArmed(true); return; }
+    setQrArmed(false);
     setQrPrinting(true);
     try {
       const r = await printStoreQr({});
@@ -2115,12 +2125,20 @@ export function CounterView({
                     type="button"
                     onClick={() => void printQrOnPrinter()}
                     disabled={qrPrinting}
-                    className="w-full mt-2 flex items-center gap-3 px-3 py-2 min-h-[56px] rounded-xl border border-(--kds-line) hover:border-(--kds-line-strong) transition-colors text-left disabled:opacity-60"
+                    aria-live="polite"
+                    className={`w-full mt-2 flex items-center gap-3 px-3 py-2 min-h-[56px] rounded-xl border transition-colors text-left disabled:opacity-60 ${qrArmed ? '' : 'border-(--kds-line) hover:border-(--kds-line-strong)'}`}
+                    style={qrArmed ? { borderColor: C.accent, boxShadow: `0 0 0 1px ${C.accent}` } : undefined}
                   >
                     <QrCode className="w-5 h-5 shrink-0 text-(--kds-sub)" />
                     <span className="flex-1 min-w-0">
-                      <span className="block text-[16px] font-semibold text-(--kds-ink)">{t.en ? 'Print QR to order' : 'Imprimir QR para pedir'}</span>
-                      <span className="block text-[14px] text-(--kds-sub)">{t.en ? 'To hand to a customer. Thermal paper fades: not for tables.' : 'Para darle al cliente. El papel térmico se borra: no es para mesas.'}</span>
+                      <span className="block text-[16px] font-semibold text-(--kds-ink)">
+                        {qrArmed ? (t.en ? 'Tap again to print' : 'Toca otra vez para imprimir') : (t.en ? 'Print QR to order' : 'Imprimir QR para pedir')}
+                      </span>
+                      <span className="block text-[14px] text-(--kds-sub)">
+                        {qrArmed
+                          ? (t.en ? 'Prints one sheet on the counter printer.' : 'Imprime una hoja en la impresora del mostrador.')
+                          : (t.en ? 'To hand to a customer. Thermal paper fades: not for tables.' : 'Para darle al cliente. El papel térmico se borra: no es para mesas.')}
+                      </span>
                     </span>
                     <Printer className="w-5 h-5 shrink-0 text-(--kds-sub)" />
                   </button>
