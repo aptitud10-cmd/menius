@@ -62,9 +62,14 @@ export async function GET(req: NextRequest) {
   // no los activó (iPhone sin la página en la pantalla de inicio) no se entera:
   // la página del repartidor le dice que lo llame.
   const key = addressKey(data.delivery_address as string | null);
-  const [{ count: pushCount }, { data: entry }] = await Promise.all([
+  const [{ count: pushCount }, { count: appPushCount }, { data: entry }] = await Promise.all([
     supabase
       .from('push_subscriptions')
+      .select('id', { count: 'exact', head: true })
+      .eq('order_id', data.id),
+    // O lo sigue desde la app MENIUS de clientes.
+    supabase
+      .from('app_order_push')
       .select('id', { count: 'exact', head: true })
       .eq('order_id', data.id),
     // "Nota de entrada" (maqueta 22) que dejó otro repartidor en esta dirección.
@@ -95,7 +100,7 @@ export async function GET(req: NextRequest) {
     driverIssue: (data as { driver_issue?: string | null }).driver_issue ?? null,
     deliveryProof: (data as { delivery_proof?: string | null }).delivery_proof ?? null,
     // Con los avisos del restaurante apagados el "llegué" no sale aunque haya suscripción.
-    customerHasPush: (pushCount ?? 0) > 0 && (data as { restaurants?: { notifications_enabled?: boolean | null } | null }).restaurants?.notifications_enabled !== false,
+    customerHasPush: (pushCount ?? 0) + (appPushCount ?? 0) > 0 && (data as { restaurants?: { notifications_enabled?: boolean | null } | null }).restaurants?.notifications_enabled !== false,
     // Lo que el repartidor necesita en la calle: cuánto cobrar (Buccaneer:
     // 100% de los deliveries en efectivo), las notas del cliente (apto,
     // timbre), qué lleva la bolsa y a quién llamar si hay un problema.

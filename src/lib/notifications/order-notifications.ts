@@ -444,19 +444,25 @@ export async function notifyStatusChange(params: {
         // Un push roto antes no dejaba rastro: ahora queda en el log.
         const logPushErr = (channel: string) => (err: unknown) =>
           logger.warn('push failed', { channel, orderId, status, error: err instanceof Error ? err.message : String(err) });
-        sendPushToOrder(orderId, payload).catch(logPushErr('web'));
-        // App MENIUS de clientes: los teléfonos suscritos a ESTE pedido.
-        sendExpoPushToOrder(orderId, payload).catch(logPushErr('expo'));
+        const sends = Promise.allSettled([
+          sendPushToOrder(orderId, payload).catch(logPushErr('web')),
+          // App MENIUS de clientes: los teléfonos suscritos a ESTE pedido.
+          sendExpoPushToOrder(orderId, payload).catch(logPushErr('expo')),
+        ]);
 
-        // Clean up subscriptions after terminal statuses — no more updates coming
+        // Estado final: ya no hay más avisos. Se borran las suscripciones
+        // DESPUÉS de mandar, si no el borrado podía ganarle al select del envío
+        // y el aviso de "cancelado"/"entregado" no salía nunca.
         if (TERMINAL_STATUSES.includes(status)) {
-          const adminDb = createAdminClient();
-          void Promise.resolve(
-            adminDb.from('push_subscriptions').delete().eq('order_id', orderId),
-          ).catch(() => {});
-          void Promise.resolve(
-            adminDb.from('app_order_push').delete().eq('order_id', orderId),
-          ).catch(() => {});
+          void sends.finally(() => {
+            const adminDb = createAdminClient();
+            void Promise.resolve(
+              adminDb.from('push_subscriptions').delete().eq('order_id', orderId),
+            ).catch(() => {});
+            void Promise.resolve(
+              adminDb.from('app_order_push').delete().eq('order_id', orderId),
+            ).catch(() => {});
+          });
         }
       }).catch((err) => logger.warn('push module failed', { orderId, error: err instanceof Error ? err.message : String(err) }));
     }
