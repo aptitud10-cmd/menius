@@ -30,6 +30,25 @@ interface Pop { item: MenuItem; rect: { top: number; bottom: number; right: numb
 type Mode = { kind: 'all' } | { kind: 'out' } | { kind: 'search'; q: string };
 interface Toast { text: string; tone: 'ok' | 'error'; undo?: () => void }
 
+/**
+ * La última carta que se vio, por restaurante (rendimiento, Galaxy Tab A11 2026-12-11):
+ * antes cada vuelta a "Menú" mostraba "Cargando…" y esperaba la red. Ahora se ve al
+ * instante con lo de la vez anterior y se refresca por detrás.
+ */
+let menuCache: { key: string; text: string; cats: MenuCat[]; items: MenuItem[]; cutoff: string | null } | null = null;
+
+/**
+ * La carta se dibuja por tandas de ~CHUNK_ROWS platos (una por cuadro): con ~490 platos,
+ * dibujarlos juntos bloqueaba la tablet más de un segundo al abrir "Menú".
+ */
+const CHUNK_ROWS = 60;
+const NO_ITEMS: MenuItem[] = [];
+
+/** Mismo plato con los mismos datos: se reusa el objeto y su fila (memo) no se vuelve a dibujar. */
+function sameItem(a: MenuItem, b: MenuItem): boolean {
+  return a.name === b.name && a.price === b.price && a.in_stock === b.in_stock && a.until === b.until && a.category_id === b.category_id;
+}
+
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Marca en negrita la parte del nombre que coincide con la búsqueda. */
@@ -97,18 +116,60 @@ const MenuRow = memo(function MenuRow({ p, sub, busy, query, cut, T, fmt, onPric
   );
 });
 
+/** Título de una sección de la lista (categoría, "Agotados", búsqueda). */
+function SectionHead({ title, meta, crumb, action }: { title: React.ReactNode; meta: string; crumb?: string | null; action?: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline gap-3 min-h-[48px] pt-2 flex-wrap">
+      {crumb && <span className="text-[17px] font-medium" style={{ color: C.sub }}>{crumb} ›</span>}
+      <h2 className="text-[22px] min-[600px]:text-[26px] font-bold tracking-[-0.02em]" style={{ color: C.ink }}>{title}</h2>
+      <span className="ml-auto text-[16px]" style={{ color: C.sub }}>{meta}</span>
+      {action}
+    </div>
+  );
+}
+
+const CARD_CLASS = 'rounded-[22px] overflow-hidden mt-2';
+
+/**
+ * Una categoría de la carta. Memo: al dibujar la carta por tandas, las categorías ya
+ * dibujadas no se vuelven a recorrer en cada tanda nueva.
+ */
+const MenuSection = memo(function MenuSection({ c, list, first, pending, cut, T, fmt, onPrice, onAskOut, onBack, register }: {
+  c: MenuCat; list: MenuItem[]; first: boolean; pending: Set<string>; cut: string; T: CounterText; fmt: Intl.NumberFormat;
+  onPrice: (p: MenuItem) => void;
+  onAskOut: (p: MenuItem, rect: Pop['rect']) => void;
+  onBack: (p: MenuItem) => void;
+  register: (id: string, el: HTMLElement | null) => void;
+}) {
+  const o = list.filter((p) => !p.in_stock).length;
+  return (
+    <section ref={(el) => register(c.id, el)} className={first ? undefined : 'mt-4'}>
+      <SectionHead title={c.name} meta={o > 0 ? T.mItemsOut(list.length, o) : T.mItems(list.length)} crumb={c.group} />
+      <div className={CARD_CLASS} style={{ background: C.surface }}>
+        {list.map((p) => (
+          <MenuRow key={p.id} p={p} busy={pending.has(p.id)} query="" cut={cut} T={T} fmt={fmt}
+            onPrice={onPrice} onAskOut={onAskOut} onBack={onBack} />
+        ))}
+      </div>
+    </section>
+  );
+});
+
 /**
  * memo: el Counter se re-renderiza con sus relojes y el polling de pedidos, y nada de
  * eso le importa al Menú (sus props son estables: T y currency fijos, onGoToday con
  * useCallback en CounterView).
  */
-export const MenuView = memo(function MenuView({ T, currency, onGoToday }: {
+export const MenuView = memo(function MenuView({ T, currency, cacheKey, onGoToday }: {
   T: CounterText; currency: string;
+  /** El restaurante: la carta guardada de la vez anterior solo se usa si es la de esta tienda. */
+  cacheKey: string;
   /** Lleva a "Hoy". Solo si la tienda tiene sopas o especiales del día. */
   onGoToday?: () => void;
 }) {
-  const [cats, setCats] = useState<MenuCat[] | null>(null);
-  const [items, setItems] = useState<MenuItem[]>([]);
+  const cached = menuCache?.key === cacheKey ? menuCache : null;
+  const [cats, setCats] = useState<MenuCat[] | null>(cached?.cats ?? null);
+  const [items, setItems] = useState<MenuItem[]>(cached?.items ?? []);
   const [loadFailed, setLoadFailed] = useState(false);
   const [mode, setMode] = useState<Mode>({ kind: 'all' });
   const [activeCat, setActiveCat] = useState<string | null>(null);
@@ -117,7 +178,7 @@ export const MenuView = memo(function MenuView({ T, currency, onGoToday }: {
   // si la fila desapareciera, la de abajo subiría justo debajo del dedo.
   // id → si tenía vuelta automática (para mostrarlo en su grupo de "Agotados").
   const [kept, setKept] = useState<Map<string, boolean>>(new Map());
-  const [cutoff, setCutoff] = useState<string | null>(null);
+  const [cutoff, setCutoff] = useState<string | null>(cached?.cutoff ?? null);
   const [pop, setPop] = useState<Pop | null>(null);
   // Tanda 3: el plato cuyo precio se está cambiando, y el "Deshacer" que necesita PIN de nuevo.
   const [priceItem, setPriceItem] = useState<MenuItem | null>(null);
@@ -129,7 +190,7 @@ export const MenuView = memo(function MenuView({ T, currency, onGoToday }: {
   // Sube en cada guardado: una respuesta del polling que salió antes de un cambio se descarta.
   const versionRef = useRef(0);
   /** Última respuesta del menú que se aplicó, y con qué versión local. */
-  const lastApplied = useRef<{ text: string; v: number } | null>(null);
+  const lastApplied = useRef<{ text: string; v: number } | null>(cached ? { text: cached.text, v: 0 } : null);
   const spyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const listRef = useRef<HTMLDivElement>(null);
   const sectionRefs = useRef<Map<string, HTMLElement>>(new Map());
@@ -160,7 +221,14 @@ export const MenuView = memo(function MenuView({ T, currency, onGoToday }: {
       const data = JSON.parse(text) as { categories: MenuCat[]; products: MenuItem[]; cutoff: string | null };
       lastApplied.current = { text, v };
       setCats(data.categories);
-      setItems(data.products);
+      // Lo que no cambió conserva su objeto: solo se re-dibujan las filas que cambiaron.
+      setItems((prev) => {
+        const byId = new Map(prev.map((p) => [p.id, p]));
+        return data.products.map((n) => {
+          const o = byId.get(n.id);
+          return o && sameItem(o, n) ? o : n;
+        });
+      });
       setCutoff(data.cutoff);
       setLoadFailed(false);
     } catch {
@@ -178,6 +246,11 @@ export const MenuView = memo(function MenuView({ T, currency, onGoToday }: {
   }, [load]);
 
   useEffect(() => () => { clearTimeout(toastTimer.current); clearTimeout(spyTimer.current); }, []);
+
+  // La carta guardada sigue a la pantalla (incluye lo que se agotó acá).
+  useEffect(() => {
+    if (cats && lastApplied.current) menuCache = { key: cacheKey, text: lastApplied.current.text, cats, items, cutoff };
+  }, [cacheKey, cats, items, cutoff]);
 
   const showToast = useCallback((t: Toast) => {
     clearTimeout(toastTimer.current);
@@ -253,6 +326,9 @@ export const MenuView = memo(function MenuView({ T, currency, onGoToday }: {
   putBackRef.current = putBack;
   const onBack = useCallback((p: MenuItem) => { void putBackRef.current(p); }, []);
   const askOut = useCallback((p: MenuItem, rect: Pop['rect']) => setPop({ item: p, rect }), []);
+  const registerSection = useCallback((id: string, el: HTMLElement | null) => {
+    if (el) sectionRefs.current.set(id, el); else sectionRefs.current.delete(id);
+  }, []);
 
   const catById = useMemo(() => new Map((cats ?? []).map((c) => [c.id, c])), [cats]);
   const byCat = useMemo(() => {
@@ -361,6 +437,22 @@ export const MenuView = memo(function MenuView({ T, currency, onGoToday }: {
   // Mismo orden en el riel, en la lista y en el scroll-spy.
   const ordered = useMemo(() => groups.flatMap((g) => g.cats), [groups]);
 
+  // Dibujo por tandas: cuántas categorías de `ordered` están en la lista. Arranca con la
+  // primera tanda (lo que se ve) y suma una por cuadro hasta completar la carta.
+  const chunkEnd = useCallback((start: number) => {
+    let rows = 0;
+    let j = start;
+    while (j < ordered.length && rows < CHUNK_ROWS) { rows += byCat.get(ordered[j].id)?.length ?? 0; j += 1; }
+    return j;
+  }, [ordered, byCat]);
+  const [drawn, setDrawn] = useState(0);
+  const drawnCount = Math.max(drawn, chunkEnd(0));
+  useEffect(() => {
+    if (drawnCount >= ordered.length) return;
+    const id = setTimeout(() => setDrawn(chunkEnd(drawnCount)), 0);
+    return () => clearTimeout(id);
+  }, [drawnCount, ordered.length, chunkEnd]);
+
   // Categoría activa según el scroll (la última cuyo título ya pasó el borde de arriba).
   // Una vez por cuadro (rAF): el evento scroll llega muchas veces por cuadro y cada pasada
   // medía todas las secciones. Las secciones están en el mismo orden que `ordered`, así que
@@ -395,7 +487,10 @@ export const MenuView = memo(function MenuView({ T, currency, onGoToday }: {
   }, [activeCat]);
 
   const goToCat = (id: string) => {
-    const wasAll = mode.kind === 'all';
+    // Si su tanda todavía no se dibujó, se dibuja todo antes de saltar (si no, no hay adónde ir).
+    const pendingDraw = ordered.findIndex((c) => c.id === id) >= drawnCount;
+    if (pendingDraw) setDrawn(ordered.length);
+    const wasAll = mode.kind === 'all' && !pendingDraw;
     setMode({ kind: 'all' });
     setActiveCat(id);
     const jump = () => {
@@ -437,16 +532,11 @@ export const MenuView = memo(function MenuView({ T, currency, onGoToday }: {
   );
 
   const card = (children: React.ReactNode) => (
-    <div className="rounded-[22px] overflow-hidden mt-2" style={{ background: C.surface }}>{children}</div>
+    <div className={CARD_CLASS} style={{ background: C.surface }}>{children}</div>
   );
 
   const head = (title: React.ReactNode, meta: string, crumb?: string | null, action?: React.ReactNode) => (
-    <div className="flex items-baseline gap-3 min-h-[48px] pt-2 flex-wrap">
-      {crumb && <span className="text-[17px] font-medium" style={{ color: C.sub }}>{crumb} ›</span>}
-      <h2 className="text-[22px] min-[600px]:text-[26px] font-bold tracking-[-0.02em]" style={{ color: C.ink }}>{title}</h2>
-      <span className="ml-auto text-[16px]" style={{ color: C.sub }}>{meta}</span>
-      {action}
-    </div>
+    <SectionHead title={title} meta={meta} crumb={crumb} action={action} />
   );
 
   const searchBox = (
@@ -594,17 +684,10 @@ export const MenuView = memo(function MenuView({ T, currency, onGoToday }: {
               : card(flatList.map((p) => row(p, catById.get(p.category_id)?.name)))}
           </>
         ) : (
-          ordered.map((c, i) => {
-            const list = byCat.get(c.id) ?? [];
-            const o = list.filter((p) => !p.in_stock).length;
-            return (
-              <section key={c.id} ref={(el) => { if (el) sectionRefs.current.set(c.id, el); else sectionRefs.current.delete(c.id); }}
-                className={i > 0 ? 'mt-4' : undefined}>
-                {head(c.name, o > 0 ? T.mItemsOut(list.length, o) : T.mItems(list.length), c.group)}
-                {card(list.map((p) => row(p)))}
-              </section>
-            );
-          })
+          ordered.slice(0, drawnCount).map((c, i) => (
+            <MenuSection key={c.id} c={c} list={byCat.get(c.id) ?? NO_ITEMS} first={i === 0} pending={pending} cut={cut} T={T} fmt={fmt}
+              onPrice={setPriceItem} onAskOut={askOut} onBack={onBack} register={registerSection} />
+          ))
         )}
       </main>
 

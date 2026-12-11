@@ -1916,7 +1916,7 @@ export function CounterView({
       {view === 'today' ? (
         <TodayView en={t.en} restaurantName={restaurantName} />
       ) : view === 'menu' ? (
-        <MenuView T={T} currency={currency} onGoToday={hasDaily ? goToday : undefined} />
+        <MenuView T={T} currency={currency} cacheKey={restaurantId} onGoToday={hasDaily ? goToday : undefined} />
       ) : view === 'board' ? (
         <CounterBoard
           T={T}
