@@ -45,6 +45,16 @@ CREATE TABLE public.analytics_daily (
   created_at timestamp with time zone DEFAULT now()
 );
 
+-- 2026-12-11 (migración 20261211d): un aviso de la app de clientes por (pedido, token).
+--   UNIQUE (order_id, expo_push_token) · FK order_id → orders ON DELETE CASCADE · RLS sin políticas
+CREATE TABLE public.app_order_push (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL,
+  expo_push_token text NOT NULL,
+  platform text NOT NULL DEFAULT 'unknown'::text,
+  created_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
 CREATE TABLE public.app_device_tokens (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   device_id uuid NOT NULL,

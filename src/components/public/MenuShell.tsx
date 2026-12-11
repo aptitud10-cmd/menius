@@ -93,6 +93,7 @@ import { usablePaymentMethods } from "@/lib/payments/online-ready";
 import { DEEP_LINK_ATTR } from "./DeepLinkGuard";
 import { ActiveOrderPill } from "./ActiveOrderPill";
 import { uniqueTopic } from '@/lib/supabase/realtime-topic';
+import { postToMeniusApp } from '@/lib/native-app';
 interface ReviewStats {
   average: number;
   total: number;
@@ -218,6 +219,19 @@ export function MenuShell({
       if (state.items.length > prev.items.length) trackStoreEvent(restaurant.id, 'cart');
     });
   }, [restaurant.id]);
+  // App MENIUS de clientes: le dice qué restaurante está abierto (lo guarda como
+  // "su" restaurante, con logo y color). Fuera de la app no hace nada.
+  useEffect(() => {
+    const r = restaurant as { logo_url?: string | null; brand_color?: string | null };
+    postToMeniusApp({
+      type: 'restaurant_info',
+      restaurantId: restaurant.id,
+      slug: restaurant.slug,
+      name: restaurant.name,
+      logoUrl: r.logo_url ?? null,
+      brandColor: r.brand_color ?? null,
+    });
+  }, [restaurant]);
   // The root layout can't know the menu's language (no cookies() there, to
   // keep ISR) and sets <html lang> from the MENIUS UI preference, so an
   // English menu was announced as Spanish to screen readers (WCAG 3.1.1).

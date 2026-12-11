@@ -63,114 +63,75 @@ export async function sendPushToOrder(orderId: string, payload: PushPayload): Pr
 }
 
 /**
- * Send an Expo Push notification to every active device whose customer phone
- * matches the given E.164-ish string. Used to notify the Menius mobile app
- * (guest-first, identity stored in app_devices keyed by phone).
+ * Aviso a la app MENIUS de clientes (servicio de push de Expo) para UN pedido.
  *
- * Fire-and-forget: failures are logged, never thrown.
+ * La app se suscribe al pedido con la llave del cliente (/api/app/order-push),
+ * igual que el web push. Antes se emparejaba por teléfono (app_devices.phone),
+ * que la app escribe sin verificar: cualquiera podía registrar el número de otro
+ * y recibir sus avisos, que llevan el enlace con la llave del seguimiento.
+ *
+ * Nunca lanza: los errores quedan en el log.
  */
-export async function sendExpoPushToCustomerByPhone(
-  phone: string,
-  payload: PushPayload,
-): Promise<void> {
-  if (!phone) return;
-
+export async function sendExpoPushToOrder(orderId: string, payload: PushPayload): Promise<void> {
   try {
     const adminDb = createAdminClient();
+    const { data: rows, error } = await adminDb
+      .from('app_order_push')
+      .select('id, expo_push_token')
+      .eq('order_id', orderId);
+    if (error) {
+      logger.error('sendExpoPushToOrder query failed', { orderId, error: error.message });
+      return;
+    }
+    if (!rows?.length) return;
 
-    // Find all devices that match this phone, then their active tokens.
-    const { data: devices } = await adminDb
-      .from('app_devices')
-      .select('id')
-      .eq('phone', phone);
-
-    if (!devices?.length) return;
-    const deviceIds = devices.map((d) => d.id);
-
-    const { data: tokens } = await adminDb
-      .from('app_device_tokens')
-      .select('expo_push_token, id')
-      .in('device_id', deviceIds)
-      .eq('is_active', true);
-
-    if (!tokens?.length) return;
-
-    type ExpoMessage = {
-      to: string;
-      title: string;
-      body: string;
-      data: { url: string };
-      sound: 'default';
-      priority: 'high';
-      channelId: string;
-    };
-    type ExpoTicket = { status: 'ok' | 'error'; message?: string; details?: { error?: string } };
-
-    const messages: (ExpoMessage & { _tokenId: string })[] = tokens.map((t) => ({
-      to: t.expo_push_token,
-      _tokenId: t.id,
+    // Un pedido tiene pocos teléfonos: entra en un solo pedido a Expo (límite 100).
+    const messages = rows.slice(0, 100).map((r) => ({
+      to: r.expo_push_token,
       title: payload.title,
       body: payload.body,
-      data: { url: payload.url ?? '' },
+      // La app abre este enlace (el seguimiento con la llave) al tocar el aviso.
+      data: { url: payload.url ?? '', orderId },
       sound: 'default' as const,
       priority: 'high' as const,
-      channelId: 'order-updates',
+      channelId: APP_ORDER_CHANNEL,
     }));
 
-    // Expo enforces a 100-message-per-request limit.
-    const EXPO_CHUNK = 100;
-    const chunks: (typeof messages)[] = [];
-    for (let i = 0; i < messages.length; i += EXPO_CHUNK) {
-      chunks.push(messages.slice(i, i + EXPO_CHUNK));
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    };
+    if (process.env.EXPO_ACCESS_TOKEN) headers.Authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
+
+    const res = await fetch('https://exp.host/--/api/v2/push/send', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(messages),
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) {
+      logger.error('Expo push send failed', { orderId, status: res.status });
+      return;
     }
 
-    const invalidIds: string[] = [];
-
-    for (const chunk of chunks) {
-      // Strip internal _tokenId before sending — Expo doesn't accept extra fields.
-      const body = chunk.map(({ _tokenId: _, ...msg }) => msg);
-
-      const res = await fetch('https://exp.host/--/api/v2/push/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          'Accept-Encoding': 'gzip, deflate',
-        },
-        body: JSON.stringify(body),
-      });
-
-      if (!res.ok) {
-        logger.error('Expo push send failed', { status: res.status });
-        continue;
-      }
-
-      const json = (await res.json()) as { data?: ExpoTicket[] };
-      const tickets = json.data ?? [];
-
-      // Map by index within this chunk — Expo guarantees positional alignment
-      // within a single request. Guard against truncated responses.
-      tickets.forEach((r, i) => {
-        if (i < chunk.length && r.status === 'error' && r.details?.error === 'DeviceNotRegistered') {
-          invalidIds.push(chunk[i]._tokenId);
-        }
-      });
-    }
-
-    // Deactivate tokens Expo reports as invalid (DeviceNotRegistered).
-    if (invalidIds.length) {
-      await adminDb
-        .from('app_device_tokens')
-        .update({ is_active: false })
-        .in('id', invalidIds)
-        .then(({ error }) => {
-          if (error) logger.error('Failed to deactivate invalid expo tokens', { error, invalidIds });
-        });
+    type ExpoTicket = { status: 'ok' | 'error'; details?: { error?: string } };
+    const json = (await res.json()) as { data?: ExpoTicket[] };
+    const tickets = Array.isArray(json.data) ? json.data : [];
+    // Expo responde en el mismo orden que los mensajes.
+    const dead = tickets
+      .map((t, i) => (t.status === 'error' && t.details?.error === 'DeviceNotRegistered' ? rows[i]?.id : null))
+      .filter((id): id is string => !!id);
+    if (dead.length) {
+      const { error: delErr } = await adminDb.from('app_order_push').delete().in('id', dead);
+      if (delErr) logger.warn('app_order_push cleanup failed', { orderId, error: delErr.message });
     }
   } catch (err) {
-    logger.error('sendExpoPushToCustomerByPhone failed', { err });
+    logger.error('sendExpoPushToOrder failed', { orderId, error: err instanceof Error ? err.message : String(err) });
   }
 }
+
+/** Canal de Android para los avisos de pedido: lo crea la app con este mismo id. */
+export const APP_ORDER_CHANNEL = 'order-updates';
 
 export function getStatusPushPayload(
   status: string,

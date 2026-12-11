@@ -430,7 +430,7 @@ export async function POST(req: NextRequest) {
         !(order as any).driver_at_door_at
       ) {
         import("@/lib/notifications/push")
-          .then(({ sendPushToOrder, sendExpoPushToCustomerByPhone, getStatusPushPayload }) => {
+          .then(({ sendPushToOrder, sendExpoPushToOrder, getStatusPushPayload }) => {
             const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://menius.app";
             // Con la llave del cliente: sin ella el push abría la página sin mapa ni repartidor.
             const custToken = (order as { customer_token?: string | null }).customer_token;
@@ -438,9 +438,7 @@ export async function POST(req: NextRequest) {
             const locale = (order as any).customer_locale || restaurant.locale || "es";
             const payload = getStatusPushPayload("at_door", order.order_number, restaurant.name, trackUrl, locale, (order as any).order_type || undefined);
             sendPushToOrder(order.id, payload).catch(() => {});
-            if (order.customer_phone) {
-              sendExpoPushToCustomerByPhone(order.customer_phone, payload).catch(() => {});
-            }
+            sendExpoPushToOrder(order.id, payload).catch(() => {});
           })
           .catch(() => {});
       }

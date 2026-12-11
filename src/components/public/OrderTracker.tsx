@@ -23,6 +23,7 @@ import { getStoreOverrides, type StoreOverrides } from '@/lib/store-overrides';
 import { supabaseLoader } from '@/lib/image-loader';
 import { TicketCard, TicketMap, TicketNoGps, TicketWindow, cookingHeadline, ticketFontVars, type TicketStamp } from './TicketTracker';
 import { AddToAppleWallet } from './AddToAppleWallet';
+import { useInMeniusApp, postToMeniusApp } from '@/lib/native-app';
 import { houseNumberOf, boxingCopy, planScene, type KitchenSceneId } from '@/lib/kitchen-scene';
 
 // Datos "de máquina" (n.º de pedido, horas de los pasos, "Actualizado…") van
@@ -342,6 +343,8 @@ interface OrderTrackerProps {
 
 export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, restaurantAddress, restaurantLat, restaurantLng, restaurantPhone, restaurantLogo, brandColor, googleReviewUrl, orderNumber, trackingToken, currency = 'MXN', locale, showPaidBanner = false, paidParam, initialOrder, previewOverrides }: OrderTrackerProps) {
   const t = getT(locale);
+  // Dentro de la app MENIUS los avisos son nativos: sin "Notify me" ni Wallet.
+  const inApp = useInMeniusApp();
   const [order, setOrder] = useState<any>(initialOrder ?? null);
   const [loading, setLoading] = useState(!initialOrder);
   const [error, setError] = useState('');
@@ -1087,11 +1090,11 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
           {anchor.ctx && <span className="mt-pretty mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13.5px]" style={{ color: K.sub }}>{anchor.ctx}</span>}
         </div>
       ))}
-      {isActive && !awaitingPayment && !isDineIn && !pickupReady && o.authorized && trackingToken && (
+      {!inApp && isActive && !awaitingPayment && !isDineIn && !pickupReady && o.authorized && trackingToken && (
         <AddToAppleWallet orderNumber={orderNumber} restaurantId={restaurantId} token={trackingToken} en={en} color={K.sub} />
       )}
       {sceneBlock}
-      {isActive && !awaitingPayment && !isDineIn && !pickupReady && !onTheWay && o.authorized && trackingToken && (
+      {!inApp && isActive && !awaitingPayment && !isDineIn && !pickupReady && !onTheWay && o.authorized && trackingToken && (
         <PushSubscriptionPrompt orderId={o.id} token={trackingToken} locale={locale} orderType={o.order_type} desktop={isDesktop} />
       )}
     </section>
@@ -1458,6 +1461,10 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
         <Link href={`/${restaurantSlug}/mis-pedidos`} className="h-11 px-2 grid place-items-center">{t.viewPreviousOrders}</Link>
       </nav>
       <OrderHistorySaver order={o} restaurantSlug={restaurantSlug} restaurantName={restaurantName} locale={locale} currency={currency} trackingToken={trackingToken} />
+      {inApp && o.authorized && trackingToken && (
+        <AppOrderBridge orderId={o.id} orderNumber={o.order_number} status={o.status} createdAt={o.created_at ?? null}
+          total={typeof o.total === 'number' ? o.total : null} slug={restaurantSlug} restaurantName={restaurantName} token={trackingToken} />
+      )}
     </div>
   );
 
@@ -1932,6 +1939,20 @@ function PushSubscriptionPrompt({ orderId, token, locale, orderType, desktop }: 
       {orderType === 'pickup' ? (en ? "Notify me when it's ready" : 'Avisarme cuando esté listo') : (en ? 'Notify me when it leaves' : 'Avisarme cuando salga')}
     </button>
   );
+}
+
+/**
+ * Le avisa a la app MENIUS el pedido (y cada cambio de estado): la app lo guarda
+ * en "Mis pedidos" y se suscribe a sus avisos nativos con la llave del cliente.
+ */
+function AppOrderBridge({ orderId, orderNumber, status, createdAt, total, slug, restaurantName, token }: {
+  orderId: string; orderNumber: string; status: string; createdAt: string | null; total: number | null;
+  slug: string; restaurantName: string; token: string;
+}) {
+  useEffect(() => {
+    postToMeniusApp({ type: 'order', orderId, orderNumber, slug, restaurantName, status, t: token, createdAt, total });
+  }, [orderId, orderNumber, status, createdAt, total, slug, restaurantName, token]);
+  return null;
 }
 
 function OrderHistorySaver({ order, restaurantSlug, restaurantName, locale, currency, trackingToken }: { order: any; restaurantSlug: string; restaurantName: string; locale?: string; currency?: string; trackingToken?: string | null }) {
