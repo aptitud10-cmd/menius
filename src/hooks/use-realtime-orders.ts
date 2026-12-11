@@ -32,6 +32,12 @@ export type RealtimeConnectionStatus = 'connected' | 'reconnecting' | 'disconnec
 
 const POLL_INTERVAL_MS = 10_000; // fallback poll every 10 seconds
 
+/** Mismo pedido con los mismos datos (misma consulta → mismas claves en el mismo orden). */
+function sameOrder(a: Order, b: Order): boolean {
+  if (a === b) return true;
+  try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; }
+}
+
 const ORDER_SELECT = `
   *,
   table:tables ( name ),
@@ -210,7 +216,14 @@ export function useRealtimeOrders({
       // en pantalla hasta recargar, y tocarlo fallaba y "volvía" (Pedro 2026-11-28).
       const gone = (o: Order) =>
         goneIds.has(o.id) && new Date(o.created_at).getTime() >= sinceMs && !staleForLocal(o.id);
-      const merged = prev.filter((o) => !gone(o)).map(o => (staleForLocal(o.id) ? o : fetchedMap.get(o.id) ?? o));
+      // Pedido que llegó igual que el que ya está: se reusa el MISMO objeto. Si en
+      // todo el poll no cambió nada, se devuelve `prev` y el Counter no se redibuja
+      // (antes cada poll creaba objetos nuevos y re-renderizaba todas las tarjetas).
+      const merged = prev.filter((o) => !gone(o)).map((o) => {
+        if (staleForLocal(o.id)) return o;
+        const f = fetchedMap.get(o.id);
+        return f && !sameOrder(o, f) ? f : o;
+      });
       const existingIds = new Set(prev.map(o => o.id));
       for (const o of fetched) {
         if (!existingIds.has(o.id)) merged.push(o);
@@ -229,7 +242,7 @@ export function useRealtimeOrders({
           return kept;
         }
       }
-      return merged;
+      return merged.length === prev.length && merged.every((o, i) => o === prev[i]) ? prev : merged;
     });
   }, [restaurantId, pruneClosedOlderThanMs]);
 
