@@ -61,7 +61,7 @@ export const fetchRestaurantMeta = cache(async function fetchRestaurantMeta(slug
     const db = createAdminClient({ isr: true });
     const { data: restaurant } = await db
       .from('restaurants')
-      .select('id, name, description, cover_image_url, logo_url, slug, locale, available_locales, cuisine_type, address, country_code')
+      .select('id, name, description, cover_image_url, logo_url, slug, locale, available_locales, cuisine_type, address, country_code, custom_domain, domain_verified')
       .eq('slug', slug)
       .single();
     if (!restaurant) return null;
