@@ -373,6 +373,9 @@ const OVERRIDES: Record<string, StoreOverrides> = {
     posSheetAll: true,
     extrasVisibleCategoryIds: [
       ...SANDWICHES,
+      /** Pedro 2026-12-11: en las burgers también, para que lo que repite otra burger
+       *  de la carta (queso en la Beef, bacon en la Cheeseburger…) se agregue abajo. */
+      ...BURGERS,
       'c1000001-0000-0000-0000-000000000026', // Panini and Wrap Corner
       '07945cb8-ad4d-4430-8f7e-c66748f57282', // Wraps & Burritos
     ],
