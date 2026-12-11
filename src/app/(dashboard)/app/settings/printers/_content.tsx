@@ -33,6 +33,12 @@ function useT(en: boolean) {
     savedClose: en ? "I've pasted it — close" : 'Ya la pegué — cerrar',
     online: en ? 'Online' : 'En línea',
     offline: en ? 'Offline' : 'Desconectada',
+    problem: {
+      paper_out: en ? 'Out of paper — change the roll' : 'Sin papel — cambia el rollo',
+      cover_open: en ? 'Cover open — close it' : 'Tapa abierta — ciérrala',
+      error: en ? 'Printer error — check the printer' : 'Error en la impresora — revísala',
+      paper_low: en ? 'Paper running low' : 'Queda poco papel',
+    },
     never: en ? 'Not connected yet' : 'Sin conectar todavía',
     lastSeen: (t: string) => (en ? `Last seen ${t}` : `Última señal ${t}`),
     waiting: (n: number) => (en ? `${n} waiting to print` : `${n} esperando para imprimir`),
@@ -191,6 +197,11 @@ export default function PrintersContent({ initialPrinters, initialStatus }: { in
                     </span>
                     {!online && p.last_poll_at && <span className="text-gray-600">· {t.lastSeen(ago(s?.lastPollAt ?? p.last_poll_at, en))}</span>}
                   </p>
+                  {online && s?.problem ? (
+                    <p className={cn('text-[13px] font-semibold mt-0.5', s.problem === 'paper_low' ? 'text-amber-700' : 'text-red-600')}>
+                      {t.problem[s.problem]}
+                    </p>
+                  ) : null}
                   {(s?.queuedCount || s?.failedCount) ? (
                     <p className="text-[13px] font-semibold text-red-600 mt-0.5">
                       {[s.queuedCount ? t.waiting(s.queuedCount) : null, s.failedCount ? t.failed(s.failedCount) : null].filter(Boolean).join(' · ')}

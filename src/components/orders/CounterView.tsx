@@ -976,6 +976,27 @@ export function CounterView({
     if (prev !== null && n > prev && isLeaderRef.current) void playEvent('cancelled');
   }, [cloud.active, cloud.failed]);
 
+  // Sin papel / tapa abierta / error: suena una vez cuando aparece (poco papel no suena).
+  const cloudProblem = cloud.active ? cloud.problem : null;
+  const cloudProblemRef = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = cloudProblemRef.current;
+    cloudProblemRef.current = cloudProblem;
+    if (cloudProblem && cloudProblem !== 'paper_low' && cloudProblem !== prev && isLeaderRef.current) void playEvent('cancelled');
+  }, [cloudProblem]);
+  const cloudProblemText = (() => {
+    if (!cloudProblem) return null;
+    const q = cloud.queued > 0
+      ? (t.en ? ` — ${cloud.queued} ${cloud.queued === 1 ? 'order' : 'orders'} waiting` : ` — ${cloud.queued} ${cloud.queued === 1 ? 'pedido espera' : 'pedidos esperan'}`)
+      : '';
+    switch (cloudProblem) {
+      case 'paper_out': return (t.en ? 'Printer out of paper — change the roll' : 'Impresora sin papel — cambia el rollo') + q;
+      case 'cover_open': return (t.en ? 'Printer cover open — close it' : 'Tapa de la impresora abierta — ciérrala') + q;
+      case 'error': return (t.en ? 'Printer error — check the printer' : 'Error en la impresora — revísala') + q;
+      case 'paper_low': return t.en ? 'Printer paper running low — keep a roll handy' : 'Queda poco papel en la impresora — ten un rollo a mano';
+    }
+  })();
+
   // El cliente puede corregir las instrucciones de entrega desde su seguimiento
   // (apto, timbre…) hasta que el repartidor sale. Si cambian con el ticket ya
   // impreso, la tablet suena y avisa para que nadie trabaje con la nota vieja.
@@ -1843,10 +1864,10 @@ export function CounterView({
       )}
 
       {/* ── Impresora del mostrador (CloudPRNT, F5): pedidos que no salieron ── */}
-      {cloud.active && (cloud.failed > 0 || (cloud.offline && cloud.queued > 0)) && (
+      {cloud.active && (cloudProblemText || cloud.failed > 0 || (cloud.offline && cloud.queued > 0)) && (
         <a href="/app/settings/printers" role="alert" className="flex-none text-[16px] font-semibold py-2.5 px-4 flex items-center justify-center gap-2 z-20" style={{ background: C.critical, color: C.onCritical }}>
           <Printer className="w-4 h-4" />
-          {cloud.offline && cloud.queued > 0
+          {cloudProblemText ? cloudProblemText : cloud.offline && cloud.queued > 0
             ? (t.en ? `Printer disconnected — ${cloud.queued} ${cloud.queued === 1 ? 'order' : 'orders'} not printed` : `Impresora desconectada — ${cloud.queued} ${cloud.queued === 1 ? 'pedido' : 'pedidos'} sin imprimir`)
             : (t.en ? `${cloud.failed} ${cloud.failed === 1 ? 'ticket' : 'tickets'} failed to print — reprint from the order` : `${cloud.failed} ${cloud.failed === 1 ? 'ticket no salió' : 'tickets no salieron'} — reimprime desde el pedido`)}
         </a>
@@ -2111,10 +2132,10 @@ export function CounterView({
                 {cloud.active ? (
                   <>
                   <div className="px-3 py-3 rounded-xl border border-(--kds-line) flex items-start gap-3">
-                    <span className="mt-1.5 w-2.5 h-2.5 rounded-full flex-none" style={{ background: cloud.offline ? C.critical : C.accent }} />
+                    <span className="mt-1.5 w-2.5 h-2.5 rounded-full flex-none" style={{ background: cloud.offline || (cloudProblem && cloudProblem !== 'paper_low') ? C.critical : C.accent }} />
                     <span className="min-w-0">
                       <span className="block text-[16px] font-semibold text-(--kds-ink)">
-                        {cloud.offline ? (t.en ? 'Counter printer disconnected' : 'Impresora del mostrador desconectada') : (t.en ? 'Counter printer online' : 'Impresora del mostrador en línea')}
+                        {cloud.offline ? (t.en ? 'Counter printer disconnected' : 'Impresora del mostrador desconectada') : cloudProblemText ?? (t.en ? 'Counter printer online' : 'Impresora del mostrador en línea')}
                       </span>
                       <span className="block text-[14px] text-(--kds-sub)">
                         {t.en ? 'Tickets print by themselves on accept. Print from an order to reprint.' : 'El ticket sale solo al aceptar. "Imprimir" en un pedido lo reimprime.'}

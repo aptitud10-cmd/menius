@@ -49,6 +49,8 @@ export interface PrinterRow {
   mac_address: string | null;
   last_poll_at: string | null;
   last_asb_status: string | null;
+  /** statusCode del último poll, decodificado ("200 OK", "410 Out of paper"…). */
+  last_status_code: string | null;
   last_client_info: Record<string, unknown> | null;
 }
 
@@ -61,7 +63,7 @@ export interface ClaimedJob {
 }
 
 export interface CloudPrntStore {
-  updatePrinter(id: string, patch: Partial<Pick<PrinterRow, 'mac_address' | 'last_poll_at' | 'last_asb_status' | 'last_client_info'>>): Promise<void>;
+  updatePrinter(id: string, patch: Partial<Pick<PrinterRow, 'mac_address' | 'last_poll_at' | 'last_asb_status' | 'last_status_code' | 'last_client_info'>>): Promise<void>;
   /** ¿Otra impresora ya tiene esta MAC? Solo para loguear: no se bloquea. */
   macUsedByOther(mac: string, printerId: string): Promise<boolean>;
   /** Siguiente job listo (queued y not_before vencido), en orden de la cola. */
@@ -86,6 +88,7 @@ export function isPlausiblePrinterToken(token: string): boolean {
 
 interface PollBody {
   status?: unknown;
+  statusCode?: unknown;
   printerMAC?: unknown;
   printingInProgress?: unknown;
   clientAction?: unknown;
@@ -98,16 +101,32 @@ export interface PollResponse {
   clientAction?: { request: string; options: string }[];
 }
 
+/**
+ * statusCode del poll: viene URL-encoded ("410%20Out%20of%20paper") según el
+ * protocolo CloudPRNT. Se guarda decodificado y recortado; basura → null.
+ */
+export function parseStatusCode(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  let v = raw.trim();
+  try { v = decodeURIComponent(v); } catch { /* % suelto: se queda como vino */ }
+  v = v.trim().slice(0, 64);
+  return /^\d{3,4}\b/.test(v) ? v : null;
+}
+
 export async function handlePoll(printer: PrinterRow, rawBody: unknown, store: CloudPrntStore, now = new Date()): Promise<PollResponse> {
   const body: PollBody = rawBody && typeof rawBody === 'object' ? (rawBody as PollBody) : {};
   const status = typeof body.status === 'string' ? body.status.slice(0, 200) : null;
+  const statusCode = parseStatusCode(body.statusCode);
   const mac = typeof body.printerMAC === 'string' ? body.printerMAC.trim().toLowerCase().slice(0, 64) : null;
 
   const patch: Parameters<CloudPrntStore['updatePrinter']>[1] = {};
   const lastPoll = printer.last_poll_at ? Date.parse(printer.last_poll_at) : 0;
-  if (!lastPoll || now.getTime() - lastPoll > POLL_WRITE_EVERY_MS || (status !== null && status !== printer.last_asb_status)) {
+  const statusChanged = (status !== null && status !== printer.last_asb_status)
+    || (statusCode !== null && statusCode !== printer.last_status_code);
+  if (!lastPoll || now.getTime() - lastPoll > POLL_WRITE_EVERY_MS || statusChanged) {
     patch.last_poll_at = now.toISOString();
     if (status !== null) patch.last_asb_status = status;
+    if (statusCode !== null) patch.last_status_code = statusCode;
   }
 
   if (mac && !printer.mac_address) {

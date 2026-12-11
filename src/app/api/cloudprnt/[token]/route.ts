@@ -28,7 +28,7 @@ const logger = createLogger('cloudprnt');
 
 type Ctx = { params: Promise<{ token: string }> };
 
-const PRINTER_COLUMNS = 'id, restaurant_id, mac_address, last_poll_at, last_asb_status, last_client_info';
+const PRINTER_COLUMNS = 'id, restaurant_id, mac_address, last_poll_at, last_asb_status, last_status_code, last_client_info';
 
 function notFound() {
   return new NextResponse(null, { status: 404 });

@@ -674,7 +674,8 @@ CREATE TABLE public.printers (
   last_asb_status text,
   last_client_info jsonb,
   created_at timestamp with time zone NOT NULL DEFAULT now(),
-  updated_at timestamp with time zone NOT NULL DEFAULT now()
+  updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  last_status_code text
 );
 
 CREATE TABLE public.processed_webhook_events (

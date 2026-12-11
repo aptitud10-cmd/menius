@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PrintersStatusResponse } from '@/lib/printing/printer-status';
+import { PRINTER_PROBLEM_ORDER, type PrinterProblem, type PrintersStatusResponse } from '@/lib/printing/printer-status';
 
 /** SPEC impresión §1b regla 3: al montar y cada 2 min. */
 const EVERY_MS = 2 * 60_000;
@@ -15,6 +15,8 @@ export interface CloudPrntState {
   queued: number;
   /** Fallidos de las últimas 12 h. */
   failed: number;
+  /** Lo más grave que informa una impresora conectada (sin papel, tapa abierta…). */
+  problem: PrinterProblem | null;
   refresh: () => Promise<void>;
 }
 
@@ -70,6 +72,7 @@ export function useCloudPrnt(enabled = true, cacheKey?: string): CloudPrntState 
     offline: printers.some((p) => p.state === 'offline'),
     queued: printers.reduce((n, p) => n + p.queuedCount, 0),
     failed: printers.reduce((n, p) => n + p.failedCount, 0),
+    problem: PRINTER_PROBLEM_ORDER.find((k) => printers.some((p) => p.problem === k)) ?? null,
     refresh,
   };
 }
