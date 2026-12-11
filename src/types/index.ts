@@ -402,7 +402,7 @@ export interface CartItem {
 
 // ---- Impresión CloudPRNT (migración 20261114_printing_cloudprnt) ----
 export type PrinterPrintOn = 'accepted' | 'created';
-export type PrintJobKind = 'order' | 'reprint' | 'test';
+export type PrintJobKind = 'order' | 'reprint' | 'test' | 'qr';
 export type PrintJobStatus = 'queued' | 'sent' | 'printed' | 'failed' | 'cancelled';
 
 /** Fila de `printers` tal como la ve un cliente: `token_hash` está revocado. */

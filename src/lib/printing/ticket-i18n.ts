@@ -64,6 +64,9 @@ export interface TicketStrings {
   cashWho: Record<'delivery' | 'pickup' | 'dine_in', string>;
   paidTitle: string;
   doNotCharge: string;
+  /** Hoja con el QR de la tienda (kind 'qr', desde el Counter). */
+  qrScan: string;
+  qrHint: string;
 }
 
 const en: TicketStrings = {
@@ -114,6 +117,8 @@ const en: TicketStrings = {
   cashWho: { delivery: 'Driver collects at the door', pickup: 'Customer pays at pickup', dine_in: 'Customer pays at the table' },
   paidTitle: 'PAID ONLINE',
   doNotCharge: 'Do not charge the customer',
+  qrScan: 'SCAN TO ORDER',
+  qrHint: 'Order from your phone',
 };
 
 const es: TicketStrings = {
@@ -164,6 +169,8 @@ const es: TicketStrings = {
   cashWho: { delivery: 'Cobra el repartidor', pickup: 'Paga al recoger', dine_in: 'Paga en la mesa' },
   paidTitle: 'PAGADO EN LÍNEA',
   doNotCharge: 'No cobrar al cliente',
+  qrScan: 'ESCANEA PARA PEDIR',
+  qrHint: 'Pide desde tu celular',
 };
 
 /**

@@ -36,7 +36,7 @@ const QTY_COL = 62;
  * rasteriza nítido). Corrección M y 6 px por módulo (~22 mm impreso): se
  * escanea con el celular desde la bolsa.
  */
-function qrDataUri(text: string): { uri: string; size: number } {
+function qrDataUri(text: string, targetPx?: number): { uri: string; size: number } {
   const qr = qrcode(0, 'M');
   qr.addData(text);
   qr.make();
@@ -46,7 +46,9 @@ function qrDataUri(text: string): { uri: string; size: number } {
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) path += `M${c + quiet} ${r + quiet}h1v1h-1z`;
   const vb = n + quiet * 2;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vb} ${vb}" shape-rendering="crispEdges"><rect width="${vb}" height="${vb}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
-  return { uri: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`, size: vb * 6 };
+  // Módulos de píxeles enteros: con fracciones el umbral 1-bit deforma los cuadros.
+  const px = targetPx ? Math.max(6, Math.floor(targetPx / vb)) : 6;
+  return { uri: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`, size: vb * px };
 }
 
 function Txt({ size, weight = 700, children, style }: { size: number; weight?: 700 | 900; children: ReactNode; style?: CSSProperties }) {
@@ -355,6 +357,40 @@ function TestTicket({ d }: { d: TestTicketData }) {
       <div style={{ display: 'flex', fontSize: 16, fontWeight: 700, padding: `4px ${PAD}px 0` }}>{t.poweredBy}</div>
     </div>
   );
+}
+
+export interface QrTicketData {
+  locale: 'en' | 'es';
+  restaurantName: string;
+  /** A dónde lleva el QR (con https://). */
+  url: string;
+  /** La misma URL sin https://, impresa debajo para quien no escanea. */
+  displayUrl: string;
+}
+
+/**
+ * Hoja con el QR de la tienda (Pedro 2026-12-11): para dar en mano en el
+ * mostrador, no para dejar fija en la mesa (el térmico se borra con el tiempo).
+ * QR de ~52 mm, solo blanco y negro.
+ */
+function QrTicket({ d }: { d: QrTicketData }) {
+  const t = ticketStrings(d.locale);
+  const q = qrDataUri(d.url, 420);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: TICKET_WIDTH, background: WHITE, color: BLACK, fontFamily: 'Inter', paddingTop: 8, paddingBottom: 48 }}>
+      <div style={{ display: 'flex', justifyContent: 'center', textAlign: 'center', fontSize: 44, fontWeight: 900, lineHeight: 1.1, padding: `0 ${PAD}px 12px` }}>{d.restaurantName}</div>
+      <div style={{ display: 'flex', alignSelf: 'stretch', justifyContent: 'center', background: BLACK, color: WHITE, fontSize: 36, fontWeight: 900, letterSpacing: 2, padding: `6px ${PAD}px`, lineHeight: 1.15 }}>{t.qrScan}</div>
+      {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
+      <img src={q.uri} width={q.size} height={q.size} style={{ marginTop: 16 }} />
+      <div style={{ display: 'flex', fontSize: 30, fontWeight: 900, marginTop: 8 }}>{t.qrHint}</div>
+      <div style={{ display: 'flex', fontSize: 24, fontWeight: 700, marginTop: 6, padding: `0 ${PAD}px` }}>{d.displayUrl}</div>
+    </div>
+  );
+}
+
+/** Hoja del QR de la tienda (kind 'qr') → PNG 1-bit. */
+export function renderQrTicketPng(d: QrTicketData): Promise<Buffer> {
+  return renderToPng(<QrTicket d={d} />);
 }
 
 /** Ticket → PNG 1-bit de 576 px de ancho, listo para CloudPRNT (image/png). */

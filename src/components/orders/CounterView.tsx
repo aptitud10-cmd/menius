@@ -9,7 +9,7 @@ import {
   sendOrderNotification, openShift, closeShift, getActiveShift, getTodaySummary,
   fetchOrderStatusHistory, getFlaggedCustomers,
 } from '@/lib/actions/restaurant';
-import { reprintOrder } from '@/lib/actions/printers';
+import { reprintOrder, printStoreQr } from '@/lib/actions/printers';
 import { useCloudPrnt } from '@/hooks/use-cloudprnt';
 import { isOrderIncident, type CustomerFlag } from '@/lib/customer-incidents';
 import { PrinterService } from '@/lib/printing/PrinterService';
@@ -680,6 +680,17 @@ export function CounterView({
       if (r.ok) { showSuccess(t.en ? `Reprinting #${num}` : `Reimprimiendo #${num}`); void cloud.refresh(); return; }
     } catch { /* abajo */ }
     showError(t.en ? `Could not reprint #${num}. Try again.` : `No se pudo reimprimir el #${num}. Intenta de nuevo.`);
+  };
+  // Hoja con el QR de la tienda en la impresora del mostrador (para dar en mano).
+  const [qrPrinting, setQrPrinting] = useState(false);
+  const printQrOnPrinter = async () => {
+    if (qrPrinting) return;
+    setQrPrinting(true);
+    try {
+      const r = await printStoreQr({});
+      if (r.ok) { showSuccess(t.en ? 'Printing QR code' : 'Imprimiendo el QR'); void cloud.refresh(); return; }
+    } catch { /* abajo */ } finally { setQrPrinting(false); }
+    showError(t.en ? 'Could not print the QR code. Try again.' : 'No se pudo imprimir el QR. Intenta de nuevo.');
   };
   // Los avisos al cliente son automáticos y silenciosos (como en Uber). Antes
   // cada "Casi listo"/"Servir" mostraba "Notificación fallida" aunque nada
@@ -2088,6 +2099,7 @@ export function CounterView({
               {/* Auto-print */}
               <SidebarSection title={t.autoPrint} icon={<Printer className="w-4 h-4" />}>
                 {cloud.active ? (
+                  <>
                   <div className="px-3 py-3 rounded-xl border border-(--kds-line) flex items-start gap-3">
                     <span className="mt-1.5 w-2.5 h-2.5 rounded-full flex-none" style={{ background: cloud.offline ? C.critical : C.accent }} />
                     <span className="min-w-0">
@@ -2099,6 +2111,20 @@ export function CounterView({
                       </span>
                     </span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void printQrOnPrinter()}
+                    disabled={qrPrinting}
+                    className="w-full mt-2 flex items-center gap-3 px-3 py-2 min-h-[56px] rounded-xl border border-(--kds-line) hover:border-(--kds-line-strong) transition-colors text-left disabled:opacity-60"
+                  >
+                    <QrCode className="w-5 h-5 shrink-0 text-(--kds-sub)" />
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-[16px] font-semibold text-(--kds-ink)">{t.en ? 'Print QR to order' : 'Imprimir QR para pedir'}</span>
+                      <span className="block text-[14px] text-(--kds-sub)">{t.en ? 'To hand to a customer. Thermal paper fades: not for tables.' : 'Para darle al cliente. El papel térmico se borra: no es para mesas.'}</span>
+                    </span>
+                    <Printer className="w-5 h-5 shrink-0 text-(--kds-sub)" />
+                  </button>
+                  </>
                 ) : (
                 <div className="px-3 rounded-xl border border-(--kds-line)">
                   <ToggleRow

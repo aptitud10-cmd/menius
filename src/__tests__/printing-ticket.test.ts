@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { toTicketData, orderDirectUrl, displayCustomerName, type ToTicketDataInput, type TicketItemRow } from '@/lib/printing/ticket-data';
-import { renderTicketPng } from '@/lib/printing/render-ticket';
+import { renderTicketPng, renderQrTicketPng } from '@/lib/printing/render-ticket';
 import { buildTicketHTML } from '@/lib/printing/ticket-html';
 import { orderToTicketData } from '@/lib/printing/order-to-ticket';
 import type { Order } from '@/types';
@@ -243,6 +243,18 @@ describe('renderTicketPng', () => {
     expect(png.readUInt32BE(16)).toBe(576);
     if (outDir) writeFileSync(path.join(outDir, 'test-print.png'), png);
   });
+
+  for (const locale of ['en', 'es'] as const) {
+    it(`render: qr (${locale})`, async () => {
+      const png = await renderQrTicketPng({
+        locale, restaurantName: 'Buccaneer Diner',
+        url: 'https://menius.app/buccaneer', displayUrl: 'menius.app/buccaneer',
+      });
+      expect(png.readUInt32BE(16)).toBe(576);
+      expect(png[24]).toBe(1);
+      if (outDir) writeFileSync(path.join(outDir, `qr-${locale}.png`), png);
+    }, 20_000);
+  }
 });
 
 // Impresión desde el navegador: el mismo diseño, en HTML. Para mirarlos:

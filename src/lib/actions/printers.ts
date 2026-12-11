@@ -4,7 +4,8 @@
  * Impresoras CloudPRNT (API impresión §2).
  * - Alta, URL, ajustes, borrar y prueba: solo el dueño (ownerOnly). Una tablet
  *   no toca la configuración, ni con el panel abierto por PIN.
- * - Reimprimir: también la tablet del Counter (allowDevice), sobre su tienda.
+ * - Reimprimir e imprimir el QR de la tienda: también la tablet del Counter
+ *   (allowDevice), sobre su tienda.
  * Se valida todo antes de tocar la base; escribe con el admin client y filtra
  * por restaurant_id en cada query.
  */
@@ -156,6 +157,27 @@ export async function reprintOrder(input: unknown): Promise<ActionResult<{ jobs:
     return jobs ? { ok: true, jobs } : { ok: false, error: 'no_printer' };
   } catch (e: unknown) {
     logger.error('reprintOrder failed', { message: e instanceof Error ? e.message : String(e) });
+    return { ok: false, error: 'db' };
+  }
+}
+
+/**
+ * "Imprimir QR para pedir" del Counter: hoja con el QR de la tienda en la
+ * impresora del mostrador. También desde la tablet (allowDevice).
+ */
+export async function printStoreQr(input: unknown): Promise<ActionResult<{ jobs: number }>> {
+  const parsed = z.object({ printerId: uuid.optional() }).safeParse(input ?? {});
+  if (!parsed.success) return { ok: false, error: 'invalid' };
+  const tenant = await getTenant({ allowDevice: true });
+  if (!tenant) return { ok: false, error: 'unauthorized' };
+  try {
+    const jobs = await enqueueManualJob({
+      restaurantId: tenant.restaurantId, kind: 'qr',
+      printerId: parsed.data.printerId, requestedBy: tenant.userId,
+    });
+    return jobs ? { ok: true, jobs } : { ok: false, error: 'no_printer' };
+  } catch (e: unknown) {
+    logger.error('printStoreQr failed', { message: e instanceof Error ? e.message : String(e) });
     return { ok: false, error: 'db' };
   }
 }

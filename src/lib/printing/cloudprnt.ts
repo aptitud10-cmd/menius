@@ -56,7 +56,7 @@ export interface ClaimedJob {
   id: string;
   restaurant_id: string;
   order_id: string | null;
-  kind: 'order' | 'reprint' | 'test';
+  kind: 'order' | 'reprint' | 'test' | 'qr';
   created_at: string;
 }
 

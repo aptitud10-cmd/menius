@@ -16,8 +16,8 @@ import {
   handlePoll, handleGet, handleDelete, hashPrinterToken, isPlausiblePrinterToken,
   SERVER_SETTING_RESPONSE, STARPRNT_MEDIA_TYPE, type CloudPrntStore, type PrinterRow, type ClaimedJob,
 } from '@/lib/printing/cloudprnt';
-import { loadTicketData, loadTestTicketData } from '@/lib/printing/load-ticket';
-import { renderTicketPng, renderTestTicketPng } from '@/lib/printing/render-ticket';
+import { loadTicketData, loadTestTicketData, loadQrTicketData } from '@/lib/printing/load-ticket';
+import { renderTicketPng, renderTestTicketPng, renderQrTicketPng } from '@/lib/printing/render-ticket';
 import { pngToStarPrnt } from '@/lib/printing/starprnt';
 import { warmRenderer } from '@/lib/printing/render-png';
 
@@ -101,6 +101,10 @@ async function renderJob(job: ClaimedJob): Promise<Buffer | null> {
   if (job.kind === 'test') {
     const d = await loadTestTicketData(job.restaurant_id);
     return d ? renderTestTicketPng(d) : null;
+  }
+  if (job.kind === 'qr') {
+    const d = await loadQrTicketData(job.restaurant_id);
+    return d ? renderQrTicketPng(d) : null;
   }
   if (!job.order_id) return null;
   const d = await loadTicketData({

@@ -37,12 +37,12 @@ export async function loadPrintersStatus(restaurantId: string): Promise<Printers
 }
 
 /**
- * Encola un ticket manual (reimpresión o prueba) en las impresoras activas del
+ * Encola un ticket manual (reimpresión, prueba o QR de la tienda) en las impresoras activas del
  * restaurante, o en una sola si viene printerId. Devuelve cuántos jobs creó.
  */
 export async function enqueueManualJob(args: {
   restaurantId: string;
-  kind: 'reprint' | 'test';
+  kind: 'reprint' | 'test' | 'qr';
   orderId?: string;
   printerId?: string;
   requestedBy: string;

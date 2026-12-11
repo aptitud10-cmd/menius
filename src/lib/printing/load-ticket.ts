@@ -13,7 +13,7 @@ import {
   toTicketData, type TicketData, type TicketKind, type TicketItemRow,
   type TicketOrderRow, type TicketRestaurantRow,
 } from './ticket-data';
-import type { TestTicketData } from './render-ticket';
+import type { TestTicketData, QrTicketData } from './render-ticket';
 
 const logger = createLogger('printing');
 
@@ -90,5 +90,26 @@ export async function loadTestTicketData(restaurantId: string): Promise<TestTick
     placedAt: new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-MX', {
       timeZone: r.timezone || 'America/New_York', dateStyle: 'medium', timeStyle: 'short',
     }).format(new Date()),
+  };
+}
+
+/**
+ * Hoja con el QR de la tienda (kind 'qr'). El QR lleva a la misma URL que el QR
+ * general del panel (Mesas): <app>/<slug>.
+ */
+export async function loadQrTicketData(restaurantId: string): Promise<QrTicketData | null> {
+  const { data, error } = await createAdminClient()
+    .from('restaurants').select('name, slug, locale').eq('id', restaurantId).maybeSingle();
+  if (error) logger.error('qr ticket load failed', { restaurantId, code: error.code });
+  if (!data) return null;
+  const r = data as { name: string; slug: string | null; locale: string | null };
+  if (!r.slug?.trim()) return null;
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app').replace(/\/$/, '');
+  const url = `${appUrl}/${r.slug.trim()}`;
+  return {
+    locale: r.locale === 'en' ? 'en' : 'es',
+    restaurantName: r.name,
+    url,
+    displayUrl: url.replace(/^https?:\/\//, ''),
   };
 }
