@@ -2,6 +2,8 @@
 
 import { useState, useRef, useEffect, useCallback, memo } from 'react';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
+import { usePriceRegion } from '@/hooks/use-price-region';
+import { regionPlanPriceLine } from '@/lib/pricing-regions';
 import type { DashboardTranslations } from '@/lib/dashboard-translations';
 
 const MIN_W = 320;
@@ -249,6 +251,8 @@ export function AIChatWidget() {
   openRef.current = open;
 
   const { t, locale } = useDashboardLocale();
+  // Precio de Pro de la región del restaurante para el aviso de candado (no US$149 fijo).
+  const priceRegion = usePriceRegion();
   const isEn = locale === 'en';
   const quickQuestions = [t.chat_q1, t.chat_q2, t.chat_q3, t.chat_q4, t.chat_q5, t.chat_q6, t.chat_q7, t.chat_q8];
 
@@ -403,8 +407,8 @@ export function AIChatWidget() {
         const data = await res.json().catch(() => ({}));
         const replyText = res.status === 403
           ? (isEn
-              ? '🔒 MENIUS AI is included in the **Pro plan** ($149/mo or $1,490/yr). [Upgrade your plan](/app/billing) to unlock the AI assistant, unlimited products, pickup, delivery and online payments.'
-              : '🔒 MENIUS AI está incluido en el **plan Pro** ($149/mes o $1,490/año). [Mejora tu plan](/app/billing) para desbloquear el asistente IA, productos ilimitados, pickup, delivery y pagos online.')
+              ? `🔒 MENIUS AI is included in the **Pro plan** (${regionPlanPriceLine(priceRegion, 'en')}). [Upgrade your plan](/app/billing) to unlock the AI assistant, unlimited products, pickup, delivery and online payments.`
+              : `🔒 MENIUS AI está incluido en el **plan Pro** (${regionPlanPriceLine(priceRegion, 'es')}). [Mejora tu plan](/app/billing) para desbloquear el asistente IA, productos ilimitados, pickup, delivery y pagos online.`)
           : (data.error ?? t.chat_errorConnection);
 
         lastRoleRef.current = 'assistant';
@@ -473,7 +477,7 @@ export function AIChatWidget() {
     } finally {
       setLoading(false);
     }
-  }, [loading, messages, isEn, t.chat_errorConnection]);
+  }, [loading, messages, isEn, t.chat_errorConnection, priceRegion]);
 
   const handleSubmit = useCallback((e: React.FormEvent) => {
     e.preventDefault();

@@ -11,6 +11,7 @@ import { slugify } from '@/lib/utils';
 import { trackEvent } from '@/lib/analytics';
 import { COUNTRY_CONFIG_LIST, COUNTRY_CONFIGS, formatTimezone } from '@/lib/country-config';
 import { supportWhatsAppLink } from '@/lib/support-contact';
+import { REGION_PRICES, formatRegionAmount, regionForCountry, regionTaxSuffix } from '@/lib/pricing-regions';
 import { lv2SerifItalic, lv2Stamp } from '@/components/landing-v2/fonts';
 import { Alert, Spinner } from '@/components/landing-v2/auth-bits';
 import '@/components/landing-v2/landing-v2.css';
@@ -184,6 +185,8 @@ function CreateRestaurantPageInner() {
   // browser) went unnoticed and the Stripe account was then created in that
   // country for good. The owner picks it.
   const [countryCode, setCountryCode] = useState<string>('');
+  const proRegion = regionForCountry(countryCode);
+  const proPrice = REGION_PRICES[proRegion];
   const [locale, setLocale] = useState<string>('es');
   const [currency, setCurrency] = useState<string>('');
   const [timezone, setTimezone] = useState<string>('');
@@ -639,8 +642,9 @@ function CreateRestaurantPageInner() {
                       {pl.recommended && <span className="stamp label">{ui.planRecommended}</span>}
                     </div>
                     <div className="pr">
-                      {pl.price}
-                      <span>{pl.priceSuffix}</span>
+                      {/* Pro: precio del país elegido arriba (el mismo que cobra el checkout), no US$149 fijo. */}
+                      {pl.id === 'pro' ? formatRegionAmount(proPrice.monthly, proPrice.currency, uiLocale) : pl.price}
+                      <span>{pl.priceSuffix}{pl.id === 'pro' ? regionTaxSuffix(proRegion, uiLocale) : ''}</span>
                     </div>
                     <p>{pl.desc}</p>
                     <ul>

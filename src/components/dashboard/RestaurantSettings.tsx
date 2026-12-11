@@ -1538,7 +1538,7 @@ export function RestaurantSettings({
             <p className="text-xs text-gray-500 mb-3">
               {locale === 'en'
                 ? 'Connect YOUR Wompi account (cards, PSE, Nequi, Daviplata) — payments go straight to your bank account. Get your keys at comercios.wompi.co → Developers.'
-                : 'Conectá TU cuenta de Wompi (tarjetas, PSE, Nequi, Daviplata) — los cobros llegan directo a tu cuenta bancaria. Sacá tus llaves en comercios.wompi.co → Desarrolladores.'}
+                : 'Conecta TU cuenta de Wompi (tarjetas, PSE, Nequi, Daviplata) — los cobros llegan directo a tu cuenta bancaria. Saca tus llaves en comercios.wompi.co → Desarrolladores.'}
             </p>
             {wompiStatus.loading ? (
               <div className="flex items-center gap-2 text-xs text-gray-400">
@@ -1598,7 +1598,7 @@ export function RestaurantSettings({
                 <p className="text-[11px] text-gray-400">
                   {locale === 'en'
                     ? 'Also set the events URL in your Wompi dashboard: '
-                    : 'Configurá también la URL de eventos en tu panel de Wompi: '}
+                    : 'Configura también la URL de eventos en tu panel de Wompi: '}
                   <code className="text-[10px] bg-gray-100 px-1 py-0.5 rounded-sm">{appUrl}/api/payments/wompi-webhook</code>
                 </p>
                 <div className="flex gap-2">
