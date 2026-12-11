@@ -789,6 +789,21 @@ export function CustomizationSheet({
     return () => io.disconnect();
   }, [product.id, isDesktop]);
 
+  // Celular y tablet: tocar "Deluxe" con la foto ya fuera de pantalla cambiaba una foto
+  // que nadie veía. Sube la hoja hasta la foto nueva (Pedro, 2026-12-11). Solo al
+  // aparecer una foto de opción, no al abrir (editar un Deluxe ya la trae puesta) ni
+  // al volver a Regular. En desktop la foto está fija en la columna de la izquierda.
+  const prevHeroOptionSrc = useRef(heroOptionSrc);
+  useEffect(() => {
+    const prev = prevHeroOptionSrc.current;
+    prevHeroOptionSrc.current = heroOptionSrc;
+    if (isDesktop || !heroOptionSrc || heroOptionSrc === prev) return;
+    const container = bodyScrollRef.current;
+    if (!container || container.scrollTop <= 0) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    container.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+  }, [heroOptionSrc, isDesktop]);
+
   // No wheel → sideways hijack any more: with the pointer over the carousel the
   // vertical wheel never reached the options (and never let go at the last card).
   // Like the cart's row: swipe, sideways trackpad, and the arrows.
