@@ -1462,8 +1462,8 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       </nav>
       <OrderHistorySaver order={o} restaurantSlug={restaurantSlug} restaurantName={restaurantName} locale={locale} currency={currency} trackingToken={trackingToken} />
       {inApp && o.authorized && trackingToken && (
-        <AppOrderBridge orderId={o.id} orderNumber={o.order_number} status={o.status} createdAt={o.created_at ?? null}
-          total={typeof o.total === 'number' ? o.total : null} slug={restaurantSlug} restaurantName={restaurantName} token={trackingToken} />
+        <AppOrderBridge orderId={o.id} restaurantId={restaurantId} orderNumber={o.order_number} status={o.status} createdAt={o.created_at ?? null}
+          total={Number.isFinite(Number(o.total)) ? Number(o.total) : null} currency={currency} slug={restaurantSlug} restaurantName={restaurantName} token={trackingToken} />
       )}
     </div>
   );
@@ -1945,13 +1945,13 @@ function PushSubscriptionPrompt({ orderId, token, locale, orderType, desktop }: 
  * Le avisa a la app MENIUS el pedido (y cada cambio de estado): la app lo guarda
  * en "Mis pedidos" y se suscribe a sus avisos nativos con la llave del cliente.
  */
-function AppOrderBridge({ orderId, orderNumber, status, createdAt, total, slug, restaurantName, token }: {
-  orderId: string; orderNumber: string; status: string; createdAt: string | null; total: number | null;
+function AppOrderBridge({ orderId, restaurantId, orderNumber, status, createdAt, total, currency, slug, restaurantName, token }: {
+  orderId: string; restaurantId: string; orderNumber: string; status: string; createdAt: string | null; total: number | null; currency: string;
   slug: string; restaurantName: string; token: string;
 }) {
   useEffect(() => {
-    postToMeniusApp({ type: 'order', orderId, orderNumber, slug, restaurantName, status, t: token, createdAt, total });
-  }, [orderId, orderNumber, status, createdAt, total, slug, restaurantName, token]);
+    postToMeniusApp({ type: 'order', orderId, restaurantId, orderNumber, slug, restaurantName, status, t: token, createdAt, total, currency });
+  }, [orderId, restaurantId, orderNumber, status, createdAt, total, currency, slug, restaurantName, token]);
   return null;
 }
 

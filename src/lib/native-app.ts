@@ -44,6 +44,7 @@ export type MeniusAppMessage =
   | {
       type: 'order';
       orderId: string;
+      restaurantId: string;
       orderNumber: string;
       slug: string;
       restaurantName: string;
@@ -52,6 +53,7 @@ export type MeniusAppMessage =
       t: string;
       createdAt: string | null;
       total: number | null;
+      currency: string;
     };
 
 export function postToMeniusApp(msg: MeniusAppMessage): void {
