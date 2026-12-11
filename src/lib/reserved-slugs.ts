@@ -15,7 +15,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   'link', 'login', 'offline', 'onboarding', 'preview-counter', 'preview-kds', 'preview-tracker', 'pricing',
   'privacy', 'r', 'reset-password', 'setup-profesional', 'signup', 'start', 'status', 'support', 'terms',
   // Archivos y carpetas especiales en la raíz
-  'apple-icon', 'email', 'icon', 'icons', 'images', 'landing', 'manifest', 'monitoring',
+  '.well-known', 'apple-icon', 'email', 'icon', 'icons', 'images', 'landing', 'manifest', 'monitoring',
   'opengraph-image', 'robots', 'seed', 'sitemap', 'sounds',
   // Idiomas y nombres de la marca o genéricos
   'en', 'help', 'mail', 'menius', 'test', 'www',
