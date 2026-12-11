@@ -26,8 +26,10 @@ function useT(en: boolean) {
     urlTitle: en ? 'Copy this URL into the printer now' : 'Copia esta URL en la impresora ahora',
     urlSub: en ? "It's shown only once. If you lose it, create a new one with “New URL”." : 'Se muestra una sola vez. Si la pierdes, crea otra con “Nueva URL”.',
     steps: en
-      ? ['Plug the printer into the router with the network cable and turn it on.', 'Hold the FEED button while turning it on: it prints its IP address.', 'Open that IP in a browser on the same Wi-Fi → CloudPRNT → Enable.', 'Paste the URL in “Server URL”, polling every 5 seconds, and save.', 'Come back here: it shows “Online” within a minute. Print a test.']
-      : ['Conecta la impresora al router con el cable de red y préndela.', 'Mantén el botón FEED al prenderla: imprime su dirección IP.', 'Abre esa IP en un navegador en el mismo WiFi → CloudPRNT → Enable.', 'Pega la URL en “Server URL”, consulta cada 5 segundos, y guarda.', 'Vuelve aquí: en menos de un minuto dice “En línea”. Imprime una prueba.'],
+      // Pasos reales con la mC-Print3 (2026-12-02): el autotest con FEED no le
+      // funcionó a Pedro; la IP se sacó de la lista de equipos del router.
+      ? ['Plug the printer into the router with the network cable and turn it on.', 'Find its IP address in your router’s list of connected devices: it shows up as “Star” (its MAC starts with 00:11:62).', 'Open that IP in a browser on the same Wi-Fi. User “root”, password “public”: it will ask you to change the password.', 'Go to CloudPRNT → Enable. Paste the URL in “Server URL”, polling every 5 seconds, and press Submit.', 'Press Save → “Save → Configuration printing → Restart device”. The printer restarts.', 'Come back here: it shows “Online” within a minute. Print a test.']
+      : ['Conecta la impresora al router con el cable de red y préndela.', 'Busca su dirección IP en la lista de equipos conectados del router: aparece como “Star” (su MAC empieza con 00:11:62).', 'Abre esa IP en un navegador en el mismo WiFi. Usuario “root”, contraseña “public”: te pide cambiar la contraseña.', 'Entra a CloudPRNT → Enable. Pega la URL en “Server URL”, consulta cada 5 segundos, y toca Submit.', 'Toca Save → “Save → Configuration printing → Restart device”. La impresora se reinicia.', 'Vuelve aquí: en menos de un minuto dice “En línea”. Imprime una prueba.'],
     savedClose: en ? "I've pasted it — close" : 'Ya la pegué — cerrar',
     online: en ? 'Online' : 'En línea',
     offline: en ? 'Offline' : 'Desconectada',
