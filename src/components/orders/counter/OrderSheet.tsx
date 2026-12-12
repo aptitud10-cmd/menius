@@ -8,7 +8,8 @@ import {
   C, RAISED, type CounterText, PREP_CHOICES, money, parseItems, isAllergyText, stripNoteLabel,
   minsSince, minsLeft, isClosed,
 } from './ui';
-import { KindTag, NewCustomerTag } from './KindTag';
+import { KindTag, NewCustomerTag, ReturningTag } from './KindTag';
+import { DriverMapBox, driverPosition, type Coords } from './DriverMap';
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import { PhotoViewer } from './PhotoViewer';
 import { primaryAction, CustomerFlagLine, AllergyBlock, type PrimaryKind } from './CounterBoard';
@@ -25,7 +26,7 @@ export interface SheetMoreActions {
 
 export function OrderSheet({
   order, T, currency, taxLabel, busy, acceptMins, onClose, onPrint, onAccept, onPrimary, onAdjustEta,
-  more, historySlot,
+  more, historySlot, map,
 }: {
   order: Order; T: CounterText; currency: string; taxLabel?: string; busy: boolean;
   acceptMins: number;
@@ -37,6 +38,8 @@ export function OrderSheet({
   onAdjustEta: (o: Order, totalMins: number) => void;
   more: SheetMoreActions;
   historySlot?: ReactNode;
+  /** Mapa del repartidor (en lugar de la caja de la dirección mientras va en camino con GPS). */
+  map?: { restaurant: Coords | null; dark: boolean; miles: boolean; onFullMap?: () => void };
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -82,10 +85,10 @@ export function OrderSheet({
               <h2 className="font-bold text-[22px] sm:text-[26px] leading-tight tracking-[-0.02em] line-clamp-2 sm:line-clamp-1 wrap-break-word">{order.customer_name || '—'}</h2>
               <KindTag order={order} T={T} />
               <NewCustomerTag order={order} T={T} />
+              <ReturningTag order={order} T={T} />
             </div>
             <p className="text-[16px] font-medium tabular-nums" style={{ color: C.sub }}>
               #{shortNum} · {T.minAgo(minsSince(order.created_at))}
-              {(order.customer_order_count ?? 0) > 1 && ` · ${T.ordersCount(order.customer_order_count as number)}`}
               {order.scheduled_for && ` · ${T.scheduledFor(new Date(order.scheduled_for).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}`}
             </p>
           </div>
@@ -213,7 +216,10 @@ export function OrderSheet({
                 )}
               </Box>
 
-              {order.order_type === 'delivery' && order.delivery_address && (
+              {map && driverPosition(order) ? (
+                <DriverMapBox order={order} T={T} restaurant={map.restaurant} dark={map.dark} miles={map.miles}
+                  onFullMap={map.onFullMap} issue={drvIssue} />
+              ) : order.order_type === 'delivery' && order.delivery_address && (
                 <Box k={T.address}>
                   {/* Sin "Abrir mapa": en la app Android abría Google Maps encima
                       del Counter. El repartidor navega desde su propia página. */}

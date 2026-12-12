@@ -43,6 +43,7 @@ import { OwnerPanelButton } from './counter/OwnerPanelButton';
 import { DriverInbox } from './counter/DriverInbox';
 import { HelpSheet } from './counter/HelpSheet';
 import { DriversSheet } from './counter/DriversSheet';
+import { DriversMapView, countDriversOut } from './counter/DriverMap';
 import { TodayView } from './counter/TodayView';
 import { MenuView } from './counter/MenuView';
 import { shortOrderNumber } from '@/lib/orders/short-number';
@@ -291,7 +292,7 @@ export interface ShiftReport {
 // ══════════════════════════════════════════════════════════════════════════════
 
 export function CounterView({
-  initialOrders, restaurantId, restaurantName, currency, locale = 'es',
+  initialOrders, restaurantId, restaurantName, currency, locale = 'es', restaurantLat = null, restaurantLng = null,
   taxLabel, taxIncluded, restaurantSlug, tabletMode = false, isDevice = false,
   initialPausedUntil = null, initialBusy, ownerPanel = false, previewAlertIds, previewShiftReport, previewModal,
   initialSettings = DEFAULT_COUNTER_SETTINGS, settingsLive = true,
@@ -1104,6 +1105,25 @@ export function CounterView({
     return out;
   }, [ordersView]);
 
+  // Mapa del repartidor (vista nueva de Uber, 2026-12-12): coordenadas del local, tema y unidades.
+  const mapDark = getScreenTheme(themeId).mode === 'dark';
+  const boardMap = useMemo(() => ({
+    restaurant: restaurantLat != null && restaurantLng != null ? { lat: Number(restaurantLat), lng: Number(restaurantLng) } : null,
+    dark: mapDark,
+    miles: currency === 'USD',
+  }), [restaurantLat, restaurantLng, mapDark, currency]);
+  const driversOut = useMemo(() => countDriversOut(ordersView), [ordersView]);
+  // Repartidores activos sin ningún delivery abierto asignado (ni esperando ni en la calle).
+  const freeDrivers = useMemo(() => {
+    const busyIds = new Set<string>(), busyNames = new Set<string>();
+    for (const o of ordersView) {
+      if (o.order_type !== 'delivery' || ['delivered', 'completed', 'cancelled'].includes(o.status)) continue;
+      if (o.driver_id) busyIds.add(o.driver_id);
+      if (o.driver_name) busyNames.add(o.driver_name.trim().toLowerCase());
+    }
+    return driverPool.filter(d => !busyIds.has(d.id) && !busyNames.has(d.name.trim().toLowerCase()));
+  }, [ordersView, driverPool]);
+
   const historyOrders = useMemo(() => {
     let r = ordersView.filter(o => ['delivered', 'completed', 'cancelled'].includes(o.status))
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -1911,6 +1931,7 @@ export function CounterView({
         onView={setView}
         onMenu={() => setSidebarOpen(true)}
         showToday={hasDaily}
+        driversOut={driversOut}
       />
 
       {view === 'today' ? (
@@ -1930,6 +1951,21 @@ export function CounterView({
           onPrimary={onPrimary}
           onNoShow={commitNoShow}
           routeStops={routeStops}
+          onAdjustEta={(o, m) => {
+            if (isDemoId(o.id)) { demoUpdate(o.id, { estimated_ready_minutes: m }); return; }
+            updateOrderLocally(o.id, { estimated_ready_minutes: m });
+            void handleAdjustEta(o, m);
+          }}
+          map={boardMap}
+        />
+      ) : view === 'map' ? (
+        <DriversMapView
+          T={T}
+          orders={ordersView}
+          freeDrivers={freeDrivers}
+          restaurant={boardMap.restaurant}
+          dark={boardMap.dark}
+          miles={boardMap.miles}
         />
       ) : (
         <OrdersListView
@@ -2009,6 +2045,7 @@ export function CounterView({
               : undefined,
           }}
           historySlot={<StatusHistory orderId={sheetOrder.id} t={t} preview={previewModal === 'history' ? PREVIEW_HISTORY : undefined} />}
+          map={{ ...boardMap, onFullMap: () => { setSheetId(null); setView('map'); } }}
         />
       )}
 

@@ -97,8 +97,10 @@ const ORDERS: Order[] = [
   } as Parameters<typeof order>[0]),
   order({
     id: 'o6', order_number: 'ORD-261110-010', status: 'out_for_delivery', customer_name: 'Rosa Diaz',
-    order_type: 'delivery', delivery_address: '31-20 82nd St', total: 29.4, created_at: ago(35),
-    driver_name: 'Carlos Mendez', driver_picked_up_at: ago(4),
+    order_type: 'delivery', delivery_address: '31-20 82nd St', total: 29.4, created_at: ago(35), customer_order_count: 4,
+    driver_name: 'Carlos Mendez', driver_phone: '+17185550100', driver_picked_up_at: ago(6),
+    // GPS del repartidor (mapa del Counter): va por Astoria Blvd hacia la 82.
+    driver_lat: 40.7631, driver_lng: -73.8812, driver_updated_at: ago(0.1), delivery_lat: 40.7591, delivery_lng: -73.8867,
     // Foto de entrega de ejemplo, para ver el visor (PhotoViewer) en la vista previa.
     delivery_photo_url: '/images/hero-phone-mockup.webp', driver_delivered_at: ago(1),
     items: [item('p10', 2, 'Chicken Wings', 11.0), item('p11', 1, 'Lemonade', 3.5)],
@@ -108,6 +110,24 @@ const ORDERS: Order[] = [
     customer_phone: '+17185550199',
     order_type: 'delivery', delivery_address: '94-02 Ditmars Blvd', total: 21.0, created_at: ago(18),
     items: [item('p12', 1, 'Club Sandwich', 13.5), item('p13', 1, 'Fries', 4.5)],
+  }),
+  // Segundo repartidor en la calle y un preparando con varios platos (vista nueva de Uber, 2026-12-12).
+  order({
+    id: 'o10', order_number: 'ORD-261110-008', status: 'out_for_delivery', customer_name: 'Karen Price',
+    order_type: 'delivery', delivery_address: '32-10 102nd St', total: 44.1, created_at: ago(28), payment_status: 'paid',
+    driver_name: 'Luis Pena', driver_phone: '+17185550133', driver_picked_up_at: ago(3),
+    driver_lat: 40.7612, driver_lng: -73.8702, driver_updated_at: ago(0.1), delivery_lat: 40.7573, delivery_lng: -73.8648,
+    items: [item('p17', 2, 'Turkey Club', 14.5), item('p18', 1, 'Milkshake', 6.5)],
+  } as Parameters<typeof order>[0]),
+  order({
+    id: 'o11', customer_order_count: 4, order_number: 'ORD-261110-013', status: 'preparing', customer_name: 'Angela Morales',
+    order_type: 'delivery', delivery_address: '24-11 90th St', total: 71.3, created_at: ago(16), estimated_ready_minutes: 25,
+    items: [
+      item('p19', 1, '½ Romanian Steak & 2 Eggs', 21.95, { lines: [['Medium rare'], ['Eggs: Over Easy']] }),
+      item('p20', 1, '2 Eggs Any Style with Meat', 12.95, { lines: [['Sunny side up'], ['Bacon']] }),
+      item('p21', 1, 'Bacon Cheeseburger', 16.45, { lines: [['Deluxe', 4, false, true], ['Well done']], notes: 'No onions' }),
+      item('p22', 2, 'Coffee', 2.5), item('p23', 1, 'Pancakes', 11.0), item('p24', 1, 'Orange Juice', 4.0),
+    ],
   }),
   order({
     id: 'o5', order_number: 'ORD-261110-016', status: 'pending', customer_name: 'Luis Perez',
@@ -149,13 +169,16 @@ export default async function PreviewCounterPage(
   if (process.env.NODE_ENV === 'production') notFound();
   return (
     <CounterView
-      initialOrders={searchParams.empty ? [] : searchParams.rush ? rushOrders(Math.min(40, Number(searchParams.rush) || 12)) : ORDERS}
+      initialOrders={searchParams.empty ? [] : searchParams.rush ? rushOrders(Math.min(40, Number(searchParams.rush) || 12))
+        // ORDERS se arma al cargar el módulo: el GPS de ejemplo se estampa al pedir la página (si no, "GPS de hace N min").
+        : ORDERS.map((o) => (o.driver_lat != null ? { ...o, driver_updated_at: new Date().toISOString() } as Order : o))}
       restaurantId={RID}
       restaurantName={searchParams.name?.slice(0, 40) || 'Buccaneer Diner'}
       currency="USD"
       locale={searchParams.lang === 'es' ? 'es' : 'en'}
-      restaurantLat={null}
-      restaurantLng={null}
+      // Buccaneer (Astoria Blvd, East Elmhurst): para ver el mapa del repartidor.
+      restaurantLat={40.7637}
+      restaurantLng={-73.8732}
       isDevice={!searchParams.owner}
       ownerPanel={!!searchParams.panel}
       previewModal={searchParams.modal === 'deliver' || searchParams.modal === 'history' ? searchParams.modal : undefined}

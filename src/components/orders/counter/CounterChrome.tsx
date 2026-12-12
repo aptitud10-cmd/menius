@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BookOpen, CalendarClock, History, Palette, Settings, Sun, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, CalendarClock, History, Map as MapIcon, Palette, Settings, Sun, X } from 'lucide-react';
 import type { Order } from '@/types';
 import { C, RAISED, type CounterText } from './ui';
 import { BUSY_CHOICES } from '@/lib/busy-mode';
@@ -41,12 +41,14 @@ export function StatusPill({ state, T, onClick }: { state: StoreState; T: Counte
   );
 }
 
-export type CounterViewMode = 'board' | 'scheduled' | 'history' | 'today' | 'menu';
+export type CounterViewMode = 'board' | 'scheduled' | 'history' | 'today' | 'menu' | 'map';
 
 export function CounterTopBar({
-  T, restaurantName, state, view, scheduledCount, onStatus, onView, onMenu, onCustomize, showToday,
+  T, restaurantName, state, view, scheduledCount, onStatus, onView, onMenu, onCustomize, showToday, driversOut = 0,
 }: {
   T: CounterText; restaurantName: string; state: StoreState; view: CounterViewMode; scheduledCount: number;
+  /** Repartidores en la calle: con uno o más aparece "Mapa" (vista Repartidores afuera). */
+  driversOut?: number;
   onStatus: () => void; onView: (v: CounterViewMode) => void; onMenu: () => void;
   /** Sonido, colores y volumen (panel lateral). */
   onCustomize?: () => void;
@@ -72,6 +74,18 @@ export function CounterTopBar({
       <StatusPill state={state} T={T} onClick={onStatus} />
       <span className="flex-1 min-w-0" />
       <Clock locale={T.locale} />
+      {(driversOut > 0 || view === 'map') && (
+        // Oscuro aunque no esté abierto: es lo único "en vivo" de la barra (maqueta 2026-12-12).
+        <button type="button" onClick={() => onView('map')} className={btn} aria-label={`${T.mapTab} ${driversOut}`}
+          style={{ background: C.inverse, color: C.onInverse, boxShadow: view === 'map' ? `0 0 0 3px ${C.bg}, 0 0 0 5px ${C.inverse}` : undefined }}>
+          <MapIcon className="w-5 h-5" strokeWidth={2.2} />
+          <span className="hidden xl:inline">{T.mapTab}</span>
+          {driversOut > 0 && (
+            <span className="tabular-nums min-w-[26px] h-[26px] px-1.5 rounded-full text-[15px] font-bold inline-flex items-center justify-center"
+              style={{ background: C.onInverse, color: C.inverse }}>{driversOut}</span>
+          )}
+        </button>
+      )}
       {(scheduledCount > 0 || view === 'scheduled') && (
         <button type="button" onClick={() => onView('scheduled')} className={btn} aria-label={`${T.scheduled} ${scheduledCount}`}
           style={view === 'scheduled' ? active : idle}>
