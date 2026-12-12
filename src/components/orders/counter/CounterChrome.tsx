@@ -10,7 +10,7 @@ import { OrderCard, type PrimaryKind } from './CounterBoard';
 export type StoreState =
   | { kind: 'offline' }
   | { kind: 'reconnecting' }
-  | { kind: 'paused'; minsLeft: number }
+  | { kind: 'paused'; minsLeft: number; missed?: boolean }
   | { kind: 'busy'; extra: number }
   | { kind: 'open' };
 
@@ -20,7 +20,7 @@ export function StatusPill({ state, T, onClick }: { state: StoreState; T: Counte
   const look = {
     offline: { bg: C.critical, fg: C.onCritical, dot: C.onCritical, text: T.offline },
     reconnecting: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: T.reconnecting },
-    paused: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: state.kind === 'paused' ? T.paused(state.minsLeft) : '' },
+    paused: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: state.kind === 'paused' ? (state.missed ? T.pausedMissed : T.paused(state.minsLeft)) : '' },
     busy: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: state.kind === 'busy' ? T.busy(state.extra) : '' },
     open: { bg: C.fill, fg: C.ink, dot: C.status, text: T.receiving },
   }[state.kind];
@@ -165,9 +165,11 @@ export function DemoBanner({ T, onExit }: { T: CounterText; onExit: () => void }
 
 /** Estado de la tienda (como la píldora "Open" de Uber): Ocupado y Pausar en un solo lugar. */
 export function StoreStatusSheet({
-  T, isPaused, pauseLeft, busyExtra, busyUntil, onBusy, onPause, onResume, onClose,
+  T, isPaused, pauseLeft, pausedMissed, busyExtra, busyUntil, onBusy, onPause, onResume, onClose,
 }: {
   T: CounterText; isPaused: boolean; pauseLeft: number; busyExtra: number;
+  /** La pausó el sistema porque un pedido no se aceptó en 15 min. */
+  pausedMissed?: boolean;
   /** ms epoch en que se apaga solo el modo ocupado (null si está en normal). */
   busyUntil?: number | null;
   onBusy: (m: number) => void; onPause: (mins: number) => void; onResume: () => void; onClose: () => void;
@@ -181,7 +183,7 @@ export function StoreStatusSheet({
           <div>
             <h2 className="text-[24px] font-bold tracking-[-0.02em]">{T.storeStatus}</h2>
             <p className="text-[16px] font-medium mt-0.5" style={{ color: isPaused ? C.amber : C.sub }}>
-              {isPaused ? T.paused(pauseLeft)
+              {isPaused ? (pausedMissed ? T.autoPausedBanner : T.paused(pauseLeft))
                 : busyExtra > 0
                   ? (busyUntil ? `${T.busy(busyExtra)} · ${T.busyEnds(new Date(busyUntil).toLocaleTimeString(T.locale, { hour: 'numeric', minute: '2-digit' }))}` : T.busy(busyExtra))
                   : T.storeOpen}

@@ -158,7 +158,7 @@ function rushOrders(n: number): Order[] {
 }
 
 export default async function PreviewCounterPage(
-  props: { searchParams: Promise<{ empty?: string; lang?: string; alert?: string; z?: string; theme?: string; owner?: string; panel?: string; modal?: string; name?: string; busy?: string; rush?: string }> }
+  props: { searchParams: Promise<{ empty?: string; lang?: string; alert?: string; z?: string; theme?: string; owner?: string; panel?: string; modal?: string; name?: string; busy?: string; rush?: string; paused?: string }> }
 ) {
   const searchParams = await props.searchParams;
   // ?name=... cambia el nombre del local (capturas públicas para Google Play sin un restaurante real).
@@ -185,6 +185,9 @@ export default async function PreviewCounterPage(
       initialSettings={{ ...DEFAULT_COUNTER_SETTINGS, screenTheme: theme }}
       settingsLive={false}
       // ?busy=15: arranca en modo ocupado (para ver la hoja de estado con el modo prendido).
+      // ?paused=missed: la pausa automática por un pedido sin aceptar (cron order-timeouts).
+      initialPausedUntil={searchParams.paused ? new Date(Date.now() + (searchParams.paused === 'missed' ? 23.9 * 3_600_000 : 45 * 60_000)).toISOString() : undefined}
+      initialPausedReason={searchParams.paused === 'missed' ? 'missed_order' : null}
       initialBusy={searchParams.busy ? { extra: Number(searchParams.busy) || 0, until: new Date(Date.now() + 45 * 60_000).toISOString() } : undefined}
       previewAlertIds={searchParams.alert ? ['o1', 'o2'] : undefined}
       previewShiftReport={searchParams.z ? {

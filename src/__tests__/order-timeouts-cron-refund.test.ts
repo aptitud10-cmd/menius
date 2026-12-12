@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 
 type Row = Record<string, unknown>;
 let orders: Row[] = [];
+let restaurants: Row[] = [];
 const inserts: Row[] = [];
 
 function builder(table: string) {
@@ -22,14 +23,21 @@ function builder(table: string) {
     eq: (k: string, v: unknown) => { filters.push((r) => r[k] === v); return b; },
     in: (k: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[k])); return b; },
     gte: (k: string, v: string) => { filters.push((r) => String(r[k]) >= v); return b; },
+    // Solo lo que usa la pausa automática: "col.is.null,col.lt.valor".
+    or: (expr: string) => {
+      const parts = expr.split(',').map((p) => { const [k, op, ...rest] = p.split('.'); return { k, op, v: rest.join('.') }; });
+      filters.push((r) => parts.some(({ k, op, v }) => (op === 'is' ? r[k] == null : op === 'lt' ? r[k] != null && String(r[k]) < v : false)));
+      return b;
+    },
     order: () => b,
     limit: () => b,
     then(resolve: (v: { data: unknown; error: null }) => void) {
-      if (table !== 'orders') return resolve({ data: [], error: null });
-      const hit = orders.filter((r) => filters.every((f) => f(r)));
+      const rows = table === 'orders' ? orders : table === 'restaurants' ? restaurants : null;
+      if (!rows) return resolve({ data: [], error: null });
+      const hit = rows.filter((r) => filters.every((f) => f(r)));
       if (op === 'update') {
         hit.forEach((r) => Object.assign(r, patch));
-        return resolve({ data: returning ? hit.map((r) => ({ id: r.id })) : null, error: null });
+        return resolve({ data: returning ? hit.map((r) => ({ ...r })) : null, error: null });
       }
       if (op === 'insert') return resolve({ data: null, error: null });
       return resolve({ data: hit.map((r) => ({ ...r })), error: null });
@@ -50,6 +58,13 @@ const mockNotify = vi.fn().mockResolvedValue({ success: true });
 vi.mock('@/lib/notifications/order-notifications', () => ({ notifyStatusChange: (...a: unknown[]) => mockNotify(...a) }));
 const mockEarn = vi.fn().mockResolvedValue(undefined);
 vi.mock('@/lib/loyalty/earn', () => ({ earnLoyaltyPoints: (...a: unknown[]) => mockEarn(...a) }));
+
+const mockSendEmail = vi.fn().mockResolvedValue(true);
+vi.mock('@/lib/notifications/email', () => ({
+  sendEmail: (...a: unknown[]) => mockSendEmail(...a),
+  buildAutoPausedEmail: (p: { orderNumber: string }) => ({ subject: `paused ${p.orderNumber}`, html: '' }),
+}));
+vi.mock('@/lib/dev-tool/alerts', () => ({ createAlert: vi.fn().mockResolvedValue(undefined) }));
 
 import { GET } from '@/app/api/cron/order-timeouts/route';
 
@@ -192,5 +207,60 @@ describe('cron order-timeouts: puntos de lealtad al cerrar', () => {
     expect(res.status).toBe(200);
     expect(orders[0].status).toBe('delivered');
     expect((await res.json()).closed).toEqual(['ORD-1']);
+  });
+});
+
+describe('cron order-timeouts: pausa automática', () => {
+  beforeEach(() => {
+    process.env.CRON_SECRET = 's3cret';
+    vi.clearAllMocks();
+    inserts.length = 0;
+  });
+
+  const cashPending = (p: Row = {}): Row => paidPending({ payment_method: 'cash', payment_status: 'pending', payment_intent_id: null, stripe_account_id: null, ...p });
+  const rest = (p: Row = {}): Row => ({
+    id: 'r1', name: 'Diner', slug: 'diner', locale: 'es', timezone: 'America/New_York',
+    notification_email: 'owner@example.com', notifications_enabled: true, orders_paused_until: null, orders_paused_reason: null, ...p,
+  });
+
+  it('un pedido sin aceptar pausa la tienda (máx. 24 h) y avisa al dueño una vez', async () => {
+    orders = [cashPending(), cashPending({ id: 'o2', order_number: 'ORD-2' })];
+    restaurants = [rest()];
+    const body = await (await GET(req())).json();
+    expect(body.cancelled).toEqual(['ORD-1', 'ORD-2']);
+    expect(body.autoPaused).toEqual(['r1']);
+    expect(restaurants[0].orders_paused_reason).toBe('missed_order');
+    const left = new Date(String(restaurants[0].orders_paused_until)).getTime() - Date.now();
+    expect(left).toBeGreaterThan(23.9 * 3_600_000);
+    expect(left).toBeLessThanOrEqual(24 * 3_600_000);
+    expect(mockSendEmail).toHaveBeenCalledTimes(1);
+    expect(mockSendEmail.mock.calls[0][0]).toMatchObject({ to: 'owner@example.com', subject: 'paused ORD-1' });
+  });
+
+  it('si ya estaba pausada (a mano), no la pisa ni manda email', async () => {
+    const until = new Date(Date.now() + 2 * 3_600_000).toISOString();
+    orders = [cashPending()];
+    restaurants = [rest({ orders_paused_until: until })];
+    const body = await (await GET(req())).json();
+    expect(body.autoPaused).toEqual([]);
+    expect(restaurants[0]).toMatchObject({ orders_paused_until: until, orders_paused_reason: null });
+    expect(mockSendEmail).not.toHaveBeenCalled();
+  });
+
+  it('una mesa sin aceptar no pausa la tienda', async () => {
+    orders = [cashPending({ order_type: 'dine_in' })];
+    restaurants = [rest()];
+    const body = await (await GET(req())).json();
+    expect(body.cancelled).toEqual(['ORD-1']);
+    expect(body.autoPaused).toEqual([]);
+  });
+
+  it('un pedido viejo (más de 2 h, sin aviso al cliente) no pausa', async () => {
+    orders = [cashPending({ created_at: ago(200), updated_at: ago(200) })];
+    restaurants = [rest()];
+    const body = await (await GET(req())).json();
+    expect(body.cancelled).toEqual(['ORD-1']);
+    expect(body.autoPaused).toEqual([]);
+    expect(restaurants[0].orders_paused_until).toBeNull();
   });
 });

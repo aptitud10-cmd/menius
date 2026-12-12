@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic';
 
 /**
- * GET → { pausedUntil: ISO | null, busyExtra, busyUntil }: la pausa de pedidos y el modo
+ * GET → { pausedUntil: ISO | null, pausedReason, busyExtra, busyUntil }: la pausa de pedidos y el modo
  * ocupado vigentes del restaurante.
  * El Counter y el KDS la consultan cada 30 s para que una pausa puesta en otra
  * pantalla (u otra tablet) se vea en todas. `restaurants` no está en realtime a
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('restaurants')
-    .select('orders_paused_until, busy_extra_minutes, busy_until')
+    .select('orders_paused_until, orders_paused_reason, busy_extra_minutes, busy_until')
     .eq('id', tenant.restaurantId)
     .maybeSingle();
   if (error) return NextResponse.json({ error: 'Error interno' }, { status: 500 });
@@ -59,8 +59,10 @@ export async function GET(request: NextRequest) {
   const busyRaw = (data?.busy_until as string | null) ?? null;
   const busyMs = busyRaw ? new Date(busyRaw).getTime() : NaN;
   const busyOn = Number.isFinite(busyMs) && busyMs > Date.now() && Number(data?.busy_extra_minutes) > 0;
+  const pausedNow = Number.isFinite(ms) && ms > Date.now();
   return NextResponse.json({
-    pausedUntil: Number.isFinite(ms) && ms > Date.now() ? raw : null,
+    pausedUntil: pausedNow ? raw : null,
+    pausedReason: pausedNow && data?.orders_paused_reason === 'missed_order' ? 'missed_order' : null,
     busyExtra: busyOn ? Number(data?.busy_extra_minutes) : 0,
     busyUntil: busyOn ? busyRaw : null,
   });

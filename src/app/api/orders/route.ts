@@ -29,7 +29,7 @@ import { dependencyIds } from "@/lib/conditional-modifiers";
 import { isOptionAvailableAt, optionHoursLabel } from "@/lib/option-hours";
 import { linkedOptionState, linkedProductIds, type LinkedProductState } from "@/lib/linked-options";
 import { formatPrice } from "@/lib/utils";
-import { isOpenAt, inTimeZone, validScheduledFor, requiredNoticeHours, meetsNotice, type OperatingHours } from "@/lib/orders/business-hours";
+import { isOpenAt, inTimeZone, hasSchedule, validScheduledFor, requiredNoticeHours, meetsNotice, type OperatingHours, type SpecialHours } from "@/lib/orders/business-hours";
 import { haversineKm } from "@/lib/utils/eta";
 import { onlinePaymentsAllowedByPlan } from "@/lib/payments/online-ready";
 
@@ -54,6 +54,7 @@ interface OrderRestaurantRow {
     string,
     { open: string; close: string; closed?: boolean }
   > | null;
+  special_hours: SpecialHours | null;
   timezone: string | null;
   tax_rate: number | null;
   tax_included: boolean | null;
@@ -265,7 +266,7 @@ export async function POST(request: NextRequest) {
     const { data: restaurant, error: restaurantDbError } = await adminDb
       .from("restaurants")
       .select(
-        "id, slug, delivery_fee, delivery_radius_km, delivery_min_order, latitude, longitude, name, currency, locale, notification_email, notification_whatsapp, notifications_enabled, orders_paused_until, operating_hours, timezone, tax_rate, tax_included, tax_label, order_types_enabled, payment_methods_enabled",
+        "id, slug, delivery_fee, delivery_radius_km, delivery_min_order, latitude, longitude, name, currency, locale, notification_email, notification_whatsapp, notifications_enabled, orders_paused_until, operating_hours, special_hours, timezone, tax_rate, tax_included, tax_label, order_types_enabled, payment_methods_enabled",
       )
       .eq("id", restaurant_id)
       .eq("is_active", true)
@@ -476,12 +477,14 @@ export async function POST(request: NextRequest) {
     // Horario de atención. Un pedido programado se valida a SU hora; uno con
     // scheduled_for pasado o inválido se trata como inmediato (antes se saltaba
     // el chequeo y entraba con el local cerrado). Cruza medianoche: isOpenAt.
-    const opHours = restaurant.operating_hours;
-    if (opHours && Object.keys(opHours).length > 0) {
+    // Días especiales (feriados) mandan sobre el horario semanal.
+    const opHours = (restaurant.operating_hours ?? {}) as OperatingHours;
+    const special = restaurant.special_hours;
+    if (hasSchedule(opHours, special)) {
       const tz = restaurant.timezone ?? "UTC";
       const scheduled = validScheduledFor(body.scheduled_for);
       if (scheduled) {
-        if (!isOpenAt(opHours as OperatingHours, inTimeZone(scheduled, tz))) {
+        if (!isOpenAt(opHours, inTimeZone(scheduled, tz), special)) {
           return NextResponse.json(
             {
               error: en
@@ -492,7 +495,7 @@ export async function POST(request: NextRequest) {
             { status: 400 },
           );
         }
-      } else if (!isOpenAt(opHours as OperatingHours, inTimeZone(new Date(), tz))) {
+      } else if (!isOpenAt(opHours, inTimeZone(new Date(), tz), special)) {
         return NextResponse.json(
           {
             error: en

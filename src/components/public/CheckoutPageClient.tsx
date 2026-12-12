@@ -39,7 +39,7 @@ import { showsAsRow, cartItemImage } from '@/lib/product-display';
 import { ProductGlyph } from './ProductGlyph';
 import { cartModLines, withTitle } from '@/lib/modifier-lines';
 import { tipAllowedFor, tipOptions, customTipAmount } from '@/lib/order-pricing';
-import { isOpenAt, inTimeZone, requiredNoticeHours, type OperatingHours } from '@/lib/orders/business-hours';
+import { isOpenAt, inTimeZone, hasSchedule, requiredNoticeHours, type OperatingHours, type SpecialHours } from '@/lib/orders/business-hours';
 import {
   isPossiblePhoneNumber, formatPhoneNumber, formatPhoneNumberIntl, getCountryCallingCode, type Country,
 } from 'react-phone-number-input';
@@ -1866,13 +1866,14 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
   // sus pedidos son simulados: un prospecto que prueba de noche no debe chocar
   // con "cerrado" ni con la pausa.
   const isDemoRestaurant = restaurant.id.startsWith('demo');
-  const opHours = restaurant.operating_hours as OperatingHours | undefined;
-  const hasHours = !isDemoRestaurant && !!opHours && Object.keys(opHours).length > 0;
+  const opHours = (restaurant.operating_hours ?? {}) as OperatingHours;
+  const special = (restaurant.special_hours ?? null) as SpecialHours | null;
+  const hasHours = !isDemoRestaurant && hasSchedule(opHours, special);
   const restTz = restaurant.timezone || 'UTC';
   const pausedNow = !isDemoRestaurant && !!restaurant.orders_paused_until && new Date(restaurant.orders_paused_until) > new Date();
-  const closedNow = hasHours && !isOpenAt(opHours as OperatingHours, inTimeZone(new Date(), restTz));
+  const closedNow = hasHours && !isOpenAt(opHours, inTimeZone(new Date(), restTz), special);
   const scheduledClosed = hasHours && scheduleOn && !Number.isNaN(new Date(scheduledFor).getTime())
-    && !isOpenAt(opHours as OperatingHours, inTimeZone(new Date(scheduledFor), restTz));
+    && !isOpenAt(opHours, inTimeZone(new Date(scheduledFor), restTz), special);
   // Hora pasada o a menos de 5 min: el servidor la rechaza (SCHEDULE_TOO_SOON).
   // Antes la tomaba como "lo antes posible" y la cocina lo hacía en el acto
   // aunque la pantalla dijera "mañana 8:00" (iOS no respeta el min del input).

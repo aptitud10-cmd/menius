@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import { X, Bell, CheckCircle, Printer, History, AlertTriangle, WifiOff, ChevronRight, ChevronDown, Settings2, Plus, Ban, BellOff, Palette, Wallet, LifeBuoy, Languages, QrCode, Bike, Lock } from 'lucide-react';
+import { X, Bell, CheckCircle, Printer, History, AlertTriangle, WifiOff, PauseCircle, ChevronRight, ChevronDown, Settings2, Plus, Ban, BellOff, Palette, Wallet, LifeBuoy, Languages, QrCode, Bike, Lock } from 'lucide-react';
 import { useRealtimeOrders } from '@/hooks/use-realtime-orders';
 import { useLeaderTab } from '@/hooks/use-leader-tab';
 import {
@@ -29,7 +29,7 @@ import {
   setAlertActive, playEvent, eventForChange,
 } from './counter/audio';
 import { CustomizePanel, type AppearancePreview } from './counter/CustomizePanel';
-import { usePauseSync } from '@/hooks/use-pause-sync';
+import { usePauseSync, type PauseReason } from '@/hooks/use-pause-sync';
 import { useDeployReload } from '@/hooks/use-deploy-reload';
 import { BUSY_DURATION_MIN, BUSY_OFF, busyExtraAt, busyFromRow, type BusyState } from '@/lib/busy-mode';
 import { useCounterDemo, isDemoId, DEMO_URGENT_AFTER_SECONDS, DEMO_MAX_MS } from './counter/demo';
@@ -263,6 +263,8 @@ interface CounterViewProps {
   isDevice?: boolean;
   /** restaurants.orders_paused_until al cargar — la pausa vive en la DB, no en el aparato. */
   initialPausedUntil?: string | null;
+  /** restaurants.orders_paused_reason: 'missed_order' = la pausó el sistema (pedido sin aceptar). */
+  initialPausedReason?: PauseReason;
   /** Modo ocupado guardado (restaurants.busy_extra_minutes / busy_until). */
   initialBusy?: { extra: number; until: string | null };
   /** Counter a pantalla completa (/counter): muestra "Panel del dueño" al final del menú. */
@@ -294,7 +296,7 @@ export interface ShiftReport {
 export function CounterView({
   initialOrders, restaurantId, restaurantName, currency, locale = 'es', restaurantLat = null, restaurantLng = null,
   taxLabel, taxIncluded, restaurantSlug, tabletMode = false, isDevice = false,
-  initialPausedUntil = null, initialBusy, ownerPanel = false, previewAlertIds, previewShiftReport, previewModal,
+  initialPausedUntil = null, initialPausedReason = null, initialBusy, ownerPanel = false, previewAlertIds, previewShiftReport, previewModal,
   initialSettings = DEFAULT_COUNTER_SETTINGS, settingsLive = true,
 }: CounterViewProps) {
   // Idioma de la pantalla, por tablet: el cocinero lee español aunque la tienda
@@ -454,13 +456,18 @@ export function CounterView({
     const ms = initialPausedUntil ? new Date(initialPausedUntil).getTime() : NaN;
     return Number.isFinite(ms) && ms > Date.now() ? ms : null;
   });
+  const [pausedReason, setPausedReason] = useState<PauseReason>(() => initialPausedReason ?? null);
+  const setPauseFromServer = useCallback((ms: number | null, reason?: PauseReason) => {
+    setPausedUntil(ms);
+    setPausedReason(reason ?? null);
+  }, []);
   const [pauseModalOpen, setPauseModalOpen] = useState(false);
   // El sync trae el modo ocupado cada 30 s como objeto nuevo: sin esta comparación,
   // re-renderizaba el Counter entero aunque no hubiera cambiado nada.
   const setBusyIfChanged = useCallback((b: BusyState) => {
     setBusy((prev) => (prev.extra === b.extra && prev.until === b.until ? prev : b));
   }, []);
-  const pauseSync = usePauseSync(setPausedUntil, setBusyIfChanged, { heartbeat: true, heartbeatOnlyVisible: getCounterAppBridge() != null });
+  const pauseSync = usePauseSync(setPauseFromServer, setBusyIfChanged, { heartbeat: true, heartbeatOnlyVisible: getCounterAppBridge() != null });
 
   // ── Auto-print on accept ──
   const [autoPrint, setAutoPrint] = useState(() =>
@@ -1563,17 +1570,19 @@ export function CounterView({
     const nextDay = mins === 9999;
     const until = nextDay ? Date.now() + 60 * 60_000 : Date.now() + mins * 60_000;
     const prev = pausedUntil;
+    const prevReason = pausedReason;
     pauseSync.touch();
     setPausedUntil(until);
+    setPausedReason(null);
     setPauseModalOpen(false);
     // Si no se guarda, la tienda sigue recibiendo pedidos: no mostrar "Pausado".
     const res: { error?: string; pausedUntil?: string | null } = await setPauseOrders(
       nextDay ? 'next_day' : new Date(until).toISOString(),
     ).catch(() => ({ error: 'network' }));
-    if (res?.error) { setPausedUntil(prev); showError(t.pauseFailed); return; }
+    if (res?.error) { setPausedUntil(prev); setPausedReason(prevReason); showError(t.pauseFailed); return; }
     if (res?.pausedUntil) setPausedUntil(new Date(res.pausedUntil).getTime());
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pausedUntil, t]);
+  }, [pausedUntil, pausedReason, t]);
 
   const doBusy = useCallback(async (m: number) => {
     const prev = busy;
@@ -1587,12 +1596,14 @@ export function CounterView({
 
   const doUnpause = useCallback(async () => {
     const prev = pausedUntil;
+    const prevReason = pausedReason;
     pauseSync.touch();
     setPausedUntil(null);
+    setPausedReason(null);
     const res = await setPauseOrders(null).catch(() => ({ error: 'network' }));
-    if (res?.error) { setPausedUntil(prev); showError(t.pauseFailed); }
+    if (res?.error) { setPausedUntil(prev); setPausedReason(prevReason); showError(t.pauseFailed); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pausedUntil, t]);
+  }, [pausedUntil, pausedReason, t]);
 
   // ── Shift handlers ──
   const handleOpenShift = useCallback(async () => {
@@ -1735,7 +1746,7 @@ export function CounterView({
     || (rtStatus !== 'connected' && Date.now() - lastSyncAt > 35_000);
   const storeState: StoreState =
     offline ? { kind: 'offline' }
-      : isPaused ? { kind: 'paused', minsLeft: pauseLeftMins }
+      : isPaused ? { kind: 'paused', minsLeft: pauseLeftMins, missed: pausedReason === 'missed_order' }
       : busyExtra > 0 ? { kind: 'busy', extra: busyExtra }
       : { kind: 'open' };
 
@@ -1904,6 +1915,18 @@ export function CounterView({
           <BellOff className="w-4 h-4" />
           {t.soundOffBanner}
         </button>
+      )}
+
+      {/* ── Pausa automática: un pedido no se aceptó en 15 min (cron order-timeouts) ── */}
+      {isPaused && pausedReason === 'missed_order' && (
+        <div role="alert" className="flex-none py-2.5 pl-4 pr-2.5 flex items-center gap-3 z-20" style={{ background: C.warnBg, color: C.warnText, boxShadow: `inset 0 -1px 0 ${C.warnBar}` }}>
+          <PauseCircle className="w-5 h-5 flex-none" strokeWidth={2.2} />
+          <span className="flex-1 min-w-0 text-[16px] font-semibold leading-snug">{T.autoPausedBanner}</span>
+          <button type="button" onClick={() => { void doUnpause(); }}
+            className="flex-none h-11 px-4 rounded-full text-[16px] font-bold" style={{ background: C.accent, color: C.onAccent }}>
+            {T.resume}
+          </button>
+        </div>
       )}
 
       {/* ── Turno de caja abierto ── */}
@@ -2090,6 +2113,7 @@ export function CounterView({
           T={T}
           isPaused={isPaused}
           pauseLeft={pauseLeftMins}
+          pausedMissed={pausedReason === 'missed_order'}
           busyExtra={busyExtra}
           busyUntil={busyExtra > 0 ? busy.until : null}
           onBusy={(m) => { void doBusy(m); }}

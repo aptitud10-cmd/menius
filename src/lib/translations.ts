@@ -267,6 +267,7 @@ export interface Translations {
   open24h: string;
   infoShort: string;
   everyDay: string;
+  specialHours: string;
   reviewsLatestNote: string;
   seeAll: string;
   phoneLabel: string;
@@ -814,6 +815,7 @@ const es: Translations = {
   open24h: 'Abierto 24 horas',
   infoShort: 'Info',
   everyDay: 'Todos los días',
+  specialHours: 'Horario especial',
   reviewsLatestNote: 'Las reseñas más recientes con comentario.',
   seeAll: 'Ver todas',
   phoneLabel: 'Teléfono',
@@ -1347,6 +1349,7 @@ const en: Translations = {
   open24h: 'Open 24 hours',
   infoShort: 'Info',
   everyDay: 'Every day',
+  specialHours: 'Holiday hours',
   reviewsLatestNote: 'The most recent reviews with a comment.',
   seeAll: 'See all',
   phoneLabel: 'Phone',

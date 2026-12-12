@@ -1174,3 +1174,61 @@ export function buildCounterOfflineEmail(params: {
     html: shell("#b91c1c", header, body, footer),
   };
 }
+
+/**
+ * Pausa automática (cron order-timeouts, 2026-12-12): un pedido se canceló
+ * porque nadie lo aceptó en 15 min, y la tienda dejó de recibir pedidos hasta
+ * que alguien la reanude en el Counter (como "Store paused" de Uber Eats).
+ */
+export function buildAutoPausedEmail(params: {
+  restaurantName: string;
+  orderNumber: string;
+  at: string; // hora local ya formateada
+  counterUrl: string;
+  locale: string;
+}): { subject: string; html: string } {
+  const { restaurantName, orderNumber, at, counterUrl, locale } = params;
+  const en = locale === "en";
+  const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const p = (html: string) =>
+    `<p style="margin:0 0 16px;font-size:15px;color:#374151;font-family:${font};line-height:1.6;">${html}</p>`;
+
+  const header =
+    meniusLogoHeader() +
+    `
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+    <tr>
+      <td style="padding:32px 32px 24px;text-align:center;border-bottom:1px solid #f0f0f0;">
+        <p style="margin:0 0 4px;font-size:20px;font-weight:800;color:#111827;font-family:${font};letter-spacing:-0.02em;">
+          ${en ? "We paused your orders" : "Pausamos tus pedidos"}
+        </p>
+        <p style="margin:4px 0 0;font-size:13px;color:#b45309;font-weight:600;font-family:${font};">
+          ${esc(restaurantName)}
+        </p>
+      </td>
+    </tr>
+  </table>`;
+
+  const body =
+    p(
+      en
+        ? `Order <strong>#${esc(orderNumber)}</strong> wasn't accepted within 15 minutes, so it was cancelled at <strong>${esc(at)}</strong> and the customer was notified.`
+        : `El pedido <strong>#${esc(orderNumber)}</strong> no se aceptó en 15 minutos: se canceló a las <strong>${esc(at)}</strong> y se le avisó al cliente.`,
+    ) +
+    p(
+      en
+        ? "So no other customer waits for nothing, your store stopped taking orders. It stays paused until someone taps <strong>Resume orders</strong> on the Counter (24 hours at most)."
+        : "Para que otro cliente no espere en vano, tu tienda dejó de recibir pedidos. Sigue en pausa hasta que alguien toque <strong>Reanudar pedidos</strong> en el Counter (24 horas como máximo).",
+    ) +
+    ctaButton(counterUrl, en ? "Open the Counter" : "Abrir el Counter", "#b45309") +
+    `<div style="height:28px;line-height:28px;font-size:0;">&nbsp;</div>`;
+
+  const footer = en
+    ? "We send this each time an unaccepted order pauses your store."
+    : "Te lo mandamos cada vez que un pedido sin aceptar pausa tu tienda.";
+
+  return {
+    subject: en ? `Orders paused: an order wasn't accepted · ${restaurantName}` : `Pedidos en pausa: un pedido no se aceptó · ${restaurantName}`,
+    html: shell("#b45309", header, body, footer),
+  };
+}

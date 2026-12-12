@@ -889,7 +889,9 @@ CREATE TABLE public.restaurants (
   wompi_connected boolean NOT NULL DEFAULT false,
   brand_color text,
   day_cutoff time without time zone NOT NULL DEFAULT '05:00:00'::time without time zone,
-  daily_reset_on date
+  daily_reset_on date,
+  special_hours jsonb,
+  orders_paused_reason text
 );
 
 CREATE TABLE public.reviews (

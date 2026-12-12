@@ -56,11 +56,11 @@ export const MenuHeaderMobile = memo(function MenuHeaderMobile({
   // After mount only: the server's clock must not decide the first render.
   const [closed, setClosed] = useState(false);
   useEffect(() => {
-    const check = () => setClosed(!isRestaurantOpen(restaurant.operating_hours, restaurant.timezone));
+    const check = () => setClosed(!isRestaurantOpen(restaurant.operating_hours, restaurant.timezone, restaurant.special_hours));
     check();
     const id = window.setInterval(check, 60_000);
     return () => window.clearInterval(id);
-  }, [restaurant.operating_hours, restaurant.timezone]);
+  }, [restaurant.operating_hours, restaurant.timezone, restaurant.special_hours]);
 
   return (
     <header

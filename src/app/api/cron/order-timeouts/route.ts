@@ -15,6 +15,11 @@
  *   en el email de reseña. Ya no hay recordatorio "tu pedido te espera" a los
  *   20 min: en el mostrador nadie marca "recogido" y le llegaba a todos.
  *
+ * - Pausa automática (2026-12-12, como "Store paused" de Uber Eats): si un pedido
+ *   reciente se cancela por no aceptado, la tienda deja de recibir pedidos hasta
+ *   que alguien toque "Reanudar pedidos" en el Counter (máx. 24 h) y el dueño
+ *   recibe un email. Si ya estaba pausada, no se toca.
+ *
  * Corre cada 10 minutos (vercel.json) y SIEMPRE deja una línea en el log, para
  * poder confirmar que corre (el anterior solo escribía si cerraba algo).
  */
@@ -38,6 +43,9 @@ import {
 } from '@/lib/orders/order-timeouts';
 
 const logger = createLogger('order-timeouts', { report: true });
+const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://menius.app';
+/** Tope de la pausa automática: si nadie la levanta, la tienda vuelve sola al día siguiente. */
+const AUTO_PAUSE_MAX_MS = 24 * 60 * 60_000;
 
 type Row = TimeoutOrder & {
   id: string;
@@ -98,6 +106,56 @@ async function refundNotAccepted(db: Db, o: { id: string; order_number: string; 
   return true;
 }
 
+/**
+ * Pausa la tienda por un pedido no aceptado y avisa al dueño. Solo si no estaba
+ * pausada (una pausa a mano más larga no se acorta, y no se manda un email por
+ * cada pedido perdido). Devuelve true si la pausó.
+ */
+async function autoPause(db: Db, restaurantId: string, orderNumber: string, now: number): Promise<boolean> {
+  const { data, error } = await db
+    .from('restaurants')
+    .update({ orders_paused_until: new Date(now + AUTO_PAUSE_MAX_MS).toISOString(), orders_paused_reason: 'missed_order' })
+    .eq('id', restaurantId)
+    .or(`orders_paused_until.is.null,orders_paused_until.lt.${new Date(now).toISOString()}`)
+    .select('name, slug, locale, timezone, notification_email, notifications_enabled');
+  if (error) {
+    logger.error('auto-pause failed', { restaurantId, error: error.message });
+    return false;
+  }
+  const r = data?.[0];
+  if (!r) return false; // ya estaba pausada
+
+  const name = (r.name as string | null) ?? (r.slug as string | null) ?? 'MENIUS';
+  const tz = (r.timezone as string | null) || 'UTC';
+  const locale = r.locale === 'en' ? 'en' : 'es';
+  let at: string;
+  try {
+    at = new Date(now).toLocaleTimeString(locale === 'en' ? 'en-US' : 'es', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+  } catch {
+    at = new Date(now).toISOString().slice(11, 16) + ' UTC';
+  }
+  if (r.notification_email && r.notifications_enabled !== false) {
+    try {
+      const { sendEmail, buildAutoPausedEmail } = await import('@/lib/notifications/email');
+      const { subject, html } = buildAutoPausedEmail({ restaurantName: name, orderNumber, at, counterUrl: `${BASE_URL}/counter`, locale });
+      await sendEmail({ to: r.notification_email as string, subject, html });
+    } catch (err) {
+      logger.warn('auto-pause email failed', { restaurantId, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  try {
+    const { createAlert } = await import('@/lib/dev-tool/alerts');
+    await createAlert({
+      source: 'counter',
+      severity: 'warning',
+      title: `Pedidos en pausa automática · ${name}`,
+      description: `El pedido #${orderNumber} no se aceptó en 15 min (${at}, ${tz}). Tienda pausada hasta que la reanuden (máx. 24 h).`,
+      store_slug: (r.slug as string | null) ?? undefined,
+    });
+  } catch { /* la alerta interna no frena el cron */ }
+  return true;
+}
+
 export async function GET(req: Request) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret || req.headers.get('authorization') !== `Bearer ${cronSecret}`) {
@@ -125,6 +183,8 @@ export async function GET(req: Request) {
   const refunded: string[] = [];
   const refundFailed: string[] = [];
   const refundNeedsHuman: string[] = [];
+  // Restaurante → pedido reciente que se perdió sin aceptar (para la pausa automática).
+  const missed = new Map<string, string>();
 
   // Reintentos: cancelados por no aceptados que siguen cobrados (Stripe falló
   // en una vuelta anterior). Ventana de 30 días: más atrás ya es caso manual.
@@ -228,6 +288,9 @@ export async function GET(req: Request) {
       }
     }
 
+    // Mesa (QR) no pausa la tienda: en el salón a veces sirven sin tocar "Aceptar".
+    if (cancels && action.notify && o.order_type !== 'dine_in' && !missed.has(o.restaurant_id)) missed.set(o.restaurant_id, o.order_number);
+
     if (cancels && action.notify) {
       try {
         const { notifyStatusChange } = await import('@/lib/notifications/order-notifications');
@@ -247,6 +310,16 @@ export async function GET(req: Request) {
     }
   }
 
+  const paused: string[] = [];
+  for (const [restaurantId, orderNumber] of missed) {
+    try {
+      if (await autoPause(db, restaurantId, orderNumber, now)) paused.push(restaurantId);
+    } catch (err) {
+      // La pausa es un extra: nunca tira abajo la vuelta (los pedidos ya se cancelaron y avisaron).
+      logger.error('auto-pause threw', { restaurantId, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
   logger.info('order-timeouts done', {
     open: data?.length ?? 0,
     cancelled: cancelled.length,
@@ -254,10 +327,11 @@ export async function GET(req: Request) {
     failed: failed.length,
     refunded: refunded.length,
     refundFailed: refundFailed.length,
+    autoPaused: paused.length,
     ...(refundFailed.length ? { refundFailedOrders: refundFailed } : {}),
     ...(refundNeedsHuman.length ? { refundNeedsHumanOrders: refundNeedsHuman } : {}),
     ...(cancelled.length ? { cancelledOrders: cancelled } : {}),
     ...(closed.length ? { closedOrders: closed } : {}),
   });
-  return NextResponse.json({ cancelled, closed, failed, refunded, refundFailed, refundNeedsHuman });
+  return NextResponse.json({ cancelled, closed, failed, refunded, refundFailed, refundNeedsHuman, autoPaused: paused });
 }

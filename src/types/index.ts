@@ -28,6 +28,8 @@ export interface Restaurant {
   google_business_url?: string | null;
   custom_domain?: string | null;
   operating_hours?: Record<string, { open: string; close: string; closed?: boolean }>;
+  /** Días puntuales (feriados) que mandan sobre el horario semanal: YYYY-MM-DD → día. */
+  special_hours?: Record<string, { open?: string | null; close?: string | null; closed?: boolean | null; fullDay?: boolean | null; label?: string | null } | null> | null;
   notification_whatsapp?: string | null;
   notification_email?: string | null;
   notifications_enabled?: boolean;
@@ -35,6 +37,8 @@ export interface Restaurant {
   payment_methods_enabled?: PaymentMethod[];
   /** ISO timestamp until which online ordering is paused; null = accepting orders */
   orders_paused_until?: string | null;
+  /** 'missed_order' = la pausó el sistema porque un pedido no se aceptó; null = a mano. */
+  orders_paused_reason?: 'missed_order' | null;
   estimated_delivery_minutes?: number | null;
   delivery_fee?: number | null;
   delivery_min_order?: number | null;

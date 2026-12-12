@@ -11,6 +11,14 @@
 export type DayHours = { open?: string | null; close?: string | null; closed?: boolean | null; fullDay?: boolean | null } | null | undefined;
 export type OperatingHours = Record<string, DayHours>;
 
+/**
+ * Días puntuales (feriados), restaurants.special_hours: clave = fecha local
+ * YYYY-MM-DD, valor = un día como los de operating_hours (+ nombre opcional).
+ * Ese día manda sobre el horario semanal.
+ */
+export type SpecialDay = NonNullable<DayHours> & { label?: string | null };
+export type SpecialHours = Record<string, SpecialDay | null | undefined>;
+
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
 function mins(hhmm: string): number | null {
@@ -18,12 +26,43 @@ function mins(hhmm: string): number | null {
   return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
 }
 
-/** `local` = fecha cuyos getDay/getHours ya están en la zona del restaurante. */
-export function isOpenAt(hours: OperatingHours, local: Date): boolean {
-  const dow = local.getDay();
+/** YYYY-MM-DD de una fecha "local" (sus getters ya están en la zona del restaurante). */
+export function localDateKey(local: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${local.getFullYear()}-${p(local.getMonth() + 1)}-${p(local.getDate())}`;
+}
+
+function isEmpty(o: object | null | undefined): boolean {
+  return !o || Object.keys(o).length === 0;
+}
+
+/** ¿Hay algún horario (semanal o días especiales)? Sin ninguno, la tienda está siempre abierta. */
+export function hasSchedule(hours: OperatingHours | null | undefined, special?: SpecialHours | null): boolean {
+  return !isEmpty(hours) || !isEmpty(special);
+}
+
+/**
+ * Horario de un día: el especial si lo hay; si no, el de su día de la semana.
+ * Sin horario semanal cargado (solo días especiales) los demás días son 24 h.
+ */
+export function dayFor(hours: OperatingHours, special: SpecialHours | null | undefined, local: Date, offsetDays: number): DayHours {
+  const d = new Date(local.getFullYear(), local.getMonth(), local.getDate() + offsetDays);
+  const sp = special?.[localDateKey(d)];
+  if (sp) return sp;
+  if (isEmpty(hours)) return { fullDay: true };
+  return hours[DAYS[d.getDay()]];
+}
+
+/**
+ * `local` = fecha cuyos getDay/getHours ya están en la zona del restaurante.
+ * `special` = días puntuales: un feriado cerrado cierra aunque el día de la
+ * semana abra (y un horario del día anterior que cruza la medianoche sigue
+ * valiendo esa madrugada, porque el turno es del día anterior).
+ */
+export function isOpenAt(hours: OperatingHours, local: Date, special?: SpecialHours | null): boolean {
   const now = local.getHours() * 60 + local.getMinutes();
-  const today = hours[DAYS[dow]];
-  const yesterday = hours[DAYS[(dow + 6) % 7]];
+  const today = dayFor(hours ?? {}, special, local, 0);
+  const yesterday = dayFor(hours ?? {}, special, local, -1);
 
   // Madrugada de un horario de ayer que cruza la medianoche.
   if (yesterday && !yesterday.closed && yesterday.open && yesterday.close) {
@@ -102,10 +141,10 @@ export function meetsNotice(scheduled: Date | null, hours: number, nowMs = Date.
  * zone): daysAhead 0 = later today. null when no day of the next week opens
  * (or the hours say nothing). The menu shows "Closed now · Opens at 7 AM".
  */
-export function nextOpening(hours: OperatingHours, local: Date): { daysAhead: number; minutes: number } | null {
+export function nextOpening(hours: OperatingHours, local: Date, special?: SpecialHours | null): { daysAhead: number; minutes: number } | null {
   const now = local.getHours() * 60 + local.getMinutes();
   for (let d = 0; d <= 7; d++) {
-    const day = hours[DAYS[(local.getDay() + d) % 7]];
+    const day = dayFor(hours ?? {}, special, local, d);
     if (!day || day.closed) continue;
     const o = day.fullDay || !day.open ? 0 : mins(day.open);
     if (o == null) continue;
@@ -113,6 +152,45 @@ export function nextOpening(hours: OperatingHours, local: Date): { daysAhead: nu
     return { daysAhead: d, minutes: o };
   }
   return null;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const MAX_SPECIAL_DAYS = 60;
+
+/**
+ * Días especiales tal como llegan del panel → lo que se guarda, o 'invalid'.
+ * Se descartan los que ya pasaron (antes de `keepFromKey`: ayer en la fecha local del
+ * restaurante, por un turno de ayer que cruza la medianoche): la lista no crece
+ * sola año tras año. Vacío → null.
+ */
+export function sanitizeSpecialHours(raw: unknown, keepFromKey: string): SpecialHours | null | 'invalid' {
+  if (raw == null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) return 'invalid';
+  const out: SpecialHours = {};
+  for (const [key, v] of Object.entries(raw as Record<string, unknown>)) {
+    // '2026-02-31' no: Date lo pasaría a 3-mar y la clave nunca coincidiría.
+    if (!DATE_RE.test(key)) return 'invalid';
+    const dt = new Date(`${key}T12:00:00Z`);
+    if (!Number.isFinite(dt.getTime()) || dt.toISOString().slice(0, 10) !== key) return 'invalid';
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return 'invalid';
+    const d = v as Record<string, unknown>;
+    const label = typeof d.label === 'string' ? d.label.trim().slice(0, 40) : '';
+    let day: SpecialDay;
+    if (d.closed === true) day = { closed: true };
+    else if (d.fullDay === true) day = { fullDay: true };
+    else {
+      if (typeof d.open !== 'string' || typeof d.close !== 'string' || !TIME_RE.test(d.open) || !TIME_RE.test(d.close)) return 'invalid';
+      if (dayHoursError(d.open, d.close)) return 'invalid';
+      day = { open: d.open, close: d.close };
+    }
+    if (label) day.label = label;
+    if (key >= keepFromKey) out[key] = day;
+  }
+  const keys = Object.keys(out).sort();
+  if (keys.length > MAX_SPECIAL_DAYS) return 'invalid';
+  if (keys.length === 0) return null;
+  return Object.fromEntries(keys.map((k) => [k, out[k]]));
 }
 
 /** Closing earlier than opening (e.g. 18:00–02:00) means the day ends after midnight. */

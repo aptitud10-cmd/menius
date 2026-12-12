@@ -49,7 +49,7 @@ export const MenuHeaderDesktop = memo(function MenuHeaderDesktop({
   onOpenCart,
 }: MenuHeaderProps) {
   const t = getTranslations(locale);
-  const open = isRestaurantOpen(restaurant.operating_hours, restaurant.timezone);
+  const open = isRestaurantOpen(restaurant.operating_hours, restaurant.timezone, restaurant.special_hours);
 
   const [isOwner, setIsOwner] = useState(false);
   useEffect(() => {

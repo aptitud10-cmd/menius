@@ -748,10 +748,62 @@ function NarrowList({ T, currency, newOrders, prepOrders, readyOrders, busyIds, 
   );
 }
 
+/**
+ * "Necesita atención" (filtro de la vista nueva de Uber, 2026-12-12): atrasado,
+ * nuevo esperando ≥5 min, listo sin que lo retiren o sin repartidor, o un
+ * problema marcado por el repartidor. Preparando "por vencer" (≤3 min) no:
+ * es el ritmo normal de la cocina.
+ */
+export function needsAttention(order: Order, T: CounterText): boolean {
+  const time = orderTime(order, T);
+  if (time.level === 'late') return true;
+  if (time.level === 'warn' && !['confirmed', 'preparing', 'almost_ready'].includes(order.status)) return true;
+  return !!driverInfo(order, T)?.issue;
+}
+
 export function CounterBoard(props: BoardProps) {
   const wide = useWide();
-  if (!wide) return <NarrowList {...props} />;
-  return <WideBoard {...props} />;
+  const [onlyAttention, setOnlyAttention] = useState(false);
+  const { T } = props;
+  // Sin memo a propósito: depende de la hora (el Counter se vuelve a pintar cada pocos segundos).
+  const flagged = new Set(
+    [...props.newOrders, ...props.prepOrders, ...props.readyOrders].filter((o) => needsAttention(o, T)).map((o) => o.id),
+  );
+  const total = props.newOrders.length + props.prepOrders.length + props.readyOrders.length;
+  // Cuando ya no queda nada que atender, vuelve a "Todos" y se queda ahí (no
+  // vuelve a filtrar solo cuando otro pedido se atrase).
+  if (onlyAttention && flagged.size === 0) setOnlyAttention(false);
+  const active = onlyAttention && flagged.size > 0;
+  // Nuevos nunca se filtra: un pedido recién entrado no puede quedar fuera de la vista.
+  const shown: BoardProps = active
+    ? {
+        ...props,
+        prepOrders: props.prepOrders.filter((o) => flagged.has(o.id)),
+        readyOrders: props.readyOrders.filter((o) => flagged.has(o.id)),
+      }
+    : props;
+  const chip = 'h-11 pl-4 pr-3 rounded-full inline-flex items-center gap-2 text-[16px] font-semibold whitespace-nowrap';
+  return (
+    <div className="flex-1 min-h-0 flex flex-col" style={{ background: C.bg }}>
+      {flagged.size > 0 && (
+        <div role="radiogroup" aria-label={T.attnFilter} className="flex-none flex items-center gap-2 px-4 min-[880px]:px-5 pt-1 pb-1.5 overflow-x-auto scrollbar-none">
+          <button type="button" role="radio" aria-checked={!active} onClick={() => setOnlyAttention(false)} className={chip}
+            style={!active ? { background: C.inverse, color: C.onInverse } : { background: C.fill, color: C.ink }}>
+            {T.attnAll}
+            <span className="tabular-nums font-medium" style={{ opacity: 0.75 }}>{total}</span>
+          </button>
+          <button type="button" role="radio" aria-checked={active} onClick={() => setOnlyAttention(true)} className={chip}
+            style={active ? { background: C.inverse, color: C.onInverse } : { background: C.warnBg, color: C.warnText, boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${C.warnText} 35%, transparent)` }}>
+            <AlertTriangle className="w-[18px] h-[18px] flex-none" strokeWidth={2.4} aria-hidden />
+            {T.attnOnly}
+            <span className="tabular-nums min-w-[24px] h-[24px] px-1.5 rounded-full text-[14px] font-bold inline-flex items-center justify-center"
+              style={{ background: C.critical, color: C.onCritical }}>{flagged.size}</span>
+          </button>
+        </div>
+      )}
+      {wide ? <WideBoard {...shown} /> : <NarrowList {...shown} />}
+    </div>
+  );
 }
 
 /** Tablet acostada (≥880 px): las 3 columnas de siempre. */

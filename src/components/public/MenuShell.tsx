@@ -84,7 +84,7 @@ import { CartFlyParticles } from "./CartFlyParticles";
 import { MenuSheet, type MenuSheetEntry } from "./MenuSheet";
 import { TodaySheet, todayItemCount, type SoupSize } from "./TodaySheet";
 import { hasHours, isOptionAvailableAt, optionHoursLabel, hoursRangeLabel, clockLabel } from "@/lib/option-hours";
-import { inTimeZone, isOpenAt, nextOpening, type OperatingHours } from "@/lib/orders/business-hours";
+import { hasSchedule, inTimeZone, isOpenAt, localDateKey, nextOpening, type OperatingHours, type SpecialHours } from "@/lib/orders/business-hours";
 import { RestaurantInfoSheet, dayHoursText, websiteHref } from "./RestaurantInfoSheet";
 import { ReviewsSheet } from "./ReviewsSheet";
 import { DietIcon } from "./DietIcon";
@@ -1438,9 +1438,10 @@ export function MenuShell({
         when: soon ? t.storeBackAt.replace("{time}", clockLabel(toMin(inTimeZone(until, tz)), locale)) : undefined,
       };
     }
-    const hours = restaurant.operating_hours as OperatingHours | null | undefined;
-    if (!hours || Object.keys(hours).length === 0 || isOpenAt(hours, local)) return null;
-    const next = nextOpening(hours, local);
+    const hours = (restaurant.operating_hours ?? {}) as OperatingHours;
+    const special = (restaurant.special_hours ?? null) as SpecialHours | null;
+    if (!hasSchedule(hours, special) || isOpenAt(hours, local, special)) return null;
+    const next = nextOpening(hours, local, special);
     let when: string | undefined;
     if (next) {
       const time = clockLabel(next.minutes, locale);
@@ -1455,7 +1456,7 @@ export function MenuShell({
       }
     }
     return { title: t.ckClosedNow, when, hint: t.storeScheduleHint };
-  }, [storeClock, restaurant.timezone, restaurant.operating_hours, isDemo, pausedUntil, t, locale]);
+  }, [storeClock, restaurant.timezone, restaurant.operating_hours, restaurant.special_hours, isDemo, pausedUntil, t, locale]);
   const storeNoticeLine = storeNotice
     ? [storeNotice.title, storeNotice.when].filter(Boolean).join(" · ")
     : null;
@@ -3382,9 +3383,14 @@ export function MenuShell({
                 "friday",
                 "saturday",
               ][inTimeZone(new Date(), restaurant.timezone || "UTC").getDay()];
+              // El feriado de hoy manda sobre el día de la semana (special_hours).
               const today =
                 hrs && Object.keys(hrs).length > 0
-                  ? dayHoursText(hrs[todayKey], locale, t)
+                  ? dayHoursText(
+                      restaurant.special_hours?.[localDateKey(inTimeZone(new Date(), restaurant.timezone || "UTC"))] ?? hrs[todayKey],
+                      locale,
+                      t,
+                    )
                   : null;
               const street = restaurant.address?.split(",")[0]?.trim() ?? "";
               return (
@@ -4592,8 +4598,12 @@ export function MenuShell({
                             ];
                             const todayIdx = inTimeZone(new Date(), restaurant.timezone || "UTC").getDay();
                             const todayKey = dayKeys[todayIdx];
-                            const todayHours =
-                              restaurant.operating_hours?.[todayKey];
+                            const todayLocal = inTimeZone(new Date(), restaurant.timezone || "UTC");
+                            const todayText = dayHoursText(
+                              restaurant.special_hours?.[localDateKey(todayLocal)] ?? restaurant.operating_hours?.[todayKey],
+                              locale,
+                              t,
+                            );
                             return (
                               <div className="flex items-start gap-3">
                                 <div className="w-9 h-9 rounded-xl bg-[#e6faf7] flex items-center justify-center shrink-0">
@@ -4607,17 +4617,12 @@ export function MenuShell({
                                     <span className="font-medium text-gray-700">
                                       {dayNames[todayIdx]}:
                                     </span>{" "}
-                                    {todayHours && !todayHours.closed ? (
-                                      todayHours.open === "00:00" &&
-                                      todayHours.close === "23:59" ? (
-                                        <span className="text-[#047a65] font-medium">
-                                          {t.open24h}
-                                        </span>
-                                      ) : (
-                                        hoursRangeLabel(todayHours.open, todayHours.close, locale)
-                                      )
+                                    {todayText === t.open24h ? (
+                                      <span className="text-[#047a65] font-medium">
+                                        {t.open24h}
+                                      </span>
                                     ) : (
-                                      t.closedDay
+                                      todayText
                                     )}
                                   </p>
                                 </div>

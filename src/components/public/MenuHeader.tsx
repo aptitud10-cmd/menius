@@ -7,7 +7,7 @@
  */
 
 import { memo } from 'react';
-import { inTimeZone, isOpenAt, type OperatingHours } from '@/lib/orders/business-hours';
+import { hasSchedule, inTimeZone, isOpenAt, type OperatingHours, type SpecialHours } from '@/lib/orders/business-hours';
 import type { Restaurant } from '@/types';
 import { MenuHeaderMobile } from './MenuHeaderMobile';
 import { MenuHeaderDesktop } from './MenuHeaderDesktop';
@@ -53,9 +53,10 @@ export interface MenuHeaderProps {
 export function isRestaurantOpen(
   hours?: Restaurant['operating_hours'],
   timeZone?: string | null,
+  special?: Restaurant['special_hours'],
 ): boolean {
-  if (!hours || Object.keys(hours).length === 0) return true;
-  return isOpenAt(hours as OperatingHours, inTimeZone(new Date(), timeZone || 'UTC'));
+  if (!hasSchedule(hours as OperatingHours | undefined, special as SpecialHours | null | undefined)) return true;
+  return isOpenAt((hours ?? {}) as OperatingHours, inTimeZone(new Date(), timeZone || 'UTC'), special as SpecialHours | null | undefined);
 }
 
 export const MenuHeader = memo(function MenuHeader(props: MenuHeaderProps) {

@@ -4,7 +4,8 @@ import { useState, useRef, useEffect } from 'react';
 import { Save, ExternalLink, CheckCircle2, Bell, Mail, Globe, ShoppingBag, CreditCard, Loader2, XCircle, RefreshCw, Camera, Clock, Link2, Languages, Plus, X, Receipt, BookOpen } from 'lucide-react';
 import { getCountryList, getUsStateList, COUNTRY_TAX_PRESETS, US_STATE_TAX_RATES, US_CITY_TAX_RATES, computeTaxAmount } from '@/lib/tax-presets';
 import { COUNTRY_CONFIG_LIST, COUNTRY_CONFIGS, UNIQUE_CURRENCIES, US_TIMEZONES, formatTimezone } from '@/lib/country-config';
-import { crossesMidnight, dayHoursError } from '@/lib/orders/business-hours';
+import { crossesMidnight, dayHoursError, type SpecialHours } from '@/lib/orders/business-hours';
+import { SpecialHoursEditor, rowsFromSpecial, specialFromRows, specialRowsError, type SpecialRow } from './SpecialHoursEditor';
 import type { ConnectAccountState } from '@/lib/payments/connect-account';
 import { onboardErrorText } from '@/lib/payments/payment-errors';
 import { SUPPORTED_LOCALES } from '@/lib/i18n';
@@ -94,6 +95,9 @@ export function RestaurantSettings({
     }, {} as Record<string, { open: string; close: string; closed: boolean; fullDay?: boolean }>)
   );
 
+  // Feriados / días especiales: mandan sobre el horario de la semana.
+  const [specialRows, setSpecialRows] = useState<SpecialRow[]>(() => rowsFromSpecial(initialData.special_hours as SpecialHours | null | undefined));
+
   const [logoUrl, setLogoUrl] = useState(initialData.logo_url ?? '');
   const [uploadingLogo, setUploadingLogo] = useState(false);
   // Color del seguimiento: se guarda solo (no viaja con "Guardar" para no
@@ -159,12 +163,14 @@ export function RestaurantSettings({
   const [savedSnapshot, setSavedSnapshot] = useState(() => ({
     form: JSON.stringify(form),
     hours: JSON.stringify(hours),
+    special: JSON.stringify(specialRows),
     logo: logoUrl,
     cover: coverUrl,
   }));
   const isDirty =
     JSON.stringify(form) !== savedSnapshot.form ||
     JSON.stringify(hours) !== savedSnapshot.hours ||
+    JSON.stringify(specialRows) !== savedSnapshot.special ||
     logoUrl !== savedSnapshot.logo ||
     coverUrl !== savedSnapshot.cover;
 
@@ -541,6 +547,9 @@ export function RestaurantSettings({
       }
     }
 
+    const specialErr = specialRowsError(specialRows, locale === 'en');
+    if (specialErr) { setError(specialErr); return; }
+
     // Online-only with no way to charge cards: customers could not order at all
     // (the checkout blocks it and /api/orders rejects cash).
     if (!form.payment_methods_enabled.includes('cash') && form.payment_methods_enabled.includes('online') && !onlineUsable) {
@@ -571,6 +580,7 @@ export function RestaurantSettings({
           ...form,
           available_locales: form.available_locales,
           operating_hours: hours,
+          special_hours: specialFromRows(specialRows),
           logo_url: logoUrl || null,
           cover_image_url: coverUrl || null,
           estimated_delivery_minutes: form.estimated_delivery_minutes ? Number(form.estimated_delivery_minutes) : null,
@@ -595,6 +605,9 @@ export function RestaurantSettings({
           NO_CHANGES: t.error_noChanges,
           TAX_RATE_INVALID: t.error_taxRateInvalid,
           EMAIL_INVALID: t.error_emailInvalid,
+          SPECIAL_HOURS_INVALID: locale === 'en'
+            ? 'Check the special days: each one needs a date and valid hours.'
+            : 'Revisa los días especiales: cada uno necesita fecha y un horario válido.',
           REGION_LOCKED: locale === 'en'
             ? 'Country and currency are locked because your Stripe account is active. Write to support if you need to change them.'
             : 'El país y la moneda están fijos porque tu cuenta de Stripe está activa. Escríbenos a soporte si necesitas cambiarlos.',
@@ -606,7 +619,7 @@ export function RestaurantSettings({
       }
       // What was just sent (values captured when Guardar was pressed): edits made
       // while the request was in flight stay "unsaved".
-      setSavedSnapshot({ form: JSON.stringify(form), hours: JSON.stringify(hours), logo: logoUrl, cover: coverUrl });
+      setSavedSnapshot({ form: JSON.stringify(form), hours: JSON.stringify(hours), special: JSON.stringify(specialRows), logo: logoUrl, cover: coverUrl });
       setSaved(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t.settings_errorSaving);
@@ -1793,6 +1806,13 @@ export function RestaurantSettings({
             </div>
           ))}
         </div>
+        <SpecialHoursEditor
+          rows={specialRows}
+          onChange={(r) => { setSpecialRows(r); setSaved(false); }}
+          timezone={form.timezone}
+          country={form.country_code}
+          locale={locale}
+        />
       </div>
 
       {/* Notifications */}

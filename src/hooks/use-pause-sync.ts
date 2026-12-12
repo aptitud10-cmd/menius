@@ -3,6 +3,8 @@
 import { useEffect, useRef } from 'react';
 import type { BusyState } from '@/lib/busy-mode';
 
+export type PauseReason = 'missed_order' | null;
+
 /**
  * Trae la pausa de pedidos del servidor cada 30 s y al volver la tablet a primer
  * plano, para que una pausa puesta en otra pantalla se vea en esta (antes cada
@@ -17,7 +19,8 @@ import type { BusyState } from '@/lib/busy-mode';
  * En un navegador no se usa: una pestaña de fondo sigue sonando.
  */
 export function usePauseSync(
-  setPausedUntil: (ms: number | null) => void,
+  /** reason: 'missed_order' = la pausó el sistema por un pedido sin aceptar. */
+  setPausedUntil: (ms: number | null, reason?: PauseReason) => void,
   setBusy?: (b: BusyState) => void,
   opts?: { heartbeat?: boolean; heartbeatOnlyVisible?: boolean },
 ) {
@@ -41,9 +44,9 @@ export function usePauseSync(
       try {
         const r = await fetch(target, { cache: 'no-store' });
         if (!r.ok) return;
-        const d = (await r.json()) as { pausedUntil?: string | null; busyExtra?: number; busyUntil?: string | null };
+        const d = (await r.json()) as { pausedUntil?: string | null; pausedReason?: PauseReason; busyExtra?: number; busyUntil?: string | null };
         if (!alive || Date.now() - lastLocal.current < 10_000) return;
-        setRef.current(d.pausedUntil ? new Date(d.pausedUntil).getTime() : null);
+        setRef.current(d.pausedUntil ? new Date(d.pausedUntil).getTime() : null, d.pausedUntil ? d.pausedReason ?? null : null);
         busyRef.current?.(d.busyExtra && d.busyUntil ? { extra: d.busyExtra, until: new Date(d.busyUntil).getTime() } : { extra: 0, until: null });
       } catch {
         // Sin red: se queda lo que hay; el siguiente intento lo corrige.
