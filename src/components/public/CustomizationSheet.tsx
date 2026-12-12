@@ -800,14 +800,14 @@ export function CustomizationSheet({
   }, [product.id, isDesktop]);
 
   // Celular y tablet: tocar "Deluxe" con la foto ya fuera de pantalla cambiaba una foto
-  // que nadie veía. Sube la hoja hasta la foto nueva (Pedro, 2026-12-11). Solo al
-  // aparecer una foto de opción, no al abrir (editar un Deluxe ya la trae puesta) ni
-  // al volver a Regular. En desktop la foto está fija en la columna de la izquierda.
+  // que nadie veía. Sube la hoja hasta la foto nueva (Pedro, 2026-12-11), y también al
+  // volver a Regular, que devuelve la foto del plato (Pedro, 2026-12-12). No al abrir:
+  // editar un Deluxe ya la trae puesta. En desktop la foto está fija a la izquierda.
   const prevHeroOptionSrc = useRef(heroOptionSrc);
   useEffect(() => {
     const prev = prevHeroOptionSrc.current;
     prevHeroOptionSrc.current = heroOptionSrc;
-    if (isDesktop || !heroOptionSrc || heroOptionSrc === prev) return;
+    if (isDesktop || heroOptionSrc === prev) return;
     const container = bodyScrollRef.current;
     if (!container || container.scrollTop <= 0) return;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

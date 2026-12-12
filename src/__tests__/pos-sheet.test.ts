@@ -203,7 +203,7 @@ describe('isFoldable / shortGroupLabel', () => {
     expect(shortGroupLabel('How do you want your steak?', 'es')).toBe('Punto');
     expect(shortGroupLabel('How do you want your eggs?', 'en')).toBe('Eggs');
     expect(shortGroupLabel('Fried or broiled shrimp?', 'en')).toBe('Shrimp');
-    expect(shortGroupLabel('Regular or Deluxe?', 'en')).toBe('Style');
+    expect(shortGroupLabel('Regular or Deluxe?', 'en')).toBe('Regular or Deluxe');
     expect(shortGroupLabel('Comes with waffle fries. Want to swap?', 'en')).toBe('Potatoes');
     expect(shortGroupLabel('Which sauce for your linguine?', 'es')).toBe('Salsa');
     // La regex no salta de una oración a otra.
@@ -266,7 +266,8 @@ describe('planPosSheet: lo gratis después de Add-ons (2026-12-08)', () => {
     const onions = group('Comes with fried onions. Want to change?', [['Raw Onion', 0], ['No Onion', 0]]);
     const all = [remove, eggs, how, meat, syrup, sugar, onions];
     const plan = planPosSheet(all, all);
-    expect(plan.basics.map((g) => g.name)).toEqual(['Remove anything?', 'Comes with fried onions. Want to change?']);
+    // Ingredients va al final de lo básico, antes de Add-ons (2026-12-12).
+    expect(plan.basics.map((g) => g.name)).toEqual(['Comes with fried onions. Want to change?', 'Remove anything?']);
     expect(plan.addons.map((a) => a.group.name)).toEqual(['Add eggs', 'Add meat']);
     expect(plan.tail.map((g) => g.name)).toEqual(['Syrup', 'Powdered sugar']);
   });

@@ -214,6 +214,9 @@ export function planPosSheet(visible: ModifierGroup[], all: ModifierGroup[]): Po
     .map((a, i) => [a, i] as const)
     .sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j)
     .map(([a]) => a);
+  // "Ingredients · As it comes" va al final de lo básico, justo antes de Add-ons: arriba
+  // de todo tapaba lo que hay que elegir (Pedro, 2026-12-12). Sin cambiar el orden entre ellos.
+  plan.basics = [...plan.basics.filter((g) => !isRemovalGroup(g)), ...plan.basics.filter(isRemovalGroup)];
   return plan;
 }
 
