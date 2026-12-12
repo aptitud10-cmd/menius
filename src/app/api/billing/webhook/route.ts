@@ -592,7 +592,26 @@ export async function POST(request: NextRequest) {
                 { count: "exact" },
               )
               .eq("stripe_customer_id", customerId)
-              .eq("stripe_subscription_id", subId);
+              .eq("stripe_subscription_id", subId)
+              // A canceled Stripe subscription never comes back (a new one gets a
+              // new id), so a late or retried invoice.paid must not revive it.
+              .neq("status", "canceled");
+
+            if (!dbError && matched === 0) {
+              const { data: canceledRow } = await supabase
+                .from("subscriptions")
+                .select("restaurant_id")
+                .eq("stripe_subscription_id", subId)
+                .eq("status", "canceled")
+                .maybeSingle();
+              if (canceledRow) {
+                logger.info("invoice.paid for a canceled subscription — ignored", {
+                  invoiceId: invoice.id,
+                  stripeSubscriptionId: subId,
+                });
+                break;
+              }
+            }
 
             // The worst no-match of the four: this update needs BOTH ids to
             // line up, and when it silently matches nothing the restaurant has
