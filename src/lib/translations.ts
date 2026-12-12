@@ -167,6 +167,13 @@ export interface Translations {
   /** Línea que junta "Remove anything?" y "Hold the lettuce…": "Ingredients · As it comes". */
   posLeaveOut: string;
   posLeaveOutNothing: string;
+  /** Pie de la pregunta abierta: "Done · 2 removed" (contador en vivo de lo sacado). */
+  posDoneRemoved: (n: number) => string;
+  /** Pie de una fila de Add-ons abierta: "Done · 2 added". */
+  posDoneAdded: (n: number) => string;
+  /** Tarjeta plegada en Regular: venta directa en vez de "Change". */
+  posMakeDeluxe: string;
+  posMakeDeluxeLabel: (price: string) => string;
   /** "Grits: 5:30–11 AM only" — tapped an option outside its hours. */
   optionHoursOnly: (name: string, hours: string) => string;
   /** Option linked to a dish that sold out today ("Lentil" in "Which soup?"). */
@@ -728,6 +735,10 @@ const es: Translations = {
   posChangeLabel: (question, answer) => `${question}: ${answer}. Cambiar`,
   posLeaveOut: 'Ingredientes',
   posLeaveOutNothing: 'Como viene',
+  posDoneRemoved: (n) => `Listo · ${n} ${n === 1 ? 'quitado' : 'quitados'}`,
+  posDoneAdded: (n) => `Listo · ${n} ${n === 1 ? 'agregado' : 'agregados'}`,
+  posMakeDeluxe: 'Hazla Deluxe',
+  posMakeDeluxeLabel: (price) => `Hazla Deluxe, ${price}`,
   optionHoursOnly: (name, hours) => `${name}: solo ${hours}`,
   optionSoldOutToday: 'Se acabó por hoy',
   optionSoldOutNotice: (name) => `${name} se acabó por hoy`,
@@ -1257,6 +1268,10 @@ const en: Translations = {
   posChangeLabel: (question, answer) => `${question}: ${answer}. Change`,
   posLeaveOut: 'Ingredients',
   posLeaveOutNothing: 'As it comes',
+  posDoneRemoved: (n) => `Done · ${n} removed`,
+  posDoneAdded: (n) => `Done · ${n} added`,
+  posMakeDeluxe: 'Make it Deluxe',
+  posMakeDeluxeLabel: (price) => `Make it Deluxe, ${price}`,
   optionHoursOnly: (name, hours) => `${name}: ${hours} only`,
   optionSoldOutToday: 'Sold out today',
   optionSoldOutNotice: (name) => `${name} is sold out today`,

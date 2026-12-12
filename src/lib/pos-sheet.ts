@@ -238,7 +238,8 @@ const SHORT_LABELS: { re: RegExp; en: string; es: string }[] = [
   { re: /^comes with [^.]*\bonions?\b/i, en: 'Onions', es: 'Cebolla' },
   { re: /^how do you want (it cooked|your steak)\b/i, en: 'Cooked', es: 'Punto' },
   { re: /\bshrimp\?$/i, en: 'Shrimp', es: 'Camarones' },
-  { re: /^regular or deluxe\b/i, en: 'Style', es: 'Estilo' },
+  // "Style" no lo dice nadie en un diner (Pedro, 2026-12-11): las palabras de la carta.
+  { re: /^regular or deluxe\b/i, en: 'Regular or Deluxe', es: 'Regular o Deluxe' },
   { re: /^which sauce\b/i, en: 'Sauce', es: 'Salsa' },
   { re: /\b(fries|potato(es)?|hash ?browns?)\b/i, en: 'Potatoes', es: 'Papas' },
   { re: /\btoast\b/i, en: 'Toast', es: 'Tostada' },
