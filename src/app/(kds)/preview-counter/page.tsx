@@ -122,6 +122,8 @@ const ORDERS: Order[] = [
   order({
     id: 'o11', customer_order_count: 4, order_number: 'ORD-261110-013', status: 'preparing', customer_name: 'Angela Morales',
     order_type: 'delivery', delivery_address: '24-11 90th St', total: 71.3, created_at: ago(16), estimated_ready_minutes: 25,
+    // "No hay" (tanda 3 Uber): un plato ya quitado, se ve tachado en el detalle.
+    unavailable_items: [{ name: 'Western Omelette', variant: null, qty: 1, amount: 15.95, refund: 'none', at: ago(4) }],
     items: [
       item('p19', 1, '½ Romanian Steak & 2 Eggs', 21.95, { lines: [['Medium rare'], ['Eggs: Over Easy']] }),
       item('p20', 1, '2 Eggs Any Style with Meat', 12.95, { lines: [['Sunny side up'], ['Bacon']] }),

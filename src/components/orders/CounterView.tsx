@@ -18,7 +18,7 @@ import { COUNTER_APP_MIN_VERSION_CODE } from '@/lib/counter-app';
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
 import { PrinterConfig } from '@/lib/printing/PrinterConfig';
 import type { PrinterConfigData } from '@/lib/printing/PrinterConfig';
-import type { Order } from '@/types';
+import type { Order, OrderItem } from '@/types';
 import { cn } from '@/lib/utils';
 import { escapeHtml } from '@/lib/sanitize';
 import { isSale } from '@/lib/sales';
@@ -39,6 +39,7 @@ import { getScreenTheme, resolveThemeTokens, themeCssVars } from '@/lib/counter-
 import { CounterBoard, orderTime, type PrimaryKind } from './counter/CounterBoard';
 import { NewOrdersAlert } from './counter/NewOrdersAlert';
 import { OrderSheet } from './counter/OrderSheet';
+import { UnavailableDialog } from './counter/UnavailableDialog';
 import { OwnerPanelButton } from './counter/OwnerPanelButton';
 import { DriverInbox } from './counter/DriverInbox';
 import { HelpSheet } from './counter/HelpSheet';
@@ -572,6 +573,8 @@ export function CounterView({
 
   // Edit order items
   const [editItemsModal, setEditItemsModal] = useState<{ orderId: string } | null>(null);
+  // "No hay" un plato (tanda 3 Uber): qué plato de qué pedido.
+  const [unavail, setUnavail] = useState<{ orderId: string; item: OrderItem; name: string } | null>(null);
   const [editSearch, setEditSearch] = useState('');
   const [editProducts, setEditProducts] = useState<{ id: string; name: string; price: number; image_url?: string; in_stock: boolean }[]>([]);
   const [editLoading, setEditLoading] = useState(false);
@@ -2068,6 +2071,7 @@ export function CounterView({
               : undefined,
           }}
           historySlot={<StatusHistory orderId={sheetOrder.id} t={t} preview={previewModal === 'history' ? PREVIEW_HISTORY : undefined} />}
+          onUnavailable={(item, name) => setUnavail({ orderId: sheetOrder.id, item, name })}
           map={{ ...boardMap, onFullMap: () => { setSheetId(null); setView('map'); } }}
         />
       )}
@@ -2487,6 +2491,42 @@ export function CounterView({
           </div>
         </CounterModal>
       )}
+
+      {/* ══ "NO HAY" UN PLATO ══ */}
+      {unavail && (() => {
+        const o = orders.find((x) => x.id === unavail.orderId);
+        if (!o) return null;
+        return (
+          <UnavailableDialog
+            key={`${unavail.orderId}:${unavail.item.id}`}
+            T={T}
+            order={o}
+            item={unavail.item}
+            name={unavail.name}
+            currency={currency}
+            onClose={() => setUnavail(null)}
+            onCancelOrder={() => {
+              setUnavail(null);
+              setCancelModal({ orderId: o.id, type: o.status === 'pending' ? 'reject' : 'cancel' });
+              setCancelReason(t.reasons[0] ?? '');
+            }}
+            onDone={(r, soldOut) => {
+              setUnavail(null);
+              const items = (o.items ?? []).flatMap((it) => it.id !== r.itemId ? [it]
+                : r.newQty > 0 ? [{ ...it, qty: r.newQty, line_total: r.newLineTotal }] : []);
+              const prev = Array.isArray((o as { unavailable_items?: unknown }).unavailable_items)
+                ? (o as { unavailable_items: unknown[] }).unavailable_items : [];
+              updateOrderLocally(o.id, {
+                items, total: r.newTotal, tax_amount: r.newTax, discount_amount: r.newDiscount,
+                unavailable_items: [...prev, r.entry], refunded_amount: r.refundedAmount,
+              } as Partial<Order>);
+              if (!r.totalsSaved) showError(T.unavNotSaved);
+              else if (soldOut === 'failed') showError(T.unavOutFailed);
+              else showSuccess(soldOut === 'ok' ? T.unavDoneOut(unavail.name) : T.unavDone(unavail.name));
+            }}
+          />
+        );
+      })()}
 
       {/* ══ EDIT ORDER ITEMS MODAL ══ */}
       {editItemsModal && (

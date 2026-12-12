@@ -52,6 +52,8 @@ export type EvidenceInput = {
     created_at: string;
     order_type: string | null;
     total: number | string;
+    /** Devuelto en reembolsos parciales ("No hay"). Migración 20261213. */
+    refunded_amount?: number | string | null;
     customer_name: string | null;
     customer_email: string | null;
     customer_phone: string | null;
@@ -98,7 +100,11 @@ export function buildDisputeEvidence(input: EvidenceInput): Stripe.DisputeUpdate
   const product_description = [
     `Online ${kind} food order #${order.order_number} placed by the cardholder at ${restaurant.name}${restaurant.address ? `, ${restaurant.address}` : ''}.`,
     itemLines.length ? `Items: ${itemLines.join('; ')}.` : '',
-    `Total charged: ${money(order.total)}.`,
+    // "No hay" (Counter): orders.total ya bajó y esos platos no están en la
+    // lista; lo cobrado de verdad es total + lo devuelto.
+    Number(order.refunded_amount ?? 0) > 0
+      ? `Total charged: ${money(Number(order.total) + Number(order.refunded_amount))}; ${money(order.refunded_amount ?? 0)} was refunded for items that were sold out, so the final amount is ${money(order.total)}.`
+      : `Total charged: ${money(order.total)}.`,
   ].filter(Boolean).join(' ');
 
   const events: { iso: string; text: string }[] = [{ iso: order.created_at, text: 'Order placed online and paid by card.' }];
@@ -141,7 +147,7 @@ export async function stageDisputeEvidence(stripe: StripeClient, disputeId: stri
     const db = createAdminClient();
     const { data: order } = await db
       .from('orders')
-      .select('order_number, created_at, order_type, total, customer_name, customer_email, customer_phone, delivery_address, customer_arrived_at, driver_picked_up_at, driver_delivered_at, delivery_photo_url, restaurants(name, slug, address, timezone)')
+      .select('order_number, created_at, order_type, total, refunded_amount, customer_name, customer_email, customer_phone, delivery_address, customer_arrived_at, driver_picked_up_at, driver_delivered_at, delivery_photo_url, restaurants(name, slug, address, timezone)')
       .eq('id', orderId)
       .maybeSingle();
     if (!order) return false;

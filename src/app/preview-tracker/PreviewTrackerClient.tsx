@@ -72,6 +72,9 @@ function mock(state: string, type: string, order?: string) {
     scheduled: { status: 'pending', scheduled_for: new Date(Date.now() + 3 * 3600_000).toISOString(), prepared_at: null },
     unpaid: { status: 'pending', payment_method: 'online', payment_status: 'pending', prepared_at: null, estimated_ready_minutes: null },
     refunded: { status: 'cancelled', payment_method: 'online', payment_status: 'refunded' },
+    // "No hay" (Counter, tanda 3 Uber): un plato quitado, efectivo y tarjeta.
+    unavailable: { unavailable_items: [{ name: 'Western Omelette', variant: null, qty: 1, amount: 15.95, refund: 'none', at: ago(2) }] },
+    unavailable_card: { payment_method: 'online', payment_status: 'paid', unavailable_items: [{ name: 'Western Omelette', variant: null, qty: 1, amount: 15.95, refund: 'card', at: ago(2) }] },
     salio: { status: 'out_for_delivery', updated_at: ago(3) },
     // El repartidor abrió Maps: su GPS no llega hace 6 min y ya pasó la hora estimada.
     stale: { status: 'out_for_delivery', driver_name: 'Carlos', driver_assigned_at: ago(31), driver_picked_up_at: ago(30), driver_lat: 40.7530, driver_lng: -73.8650, driver_updated_at: ago(6) },

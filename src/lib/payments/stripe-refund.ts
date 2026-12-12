@@ -5,7 +5,9 @@ export { isStripePaymentIntent } from './stripe-ids';
 export type StripeRefundReason = 'duplicate' | 'fraudulent' | 'requested_by_customer';
 
 /**
- * Reembolso TOTAL de un pedido cobrado con direct charge.
+ * Reembolso de un pedido cobrado con direct charge: TOTAL (o lo que queda sin
+ * devolver) si no se pasa `amount`; parcial con `amount` en centavos ("No hay"
+ * un plato: api/tenant/orders/[id]/items/unavailable).
  *
  * El cobro vive en la cuenta Stripe del restaurante (`stripeAccount`, la que
  * quedó guardada en orders.stripe_account_id), así que el reembolso se emite
@@ -15,12 +17,13 @@ export type StripeRefundReason = 'duplicate' | 'fraudulent' | 'requested_by_cust
 export function refundStripePayment(
   paymentIntentId: string,
   stripeAccount: string,
-  opts: { reason: StripeRefundReason; idempotencyKey?: string; metadata?: Record<string, string> },
+  opts: { reason: StripeRefundReason; idempotencyKey?: string; metadata?: Record<string, string>; amount?: number },
 ) {
   return getStripe().refunds.create(
     {
       payment_intent: paymentIntentId,
       reason: opts.reason,
+      ...(opts.amount != null ? { amount: opts.amount } : {}),
       ...(opts.metadata ? { metadata: opts.metadata } : {}),
     },
     {
@@ -52,9 +55,10 @@ export function isAlreadyRefundedError(err: unknown): boolean {
  * Clave de idempotencia para un reembolso que se puede reintentar: cambia cada
  * hora (UTC). Stripe guarda 24 h la respuesta de una clave, errores incluidos:
  * con una clave fija o por día, un rechazo por saldo se "repetía" desde la
- * caché sin volver a intentarse hasta el día siguiente. Todos nuestros
- * reembolsos son totales, así que no se pueden duplicar: el segundo da
- * charge_already_refunded (Stripe cuenta también los pendientes).
+ * caché sin volver a intentarse hasta el día siguiente. Los reembolsos que
+ * usan esta clave son totales (sin amount: Stripe devuelve lo que queda, aun
+ * después de uno parcial por "No hay"), así que no se pueden duplicar: el
+ * segundo da charge_already_refunded (Stripe cuenta también los pendientes).
  */
 export function refundRetryKey(prefix: string, paymentIntentId: string, now = new Date()): string {
   return `${prefix}:${paymentIntentId}:${now.toISOString().slice(0, 13)}`;

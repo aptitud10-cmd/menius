@@ -333,6 +333,10 @@ export interface Order {
   customer_order_count?: number | null;
   /** Cancelado por culpa del cliente (customer-incidents). */
   incident?: 'not_received' | 'not_paid' | null;
+  /** "No hay": platos quitados (lib/orders/item-unavailable parseUnavailable). Migración 20261213. */
+  unavailable_items?: unknown;
+  /** Lo que ya volvió a la tarjeta en reembolsos parciales ("No hay"). */
+  refunded_amount?: number | null;
   // joined
   items?: OrderItem[];
   table?: Table;

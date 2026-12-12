@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
-import { CheckCircle2, Check, Clock, Bell, XCircle, ArrowLeft, Star, Utensils, ShoppingBag, Truck, CreditCard, Banknote, Phone, MapPin, ChevronRight, RotateCw } from 'lucide-react';
+import { CheckCircle2, Check, Clock, Bell, XCircle, ArrowLeft, Star, Utensils, ShoppingBag, Truck, CreditCard, Banknote, Phone, MapPin, ChevronRight, RotateCw, Ban } from 'lucide-react';
+import { parseUnavailable } from '@/lib/orders/item-unavailable';
 import { useCartStore } from '@/store/cartStore';
 import { readPendingPayment, clearPendingPayment } from '@/lib/pending-payment';
 import Link from 'next/link';
@@ -1346,6 +1347,32 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
           </span>
           {refunded && <span className="block text-[13px]" style={{ color: K.sub }}>{en ? 'You will see it in 5 to 10 days, depending on your bank' : 'Lo ves en 5 a 10 días, según tu banco'}</span>}
           {paidBefore && !refunded && restaurantPhone && <span className="block text-[13px]" style={{ color: K.sub }}>{en ? `If you don't see it in 2 days, call ${R}` : `Si en 2 días no lo ves, llama a ${R}`}</span>}
+        </span>
+        <span />
+      </div>,
+    );
+  }
+  // "No había": el restaurante quitó un plato que se acabó (Counter → "No hay").
+  // Fuera del desplegable: el cliente lo tiene que ver sin buscarlo.
+  const removedItems = isCancelled ? [] : parseUnavailable(o.unavailable_items);
+  if (removedItems.length > 0) {
+    const removedTotal = removedItems.reduce((s, r) => s + r.amount, 0);
+    const kind = removedItems[removedItems.length - 1].refund;
+    detailRows.push(
+      <div key="unavailable" className={rowCls}>
+        {rowIcon(<Ban className="w-[17px] h-[17px]" />)}
+        <span className="min-w-0">
+          <span className="block text-[12.5px]" style={{ color: K.faint }}>{en ? 'Sold out · removed from your order' : 'Se acabó · lo quitamos de tu pedido'}</span>
+          {removedItems.map((r, k) => (
+            <span key={k} className="block text-[15.5px] font-medium">
+              <span className="tabular-nums mr-1" style={{ color: K.faint }}>{r.qty}×</span>{r.name}{r.variant && <span style={{ color: K.faint }}> · {r.variant}</span>}
+            </span>
+          ))}
+          <span className="block text-[13px]" style={{ color: K.sub }}>
+            {kind === 'card' ? (en ? `${formatPrice(removedTotal, currency)} back to your card` : `${formatPrice(removedTotal, currency)} vuelven a tu tarjeta`)
+              : kind === 'manual' ? (en ? `The restaurant will refund ${formatPrice(removedTotal, currency)}` : `El restaurante te devolverá ${formatPrice(removedTotal, currency)}`)
+              : (en ? `You pay ${formatPrice(removedTotal, currency)} less · new total ${amount}` : `Pagas ${formatPrice(removedTotal, currency)} menos · total nuevo ${amount}`)}
+          </span>
         </span>
         <span />
       </div>,

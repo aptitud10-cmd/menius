@@ -598,6 +598,50 @@ export function buildCancelledEmail(ctx: CustomerEmailCtx, opts: { reason?: stri
   return { subject, preheader, html: layout(ctx, { preheader, title: subject, blocks }) };
 }
 
+// ── 4b. "No había" un plato (Counter → "No hay") ───────────────────────────
+/**
+ * El restaurante quitó un plato porque se acabó. refund: card = Stripe lo
+ * devolvió a la tarjeta; manual = lo devuelve el restaurante (Wompi / Mercado
+ * Pago); none = no estaba pagado: el total que paga es menor. ctx.total ya es
+ * el total nuevo.
+ */
+export function buildItemUnavailableEmail(ctx: CustomerEmailCtx, opts: { itemName: string; qty: number; amount: number; refund: 'card' | 'manual' | 'none' }): BuiltEmail {
+  const en = isEn(ctx.locale);
+  const n = shortOrderNumber(ctx.orderNumber);
+  const name = firstName(ctx.customerName);
+  const what = `${opts.qty > 1 ? `${opts.qty}× ` : ''}${opts.itemName}`;
+  const amount = money(ctx, opts.amount);
+  const total = money(ctx, ctx.total);
+  const subject = en
+    ? `${opts.itemName} is sold out — order #${n} updated`
+    : `Se acabó ${opts.itemName} — pedido #${n} actualizado`;
+  const moneyLine = opts.refund === 'card'
+    ? (en ? `<b>${esc(amount)}</b> back to your card` : `<b>${esc(amount)}</b> vuelven a tu tarjeta`)
+    : opts.refund === 'manual'
+      ? (en ? `The restaurant will refund your <b>${esc(amount)}</b>` : `El restaurante te devolverá <b>${esc(amount)}</b>`)
+      : (en ? `You pay <b>${esc(amount)}</b> less` : `Pagas <b>${esc(amount)}</b> menos`);
+  const preheader = opts.refund === 'card'
+    ? (en ? `${amount} back to your card · the rest of your order is on its way` : `${amount} vuelven a tu tarjeta · el resto de tu pedido sigue en marcha`)
+    : opts.refund === 'manual'
+      ? (en ? `The restaurant will refund ${amount}` : `El restaurante te devolverá ${amount}`)
+      : (en ? `New total ${total} · the rest of your order is on its way` : `Total nuevo ${total} · el resto de tu pedido sigue en marcha`);
+  const blocks = [
+    pill(en ? 'Order updated' : 'Pedido actualizado', trackerBrand(ctx.restaurant.brandColor)),
+    `${heading(name
+      ? (en ? `Sorry, ${esc(name)}. ${esc(ctx.restaurant.name)} ran out of ${esc(opts.itemName)}.` : `Lo sentimos, ${esc(name)}. Se acabó ${esc(opts.itemName)}.`)
+      : (en ? `Sorry. ${esc(ctx.restaurant.name)} ran out of ${esc(opts.itemName)}.` : `Lo sentimos. Se acabó ${esc(opts.itemName)}.`))}<div style="height:6px;line-height:6px;">&nbsp;</div>${para(en ? 'We took it off your order. Everything else is still being prepared.' : 'Lo quitamos de tu pedido. Todo lo demás se sigue preparando.')}`,
+    infoBlock([
+      { k: en ? 'Removed' : 'Se quitó', v: `<s>${esc(what)}</s>` },
+      { k: opts.refund === 'none' ? (en ? 'New total' : 'Total nuevo') : (en ? 'Refund' : 'Reembolso'), v: moneyLine },
+      ...(opts.refund === 'card' ? [{ v: en ? 'Usually arrives in 5–10 business days.' : 'Suele llegar en 5 a 10 días hábiles.' }] : []),
+      ...(opts.refund === 'none' ? [{ v: en ? `Your new total is <b>${esc(total)}</b>.` : `Tu total ahora es <b>${esc(total)}</b>.` }] : []),
+    ]),
+    button(ctx.trackingUrl, en ? 'Track your order' : 'Seguir tu pedido'),
+    ctx.restaurant.phone ? button(telHref(ctx.restaurant.phone), en ? `Call ${ctx.restaurant.name}` : `Llamar a ${ctx.restaurant.name}`, true) : '',
+  ];
+  return { subject, preheader, html: layout(ctx, { preheader, title: subject, blocks }) };
+}
+
 // ── 5. ¿Qué tal estuvo? (reseña, una por cliente cada 7 días) ─────────────
 export function buildReviewEmail(ctx: CustomerEmailCtx, opts: { reviewUrl: string; unsubscribeUrl?: string | null }): BuiltEmail {
   const en = isEn(ctx.locale);

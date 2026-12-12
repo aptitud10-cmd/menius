@@ -332,7 +332,16 @@ export async function POST(request: NextRequest) {
               ? { orderId: refund.metadata.order_id, stripeAccount: account }
               : { paymentIntentId: refundPi, stripeAccount: account },
           );
-          if (failedOrder) {
+          // Reembolso parcial de "No hay" (Counter): el pedido nunca pasó a
+          // 'refunded', así que el estado del pago no se toca (si después se
+          // canceló entero, reabrirlo a 'paid' sería mentira). Solo se descuenta
+          // de lo devuelto; el dueño recibe el mismo aviso de abajo.
+          const partialItemRefund = refund.metadata?.kind === 'item_unavailable';
+          if (failedOrder && partialItemRefund) {
+            const { data: cur } = await adminDb.from('orders').select('refunded_amount').eq('id', failedOrder.id).maybeSingle();
+            const back = Math.max(0, Math.round((Number((cur as { refunded_amount?: number | null } | null)?.refunded_amount ?? 0) - (refund.amount ?? 0) / 100) * 100) / 100);
+            await adminDb.from('orders').update({ refunded_amount: back, updated_at: new Date().toISOString() }).eq('id', failedOrder.id);
+          } else if (failedOrder) {
             await adminDb
               .from('orders')
               .update({ payment_status: 'paid', updated_at: new Date().toISOString() })

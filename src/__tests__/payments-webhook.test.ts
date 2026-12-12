@@ -454,6 +454,19 @@ describe('POST /api/payments/webhook (Stripe)', () => {
     expect(mockEq).toHaveBeenCalledWith('payment_status', 'refunded');
   });
 
+  it('refund.failed de un "No hay" (parcial): no reabre el pago, solo descuenta lo devuelto', async () => {
+    mockConstructEvent.mockReturnValue(refundFailed({ order_id: 'order-9', kind: 'item_unavailable', item_id: 'it-1' }));
+    const limit = vi.fn().mockResolvedValue({ data: [order9], error: null });
+    const maybeSingle = vi.fn().mockResolvedValue({ data: { refunded_amount: 40 }, error: null });
+    mockEq.mockImplementation(((col: string) => (col === 'id' ? { limit, eq: mockEq, select: mockSelect, maybeSingle } : defaultEq())) as never);
+    const { POST } = await import('@/app/api/payments/webhook/route');
+    const res = await POST(stripeReq() as never);
+    expect(res.status).toBe(200);
+    // 40 devueltos − 29 que fallaron = 11.
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ refunded_amount: 11 }));
+    expect(mockUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'paid' }));
+  });
+
   it('refund.failed sin metadata (reembolso viejo o hecho en Stripe): busca el pedido por el PaymentIntent', async () => {
     mockConstructEvent.mockReturnValue(refundFailed(null));
     const limit = vi.fn().mockResolvedValue({ data: [{ id: 'order-9' }], error: null });

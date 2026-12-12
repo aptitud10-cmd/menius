@@ -72,6 +72,7 @@ const GUIDES: Record<Lang, { q: string; a: string }[]> = {
   es: [
     { q: 'Aceptar un pedido', a: 'Cuando suena, toca el pedido, elige en cuántos minutos estará listo y toca Aceptar. Sigue sonando hasta que lo aceptes o lo rechaces.' },
     { q: 'Marcar un plato agotado (86)', a: 'Menú ☰ → Agotados → toca el plato. Queda tachado y los clientes no lo pueden pedir. Tócalo otra vez cuando vuelva.' },
+    { q: 'Se acabó un plato de un pedido', a: 'Abre el pedido → "No hay" al lado del plato. Elige cuántos faltan y confirma: se quita del pedido, baja el total (si pagó con tarjeta, se le devuelve esa parte) y el cliente recibe el aviso. Si era lo único, cancela el pedido.' },
     { q: 'Pausar pedidos o ir más lento', a: 'Toca el estado de arriba (Abierto). "Ocupado" suma 10 o 20 minutos a cada pedido; "Pausar" deja de recibir pedidos por 30 min, 1 h, 2 h o hasta mañana.' },
     { q: 'Volver a imprimir un ticket', a: 'Abre el pedido y toca Imprimir. Para probar la impresora: Menú ☰ → Impresora.' },
     { q: 'No suena', a: 'Si arriba aparece un aviso de sonido, tócalo. Revisa el volumen de la tablet y el de Menú ☰ → Sonido y colores.' },
@@ -81,6 +82,7 @@ const GUIDES: Record<Lang, { q: string; a: string }[]> = {
   en: [
     { q: 'Accept an order', a: 'When it rings, tap the order, choose how many minutes until it is ready and tap Accept. It keeps ringing until you accept or reject it.' },
     { q: 'Mark a dish sold out (86)', a: 'Menu ☰ → Out of stock → tap the dish. It is crossed out and customers can’t order it. Tap it again when it’s back.' },
+    { q: 'A dish in an order ran out', a: 'Open the order → "Sold out" next to the dish. Pick how many are missing and confirm: it comes off the order, the total goes down (paid by card: that part is refunded) and the customer gets a notice. If it was the only item, cancel the order.' },
     { q: 'Pause orders or slow down', a: 'Tap the status at the top (Open). "Busy" adds 10 or 20 minutes to every order; "Pause" stops new orders for 30 min, 1 h, 2 h or until tomorrow.' },
     { q: 'Reprint a ticket', a: 'Open the order and tap Print. To test the printer: Menu ☰ → Printer.' },
     { q: 'It doesn’t ring', a: 'If a sound notice shows at the top, tap it. Check the tablet volume and Menu ☰ → Sound & colors.' },
