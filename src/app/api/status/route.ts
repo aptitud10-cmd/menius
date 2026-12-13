@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
 
 type ServiceStatus = 'operational' | 'degraded' | 'outage';
 
@@ -28,7 +29,43 @@ function toStatus(latency: number): ServiceStatus {
   return 'operational';
 }
 
-export async function GET() {
+interface StatusPayload {
+  services: ServiceResult[];
+  checkedAt: string;
+}
+
+// Endpoint público: cada chequeo llama a Stripe, Resend y Gemini con nuestras
+// llaves. Sin esto, martillar /api/status gastaba el rate limit de esas cuentas
+// (Resend es bajo → dejaban de salir correos de pedidos). Un resultado sirve a
+// todos durante STATUS_TTL_MS, y las llamadas en vuelo se comparten.
+const STATUS_TTL_MS = 60_000;
+let cached: { payload: StatusPayload; at: number } | null = null;
+let inFlight: Promise<StatusPayload> | null = null;
+
+export async function GET(request: Request) {
+  const { allowed } = await checkRateLimitAsync(`status:${getClientIP(request)}`, { limit: 20, windowSec: 60 });
+  if (!allowed) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+  }
+
+  if (!cached || Date.now() - cached.at > STATUS_TTL_MS) {
+    if (!inFlight) {
+      inFlight = computeStatus()
+        .then((payload) => {
+          cached = { payload, at: Date.now() };
+          return payload;
+        })
+        .finally(() => {
+          inFlight = null;
+        });
+    }
+    await inFlight;
+  }
+
+  return NextResponse.json(cached!.payload);
+}
+
+async function computeStatus(): Promise<StatusPayload> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
   const stripeKey = process.env.STRIPE_SECRET_KEY ?? '';
@@ -164,27 +201,6 @@ export async function GET() {
 
   const api: { status: ServiceStatus; latency: number } = { status: 'operational', latency: 1 };
 
-  // Observability itself. These two are how we find out anything else broke, so
-  // an unconfigured DSN or Telegram token is an outage of its own — it just
-  // happens to be a silent one. Both report as no-ops when unset
-  // (sentry.*.config.ts skip init(), sendTelegramAlert() returns false), which
-  // is exactly why they need to be surfaced here rather than assumed.
-  const monitoring: { status: ServiceStatus; latency: number } = {
-    status: (process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN)
-      ? 'operational'
-      : 'outage',
-    latency: 0,
-  };
-
-  const alerts: { status: ServiceStatus; latency: number } = {
-    status: (process.env.TELEGRAM_BOT_TOKEN ?? '').trim() && (process.env.TELEGRAM_CHAT_ID ?? '').trim()
-      ? 'operational'
-      // Degraded, not outage: Sentry still records the error, we just don't get
-      // a phone push about it.
-      : 'degraded',
-    latency: 0,
-  };
-
   const services: ServiceResult[] = [
     { id: 'api',      name: 'API & Dashboard',           nameEn: 'API & Dashboard',        ...api },
     { id: 'database', name: 'Base de datos',              nameEn: 'Database',               ...database },
@@ -196,16 +212,8 @@ export async function GET() {
     { id: 'ai',       name: 'Fotos con IA',                nameEn: 'AI photos', ...ai },
   ];
 
-  // Kept out of `services` on purpose: /status is a public page, and its green
-  // banner is a promise to the restaurant about THEIR service. Our own blind
-  // spots don't belong there — they'd paint the banner red over something no
-  // customer can see or act on. Separate key, same request.
-  return NextResponse.json({
-    services,
-    observability: [
-      { id: 'monitoring', name: 'Monitoreo de errores', nameEn: 'Error Monitoring', ...monitoring },
-      { id: 'alerts', name: 'Alertas al operador', nameEn: 'Operator Alerts', ...alerts },
-    ],
-    checkedAt: new Date().toISOString(),
-  });
+  // Sentry/Telegram sin configurar NO se publica acá: decirle a cualquiera que
+  // las alertas al operador están caídas es información para un atacante.
+  // Eso lo vigila el cron health-alerts ('observability_blind') por privado.
+  return { services, checkedAt: new Date().toISOString() };
 }

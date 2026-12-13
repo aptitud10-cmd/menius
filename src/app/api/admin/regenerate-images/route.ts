@@ -5,6 +5,7 @@ import { GEMINI_IMAGE_PRO } from '@/lib/ai/gemini-models';
 import { NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenant } from '@/lib/auth/get-tenant';
+import { verifyAdmin } from '@/lib/auth/verify-admin';
 import { createLogger } from '@/lib/logger';
 import { uploadOptimizedProductImage } from '@/lib/product-image-upload';
 import { checkRateLimitAsync } from '@/lib/rate-limit';
@@ -42,6 +43,16 @@ export async function POST(request: NextRequest) {
   // Only allow regenerating images for the caller's own restaurant
   if (restaurantId !== tenant.restaurantId) {
     return new Response('Sin acceso a este restaurante', { status: 403 });
+  }
+
+  // Regenerar TODO el catálogo con IA cuesta plata por producto. El botón solo
+  // aparece para NEXT_PUBLIC_ADMIN_REGEN_RESTAURANT_ID, pero esconderlo no
+  // protege nada: cualquier dueño (o un trial recién creado con cientos de
+  // productos) podía llamar a esta API directo. El mismo filtro, en el servidor.
+  const regenRestaurantId = (process.env.NEXT_PUBLIC_ADMIN_REGEN_RESTAURANT_ID ?? '').trim();
+  const isRegenRestaurant = regenRestaurantId !== '' && tenant.restaurantId === regenRestaurantId;
+  if (!isRegenRestaurant && !(await verifyAdmin())) {
+    return new Response('Función reservada al equipo de MENIUS', { status: 403 });
   }
 
   // Rate limit: max 3 bulk regenerations per restaurant per day

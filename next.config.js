@@ -62,6 +62,9 @@ const nextConfig = {
               // maps.google.com / www.google.com: mapa de reserva del seguimiento (si Mapbox falla)
               "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://game.crisp.chat https://challenges.cloudflare.com https://maps.google.com https://www.google.com",
               "object-src 'none'",
+              // Solo menius.app puede meter estas páginas en un iframe (el mockup del
+              // hero). Equivale al X-Frame-Options de abajo, en la forma moderna.
+              "frame-ancestors 'self'",
               "base-uri 'self'",
               "form-action 'self'",
               "upgrade-insecure-requests",
@@ -70,8 +73,10 @@ const nextConfig = {
         ],
       },
       {
-        // Non-demo routes: deny framing entirely
-        source: '/((?!the-grill-house|la-casa-del-sabor|adri).*)',
+        // Non-demo routes: deny framing entirely.
+        // El lookahead va anclado a un segmento completo: sin `(?:/|$)`, cualquier
+        // slug que EMPEZARA con "adri" (adriana-pizza…) quedaba sin X-Frame-Options.
+        source: '/((?!(?:the-grill-house|la-casa-del-sabor|adri)(?:/|$)).*)',
         headers: [
           { key: 'X-Frame-Options', value: 'DENY' },
         ],

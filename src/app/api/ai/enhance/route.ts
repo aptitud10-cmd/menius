@@ -5,27 +5,13 @@ import { GEMINI_IMAGE_PRO } from '@/lib/ai/gemini-models';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createLogger } from '@/lib/logger';
-import { checkRateLimitAsync } from '@/lib/rate-limit';
+import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
+import { reserveDemoUse } from '@/lib/ai/demo-quota';
 
 const logger = createLogger('ai-enhance');
 
 const DEMO_LIMIT = 3; // free demo uses per IP per hour
 const AUTH_USER_LIMIT = 30; // authenticated users: max 30 enhancements per hour
-
-async function ipDemoAllowed(ip: string): Promise<boolean> {
-  try {
-    const admin = createAdminClient();
-    const windowStart = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const { count } = await admin
-      .from('ai_enhance_logs')
-      .select('id', { count: 'exact', head: true })
-      .eq('ip', ip)
-      .gte('created_at', windowStart);
-    return (count ?? 0) < DEMO_LIMIT;
-  } catch {
-    return true; // fail open for demo
-  }
-}
 
 async function logEnhance(ip: string, restaurantId: string | null) {
   try {
@@ -180,7 +166,7 @@ OUTPUT: A photorealistic, award-winning food photograph. NOT CGI, NOT illustrati
 
 export async function POST(request: NextRequest) {
   try {
-    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
+    const ip = getClientIP(request);
 
     // Auth check — optional (demo works without login, but logs by IP)
     let restaurantId: string | null = null;
@@ -202,11 +188,15 @@ export async function POST(request: NextRequest) {
         );
       }
     } else {
-      // Rate limit demo users by IP
-      const allowed = await ipDemoAllowed(ip);
-      if (!allowed) {
+      // Demo sin cuenta: cupo por IP + tope diario global, reservados antes de gastar.
+      const quota = await reserveDemoUse('enhance', ip, DEMO_LIMIT);
+      if (quota !== 'ok') {
         return NextResponse.json(
-          { error: 'Demo limit reached (3 per hour). Sign up to Menius for unlimited enhancements.' },
+          {
+            error: quota === 'ip_limit'
+              ? 'Demo limit reached (3 per hour). Sign up to Menius for unlimited enhancements.'
+              : 'The demo is busy right now. Sign up to Menius to enhance your photos.',
+          },
           { status: 429 }
         );
       }

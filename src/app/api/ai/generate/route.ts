@@ -5,29 +5,14 @@ import { GEMINI_IMAGE_PRO } from '@/lib/ai/gemini-models';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createLogger } from '@/lib/logger';
-import { checkRateLimitAsync } from '@/lib/rate-limit';
+import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
+import { reserveDemoUse } from '@/lib/ai/demo-quota';
 import { buildFoodPrompt } from '@/lib/ai/food-prompt';
 
 const logger = createLogger('ai-generate-public');
 
 const DEMO_LIMIT = 2; // free demo uses per IP per hour
 const AUTH_USER_LIMIT = 20; // authenticated users: max 20 generations per hour
-
-async function ipDemoAllowed(ip: string): Promise<boolean> {
-  try {
-    const admin = createAdminClient();
-    const windowStart = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const { count } = await admin
-      .from('ai_enhance_logs')
-      .select('id', { count: 'exact', head: true })
-      .eq('ip', ip)
-      .eq('type', 'generate')
-      .gte('created_at', windowStart);
-    return (count ?? 0) < DEMO_LIMIT;
-  } catch {
-    return true;
-  }
-}
 
 async function generateWithFalAi(prompt: string): Promise<string | null> {
   const falKey = process.env.FAL_API_KEY;
@@ -58,7 +43,7 @@ async function generateWithFalAi(prompt: string): Promise<string | null> {
 
 export async function POST(request: NextRequest) {
   try {
-    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
+    const ip = getClientIP(request);
 
     let restaurantId: string | null = null;
     let userId: string | null = null;
@@ -79,10 +64,15 @@ export async function POST(request: NextRequest) {
         );
       }
     } else {
-      const allowed = await ipDemoAllowed(ip);
-      if (!allowed) {
+      // Demo sin cuenta: cupo por IP + tope diario global, reservados antes de gastar.
+      const quota = await reserveDemoUse('generate', ip, DEMO_LIMIT);
+      if (quota !== 'ok') {
         return NextResponse.json(
-          { error: 'Demo limit reached (2 per hour). Sign up to Menius for unlimited generations.' },
+          {
+            error: quota === 'ip_limit'
+              ? 'Demo limit reached (2 per hour). Sign up to Menius for unlimited generations.'
+              : 'The demo is busy right now. Sign up to Menius to generate your photos.',
+          },
           { status: 429 }
         );
       }
