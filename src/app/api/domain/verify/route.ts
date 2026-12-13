@@ -46,7 +46,11 @@ export async function POST() {
       .from('restaurants')
       .select('custom_domain, name, slug')
       .eq('id', restaurantId)
+      .eq('owner_user_id', user.id)
       .maybeSingle();
+    if (!restaurant) {
+      return NextResponse.json({ error: 'Sin restaurante' }, { status: 403 });
+    }
 
     const domain = restaurant?.custom_domain;
     if (!domain) {

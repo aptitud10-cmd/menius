@@ -44,6 +44,16 @@ export const getDashboardContext = cache(async (allowDevice: boolean = false, ow
   const restaurantId = device.restaurantId ?? profile?.default_restaurant_id;
   if (!restaurantId) redirect('/onboarding/create-restaurant');
 
+  // Segunda capa (igual que getTenant): default_restaurant_id solo no prueba que
+  // la tienda sea suya. Las tablets son sesiones del dueño, así que también pasan.
+  const { data: owned } = await supabase
+    .from('restaurants')
+    .select('id')
+    .eq('id', restaurantId)
+    .eq('owner_user_id', user.id)
+    .maybeSingle();
+  if (!owned) redirect('/onboarding/create-restaurant');
+
   return {
     supabase,
     userId: user.id,

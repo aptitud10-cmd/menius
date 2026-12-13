@@ -10,6 +10,16 @@ export const dynamic = 'force-dynamic';
 // desde nuestro dominio. Un email por dirección al día y 3 por IP por hora.
 const EMAIL_RE = /^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[a-z]{2,}$/i;
 
+// Tope global por día (todas las IPs): con IPs rotativas el límite por IP no
+// frena a un script, y cada envío sale desde nuestro dominio.
+const GLOBAL_DAILY_LIMIT = 50;
+
+// Los nombres llegan del navegador y van en el cuerpo del correo: sin puntos,
+// barras ni dos puntos no se puede colar un link ni un dominio.
+function cleanText(v: unknown, max: number): string {
+  return String(v ?? '').replace(/[^\p{L}\p{N} '&,()+-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
 interface DemoItem {
   name: string;
   qty: number;
@@ -28,7 +38,7 @@ function buildHtml(items: DemoItem[], total: number): string {
         <tr>
           <td style="padding: 10px 0; border-bottom: 1px solid #f0f0f0; font-size: 14px; color: #374151;">
             <span style="font-weight: 600; color: #111827;">${esc(String(Math.max(1, Math.min(99, Math.trunc(Number(item.qty) || 1)))))}&times;</span>
-            &nbsp;${esc(String(item.name ?? '').slice(0, 80))}${item.variant ? `<span style="color: #9ca3af;"> (${esc(String(item.variant).slice(0, 60))})</span>` : ''}
+            &nbsp;${esc(cleanText(item.name, 80))}${cleanText(item.variant, 60) ? `<span style="color: #9ca3af;"> (${esc(cleanText(item.variant, 60))})</span>` : ''}
           </td>
           <td style="padding: 10px 0; border-bottom: 1px solid #f0f0f0; font-size: 14px; color: #111827; font-weight: 600; text-align: right; white-space: nowrap;">
             ${fmtUsd(Number(item.lineTotal) || 0)}
@@ -143,6 +153,8 @@ export async function POST(request: Request) {
     if (!ipRl.allowed) return NextResponse.json({ ok: true, skipped: true });
     const mailRl = await checkRateLimitAsync(`demo-email:to:${email}`, { limit: 1, windowSec: 86400 });
     if (!mailRl.allowed) return NextResponse.json({ ok: true, skipped: true });
+    const globalRl = await checkRateLimitAsync('demo-email:global', { limit: GLOBAL_DAILY_LIMIT, windowSec: 86400 });
+    if (!globalRl.allowed) return NextResponse.json({ ok: true, skipped: true });
 
     const items: DemoItem[] = Array.isArray(body.items)
       ? (body.items as DemoItem[]).slice(0, 20)

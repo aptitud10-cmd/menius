@@ -364,11 +364,20 @@ async function getAuthenticatedRestaurant(
       restaurantSlug: "",
     };
 
+  // Segunda capa (igual que getTenant): la tienda tiene que ser del usuario.
   const { data: rest } = await supabase
     .from("restaurants")
     .select("slug")
     .eq("id", restaurantId)
+    .eq("owner_user_id", user.id)
     .maybeSingle();
+  if (!rest)
+    return {
+      error: "Sin restaurante" as const,
+      supabase,
+      restaurantId: "",
+      restaurantSlug: "",
+    };
 
   return {
     supabase,
