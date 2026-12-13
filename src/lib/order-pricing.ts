@@ -165,23 +165,34 @@ export interface TipOption {
  * con piso de $3 / $4 / $5, porque el repartidor hace el mismo viaje con un
  * pedido de $12 que con uno de $50. Bajo $20 son $3 / $4 / $5 fijos y sin % (un
  * "33%" debajo de $5 se lee como presión, igual que Square bajo $10).
+ *
+ * `percents`: los tres % que eligió el dueño (lib/tip-settings.ts). Sin ellos,
+ * los de fábrica: delivery 15/18/20, pickup y mesa 10/15/20. Los pisos y los
+ * montos fijos de pedidos chicos no cambian.
  */
-export function tipOptions(subtotal: number, orderType?: string | null): TipOption[] {
+export function tipOptions(
+  subtotal: number,
+  orderType?: string | null,
+  percents?: readonly [number, number, number] | null,
+): TipOption[] {
   const cents = Number.isFinite(subtotal) && subtotal > 0 ? Math.round(subtotal * 100) : 0;
+  const at = (pct: number) => (cents * pct) / 10000;
   if (orderType === 'delivery') {
+    const [p1, p2, p3] = percents ?? [15, 18, 20];
     if (cents < 2000) return [3, 4, 5].map((amount) => ({ amount, pct: 0 }));
-    const a = Math.max(3, Math.round((cents * 15) / 10000));
-    const b = Math.max(a + 1, Math.round((cents * 18) / 10000));
-    const c = Math.max(b + 1, Math.round(cents / 500));
+    const a = Math.max(3, Math.round(at(p1)));
+    const b = Math.max(a + 1, Math.round(at(p2)));
+    const c = Math.max(b + 1, Math.round(at(p3)));
     return [a, b, c].map((amount) => ({ amount, pct: Math.round((amount * 10000) / cents) }));
   }
+  const [p1, p2, p3] = percents ?? [10, 15, 20];
   let amounts: number[];
   if (cents < 1000) {
     amounts = [1, 2, 3];
   } else {
-    const a = Math.ceil(cents / 1000);
-    const b = Math.max(a + 1, Math.round((cents * 15) / 10000));
-    const c = Math.max(b + 1, Math.round(cents / 500));
+    const a = Math.ceil(at(p1));
+    const b = Math.max(a + 1, Math.round(at(p2)));
+    const c = Math.max(b + 1, Math.round(at(p3)));
     amounts = [a, b, c];
   }
   return amounts.map((amount) => ({

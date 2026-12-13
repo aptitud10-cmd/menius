@@ -13,6 +13,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getDeviceSession } from '@/lib/auth/device-session';
 import { OWNER_ONLY_FIELDS, ownerOnlyChanges, stripRestaurantSecrets } from '@/lib/restaurant-owner-fields';
 import { inTimeZone, localDateKey, sanitizeSpecialHours } from '@/lib/orders/business-hours';
+import { parseTipSettingsInput } from '@/lib/tip-settings';
 
 const logger = createLogger('tenant-restaurant');
 
@@ -117,6 +118,18 @@ export async function PATCH(request: NextRequest) {
       const base =
         prev && typeof prev === 'object' && !Array.isArray(prev) ? (prev as Record<string, unknown>) : {};
       serverUpdates.config_overrides = { ...base, hide_menius_branding: body.hide_menius_branding };
+    }
+
+    // Propinas (tip_settings, jsonb): son plata del equipo, así que la tablet
+    // con el panel abierto por PIN no las cambia. La columna no tiene grant
+    // para authenticated: se valida aquí y se escribe con service role.
+    if (body.tip_settings !== undefined) {
+      const tips = parseTipSettingsInput(body.tip_settings);
+      if (!tips) return NextResponse.json({ error: 'TIP_SETTINGS_INVALID' }, { status: 400 });
+      if ((await getDeviceSession(supabase)).isTablet) {
+        return NextResponse.json({ error: 'OWNER_ONLY', fields: ['tip_settings'] }, { status: 403 });
+      }
+      serverUpdates.tip_settings = tips;
     }
 
     if (Object.keys(updates).length === 0 && Object.keys(serverUpdates).length === 0) {

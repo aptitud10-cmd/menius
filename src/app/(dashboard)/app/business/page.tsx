@@ -1,7 +1,7 @@
 import { getDashboardContext } from '@/lib/get-dashboard-context';
 import { BusinessOverview } from '@/components/dashboard/BusinessOverview';
 import { getStartOfDayUTC } from '@/lib/date-utils';
-import { isReceivedOrder, isSale, SALE_FIELDS } from '@/lib/sales';
+import { isReceivedOrder, isSale, saleAmount, SALE_FIELDS } from '@/lib/sales';
 import { checkPlanAccess } from '@/lib/plan-access';
 import { getServerDashboardLocale, getMetadataDashboardLocale } from '@/lib/dashboard-locale-server';
 import type { Metadata } from 'next';
@@ -33,7 +33,7 @@ export default async function BusinessPage() {
       const todayISO = getStartOfDayUTC(branch.timezone ?? 'America/Mexico_City').toISOString();
       return supabase
         .from('orders')
-        .select(`id, total, created_at, ${SALE_FIELDS}`)
+        .select(`id, total, tip_amount, created_at, ${SALE_FIELDS}`)
         .eq('restaurant_id', branch.id)
         .gte('created_at', todayISO);
     })
@@ -47,7 +47,8 @@ export default async function BusinessPage() {
     // 'pending' es el estado inicial real ('new' no existe en la DB); incluirlo
     // para que las órdenes recién entradas cuenten como activas.
     const active = orders.filter(o => ['pending', 'confirmed', 'preparing'].includes(o.status ?? ''));
-    const revenue = completed.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    // Without tips (saleAmount), same as Home.
+    const revenue = completed.reduce((sum, o) => sum + saleAmount(o), 0);
     return {
       ...branch,
       todayOrders: orders.length,

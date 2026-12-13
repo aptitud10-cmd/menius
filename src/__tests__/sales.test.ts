@@ -65,14 +65,14 @@ describe('isReceivedOrder', () => {
 });
 
 describe('summarizeSales', () => {
-  it('sums total, tax, tip, delivery and discount over sales only', () => {
+  it('sums total, sales (without tip), tax, tip, delivery and discount over sales only', () => {
     const summary = summarizeSales([
       { status: 'served', payment_method: 'cash', total: 30, tax_amount: 2.5, tip_amount: 4, delivery_fee: 0, discount_amount: 1 },
       { status: 'delivered', payment_method: 'online', payment_status: 'paid', total: '20.50', tax_amount: '1.5', tip_amount: null, delivery_fee: '3', discount_amount: 0 },
       { status: 'cancelled', payment_method: 'cash', total: 99, tax_amount: 9 },
       { status: 'pending', payment_method: 'online', payment_status: 'pending', total: 50, tax_amount: 4 },
     ]);
-    expect(summary).toEqual({ count: 2, total: 50.5, tax: 4, tip: 4, deliveryFee: 3, discount: 1 });
+    expect(summary).toEqual({ count: 2, total: 50.5, sales: 46.5, tax: 4, tip: 4, deliveryFee: 3, discount: 1 });
   });
 });
 

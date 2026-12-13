@@ -893,7 +893,8 @@ CREATE TABLE public.restaurants (
   day_cutoff time without time zone NOT NULL DEFAULT '05:00:00'::time without time zone,
   daily_reset_on date,
   special_hours jsonb,
-  orders_paused_reason text
+  orders_paused_reason text,
+  tip_settings jsonb
 );
 
 CREATE TABLE public.reviews (

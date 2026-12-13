@@ -9,7 +9,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { sendEmail } from '@/lib/notifications/email';
 import { buildWeeklyDigestEmail } from '@/lib/notifications/retention-emails';
 import { createLogger } from '@/lib/logger';
-import { isSale, SALE_FIELDS } from '@/lib/sales';
+import { isSale, saleAmount, SALE_FIELDS } from '@/lib/sales';
 import { fetchProductSales } from '@/lib/sales-query';
 
 const logger = createLogger('weekly-digest', { report: true });
@@ -93,8 +93,8 @@ export async function GET(request: NextRequest) {
         { data: products },
         { data: promotions },
       ] = await Promise.all([
-        admin.from('orders').select(`id, total, ${SALE_FIELDS}`).eq('restaurant_id', rid).gte('created_at', weekAgo),
-        admin.from('orders').select(`id, total, ${SALE_FIELDS}`).eq('restaurant_id', rid).gte('created_at', twoWeeksAgo).lt('created_at', weekAgo),
+        admin.from('orders').select(`id, total, tip_amount, ${SALE_FIELDS}`).eq('restaurant_id', rid).gte('created_at', weekAgo),
+        admin.from('orders').select(`id, total, tip_amount, ${SALE_FIELDS}`).eq('restaurant_id', rid).gte('created_at', twoWeeksAgo).lt('created_at', weekAgo),
         admin.from('customers').select('id').eq('restaurant_id', rid).lt('last_order_at', riskThreshold).gte('total_orders', 2),
         admin.from('orders').select('id').eq('restaurant_id', rid).eq('status', 'pending'),
         admin.from('products').select('id, is_active, image_url').eq('restaurant_id', rid).eq('is_active', true),
@@ -102,7 +102,8 @@ export async function GET(request: NextRequest) {
       ]);
 
       const completedWeek = (weekOrders ?? []).filter(isSale);
-      const weekRevenue = completedWeek.reduce((s, o) => s + Number(o.total), 0);
+      // Sales without tips (saleAmount), same as Home and Analytics.
+      const weekRevenue = completedWeek.reduce((s, o) => s + saleAmount(o), 0);
       const weekOrderCount = completedWeek.length;
 
       // Skip restaurants with 0 activity this week — nothing useful to report
@@ -112,7 +113,7 @@ export async function GET(request: NextRequest) {
       }
 
       const completedPrev = (prevWeekOrders ?? []).filter(isSale);
-      const prevWeekRevenue = completedPrev.reduce((s, o) => s + Number(o.total), 0);
+      const prevWeekRevenue = completedPrev.reduce((s, o) => s + saleAmount(o), 0);
       const prevWeekOrderCount = completedPrev.length;
 
       const avgTicket = weekOrderCount > 0 ? weekRevenue / weekOrderCount : 0;

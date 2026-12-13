@@ -32,6 +32,7 @@ import { formatPrice } from "@/lib/utils";
 import { isOpenAt, inTimeZone, hasSchedule, validScheduledFor, requiredNoticeHours, meetsNotice, type OperatingHours, type SpecialHours } from "@/lib/orders/business-hours";
 import { haversineKm } from "@/lib/utils/eta";
 import { onlinePaymentsAllowedByPlan } from "@/lib/payments/online-ready";
+import { tipEnabledFor } from "@/lib/tip-settings";
 
 const logger = createLogger("orders");
 
@@ -60,6 +61,7 @@ interface OrderRestaurantRow {
   tax_included: boolean | null;
   tax_label: string | null;
   order_types_enabled: string[] | null;
+  tip_settings: unknown;
   payment_methods_enabled: string[] | null;
 }
 
@@ -266,7 +268,7 @@ export async function POST(request: NextRequest) {
     const { data: restaurant, error: restaurantDbError } = await adminDb
       .from("restaurants")
       .select(
-        "id, slug, delivery_fee, delivery_radius_km, delivery_min_order, latitude, longitude, name, currency, locale, notification_email, notification_whatsapp, notifications_enabled, orders_paused_until, operating_hours, special_hours, timezone, tax_rate, tax_included, tax_label, order_types_enabled, payment_methods_enabled",
+        "id, slug, delivery_fee, delivery_radius_km, delivery_min_order, latitude, longitude, name, currency, locale, notification_email, notification_whatsapp, notifications_enabled, orders_paused_until, operating_hours, special_hours, timezone, tax_rate, tax_included, tax_label, order_types_enabled, payment_methods_enabled, tip_settings",
       )
       .eq("id", restaurant_id)
       .eq("is_active", true)
@@ -1020,7 +1022,9 @@ export async function POST(request: NextRequest) {
 
     const serverDeliveryFee = Number(restaurant.delivery_fee) || 0;
     // En efectivo la propina se da en mano: nunca entra al pedido (tipAllowedFor).
-    const rawTip = tipAllowedFor(parsed.data.payment_method)
+    // Tampoco si el dueño la apagó para este tipo de pedido (tip_settings).
+    const rawTip = tipAllowedFor(parsed.data.payment_method) &&
+      tipEnabledFor(restaurant.tip_settings, parsed.data.order_type)
       ? Math.max(0, Number(parsed.data.tip_amount) || 0)
       : 0;
     const subtotal = parsed.data.items.reduce(

@@ -18,6 +18,7 @@ import { AddressAutocomplete } from '@/components/ui/AddressAutocomplete';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 import { normalizeBrandColor, trackerBrand } from '@/lib/tracker-brand';
 import { SUPPORT_CONTACT, supportEmail, supportWhatsAppUrl } from '@/lib/support-contact';
+import { TipSettingsSection } from './TipSettingsSection';
 
 const DAYS = [
   { key: 'monday' },
@@ -1174,6 +1175,14 @@ export function RestaurantSettings({
           </div>
         )}
       </div>
+
+      {/* Tips / Propinas (own save button: tip_settings is owner-only, not part of the big form) */}
+      <TipSettingsSection
+        initial={initialData.tip_settings}
+        orderTypes={form.order_types_enabled}
+        currency={form.currency}
+        locale={locale}
+      />
 
       {/* Multi-language */}
       <div className="bg-white rounded-2xl border border-gray-200 p-5">

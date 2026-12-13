@@ -70,6 +70,8 @@ export interface Restaurant {
   tax_rate?: number | null;
   tax_included?: boolean | null;
   tax_label?: string | null;
+  /** Owner's tip setup (jsonb, null = defaults). Read it with resolveTipSettings(). */
+  tip_settings?: unknown;
 }
 
 export interface CfdiRequest {

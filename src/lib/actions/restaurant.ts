@@ -23,7 +23,7 @@ import type {
 
 const logger = createLogger("action-restaurant");
 import { ALL_STATUSES, canTransition } from "@/lib/order-state";
-import { isSale, SALE_FIELDS } from "@/lib/sales";
+import { isSale, saleAmount, SALE_FIELDS } from "@/lib/sales";
 import { getStartOfDayUTC } from "@/lib/date-utils";
 import { broadcastOrderUpdate } from "@/lib/realtime/broadcast-order";
 import { sendDriverOfferPush, sendDriverReadyPush, type DriverPushResult } from "@/lib/notifications/driver-push";
@@ -2966,16 +2966,17 @@ export async function getTodaySummary() {
 
   const { data, error } = await supabase
     .from("orders")
-    .select(`total, ${SALE_FIELDS}`)
+    .select(`total, tip_amount, ${SALE_FIELDS}`)
     .eq("restaurant_id", restaurantId)
     .or("status.neq.pending,payment_method.is.null,payment_method.not.in.(online,wallet),payment_status.eq.paid")
     .gte("created_at", getStartOfDayUTC(tz).toISOString());
   if (error) return { error: error.message };
 
   const rows = data ?? [];
+  // Without tips (saleAmount), same as Home.
   const sales = rows
     .filter(isSale)
-    .reduce((sum, o) => sum + Number(o.total ?? 0), 0);
+    .reduce((sum, o) => sum + saleAmount(o), 0);
   return { orders: rows.length, sales };
 }
 

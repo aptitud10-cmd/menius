@@ -39,6 +39,7 @@ import { showsAsRow, cartItemImage } from '@/lib/product-display';
 import { ProductGlyph } from './ProductGlyph';
 import { cartModLines, withTitle } from '@/lib/modifier-lines';
 import { tipAllowedFor, tipOptions, defaultTipIndex, customTipAmount } from '@/lib/order-pricing';
+import { resolveTipSettings, tipChannelOf } from '@/lib/tip-settings';
 import { isOpenAt, inTimeZone, hasSchedule, requiredNoticeHours, type OperatingHours, type SpecialHours } from '@/lib/orders/business-hours';
 import {
   isPossiblePhoneNumber, formatPhoneNumber, formatPhoneNumberIntl, getCountryCallingCode, type Country,
@@ -434,8 +435,11 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [demoPayProcessing, setDemoPayProcessing] = useState(false);
   // En efectivo no se ofrece propina: el cliente la da en mano (tipAllowedFor).
-  const tipAllowed = tipAllowedFor(paymentMethod);
-  const tipPresets = tipOptions(cartTotal, orderType);
+  // El dueño puede apagarla por tipo de pedido y elegir los % (tip_settings).
+  const tipSettings = resolveTipSettings(restaurant.tip_settings);
+  const tipChannel = tipSettings[tipChannelOf(orderType)];
+  const tipAllowed = tipAllowedFor(paymentMethod) && tipChannel.enabled;
+  const tipPresets = tipOptions(cartTotal, orderType, tipChannel.percents);
   const tipAmount = !tipAllowed || tipChoice === null
     ? 0
     : tipChoice.kind === 'preset'
@@ -2112,7 +2116,10 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
         <span className="text-[#6b6b74] font-normal text-[13px]">({t.optional})</span>
       </p>
       <p className="px-1 text-[13px] text-[#4f4f57] mt-px">
-        {(orderType === 'delivery' ? t.tipHintDriver : t.tipHintTeam).replace('{name}', restaurant.name)}
+        {(orderType === 'delivery'
+          ? (tipSettings.full_to_staff ? t.tipHintDriverFull : t.tipHintDriver)
+          : (tipSettings.full_to_staff ? t.tipHintTeamFull : t.tipHintTeam)
+        ).replace('{name}', restaurant.name)}
       </p>
       <div role="radiogroup" aria-labelledby="tip-title" className="grid grid-cols-5 gap-1.5 mt-2.5">
         {[
@@ -2493,9 +2500,10 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
                     {/* The tip line only for delivery, worded as an invitation (Pedro,
                         2026-11-17): at the counter or the table there's nobody to
                         hand it to through the app, and "tip in person" read as a request. */}
-                    {(!hasOnline || orderType === 'delivery') && (
+                    {/* With delivery tips turned off by the owner, no cash-tip invite either. */}
+                    {(!hasOnline || (orderType === 'delivery' && tipSettings.delivery.enabled)) && (
                       <span className="block text-[13.5px] text-[#4f4f57] mt-0.5">
-                        {[!hasOnline && t.ckCashOnly, orderType === 'delivery' && t.ckCashTip].filter(Boolean).join(' ')}
+                        {[!hasOnline && t.ckCashOnly, orderType === 'delivery' && tipSettings.delivery.enabled && t.ckCashTip].filter(Boolean).join(' ')}
                       </span>
                     )}
                     {orderType === 'delivery' && (

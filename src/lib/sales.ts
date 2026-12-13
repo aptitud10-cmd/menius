@@ -56,8 +56,13 @@ export interface SaleAmounts {
 export interface SalesSummary {
   /** Number of orders that count as a sale. */
   count: number;
-  /** Sum of `orders.total` (includes tax, tip and delivery fee). */
+  /** Sum of `orders.total`: everything charged (includes tax, tip and delivery fee). */
   total: number;
+  /**
+   * What the owner sees as "Ventas": `total` minus tips (saleAmount). The tip
+   * belongs to the driver or the team, not to the restaurant.
+   */
+  sales: number;
   tax: number;
   tip: number;
   deliveryFee: number;
@@ -69,13 +74,24 @@ const num = (v: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/**
+ * Amount of one order that counts as the restaurant's sale: the total charged
+ * minus the tip. Tax and delivery fee stay in (as before); only the tip leaves,
+ * because it is the driver's or the team's money (Pedro 2026-12-13). Needs
+ * `tip_amount` in the select.
+ */
+export function saleAmount(order: { total?: unknown; tip_amount?: unknown }): number {
+  return Math.max(0, num(order.total) - num(order.tip_amount));
+}
+
 /** Totals over the orders that count as a sale (others are ignored). */
 export function summarizeSales(orders: ReadonlyArray<SaleFields & SaleAmounts>): SalesSummary {
-  const out: SalesSummary = { count: 0, total: 0, tax: 0, tip: 0, deliveryFee: 0, discount: 0 };
+  const out: SalesSummary = { count: 0, total: 0, sales: 0, tax: 0, tip: 0, deliveryFee: 0, discount: 0 };
   for (const o of orders) {
     if (!isSale(o)) continue;
     out.count += 1;
     out.total += num(o.total);
+    out.sales += saleAmount(o);
     out.tax += num(o.tax_amount);
     out.tip += num(o.tip_amount);
     out.deliveryFee += num(o.delivery_fee);

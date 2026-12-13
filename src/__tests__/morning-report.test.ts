@@ -43,16 +43,17 @@ const facts = computeMorningFacts({
 });
 
 describe('computeMorningFacts', () => {
-  it('ventas = solo lo aceptado y cobrado', () => {
-    expect(facts.sales).toBe(60);
+  it('ventas = solo lo aceptado y cobrado, sin propinas', () => {
+    // 30 + 18 + 12 = 60 cobrados; la propina de $4 es del equipo, no venta.
+    expect(facts.sales).toBe(56);
     expect(facts.orders).toBe(3);
-    expect(facts.avgTicket).toBe(20);
+    expect(facts.avgTicket).toBe(18.67);
     expect(facts.tips).toBe(4);
     expect(facts.byType).toEqual({ pickup: 1, delivery: 1, dineIn: 1 });
   });
 
   it('compara con el mismo día de la semana pasada', () => {
-    expect(facts.lastWeek).toEqual({ sales: 40, orders: 1, salesPct: 50 });
+    expect(facts.lastWeek).toEqual({ sales: 40, orders: 1, salesPct: 40 });
   });
 
   it('separa lo que nadie aceptó (plata perdida) de las otras cancelaciones', () => {
@@ -87,7 +88,7 @@ describe('nota de la IA: no puede inventar números', () => {
 
   it('acepta una nota que usa solo números de los datos', () => {
     expect(noteUsesOnlyKnownNumbers(
-      'Sales were up 50% vs last week. 1 order nobody accepted at 12 PM cost USD 25.50 — that was your busiest hour.',
+      'Sales were up 40% vs last week. 1 order nobody accepted at 12 PM cost USD 25.50 — that was your busiest hour.',
       text,
     )).toBe(true);
   });
@@ -108,7 +109,7 @@ describe('email', () => {
       dashboardUrl: 'https://menius.app/app',
       settingsUrl: 'https://menius.app/api/unsubscribe/owner?r=x&s=y&k=morning',
     });
-    expect(subject).toContain('$60.00');
+    expect(subject).toContain('$56.00');
     expect(subject).toContain('1 lost');
     expect(html).toContain('Needs attention');
     expect(html).toContain('−$25.50');

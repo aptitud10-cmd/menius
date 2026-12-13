@@ -445,6 +445,9 @@ export interface Translations {
   tipTitleDriver: string;
   tipHintTeam: string;
   tipHintDriver: string;
+  /** Only when the owner says they pay the card fee on tips (tip_settings.full_to_staff). */
+  tipHintTeamFull: string;
+  tipHintDriverFull: string;
   tipNone: string;
   tipOther: string;
   tipCustomLabel: string;
@@ -984,6 +987,8 @@ const es: Translations = {
   tipTitleDriver: 'Propina para tu repartidor',
   tipHintTeam: 'Tu propina es para el equipo de {name} que prepara tu pedido.',
   tipHintDriver: 'Tu propina es para tu repartidor, además de su pago.',
+  tipHintTeamFull: 'El 100 % de tu propina es para el equipo de {name} que prepara tu pedido.',
+  tipHintDriverFull: 'El 100 % de tu propina es para tu repartidor, además de su pago.',
   tipNone: 'Ninguna',
   tipOther: 'Otra',
   tipCustomLabel: 'Propina personalizada',
@@ -1518,6 +1523,8 @@ const en: Translations = {
   tipTitleDriver: 'Tip for your driver',
   tipHintTeam: 'Your tip goes to the team at {name} that prepares your order.',
   tipHintDriver: 'Your tip goes to your driver, on top of their pay.',
+  tipHintTeamFull: '100% of your tip goes to the team at {name} that prepares your order.',
+  tipHintDriverFull: '100% of your tip goes to your driver, on top of their pay.',
   tipNone: 'None',
   tipOther: 'Other',
   tipCustomLabel: 'Custom tip',

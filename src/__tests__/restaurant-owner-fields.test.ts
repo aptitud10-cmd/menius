@@ -84,6 +84,19 @@ vi.mock('@/lib/supabase/server', () => ({
   }),
 }));
 
+// Columnas sin grant para authenticated (tip_settings) se escriben con service role.
+const adminUpdates: Record<string, unknown>[] = [];
+vi.mock('@/lib/supabase/admin', () => ({
+  createAdminClient: () => ({
+    from: () => ({
+      update: (u: Record<string, unknown>) => {
+        adminUpdates.push(u);
+        return { eq: () => ({ select: () => ({ single: async () => ({ data: { id: 'r1', slug: 'x', ...u }, error: null }) }) }) };
+      },
+    }),
+  }),
+}));
+
 function patch(body: Record<string, unknown>) {
   return new Request('http://localhost/api/tenant/restaurant', {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -136,5 +149,40 @@ describe('PATCH /api/tenant/restaurant: país y moneda con Stripe activo', () =>
     expect((await PATCH(patch(formAsIs) as never)).status).toBe(200);
     state.current = { ...saved, stripe_onboarding_complete: false };
     expect((await PATCH(patch({ ...formAsIs, currency: 'MXN', country_code: 'MX' }) as never)).status).toBe(200);
+  });
+});
+
+describe('PATCH /api/tenant/restaurant: propinas (tip_settings)', () => {
+  const tips = {
+    delivery: { enabled: true, percents: [18, 20, 25] },
+    pickup: { enabled: false, percents: [10, 15, 20] },
+    dine_in: { enabled: true, percents: [10, 15, 20] },
+    full_to_staff: true,
+  };
+  beforeEach(() => { state.isTablet = false; state.updates = []; adminUpdates.length = 0; state.current = { ...saved }; });
+
+  it('el dueño las guarda; se escriben con service role, no con su sesión', async () => {
+    const { PATCH } = await import('@/app/api/tenant/restaurant/route');
+    const res = await PATCH(patch({ tip_settings: tips }) as never);
+    expect(res.status).toBe(200);
+    expect(adminUpdates).toEqual([{ tip_settings: tips }]);
+    expect(state.updates).toHaveLength(0);
+  });
+
+  it('valores inválidos → 400 y no se escribe nada', async () => {
+    const { PATCH } = await import('@/app/api/tenant/restaurant/route');
+    const res = await PATCH(patch({ tip_settings: { ...tips, delivery: { enabled: true, percents: [25, 20, 18] } } }) as never);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('TIP_SETTINGS_INVALID');
+    expect(adminUpdates).toHaveLength(0);
+  });
+
+  it('la tablet con PIN no las cambia → 403 OWNER_ONLY', async () => {
+    state.isTablet = true;
+    const { PATCH } = await import('@/app/api/tenant/restaurant/route');
+    const res = await PATCH(patch({ tip_settings: tips }) as never);
+    expect(res.status).toBe(403);
+    expect((await res.json()).fields).toEqual(['tip_settings']);
+    expect(adminUpdates).toHaveLength(0);
   });
 });

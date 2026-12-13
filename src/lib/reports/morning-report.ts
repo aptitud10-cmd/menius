@@ -9,7 +9,7 @@
  * tardaron en aceptarse, entregas fallidas.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isSale, isReceivedOrder, SALE_FIELDS } from '@/lib/sales';
+import { isSale, isReceivedOrder, saleAmount, SALE_FIELDS } from '@/lib/sales';
 import { fetchProductSales } from '@/lib/sales-query';
 import { addDaysToDateString, localDateString, localDayRange } from '@/lib/date-utils';
 import { NOT_ACCEPTED_REASON } from '@/lib/orders/order-timeouts';
@@ -93,9 +93,10 @@ export function computeMorningFacts(input: {
   const received = orders.filter(isReceivedOrder);
   const sales = orders.filter(isSale);
 
-  const salesTotal = round2(sales.reduce((s, o) => s + num(o.total), 0));
+  // Ventas sin propina (saleAmount): la propina es del repartidor o del equipo.
+  const salesTotal = round2(sales.reduce((s, o) => s + saleAmount(o), 0));
   const lwSales = lastWeekOrders.filter(isSale);
-  const lwTotal = round2(lwSales.reduce((s, o) => s + num(o.total), 0));
+  const lwTotal = round2(lwSales.reduce((s, o) => s + saleAmount(o), 0));
 
   const notAcc = received.filter((o) => o.status === 'cancelled' && o.cancellation_reason === NOT_ACCEPTED_REASON);
   const otherCancel = received.filter((o) => o.status === 'cancelled' && o.cancellation_reason !== NOT_ACCEPTED_REASON);
@@ -145,7 +146,7 @@ export function computeMorningFacts(input: {
     top: input.top.slice(0, 3),
     notAccepted: {
       count: notAcc.length,
-      amount: round2(notAcc.reduce((s, o) => s + num(o.total), 0)),
+      amount: round2(notAcc.reduce((s, o) => s + saleAmount(o), 0)),
       hours: [...new Set(notAcc.map((o) => localHour(o.created_at, timezone)))].sort((a, b) => a - b),
     },
     cancelled: otherCancel.length,

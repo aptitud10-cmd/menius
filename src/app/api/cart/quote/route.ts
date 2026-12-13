@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { NextRequest, NextResponse } from 'next/server';
 import { computeTaxAmount } from '@/lib/tax-presets';
+import { tipEnabledFor } from '@/lib/tip-settings';
 import { z } from 'zod';
 
 const quoteItemSchema = z.object({
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest) {
 
     const { data: restaurant } = await supabase
       .from('restaurants')
-      .select('id, delivery_fee, currency, tax_rate, tax_included, tax_label')
+      .select('id, delivery_fee, currency, tax_rate, tax_included, tax_label, tip_settings')
       .eq('id', restaurant_id)
       .eq('is_active', true)
       .maybeSingle();
@@ -134,7 +135,8 @@ export async function POST(request: NextRequest) {
     const subtotal = quotedItems.reduce((sum, i) => sum + i.line_total, 0);
     const serverDeliveryFee = Number(restaurant.delivery_fee) || 0;
     const deliveryFeeAmt = order_type === 'delivery' ? serverDeliveryFee : 0;
-    const rawTip = Math.max(0, Number(tip_amount) || 0);
+    // Same rule as /api/orders: no tip when the owner turned it off for this order type.
+    const rawTip = tipEnabledFor(restaurant.tip_settings, order_type) ? Math.max(0, Number(tip_amount) || 0) : 0;
     const tipAmt = Math.min(rawTip, subtotal);
 
     let discountAmt = 0;

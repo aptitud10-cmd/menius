@@ -3,7 +3,7 @@ import { getDashboardContext } from '@/lib/get-dashboard-context';
 import { stripRestaurantSecrets } from '@/lib/restaurant-owner-fields';
 import { DashboardHome } from '@/components/dashboard/DashboardHome';
 import { resolveTimezone, localDateString, localDayStartUTC, addDaysToDateString } from '@/lib/date-utils';
-import { isSale, isReceivedOrder, SALE_FIELDS, type SaleFields } from '@/lib/sales';
+import { isSale, isReceivedOrder, saleAmount, SALE_FIELDS, type SaleFields } from '@/lib/sales';
 import { fetchAllRows } from '@/lib/supabase/fetch-all';
 import { FREE_MONTHLY_ORDER_LIMIT } from '@/lib/plans';
 import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
@@ -11,6 +11,7 @@ import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
 interface HomeOrderRow extends SaleFields {
   id: string;
   total: number | string | null;
+  tip_amount: number | string | null;
   status: string;
   created_at: string;
   order_type: string | null;
@@ -23,7 +24,7 @@ interface HomeItemRow {
   order: SaleFields | SaleFields[] | null;
 }
 
-const HOME_ORDER_COLUMNS = `id, total, created_at, order_type, ${SALE_FIELDS}`;
+const HOME_ORDER_COLUMNS = `id, total, tip_amount, created_at, order_type, ${SALE_FIELDS}`;
 
 /** Returns the hour (0-23) for a given Date in the specified timezone. */
 function getHourInTimezone(date: Date, timezone: string): number {
@@ -152,7 +153,8 @@ export default async function DashboardPage() {
   const todaysOrders = ordersRes.rows.filter(isReceivedOrder);
   // Sales use the shared rule in lib/sales.ts (same as Analytics, report and Orders).
   const revenueToday = todaysOrders.filter(isSale);
-  const salesToday = revenueToday.reduce((sum, o) => sum + Number(o.total), 0);
+  // Without tips (saleAmount): the tip is the driver's or the team's.
+  const salesToday = revenueToday.reduce((sum, o) => sum + saleAmount(o), 0);
   const pendingOrders = todaysOrders.filter((o) => o.status === 'pending').length;
   const cancelledToday = todaysOrders.filter((o) => o.status === 'cancelled').length;
   const avgOrderToday = revenueToday.length > 0 ? salesToday / revenueToday.length : 0;
@@ -168,13 +170,13 @@ export default async function DashboardPage() {
     const d = new Date(o.created_at);
     return d >= yesterdayStart && d < todayStart;
   });
-  const salesYesterday = yesterdayOrders.filter(isSale).reduce((s, o) => s + Number(o.total), 0);
+  const salesYesterday = yesterdayOrders.filter(isSale).reduce((s, o) => s + saleAmount(o), 0);
 
   // Revenue by order type (today) — solo órdenes cobradas
   const revenueByType = { dine_in: 0, pickup: 0, delivery: 0 };
   for (const o of revenueToday) {
     const t = (o.order_type || 'dine_in') as keyof typeof revenueByType;
-    if (t in revenueByType) revenueByType[t] += Number(o.total);
+    if (t in revenueByType) revenueByType[t] += saleAmount(o);
   }
 
   const stats = {
@@ -206,7 +208,7 @@ export default async function DashboardPage() {
       // orders = actividad del día (todo lo non-cancelled);
       // revenue = solo órdenes cobradas, consistente con "Ventas hoy".
       entry.orders += 1;
-      if (isSale(o)) entry.revenue += Number(o.total);
+      if (isSale(o)) entry.revenue += saleAmount(o);
     }
   }
   const chartLocale = panelLocale === 'en' ? 'en-US' : 'es';

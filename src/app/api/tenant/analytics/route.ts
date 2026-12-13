@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getTenant } from '@/lib/auth/get-tenant';
 import { createLogger } from '@/lib/logger';
 import { getDashboardPlan, meetsMinPlan } from '@/lib/plan-access';
-import { isSale, isReceivedOrder, summarizeSales, SALE_FIELDS, type SaleFields } from '@/lib/sales';
+import { isSale, isReceivedOrder, saleAmount, summarizeSales, SALE_FIELDS, type SaleFields } from '@/lib/sales';
 import {
   resolveTimezone, localDateString, addDaysToDateString, localDayRange,
   lastLocalDaysRange, previousLocalDayRange, type LocalDayRange,
@@ -141,8 +141,9 @@ export async function GET(request: NextRequest) {
     const current = summarizeSales(allOrders);
     const previous = summarizeSales(prevOrders);
 
-    const totalRevenue = current.total;
-    const prevRevenue = previous.total;
+    // "Ingresos" without tips: the tip is the driver's or the team's (saleAmount).
+    const totalRevenue = current.sales;
+    const prevRevenue = previous.sales;
     const totalOrders = allOrders.length;
     const prevTotalOrders = prevOrders.length;
     const avgTicket = current.count > 0 ? totalRevenue / current.count : 0;
@@ -162,7 +163,7 @@ export async function GET(request: NextRequest) {
       if (!salesByDay[d]) salesByDay[d] = { date: d, orders: 0, revenue: 0 };
       salesByDay[d].orders++;
       if (isSale(o)) {
-        salesByDay[d].revenue += Number(o.total);
+        salesByDay[d].revenue += saleAmount(o);
       }
     }
 

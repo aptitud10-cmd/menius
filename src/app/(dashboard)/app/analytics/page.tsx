@@ -17,6 +17,8 @@ interface AnalyticsData {
     totalRevenue: number;
     avgTicket: number;
     totalDiscount: number;
+    /** Tips in the period: not part of totalRevenue (they go to the team/drivers). */
+    totalTips?: number;
     completedOrders: number;
     cancelledOrders: number;
     conversionRate: number;
@@ -240,6 +242,9 @@ export default function AnalyticsPage() {
           value={fmt(summary.totalRevenue)}
           change={comparison.revenueChange}
           color="emerald"
+          note={(summary.totalTips ?? 0) > 0
+            ? (locale === 'en' ? `+ ${fmt(summary.totalTips ?? 0)} in tips (not counted)` : `+ ${fmt(summary.totalTips ?? 0)} de propinas (no cuentan)`)
+            : undefined}
         />
         <KPICard
           icon={<ShoppingBag className="w-4 h-4" />}
@@ -538,13 +543,14 @@ export default function AnalyticsPage() {
 }
 
 function KPICard({
-  icon, label, value, change, color,
+  icon, label, value, change, color, note,
 }: {
   icon: React.ReactNode;
   label: string;
   value: string;
   change?: number | null;
   color: string;
+  note?: string;
 }) {
   const colorMap: Record<string, { bg: string; icon: string }> = {
     emerald: { bg: 'bg-emerald-500/10', icon: 'text-emerald-400' },
@@ -573,6 +579,7 @@ function KPICard({
       </div>
       <p className="text-2xl font-bold tracking-tight text-gray-900">{value}</p>
       <p className="text-xs text-gray-500 mt-1">{label}</p>
+      {note && <p className="text-[11px] text-gray-400 mt-0.5">{note}</p>}
     </div>
   );
 }

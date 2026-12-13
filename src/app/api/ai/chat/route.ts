@@ -9,7 +9,7 @@ import { checkRateLimitAsync } from "@/lib/rate-limit";
 import { getPlan } from "@/lib/plans";
 import { SETUP_TIERS, usd } from "@/lib/pricing";
 import { createLogger } from "@/lib/logger";
-import { isReceivedOrder, isSale, SALE_FIELDS } from "@/lib/sales";
+import { isReceivedOrder, isSale, saleAmount, SALE_FIELDS } from "@/lib/sales";
 import { getStartOfDayUTC, resolveTimezone } from "@/lib/date-utils";
 import { fetchProductSales } from "@/lib/sales-query";
 import { SUPPORT_EMAIL } from "@/lib/support-contact";
@@ -123,7 +123,7 @@ async function gatherRestaurantContext(restaurantId: string): Promise<{
     supabase
       .from("orders")
       .select(
-        "id, order_number, status, total, order_type, payment_method, payment_status, discount_amount, created_at",
+        "id, order_number, status, total, tip_amount, order_type, payment_method, payment_status, discount_amount, created_at",
       )
       .eq("restaurant_id", restaurantId)
       .gte("created_at", todayStart)
@@ -131,7 +131,7 @@ async function gatherRestaurantContext(restaurantId: string): Promise<{
     supabase
       .from("orders")
       .select(
-        "id, status, total, order_type, payment_method, payment_status, created_at",
+        "id, status, total, tip_amount, order_type, payment_method, payment_status, created_at",
       )
       .eq("restaurant_id", restaurantId)
       .gte("created_at", weekAgo)
@@ -139,7 +139,7 @@ async function gatherRestaurantContext(restaurantId: string): Promise<{
     supabase
       .from("orders")
       .select(
-        "id, status, total, order_type, payment_method, payment_status, customer_name, customer_phone, discount_amount, created_at",
+        "id, status, total, tip_amount, order_type, payment_method, payment_status, customer_name, customer_phone, discount_amount, created_at",
       )
       .eq("restaurant_id", restaurantId)
       .gte("created_at", monthAgo),
@@ -198,7 +198,8 @@ async function gatherRestaurantContext(restaurantId: string): Promise<{
   // Top products by revenue in last 30 days (sales only, every page).
   const { byProduct: monthProductSales } = await fetchProductSales(supabase, restaurantId, monthAgo);
   const completedMonth = allMonth.filter(isSale);
-  const monthRevenue = completedMonth.reduce((s, o) => s + Number(o.total), 0);
+  // Sales without tips (saleAmount), same number as Home and Analytics.
+  const monthRevenue = completedMonth.reduce((s, o) => s + saleAmount(o), 0);
   const monthDiscount = allMonth.reduce(
     (s, o) => s + Number(o.discount_amount || 0),
     0,
@@ -206,11 +207,11 @@ async function gatherRestaurantContext(restaurantId: string): Promise<{
 
   const allWeek = weekOrders ?? [];
   const completedWeek = allWeek.filter(isSale);
-  const weekRevenue = completedWeek.reduce((s, o) => s + Number(o.total), 0);
+  const weekRevenue = completedWeek.reduce((s, o) => s + saleAmount(o), 0);
 
   const allToday = todayOrders ?? [];
   const completedToday = allToday.filter(isSale);
-  const todayRevenue = completedToday.reduce((s, o) => s + Number(o.total), 0);
+  const todayRevenue = completedToday.reduce((s, o) => s + saleAmount(o), 0);
 
   const cancelledMonth = allMonth.filter(
     (o) => o.status === "cancelled",
@@ -880,7 +881,7 @@ async function executeTool(
     const { data: rawOrders } = await supabase
       .from("orders")
       .select(
-        "id, order_number, status, total, order_type, customer_name, created_at, payment_method, payment_status",
+        "id, order_number, status, total, tip_amount, order_type, customer_name, created_at, payment_method, payment_status",
       )
       .eq("restaurant_id", restaurantId)
       .gte("created_at", todayStart)
@@ -898,7 +899,7 @@ async function executeTool(
       ["completed", "delivered"].includes(o.status),
     );
     const cancelled = orders.filter((o) => o.status === "cancelled");
-    const revenue = orders.filter(isSale).reduce((s, o) => s + Number(o.total), 0);
+    const revenue = orders.filter(isSale).reduce((s, o) => s + saleAmount(o), 0);
 
     const lines = [
       `TODAY: ${orders.length} orders | Revenue: $${revenue.toFixed(2)}`,

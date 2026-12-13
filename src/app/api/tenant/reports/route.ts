@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getTenant } from '@/lib/auth/get-tenant';
 import { formatPrice } from '@/lib/utils';
 import { createLogger } from '@/lib/logger';
-import { isSale, isReceivedOrder, summarizeSales, SALE_FIELDS, type SaleFields } from '@/lib/sales';
+import { isSale, isReceivedOrder, saleAmount, summarizeSales, SALE_FIELDS, type SaleFields } from '@/lib/sales';
 import { resolveTimezone, localDayRange, lastLocalDaysRange, type LocalDayRange } from '@/lib/date-utils';
 import { fetchAllRows } from '@/lib/supabase/fetch-all';
 import { csvRow } from '@/lib/csv';
@@ -119,7 +119,8 @@ export async function GET(request: NextRequest) {
 
     if (format === 'csv') {
       // "Venta" marks the rows that add up to the report's sales total (lib/sales.ts).
-      const header = 'Número,Fecha,Hora,Cliente,Teléfono,Email,Estado,Tipo,Pago,Estado del pago,Venta,Total,Impuesto,Propina,Envío,Descuento,Dirección,Notas';
+      // "Total sin propina" is what adds up to "Ventas" (the tip is the team's or the driver's).
+      const header = 'Número,Fecha,Hora,Cliente,Teléfono,Email,Estado,Tipo,Pago,Estado del pago,Venta,Total,Total sin propina,Impuesto,Propina,Envío,Descuento,Dirección,Notas';
       const rows = allOrders.map(o => {
         return csvRow([
           o.order_number,
@@ -134,6 +135,7 @@ export async function GET(request: NextRequest) {
           o.payment_status || '',
           isSale(o) ? 'Sí' : 'No',
           money(o.total),
+          money(saleAmount(o)),
           money(o.tax_amount),
           money(o.tip_amount),
           money(o.delivery_fee),
@@ -157,7 +159,8 @@ export async function GET(request: NextRequest) {
     // HTML report (printable as PDF from browser)
     // Same sale rule as Home, Analytics and Orders (lib/sales.ts).
     const sales = summarizeSales(allOrders);
-    const totalRevenue = sales.total;
+    // Without tips: the tip is the driver's or the team's money (saleAmount).
+    const totalRevenue = sales.sales;
     const totalDiscount = sales.discount;
     const cancelled = allOrders.filter(o => o.status === 'cancelled').length;
     const avgTicket = sales.count > 0 ? totalRevenue / sales.count : 0;
@@ -206,7 +209,7 @@ export async function GET(request: NextRequest) {
 
   <div class="stats">
     <div class="stat">
-      <p class="stat-label">Ingresos</p>
+      <p class="stat-label">Ventas (sin propinas)</p>
       <p class="stat-value" style="color:#059669;">${formatPrice(totalRevenue, currency)}</p>
     </div>
     <div class="stat">
@@ -226,7 +229,7 @@ export async function GET(request: NextRequest) {
   <div style="margin-bottom:32px;">
     <h3 style="font-size:14px;margin:0 0 8px;">Por tipo de orden</h3>
     ${Object.entries(byType).map(([t, count]) => `<span style="display:inline-block;margin-right:16px;font-size:13px;"><strong>${typeLabels[t] || t}:</strong> ${count}</span>`).join('')}
-    <br><span style="font-size:13px;color:#6b7280;">Descuentos otorgados: ${formatPrice(totalDiscount, currency)} · Impuestos: ${formatPrice(sales.tax, currency)} · Propinas: ${formatPrice(sales.tip, currency)} · Envíos: ${formatPrice(sales.deliveryFee, currency)}</span>
+    <br><span style="font-size:13px;color:#6b7280;">Descuentos otorgados: ${formatPrice(totalDiscount, currency)} · Impuestos: ${formatPrice(sales.tax, currency)} · Propinas (para tu equipo y repartidores, no cuentan como venta): ${formatPrice(sales.tip, currency)} · Envíos: ${formatPrice(sales.deliveryFee, currency)}</span>
   </div>
 
   <h3 style="font-size:14px;margin:0 0 12px;">Detalle de órdenes (${Math.min(200, allOrders.length)} de ${escHtml(String(allOrders.length))})</h3>

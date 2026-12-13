@@ -20,7 +20,7 @@ import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 import type { DashboardTranslations } from '@/lib/dashboard-translations';
 import type { Order, OrderStatus } from '@/types';
 import { useCloudPrnt } from '@/hooks/use-cloudprnt';
-import { isSale } from '@/lib/sales';
+import { isSale, saleAmount } from '@/lib/sales';
 import { canTransition } from '@/lib/order-state';
 import { localDateString, localDayStartUTC, addDaysToDateString, isValidTimezone } from '@/lib/date-utils';
 
@@ -226,7 +226,7 @@ export function OrdersBoard({ initialOrders, restaurantId, restaurantSlug, curre
   const todayKey = localDateString(new Date(), tz);
   const todayOrders = orders.filter((o) => localDateString(new Date(o.created_at), tz) === todayKey && o.status !== 'cancelled');
   // Same sale rule as Home, Analytics and the report (lib/sales.ts).
-  const todayTotal = todayOrders.filter(isSale).reduce((s, o) => s + Number(o.total), 0);
+  const todayTotal = todayOrders.filter(isSale).reduce((s, o) => s + saleAmount(o), 0);
 
   useEffect(() => { updateTabTitle(pendingCount); }, [pendingCount, updateTabTitle]);
 
