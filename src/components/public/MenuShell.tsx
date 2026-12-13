@@ -68,10 +68,24 @@ import {
 import { CartPanel } from "./CartPanel";
 import { AddedToOrderCard } from "./AddedToOrderCard";
 import dynamic from "next/dynamic";
+import type { CustomizationSheet as CustomizationSheetComponent } from "./CustomizationSheet";
+import { prefetchProductModifiers } from "@/lib/product-modifiers-cache";
 const CustomizationSheet = dynamic(
   () => import("./CustomizationSheet").then((m) => m.CustomizationSheet),
   { ssr: false },
 );
+// The idle preload (below) leaves the real component here. A dynamic()
+// component suspends on its first render even when its code is already
+// downloaded, and React reveals suspended content on a ~300 ms throttle: that
+// was the whole tap → sheet delay once the chunk was preloaded (measured
+// 2026-12-13). Rendering the loaded module directly opens it in the same frame.
+let preloadedSheet: typeof CustomizationSheetComponent | null = null;
+const preloadCustomizationSheet = () =>
+  import("./CustomizationSheet")
+    .then((m) => {
+      preloadedSheet = m.CustomizationSheet;
+    })
+    .catch(() => {});
 const RepeatOrderButton = dynamic(() => import("./RepeatOrderButton"), {
   ssr: false,
 });
@@ -387,7 +401,13 @@ export function MenuShell({
     // cart, the prefetch has long finished, so nothing is lost.
     // typeof rather than `in`: lib.dom declares requestIdleCallback as always
     // present, so `in` narrows window to never in the Safari fallback branch.
-    const prefetchCheckout = () => router.prefetch(`/${restaurant.slug}/checkout`);
+    // Same idle slot: the product sheet's code. It's a dynamic import, so the
+    // first tap on a dish used to wait for this chunk before the sheet could
+    // even mount (2026-12-13, prod: ~60–130 ms of the ~390 ms tap → sheet).
+    const prefetchCheckout = () => {
+      router.prefetch(`/${restaurant.slug}/checkout`);
+      void preloadCustomizationSheet();
+    };
     const hasIdle = typeof window.requestIdleCallback === "function";
     const idleId = hasIdle
       ? window.requestIdleCallback(prefetchCheckout, { timeout: 4000 })
@@ -476,6 +496,14 @@ export function MenuShell({
     useState<CustomizationTarget | null>(null);
   const customizationRef = useRef(customization);
   customizationRef.current = customization;
+  // Which implementation renders is fixed when a sheet opens, never while it is
+  // open: swapping the component type mid-sheet would remount it (selections
+  // lost, exit animation cut) if the preload landed during the first open.
+  const SheetImpl = useMemo(
+    () => preloadedSheet ?? CustomizationSheet,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [customization?.product.id, customization?.editIndex],
+  );
   // True while a product opened from search results is on screen: the search
   // overlay (z-70) stays mounted underneath — closing the product returns to
   // the results — so it must drop below the product sheet (z-50) meanwhile.
@@ -1139,6 +1167,9 @@ export function MenuShell({
         has_modifiers: product.has_modifiers,
       });
       trackStoreEvent(restaurant.id, 'product_view', { productId: product.id });
+      // Options start loading on the tap, in parallel with the sheet opening —
+      // not after it mounts (the sheet reuses this same request).
+      if (product.has_modifiers) prefetchProductModifiers(product.id);
       setCustomization({ product, editIndex: null });
     },
     [restaurant.id],
@@ -4848,16 +4879,27 @@ export function MenuShell({
                 initial={isTabletUp ? { x: "100%" } : { y: "100%" }}
                 animate={isTabletUp ? { x: 0 } : { y: 0 }}
                 exit={isTabletUp ? { x: "100%" } : { y: "100%" }}
-                transition={{
-                  type: "tween" as const,
-                  duration: 0.22,
-                  ease: [0.25, 0.46, 0.45, 0.94] as const,
-                }}
+                // Phone: a real spring, so a flick carries its finger velocity
+                // into the close (same as the product sheet). Tablet drawer:
+                // no finger to follow, the short tween stays.
+                transition={
+                  isTabletUp
+                    ? {
+                        type: "tween" as const,
+                        duration: 0.22,
+                        ease: [0.25, 0.46, 0.45, 0.94] as const,
+                      }
+                    : { type: "spring" as const, bounce: 0, visualDuration: 0.3 }
+                }
                 drag={isTabletUp ? false : "y"}
                 dragControls={cartDragControls}
                 dragConstraints={{ top: 0 }}
                 dragElastic={0.15}
                 dragListener={false}
+                // Released short of the threshold it springs back up instead of
+                // staying wherever the finger let go.
+                dragSnapToOrigin
+                dragTransition={{ bounceStiffness: 400, bounceDamping: 40 }}
                 onDragEnd={(_, info) => {
                   if (info.offset.y > 80 || info.velocity.y > 500)
                     setOpen(false);
@@ -4929,7 +4971,7 @@ export function MenuShell({
             }}
           >
             {customization && (
-              <CustomizationSheet
+              <SheetImpl
                 // Keyed per product/edit: opening a suggestion from inside an
                 // open sheet otherwise reuses the instance, and product B
                 // inherits A's selections/added state (couldn't be added).

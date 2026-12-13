@@ -22,7 +22,12 @@ import {
   visibleGroups,
   pruneHiddenSelections,
 } from "@/lib/conditional-modifiers";
-import { supabaseLoader, getBlurUrl, OPTIMIZED_LG } from "@/lib/image-loader";
+import { supabaseLoader, getBlurUrl, OPTIMIZED_LG, smallVariant } from "@/lib/image-loader";
+import {
+  fetchProductModifiers,
+  peekProductModifiers,
+  type ProductModifiers,
+} from "@/lib/product-modifiers-cache";
 import { hasHours, isOptionAvailableAt, optionHoursLabel } from "@/lib/option-hours";
 import { inTimeZone } from "@/lib/orders/business-hours";
 import { showsAsRow } from "@/lib/product-display";
@@ -145,44 +150,30 @@ export function CustomizationSheet({
   // ── Lazy-load modifier data ──────────────────────────────────────────────────
   // When products are slimmed for the initial page payload, modifier_groups/variants/extras
   // arrive as empty arrays but has_modifiers=true. We fetch full data on sheet open.
-  const [lazyModifiers, setLazyModifiers] = useState<{
-    modifier_groups: ModifierGroup[];
-    variants: ProductVariant[];
-    extras: ProductExtra[];
-  } | null>(null);
-  const [modifiersLoading, setModifiersLoading] = useState(false);
-  const [modifiersError, setModifiersError] = useState(false);
-
   const needsLazyLoad =
     product.has_modifiers === true &&
     !product.modifier_groups?.length &&
     !product.variants?.length &&
     !product.extras?.length;
 
+  // Si el menú ya las tiene (plato reabierto, o llegaron mientras subía la
+  // ficha), entran en el primer render: sin esqueleto ni salto.
+  const [lazyModifiers, setLazyModifiers] = useState<ProductModifiers | null>(
+    () => (needsLazyLoad ? peekProductModifiers(product.id) ?? null : null),
+  );
+  const [modifiersLoading, setModifiersLoading] = useState(false);
+  const [modifiersError, setModifiersError] = useState(false);
+
   const loadModifiers = useCallback(() => {
     setModifiersLoading(true);
     setModifiersError(false);
-    fetch(`/api/product-modifiers?productId=${product.id}`)
-      // Un 500/429 devolvía {error} y el for…of de abajo tiraba TypeError: el
-      // menú dejaba de abrir productos. Ahora es el estado de error con reintento.
-      .then((r) => {
-        if (!r.ok) throw new Error(`product-modifiers ${r.status}`);
-        return r.json();
+    // Misma promesa que el menú empezó en el toque (lib/product-modifiers-cache).
+    // Un 500/429 es el estado de error con reintento, nunca "sin opciones".
+    fetchProductModifiers(product.id)
+      .then((data) => {
+        setLazyModifiers(data);
+        setModifiersLoading(false);
       })
-      .then(
-        (data: {
-          modifier_groups?: ModifierGroup[];
-          variants?: ProductVariant[];
-          extras?: ProductExtra[];
-        }) => {
-          setLazyModifiers({
-            modifier_groups: Array.isArray(data?.modifier_groups) ? data.modifier_groups : [],
-            variants: Array.isArray(data?.variants) ? data.variants : [],
-            extras: Array.isArray(data?.extras) ? data.extras : [],
-          });
-          setModifiersLoading(false);
-        },
-      )
       .catch(() => {
         setModifiersLoading(false);
         setModifiersError(true);
@@ -190,8 +181,10 @@ export function CustomizationSheet({
   }, [product.id]);
 
   useEffect(() => {
-    if (!needsLazyLoad) return;
+    if (!needsLazyLoad || lazyModifiers) return;
     loadModifiers();
+    // Solo al abrir: lazyModifiers ya presente = nada que pedir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needsLazyLoad, loadModifiers]);
 
   // Re-apply defaults once lazy data is available (non-edit case only)
@@ -1512,10 +1505,21 @@ export function CustomizationSheet({
     );
   };
 
+  // Modal de escritorio: fundido corto, no hay dedo que seguir.
   const springTransition = {
     type: "tween" as const,
     duration: 0.18,
     ease: [0.25, 0.46, 0.45, 0.94] as const,
+  };
+  // Hoja del teléfono: resorte de verdad, sin rebote (como la hoja de iOS).
+  // Un tween ignora la velocidad del dedo: al soltar un arrastre rápido la hoja
+  // frenaba y arrancaba de nuevo con sus 180 ms fijos. El resorte hereda esa
+  // velocidad, así que sigue el gesto al cerrar y vuelve suave si no llegó al
+  // umbral. visualDuration = lo que tarda en verse llegar, el resto es asentarse.
+  const sheetSpring = {
+    type: "spring" as const,
+    bounce: 0,
+    visualDuration: 0.3,
   };
 
   const renderHeroMedia = (desktop: boolean) => (
@@ -1546,6 +1550,21 @@ export function CustomizationSheet({
             )}
           >
             <div className="absolute inset-0 bg-linear-to-br from-gray-100 to-gray-200 animate-pulse" />
+            {/* La versión chica (640 px) es la que ya bajó la tarjeta del menú:
+                sale de la caché en el mismo cuadro en que abre la ficha, y la
+                grande se funde encima al llegar (~1,2 s en prod medido). Antes
+                eran ese segundo de gris pulsante. Solo fotos optimizadas: las
+                demás no tienen una versión chica con URL fija que reusar. */}
+            {OPTIMIZED_LG.test(product.image_url) && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={smallVariant(product.image_url)}
+                alt=""
+                aria-hidden="true"
+                decoding="async"
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+            )}
             <div className="absolute inset-0">
               <Image
                 src={product.image_url}
@@ -2948,12 +2967,16 @@ export function CustomizationSheet({
           initial={{ y: "100%" }}
           animate={{ y: 0 }}
           exit={{ y: "100%" }}
-          transition={springTransition}
+          transition={sheetSpring}
           drag="y"
           dragControls={dragControls}
           dragConstraints={{ top: 0 }}
           dragElastic={0.2}
           dragListener={false}
+          // Soltada antes del umbral, vuelve arriba sola. Sin esto se quedaba
+          // colgando donde la soltaste (medido en prod 2026-12-13: 90 px abajo).
+          dragSnapToOrigin
+          dragTransition={{ bounceStiffness: 400, bounceDamping: 40 }}
           onDragEnd={handleDragEnd}
         >
           {sheetChrome}
