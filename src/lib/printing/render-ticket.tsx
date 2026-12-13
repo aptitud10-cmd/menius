@@ -266,6 +266,16 @@ function OrderTicket({ d }: { d: TicketData }) {
       <Txt size={32} weight={900} style={{ padding: `18px ${PAD}px 0` }}>{t.itemCount(d.itemCount)}</Txt>
       <Rule px={3} my={10} />
       {d.items.map((item, i) => <Item key={i} item={item} t={t} money={money} first={i === 0} />)}
+      {d.removed?.length ? (
+        // Lo que se quitó: recuadro como la nota, tachado. Así el ticket reimpreso no
+        // deja dudas de que ese plato no sale.
+        <div style={{ display: 'flex', flexDirection: 'column', border: `3px solid ${BLACK}`, margin: `14px ${PAD}px 0`, padding: '6px 10px' }}>
+          <Txt size={20} weight={900} style={{ letterSpacing: 1 }}>{t.soldOut}</Txt>
+          {d.removed.map((r, i) => (
+            <Txt key={i} size={26} weight={900} style={{ textDecoration: 'line-through' }}>{`${r.qty} × ${r.name}`}</Txt>
+          ))}
+        </div>
+      ) : null}
       {d.orderNotes ? (
         <div style={{ display: 'flex', flexDirection: 'column', border: `3px solid ${BLACK}`, margin: `14px ${PAD}px 0`, padding: '6px 10px' }}>
           <Txt size={20} weight={900} style={{ letterSpacing: 1 }}>{t.orderNote}</Txt>

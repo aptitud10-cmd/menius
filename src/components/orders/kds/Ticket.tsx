@@ -14,6 +14,7 @@ import { Ban, Bike, Check, ChevronDown, Clock, OctagonAlert, ShoppingBag, Triang
 import type { Order } from '@/types';
 import type { KitchenItem } from '@/lib/kitchen';
 import { isAllergyText, stripNoteLabel } from '../counter/ui';
+import { parseUnavailable } from '@/lib/orders/item-unavailable';
 import { C, K } from './ui';
 import { isPlateItem, shoutNo, type TicketTime } from './model';
 import type { KdsText } from './text';
@@ -45,7 +46,8 @@ interface TicketProps {
   selected?: boolean;
   fresh?: boolean;
   tint?: boolean;
-  struck: readonly number[];
+  /** Claves (KitchenItem.key) de los platos tachados. */
+  struck: readonly string[];
   holdIndex?: number | null;
   /** El Listo queda pegado abajo (celular acostado, o un ticket más alto que la pantalla). */
   stickyReady?: boolean;
@@ -92,6 +94,9 @@ export const Ticket = memo(function Ticket({
   const late = time.state === 'late';
   const warn = time.state === 'warn';
   const done = new Set(struck);
+  // Lo que el Counter quitó porque no había ("No hay"): el plato ya no está en la
+  // lista; esto avisa a quien lo tenía empezado o lo vio en el ticket impreso.
+  const removed = parseUnavailable(v.order.unavailable_items);
   // Cabecera y borde con el color de urgencia (tokens del Counter).
   const headBg = late ? C.critical : warn ? C.warnBg : tint ? `color-mix(in srgb, ${C.accent} 22%, ${C.fill})` : C.fill;
   const headInk = late ? C.onCritical : C.ink;
@@ -150,6 +155,18 @@ export const Ticket = memo(function Ticket({
             <span>{T.allergy}: {v.allergies.join(' · ')}</span>
           </p>
         )}
+        {removed.length > 0 && (
+          <div className="rounded-[.875em] px-[.75em] py-[.5em] flex flex-col gap-[.125em]" style={{ background: C.fill }}>
+            <p className="flex items-center gap-[.375em] text-[1em] font-extrabold uppercase tracking-[.04em] leading-[1.3]" style={{ color: C.red }}>
+              <Ban className="w-[1.1em] h-[1.1em] flex-none" strokeWidth={2.6} aria-hidden /> {T.soldOut}
+            </p>
+            {removed.map((e, k) => (
+              <p key={k} className="text-[1.25em] font-bold leading-[1.25] line-through decoration-2 [overflow-wrap:anywhere]" style={{ color: C.sub }}>
+                {e.qty > 1 ? `${e.qty}× ` : ''}{e.variant ? `${e.name} · ${e.variant}` : e.name}
+              </p>
+            ))}
+          </div>
+        )}
         {v.orderNote && (
           <p className="text-[1.125em] font-semibold leading-[1.3]" style={{ color: C.ink }}>
             <span className="font-medium" style={{ color: C.sub }}>{T.orderNote}:</span> {v.orderNote}
@@ -157,7 +174,7 @@ export const Ticket = memo(function Ticket({
         )}
         <div className="flex flex-col">
           {v.items.map((it, k) => (
-            <ItemRow key={it.index} it={it} T={T} first={k === 0} struck={done.has(it.index)}
+            <ItemRow key={it.key} it={it} T={T} first={k === 0} struck={done.has(it.key)}
               hold={holdIndex === it.index} onTap={onTap} onLong={onLong} />
           ))}
         </div>

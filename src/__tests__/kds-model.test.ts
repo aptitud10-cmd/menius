@@ -97,12 +97,18 @@ describe('textos y estaciones', () => {
     expect(stationsOf(order())).toEqual(['st-a']);
   });
   it('allDayRows suma lo que falta (sin los tachados)', () => {
-    const it = (index: number, name: string, qty: number) => ({ index, name, qty, lines: [], note: null, productId: null, stationId: null }) as KitchenItem;
+    const it = (index: number, name: string, qty: number, key = `k${index}`) => ({ index, key, name, qty, lines: [], note: null, productId: null, stationId: null }) as KitchenItem;
     const rows = allDayRows([
       { orderId: 'a', items: [it(0, 'Burger', 2), it(1, 'Fries', 1)] },
       { orderId: 'b', items: [it(0, 'Burger', 1)] },
-    ], { a: [1] });
+    ], { a: ['k1'] });
     expect(rows).toEqual([['Burger', 3]]);
+  });
+  it('allDayRows: lo tachado sigue al plato aunque cambie de lugar (el Counter quitó otro)', () => {
+    const it = (index: number, name: string, key: string) => ({ index, key, name, qty: 1, lines: [], note: null, productId: null, stationId: null }) as KitchenItem;
+    // Fries (id-f) estaba tachado en la posición 1; se quitó Burger y Fries pasó a la 0.
+    const rows = allDayRows([{ orderId: 'a', items: [it(0, 'Fries', 'id-f'), it(1, 'Shake', 'id-s')] }], { a: ['id-f'] });
+    expect(rows).toEqual([['Shake', 1]]);
   });
 });
 

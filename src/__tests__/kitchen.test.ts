@@ -41,6 +41,15 @@ describe('qué va a cocina', () => {
     expect(counterItems([burger, soda, cake])).toEqual([{ qty: 2, name: 'Assorted Sodas & Diet Sodas' }, { qty: 1, name: 'Cheesecake' }]);
   });
 
+  it('la clave para tachar es el id del plato, no su posición', () => {
+    const a = kitchenItems([{ ...burger, id: 'oi-1' }, { ...burger, id: 'oi-2' }]);
+    expect(a.map((i) => i.key)).toEqual(['oi-1', 'oi-2']);
+    // Se quitó el primero: el segundo conserva su clave aunque ahora esté arriba.
+    expect(kitchenItems([{ ...burger, id: 'oi-2' }])[0].key).toBe('oi-2');
+    // Sin id (vista previa): cae a la posición.
+    expect(kitchenItems([burger])[0].key).toBe('i0');
+  });
+
   it('filtro por estación', () => {
     const grill = { ...burger, product: { ...burger.product, station_id: 'grill' } };
     expect(kitchenItems([grill], 'grill')).toHaveLength(1);

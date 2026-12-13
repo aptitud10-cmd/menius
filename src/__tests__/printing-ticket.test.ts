@@ -105,6 +105,13 @@ const CASES: Record<string, ToTicketDataInput> = {
       ] },
     ],
   }),
+  // El Counter quitó un plato ("No hay"): ya no está en los ítems; va en su recuadro.
+  'sold-out': input({
+    unavailable_items: [
+      { name: 'Western Omelette', variant: null, qty: 1, amount: 14.95, refund: 'none', at: CREATED },
+      { name: 'Pancakes', variant: 'Short stack', qty: 2, amount: 17.9, refund: 'none', at: CREATED },
+    ],
+  }),
   'long-note': input({}, {
     items: [{ ...BURGER, notes: 'No onions, no pickles, extra crispy bacon, sauce on the side, cut in half and wrap each half separately please — it is for two kids' }, SODA],
   }),
@@ -200,6 +207,32 @@ describe('toTicketData', () => {
     expect(orderDirectUrl(BUCCANEER, 'https://menius.app')).toBe('menius.app/buccaneer');
     expect(orderDirectUrl({ ...BUCCANEER, custom_domain: 'buccaneerdiner.com', domain_verified: true }, 'https://menius.app')).toBe('buccaneerdiner.com');
     expect(orderDirectUrl({ ...BUCCANEER, custom_domain: 'buccaneerdiner.com', domain_verified: false }, 'https://menius.app')).toBe('menius.app/buccaneer');
+  });
+});
+
+describe('lo que se quitó porque no había', () => {
+  it('toTicketData: cantidad y nombre con variante; sin entradas no aparece', () => {
+    expect(toTicketData(CASES['sold-out']).removed).toEqual([
+      { qty: 1, name: 'Western Omelette' },
+      { qty: 2, name: 'Pancakes · Short stack' },
+    ]);
+    expect(toTicketData(CASES['pickup-cash']).removed).toBeUndefined();
+    expect(toTicketData(input({ unavailable_items: 'basura' })).removed).toBeUndefined();
+  });
+  it('navegador: recuadro con el título y los platos tachados', () => {
+    const html = buildTicketHTML(toTicketData(CASES['sold-out']));
+    expect(html).toContain('>SOLD OUT — REMOVED<');
+    expect(html).toContain('class="box-text removed">1 × Western Omelette<');
+    const es = buildTicketHTML(toTicketData(input({ unavailable_items: [{ name: 'Huevos', qty: 1 }] }, { restaurant: { ...BUCCANEER, locale: 'es' } })));
+    expect(es).toContain('>SE ACABÓ — QUITADO<');
+  });
+  it('desde la tablet (orderToTicketData) también sale', () => {
+    const order = {
+      id: 'o1', order_number: 'ORD-261114-003', status: 'preparing', created_at: CREATED, total: 20, items: [],
+      unavailable_items: [{ name: 'Western Omelette', qty: 1 }],
+    } as unknown as Order;
+    const { ticket } = orderToTicketData(order, { restaurantName: 'Buccaneer Diner', currency: 'USD', locale: 'en', appUrl: 'https://menius.app' });
+    expect(ticket.removed).toEqual([{ qty: 1, name: 'Western Omelette' }]);
   });
 });
 

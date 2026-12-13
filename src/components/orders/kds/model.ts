@@ -135,11 +135,11 @@ export function stationsOf(o: Order): string[] {
 }
 
 /** All Day: cuántos de cada plato faltan (los tachados ya salieron), el más pedido primero. */
-export function allDayRows(tickets: { orderId: string; items: KitchenItem[] }[], struck: Record<string, number[]>): [string, number][] {
+export function allDayRows(tickets: { orderId: string; items: KitchenItem[] }[], struck: Record<string, string[]>): [string, number][] {
   const m = new Map<string, number>();
   for (const t of tickets) {
     const done = new Set(struck[t.orderId] ?? []);
-    for (const it of t.items) if (!done.has(it.index)) m.set(it.name, (m.get(it.name) ?? 0) + it.qty);
+    for (const it of t.items) if (!done.has(it.key)) m.set(it.name, (m.get(it.name) ?? 0) + it.qty);
   }
   return Array.from(m.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }

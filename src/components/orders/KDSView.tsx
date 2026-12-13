@@ -263,7 +263,8 @@ export function KDSView({
   const [storeOpen, setStoreOpen] = useState(false);
   const [printOrder, setPrintOrder] = useState<Order | null>(null);
   const [soldOut, setSoldOut] = useState<{ productId: string; name: string; orderId: string; index: number } | null>(null);
-  const [struck, setStruck] = useState<Record<string, number[]>>({});
+  // Platos tachados por pedido, por id del plato (KitchenItem.key), no por posición.
+  const [struck, setStruck] = useState<Record<string, string[]>>({});
   const [bumps, setBumps] = useState<Bumped[]>([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [kbUsed, setKbUsed] = useState(false);
@@ -581,9 +582,9 @@ export function KDSView({
   const lastRecallable = bumps.find((b) => orders.find((o) => o.id === b.orderId)?.status === 'ready') ?? null;
   const recallLast = useCallback(() => { if (lastRecallable) void recall(lastRecallable.orderId, lastRecallable.prev, lastRecallable.station ? [lastRecallable.station] : undefined); }, [lastRecallable, recall]);
 
-  const toggleItem = useCallback((orderId: string, index: number) => setStruck((p) => {
+  const toggleItem = useCallback((orderId: string, key: string) => setStruck((p) => {
     const cur = new Set(p[orderId] ?? []);
-    if (cur.has(index)) cur.delete(index); else cur.add(index);
+    if (cur.has(key)) cur.delete(key); else cur.add(key);
     return { ...p, [orderId]: Array.from(cur) };
   }), []);
 
@@ -719,7 +720,7 @@ export function KDSView({
           selected={selectedKey === v.order.id} fresh={freshIds.has(v.order.id)} tint={tintIds.has(v.order.id)}
           struck={struck[v.order.id] ?? NO_STRUCK}
           holdIndex={soldOut?.orderId === v.order.id ? soldOut.index : null}
-          onTap={(it: KitchenItem) => toggleItem(v.order.id, it.index)}
+          onTap={(it: KitchenItem) => toggleItem(v.order.id, it.key)}
           onLong={(it: KitchenItem) => { if (it.productId) setSoldOut({ productId: it.productId, name: it.name, orderId: v.order.id, index: it.index }); }}
           onBump={() => { setSelectedIdx(idx); void bumpHere(v.order); }} />
       ),
@@ -852,4 +853,4 @@ export function KDSView({
   );
 }
 
-const NO_STRUCK: number[] = [];
+const NO_STRUCK: string[] = [];

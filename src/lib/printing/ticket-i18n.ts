@@ -47,6 +47,8 @@ export interface TicketStrings {
   driverHint: string;
   noteLabel: string;
   orderNote: string;
+  /** Recuadro con lo que el Counter quitó del pedido porque no había ("No hay"). */
+  soldOut: string;
   utensilsLabel: string;
   yes: string;
   no: string;
@@ -105,6 +107,7 @@ const en: TicketStrings = {
   driverHint: 'Scan to start the delivery',
   noteLabel: 'NOTE',
   orderNote: 'ORDER NOTE',
+  soldOut: 'SOLD OUT — REMOVED',
   utensilsLabel: 'Utensils & napkins',
   yes: 'YES',
   no: 'NO',
@@ -157,6 +160,7 @@ const es: TicketStrings = {
   driverHint: 'Escanea para iniciar la entrega',
   noteLabel: 'NOTA',
   orderNote: 'NOTA DEL PEDIDO',
+  soldOut: 'SE ACABÓ — QUITADO',
   utensilsLabel: 'Cubiertos y servilletas',
   yes: 'SÍ',
   no: 'NO',

@@ -17,6 +17,7 @@ import { orderItemModLines, platesTotal, splitPlates, withTitle } from '@/lib/mo
 import { detectAllergy } from './allergy';
 import { channelOf } from './channel';
 import { stripTablePrefix } from './table-label';
+import { parseUnavailable } from '@/lib/orders/item-unavailable';
 import type { TicketLocale } from './ticket-i18n';
 
 export type TicketKind = 'order' | 'reprint' | 'test';
@@ -81,6 +82,8 @@ export interface TicketData {
   items: TicketItem[];
   itemCount: number;
   orderNotes?: string;
+  /** Lo que el Counter quitó porque no había ("No hay"): ya no está en `items`. */
+  removed?: { qty: number; name: string }[];
   totals: { subtotal: number; tax: number; deliveryFee: number; discount: number; tip: number; total: number };
   payment: { kind: 'paid' | 'collect_cash' | 'verify'; amount: number };
   /** driverUrl (v3.2): la página web del repartidor, para el QR. Solo delivery. */
@@ -119,6 +122,8 @@ export interface TicketOrderRow {
   prepared_at?: string | null;
   created_at?: string | null;
   notes?: string | null;
+  /** orders.unavailable_items (lib/orders/item-unavailable). */
+  unavailable_items?: unknown;
 }
 
 export interface TicketItemRow {
@@ -278,6 +283,8 @@ export function toTicketData(input: ToTicketDataInput): TicketData {
   const due = scheduled ?? readyDate;
 
   const orderNotes = clean(o.notes);
+  const removed = parseUnavailable(o.unavailable_items)
+    .map((e) => ({ qty: e.qty, name: e.variant ? `${e.name} · ${e.variant}` : e.name }));
   const allergy = detectAllergy([orderNotes, ...items.map((i) => i.notes)]) ?? undefined;
 
   return {
@@ -309,6 +316,7 @@ export function toTicketData(input: ToTicketDataInput): TicketData {
     items,
     itemCount: items.reduce((s, i) => s + i.qty, 0),
     orderNotes,
+    ...(removed.length > 0 ? { removed } : {}),
     totals: {
       subtotal,
       tax: num(o.tax_amount),

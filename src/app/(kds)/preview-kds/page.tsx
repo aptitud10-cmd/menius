@@ -75,6 +75,8 @@ export default async function PreviewKdsPage({ searchParams }: { searchParams: P
     }),
     order({
       id: 'k19', num: 19, min: 13, customer_name: 'James Lee', order_type: 'pickup',
+      // El Counter quitó un plato ("No hay"): la cocina lo ve tachado.
+      unavailable_items: [{ name: 'Corned Beef Hash', variant: null, qty: 1, amount: 12.95, refund: 'none', at: ago(2) }],
       items: [
         item(1, 'Western Omelette', [L('No onions'), L('Home fries'), L('Rye toast'), L('Buttered', { indent: true })], { station: 'plancha' }),
         item(1, 'Buttermilk Pancakes', [L('+ Blueberries'), L('Syrup on the side')], { station: 'plancha' }),
