@@ -5,6 +5,7 @@ import {
   buildSubscriptionCanceledEmail,
 } from '@/lib/notifications/email';
 import { trialChargeNotice } from '@/lib/billing/trial-charge';
+import { emailAdmins } from '@/lib/payments/admin-alerts';
 import { createLogger } from '@/lib/logger';
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -151,5 +152,118 @@ export async function sendSubscriptionEmail(
       error: err instanceof Error ? err.message : String(err),
     });
     return false;
+  }
+}
+
+// ---------- Aviso a MENIUS (ADMIN_EMAIL) ----------
+
+export type AdminSubscriptionAlert = SubscriptionEmail | { kind: 'payment_failed'; key: string };
+
+/** Las fechas del aviso interno van en la hora de MENIUS (Nueva York). */
+const ADMIN_TZ = 'America/New_York';
+
+/** Contenido del aviso interno. Puro, para poder probarlo. */
+export function buildAdminSubscriptionAlert(p: {
+  alert: AdminSubscriptionAlert;
+  restaurantName: string;
+  slug: string | null;
+  ownerEmail: string | null;
+  subId: string;
+}): { subject: string; title: string; intro: string; rows: [string, string][]; accent: string } {
+  const { alert, restaurantName: name } = p;
+  const rows: [string, string][] = [
+    ['Restaurante', name],
+    ...(p.slug ? [['Tienda', `menius.app/${p.slug}`] as [string, string]] : []),
+    ...(p.ownerEmail ? [['Correo del dueño', p.ownerEmail] as [string, string]] : []),
+  ];
+  const green = '#15803d';
+  const red = '#b91c1c';
+  const amber = '#b45309';
+  let out: { subject: string; title: string; intro: string; accent: string };
+
+  if (alert.kind === 'activated') {
+    const { amountLabel } = trialChargeNotice(alert.dateIso, alert.priceId, false, ADMIN_TZ);
+    const date = dateLabel(alert.dateIso, false, ADMIN_TZ);
+    if (alert.trialing) {
+      rows.push(['Plan', `Pro, ${amountLabel}`], ['Primer cobro', date]);
+      out = {
+        subject: `Se suscribió a Pro en la prueba — ${name}`,
+        title: 'Se suscribió a Pro',
+        intro: `${name} se suscribió durante la prueba. Todavía no se le cobró: el primer cobro es el ${date}.`,
+        accent: green,
+      };
+    } else {
+      rows.push(['Plan', `Pro, ${amountLabel}`], ['Próximo cobro', date]);
+      out = {
+        subject: `Nueva suscripción Pro — ${name} (${amountLabel})`,
+        title: 'Nueva suscripción Pro',
+        intro: `${name} pagó Pro.`,
+        accent: green,
+      };
+    }
+  } else if (alert.kind === 'cancel_scheduled') {
+    const date = dateLabel(alert.untilIso, false, ADMIN_TZ);
+    rows.push(['Sigue con Pro hasta', date]);
+    out = {
+      subject: `Canceló Pro — ${name} (sigue hasta el ${date})`,
+      title: 'Canceló Pro',
+      intro: `${name} canceló su suscripción. Sigue con Pro hasta el ${date} y después pasa al plan Gratis, salvo que la reactive.`,
+      accent: amber,
+    };
+  } else if (alert.kind === 'ended') {
+    out = {
+      subject: `Terminó la suscripción Pro — ${name}`,
+      title: 'Terminó la suscripción Pro',
+      intro: `La suscripción de ${name} terminó. Ya está en el plan Gratis.`,
+      accent: red,
+    };
+  } else {
+    out = {
+      subject: `Pago fallido — ${name}`,
+      title: 'Pago fallido de la suscripción',
+      intro: `No se pudo cobrar la suscripción de ${name}. Stripe reintenta el cobro y el restaurante recibe los avisos de pago pendiente.`,
+      accent: red,
+    };
+  }
+  rows.push(['Suscripción (Stripe)', p.subId]);
+  return { ...out, rows };
+}
+
+/**
+ * Avisa por correo a ADMIN_EMAIL (además de Telegram). Nunca lanza.
+ * La clave lleva prefijo propio: Resend rechaza una misma clave con otro contenido.
+ */
+export async function notifyAdminsOfSubscription(
+  db: Db,
+  restaurantId: string,
+  subId: string,
+  alert: AdminSubscriptionAlert,
+): Promise<void> {
+  try {
+    const { data: rest } = await db
+      .from('restaurants')
+      .select('name, slug, notification_email')
+      .eq('id', restaurantId)
+      .maybeSingle();
+    const content = buildAdminSubscriptionAlert({
+      alert,
+      restaurantName: (rest?.name as string | undefined) ?? restaurantId,
+      slug: (rest?.slug as string | null | undefined) ?? null,
+      ownerEmail: (rest?.notification_email as string | null | undefined) ?? null,
+      subId,
+    });
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app';
+    await emailAdmins({
+      ...content,
+      link: { href: `${appUrl}/admin/restaurant?id=${restaurantId}`, label: 'Ver en el admin' },
+      idempotencyKey: `admin:${alert.key}`,
+      category: `admin_subscription_${alert.kind}`,
+    });
+  } catch (err) {
+    logger.error('Admin subscription alert error', {
+      restaurantId,
+      kind: alert.kind,
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { emailForSubscriptionChange, emailForSubscriptionDeleted } from '@/lib/billing/subscription-emails';
+import { emailForSubscriptionChange, emailForSubscriptionDeleted, buildAdminSubscriptionAlert } from '@/lib/billing/subscription-emails';
 import { buildProActivatedEmail, buildSubscriptionCanceledEmail } from '@/lib/notifications/email';
 
 const base = {
@@ -74,5 +74,41 @@ describe('textos de los correos', () => {
     const e = buildSubscriptionCanceledEmail({ ...common, locale: 'es', mode: 'ended' });
     expect(e).toContain('Tu suscripción a Pro terminó');
     expect(e).toContain('plan Gratis');
+  });
+});
+
+describe('aviso a MENIUS (ADMIN_EMAIL)', () => {
+  const who = { restaurantName: 'Brasa <Roja>', slug: 'brasaroja', ownerEmail: 'dueno@x.com', subId: 'sub_9' };
+
+  it('nueva suscripción: monto y próximo cobro en hora de Nueva York', () => {
+    const a = buildAdminSubscriptionAlert({
+      ...who,
+      alert: { kind: 'activated', trialing: false, dateIso: '2027-01-12T21:08:00.000Z', priceId: null, key: 'sub-active:sub_9' },
+    });
+    expect(a.subject).toMatch(/^Nueva suscripción Pro — Brasa <Roja>/);
+    expect(a.rows).toContainEqual(['Próximo cobro', '12 de enero de 2027']);
+    expect(a.rows).toContainEqual(['Tienda', 'menius.app/brasaroja']);
+    expect(a.rows).toContainEqual(['Suscripción (Stripe)', 'sub_9']);
+  });
+
+  it('en la prueba dice que todavía no se cobró', () => {
+    const a = buildAdminSubscriptionAlert({
+      ...who,
+      alert: { kind: 'activated', trialing: true, dateIso: '2026-12-20T15:00:00.000Z', priceId: null, key: 'sub-trial:sub_9' },
+    });
+    expect(a.subject).toContain('en la prueba');
+    expect(a.intro).toContain('20 de diciembre de 2026');
+  });
+
+  it('cancelación programada, terminó y pago fallido', () => {
+    expect(buildAdminSubscriptionAlert({ ...who, alert: { kind: 'cancel_scheduled', untilIso: '2027-01-12T21:08:00.000Z', key: 'k' } }).subject)
+      .toBe('Canceló Pro — Brasa <Roja> (sigue hasta el 12 de enero de 2027)');
+    expect(buildAdminSubscriptionAlert({ ...who, alert: { kind: 'ended', key: 'k' } }).subject).toBe('Terminó la suscripción Pro — Brasa <Roja>');
+    expect(buildAdminSubscriptionAlert({ ...who, alert: { kind: 'payment_failed', key: 'k' } }).subject).toBe('Pago fallido — Brasa <Roja>');
+  });
+
+  it('sin slug ni correo del dueño no pone filas vacías', () => {
+    const a = buildAdminSubscriptionAlert({ ...who, slug: null, ownerEmail: null, alert: { kind: 'ended', key: 'k' } });
+    expect(a.rows.map(([k]) => k)).toEqual(['Restaurante', 'Suscripción (Stripe)']);
   });
 });

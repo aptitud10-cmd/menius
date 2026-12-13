@@ -54,6 +54,11 @@ export async function emailAdmins(opts: {
   intro: string;
   rows: [string, string][];
   link: { href: string; label: string };
+  /** Color del título (por defecto rojo de alerta). */
+  accent?: string;
+  /** Idempotency-Key de Resend: un reintento del webhook no duplica el aviso. */
+  idempotencyKey?: string;
+  category?: string;
 }) {
   const admins = (process.env.ADMIN_EMAIL ?? '').split(',').map((e) => e.trim()).filter(Boolean);
   if (!admins.length) {
@@ -65,7 +70,7 @@ export async function emailAdmins(opts: {
     `<tr><td style="padding:6px 0;color:#6b7280;font-size:14px;">${esc(k)}</td><td style="padding:6px 0;font-size:14px;font-weight:600;">${esc(v)}</td></tr>`;
   const html = `
     <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:20px;">
-      <h2 style="color:#b91c1c;margin:0 0 8px;">${esc(opts.title)}</h2>
+      <h2 style="color:${esc(opts.accent ?? '#b91c1c')};margin:0 0 8px;">${esc(opts.title)}</h2>
       <p style="font-size:14px;color:#374151;margin:0 0 16px;">${esc(opts.intro)}</p>
       <table style="width:100%;border-collapse:collapse;">
         ${opts.rows.map(row).join('')}
@@ -74,7 +79,13 @@ export async function emailAdmins(opts: {
     </div>`;
   for (const to of admins) {
     try {
-      const sent = await sendEmail({ to, subject: opts.subject, html });
+      const sent = await sendEmail({
+        to,
+        subject: opts.subject,
+        html,
+        ...(opts.idempotencyKey ? { idempotencyKey: `${opts.idempotencyKey}:${to}` } : {}),
+        ...(opts.category ? { tags: [{ name: 'category', value: opts.category }] } : {}),
+      });
       if (!sent) logger.error('Admin alert email not sent', { subject: opts.subject });
     } catch (err) {
       logger.error('Admin alert email threw', { subject: opts.subject, error: err instanceof Error ? err.message : String(err) });

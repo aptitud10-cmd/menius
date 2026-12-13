@@ -19,6 +19,7 @@ import {
   emailForSubscriptionChange,
   emailForSubscriptionDeleted,
   sendSubscriptionEmail,
+  notifyAdminsOfSubscription,
   type PrevSubscriptionRow,
 } from "@/lib/billing/subscription-emails";
 
@@ -302,7 +303,10 @@ export async function POST(request: NextRequest) {
               // Los correos hablan de "Pro": los planes viejos (starter/business) no.
               hasPlan: plan?.id === "pro",
             });
-            if (ownerEmail) await sendSubscriptionEmail(supabase, resolvedId, ownerEmail);
+            if (ownerEmail) {
+              await sendSubscriptionEmail(supabase, resolvedId, ownerEmail);
+              await notifyAdminsOfSubscription(supabase, resolvedId, sub.id as string, ownerEmail);
+            }
           }
 
           // Arbitraje: precio de LatAm (niveles C/D) pagado con tarjeta de EE. UU.
@@ -377,6 +381,10 @@ export async function POST(request: NextRequest) {
                   "warn",
                   `sub-pastdue:${resolvedId}`,
                 );
+                await notifyAdminsOfSubscription(supabase, resolvedId, sub.id as string, {
+                  kind: "payment_failed",
+                  key: `sub-pastdue:${sub.id as string}`,
+                });
               }
             }
           }
@@ -498,6 +506,14 @@ export async function POST(request: NextRequest) {
             const wasPro = deletedPriceId ? getPlanByStripePrice(deletedPriceId)?.id === "pro" : false;
             const ownerEmail = wasPro ? emailForSubscriptionDeleted(previousStatus, sub.id as string) : null;
             if (ownerEmail) await sendSubscriptionEmail(supabase, resolvedId, ownerEmail);
+            // A MENIUS le avisa también si venía de un pago fallido (al dueño ahí
+            // le escribe el cron de dunning, no este correo).
+            if (wasPro && previousStatus && previousStatus !== "canceled") {
+              await notifyAdminsOfSubscription(supabase, resolvedId, sub.id as string, {
+                kind: "ended",
+                key: `sub-ended:${sub.id as string}`,
+              });
+            }
           }
           break;
         }
