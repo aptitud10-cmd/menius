@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { verifyAdmin } from '@/lib/auth/verify-admin';
 
 // Auth-gated per request. Explicit, because the root layout no longer reads
 // cookies (that made every route dynamic and broke the menu's ISR): without
@@ -17,10 +17,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect('/login');
   }
 
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-
-  if (!user || user.email !== adminEmail) {
+  // Same check as every admin API: CSV of emails + confirmed email.
+  if (!(await verifyAdmin())) {
     redirect('/login');
   }
 

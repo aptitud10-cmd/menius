@@ -11,11 +11,10 @@ export async function resolveDriverToken(
   supabase: ReturnType<typeof createAdminClient>,
   token: string,
 ): Promise<ResolvedDriverToken> {
-  const tokenPrefix = token.slice(0, 16);
   let orderId: string | null = null;
   let tokenExpiresAt: string | null = null;
 
-  const cached = await getCachedToken(tokenPrefix);
+  const cached = await getCachedToken(token);
   if (cached) {
     orderId = cached.orderId;
     tokenExpiresAt = cached.expiresAt;
@@ -32,7 +31,7 @@ export async function resolveDriverToken(
     if (['delivered', 'completed', 'cancelled'].includes(o.status)) return { error: 'Order closed', status: 409 };
     orderId = o.id;
     tokenExpiresAt = o.driver_token_expires_at ?? null;
-    await setCachedToken(tokenPrefix, { orderId, expiresAt: tokenExpiresAt });
+    await setCachedToken(token, { orderId, expiresAt: tokenExpiresAt });
   }
   if (tokenExpiresAt && new Date(tokenExpiresAt) < new Date()) return { error: 'Token expired', status: 410 };
   return { orderId };

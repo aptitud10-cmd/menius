@@ -37,17 +37,29 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Missing signature headers' }, { status: 401 });
       }
 
+      // Same 5-minute tolerance svix uses: a captured request can't be replayed later.
+      const tsSeconds = Number(svixTimestamp);
+      if (!Number.isFinite(tsSeconds) || Math.abs(Date.now() / 1000 - tsSeconds) > 300) {
+        logger.warn('Stale or invalid svix timestamp — rejecting');
+        return NextResponse.json({ error: 'Invalid timestamp' }, { status: 401 });
+      }
+
       // Manual HMAC verification (no extra dependency needed)
       const signedContent = `${svixId}.${svixTimestamp}.${rawBody}`;
       const secret = webhookSecret.startsWith('whsec_')
         ? Buffer.from(webhookSecret.slice(6), 'base64')
         : Buffer.from(webhookSecret, 'base64');
 
-      const { createHmac } = await import('crypto');
-      const expectedSig = createHmac('sha256', secret).update(signedContent).digest('base64');
+      const { createHmac, timingSafeEqual } = await import('crypto');
+      const expectedSig = Buffer.from(
+        createHmac('sha256', secret).update(signedContent).digest('base64'),
+      );
       const signatures = svixSignature.split(' ').map((s) => s.replace(/^v1,/, ''));
 
-      const isValid = signatures.some((sig) => sig === expectedSig);
+      const isValid = signatures.some((sig) => {
+        const got = Buffer.from(sig);
+        return got.length === expectedSig.length && timingSafeEqual(got, expectedSig);
+      });
       if (!isValid) {
         logger.warn('Invalid webhook signature');
         return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });

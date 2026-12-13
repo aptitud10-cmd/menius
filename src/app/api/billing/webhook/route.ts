@@ -44,6 +44,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
     }
 
+    // MENIUS plans are billed on the platform account only. An event carrying
+    // `account` comes from a restaurant's own Stripe account (direct charges):
+    // its customers/subscriptions are theirs, never a MENIUS plan.
+    if (event.account) {
+      return NextResponse.json({ received: true, skipped: "connected_account" });
+    }
+
     const supabase = createAdminClient();
 
     // Idempotency: claim the event BEFORE processing (unique constraint on event_id)
@@ -654,6 +661,29 @@ export async function POST(request: NextRequest) {
                 logger.info("invoice.paid for a canceled subscription — ignored", {
                   invoiceId: invoice.id,
                   stripeSubscriptionId: subId,
+                });
+                break;
+              }
+
+              // subscription.deleted nulls stripe_subscription_id, so the lookup
+              // above misses most canceled rows and Stripe retried these for
+              // days (menius-demo-repartidor, 2026-12-12). Ask Stripe instead:
+              // a subscription it reports as ended can't be revived by this
+              // invoice, so ack it. Any other state keeps the retry below.
+              let stripeSubStatus: string | null = null;
+              try {
+                stripeSubStatus = (await stripe.subscriptions.retrieve(subId)).status;
+              } catch (lookupErr) {
+                logger.warn("invoice.paid: could not read subscription from Stripe", {
+                  stripeSubscriptionId: subId,
+                  error: lookupErr instanceof Error ? lookupErr.message : String(lookupErr),
+                });
+              }
+              if (stripeSubStatus === "canceled" || stripeSubStatus === "incomplete_expired") {
+                logger.info("invoice.paid for a subscription Stripe reports ended — ignored", {
+                  invoiceId: invoice.id,
+                  stripeSubscriptionId: subId,
+                  stripeStatus: stripeSubStatus,
                 });
                 break;
               }

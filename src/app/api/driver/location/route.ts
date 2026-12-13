@@ -47,14 +47,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'lat must be -90..90 and lng must be -180..180' }, { status: 400 });
   }
 
-  const tokenPrefix = token.slice(0, 16);
   const supabase = createAdminClient();
 
   // 1. Try Redis cache — avoids 1 Postgres round-trip per GPS ping on hit
   let orderId: string | null = null;
   let tokenExpiresAt: string | null = null;
 
-  const cached = await getCachedToken(tokenPrefix);
+  const cached = await getCachedToken(token);
   if (cached) {
     orderId = cached.orderId;
     tokenExpiresAt = cached.expiresAt;
@@ -85,7 +84,7 @@ export async function POST(req: NextRequest) {
 
     orderId = order.id as string;
     tokenExpiresAt = (order as any).driver_token_expires_at ?? null;
-    await setCachedToken(tokenPrefix, { orderId, expiresAt: tokenExpiresAt });
+    await setCachedToken(token, { orderId, expiresAt: tokenExpiresAt });
   }
 
   // 2. Validate expiry
