@@ -1,14 +1,15 @@
 /**
- * Propinas por pagar en un período (tanda 3 de propinas, 2026-12-13).
+ * Propinas con tarjeta por repartidor en un período (tanda 3, 2026-12-13).
  *
  * En NY la propina es del trabajador (§196-d) y se paga a más tardar en el
  * siguiente día de pago; la de delivery es del repartidor que llevó ese
- * pedido. Este cálculo le dice al dueño cuánto le debe a cada uno:
+ * pedido. La caja se la paga cuando vuelve con el recibo (Pedro, 2026-12-13);
+ * este cálculo es el registro de cuánto ganó cada uno, para el contador:
  *
  *  - Solo cuentan los pedidos que son venta (isSale): aceptados, no
  *    cancelados y, si se pagaron con tarjeta, cobrados. Un reembolso total
  *    devuelve la propina, así que ese pedido no suma.
- *  - Solo se debe la propina pagada con tarjeta. Con efectivo el checkout no
+ *  - Solo cuenta la propina pagada con tarjeta. Con efectivo el checkout no
  *    ofrece propina (tipAllowedFor); si una fila vieja la trae, el repartidor
  *    ya se la quedó en mano.
  *  - Delivery → al repartidor del pedido (driver_id). Sin repartidor asignado
@@ -39,7 +40,7 @@ export interface TipsReportDriver {
   name: string;
   /** Entregas que son venta (con o sin propina). */
   deliveries: number;
-  /** Propinas pagadas con tarjeta: lo que el restaurante le debe. */
+  /** Propinas pagadas con tarjeta en el período. */
   cardTips: number;
   /** Cuántas de esas entregas traían propina con tarjeta. */
   tippedDeliveries: number;

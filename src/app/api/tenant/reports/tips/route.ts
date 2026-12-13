@@ -1,8 +1,9 @@
 /**
  * GET /api/tenant/reports/tips?start=YYYY-MM-DD&end=YYYY-MM-DD&format=json|csv&lang=es|en
  *
- * Propinas por pagar en el período de pago (lib/tips-report.ts): cuánto le
- * debe el restaurante a cada repartidor y al equipo. Días locales del
+ * Propinas con tarjeta de cada repartidor y del equipo en un período
+ * (lib/tips-report.ts). Es registro para el contador: la caja ya le paga la
+ * propina al repartidor cuando vuelve con el recibo. Días locales del
  * restaurante, por fecha del pedido, igual que el reporte de ventas.
  *
  * Solo el dueño (celular o computadora): es nómina. Una tablet, aunque tenga
@@ -106,14 +107,14 @@ export async function GET(request: NextRequest) {
       t === 'delivery' ? 'Delivery' : t === 'pickup' ? (en ? 'Pickup' : 'Para recoger') : en ? 'Dine-in' : 'En local';
     const L = en
       ? {
-          period: 'Pay period', person: 'Paid to', deliveries: 'Deliveries', tipped: 'Deliveries with card tip', tips: 'Card tips owed',
+          period: 'Dates', person: 'Who', deliveries: 'Deliveries', tipped: 'Deliveries with card tip', tips: 'Card tips',
           cash: 'Cash collected (handed in at the register)', unassigned: 'Delivery with no driver assigned', team: 'Team (pickup and dine-in)',
-          total: 'Total tips owed', detail: 'Detail by order', date: 'Date', order: 'Order', type: 'Type', tip: 'Tip',
+          total: 'Total tips', detail: 'Detail by order', date: 'Date', order: 'Order', type: 'Type', tip: 'Tip',
         }
       : {
-          period: 'Período de pago', person: 'Para', deliveries: 'Entregas', tipped: 'Entregas con propina con tarjeta', tips: 'Propinas con tarjeta a pagar',
+          period: 'Fechas', person: 'Quién', deliveries: 'Entregas', tipped: 'Entregas con propina con tarjeta', tips: 'Propinas con tarjeta',
           cash: 'Efectivo cobrado (lo entrega en caja)', unassigned: 'Delivery sin repartidor asignado', team: 'Equipo (para recoger y en local)',
-          total: 'Total de propinas a pagar', detail: 'Detalle por pedido', date: 'Fecha', order: 'Pedido', type: 'Tipo', tip: 'Propina',
+          total: 'Total de propinas', detail: 'Detalle por pedido', date: 'Fecha', order: 'Pedido', type: 'Tipo', tip: 'Propina',
         };
 
     const lines: string[] = [

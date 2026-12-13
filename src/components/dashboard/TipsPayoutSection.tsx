@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * Equipo > Propinas por pagar (tanda 3 de propinas, 2026-12-13).
- * Cuánto le debe el dueño a cada repartidor y al equipo en un período de pago,
- * con CSV para la nómina. Los datos los calcula /api/tenant/reports/tips.
+ * Equipo > Propinas de tus repartidores (tanda 3 de propinas, 2026-12-13).
+ * Registro, no deuda: la caja le paga la propina al repartidor cuando vuelve
+ * con el recibo (Pedro, 2026-12-13). Sirve para el contador (W-2), con CSV. Los datos los calcula /api/tenant/reports/tips.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Download, HandCoins, Loader2 } from 'lucide-react';
@@ -119,12 +119,12 @@ export function TipsPayoutSection({ locale }: { locale: string }) {
           </div>
           <div className="min-w-0">
             <h2 id="tips-payout-title" className="text-base font-bold text-gray-900">
-              {en ? 'Tips to pay' : 'Propinas por pagar'}
+              {en ? "Your drivers' tips" : 'Propinas de tus repartidores'}
             </h2>
             <p className="mt-1 text-sm text-gray-600">
               {en
-                ? 'Card tips already reached your Stripe account with each order. They belong to your drivers and your team: pay them on the next payday.'
-                : 'Las propinas con tarjeta ya llegaron a tu cuenta de Stripe con cada pedido. Son de tus repartidores y tu equipo: págalas en el siguiente día de pago.'}
+                ? 'What each one earned in card tips. Your register pays the driver when they come back with the receipt; here you keep the total for your accountant.'
+                : 'Lo que ganó cada uno en propinas con tarjeta. Tu caja se la paga al repartidor cuando vuelve con el recibo; aquí queda el total para tu contador.'}
             </p>
           </div>
         </div>
@@ -141,7 +141,7 @@ export function TipsPayoutSection({ locale }: { locale: string }) {
         </a>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2" role="group" aria-label={en ? 'Pay period' : 'Período de pago'}>
+      <div className="mt-5 flex flex-wrap items-center gap-2" role="group" aria-label={en ? 'Dates' : 'Fechas'}>
         {presets.map((p) => (
           <button
             key={p.key}
@@ -241,7 +241,7 @@ export function TipsPayoutSection({ locale }: { locale: string }) {
               </li>
             )}
             <li className="flex items-center justify-between gap-3 py-3">
-              <p className="text-sm font-bold text-gray-900">{en ? 'Total to pay' : 'Total a pagar'}</p>
+              <p className="text-sm font-bold text-gray-900">{en ? 'Total tips' : 'Total de propinas'}</p>
               <p className="text-base font-bold text-gray-900 tabular-nums">{money(data.totals.all)}</p>
             </li>
           </ul>

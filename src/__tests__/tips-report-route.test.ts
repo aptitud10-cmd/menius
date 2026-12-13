@@ -93,13 +93,13 @@ describe('GET /api/tenant/reports/tips', () => {
     const text = new TextDecoder().decode(bytes);
     expect(text).toContain('Ana,1,1,5.00,0.00');
     expect(text).toContain('Equipo (para recoger y en local),,1,2.00,');
-    expect(text).toContain('Total de propinas a pagar,,,7.00,');
+    expect(text).toContain('Total de propinas,,,7.00,');
     expect(text).toContain('B1,Para recoger,Equipo (para recoger y en local),2.00');
   });
 
   it('CSV en inglés con lang=en', async () => {
     const text = await (await GET(req('start=2026-12-08&end=2026-12-14&format=csv&lang=en'))).text();
-    expect(text).toContain('Card tips owed');
-    expect(text).toContain('Total tips owed,,,7.00,');
+    expect(text).toContain('Card tips');
+    expect(text).toContain('Total tips,,,7.00,');
   });
 });
