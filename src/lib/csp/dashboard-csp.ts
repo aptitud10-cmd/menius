@@ -1,0 +1,65 @@
+/**
+ * CSP estricta para /app y /admin (auditoría 2026-12-13, M6), en modo
+ * Report-Only: NO bloquea nada. La CSP de next.config.js (con 'unsafe-inline')
+ * sigue siendo la que manda; esta solo avisa a Sentry cada vez que algo la
+ * rompería. Con reportes limpios se pasa a obligatoria cambiando el nombre del
+ * header en src/proxy.ts.
+ *
+ * - nonce por request: Next.js lo lee del header del request y lo pone en sus
+ *   propios scripts (el panel ya se renderiza dinámico).
+ * - 'strict-dynamic': lo que cargue un script con nonce (Stripe, Maps, Crisp,
+ *   PostHog, Sentry) hereda la confianza; no hace falta lista de dominios.
+ * - hashes: los 3 scripts inline del layout raíz, que no puede leer el nonce.
+ * - 'unsafe-eval' se queda: Stripe.js lo necesita (stripe/react-stripe-js#380).
+ * - 'unsafe-inline' y https: solo para navegadores viejos sin CSP3; los
+ *   modernos los ignoran cuando hay nonce/strict-dynamic.
+ */
+
+import { createHash } from 'crypto';
+import { ROOT_INLINE_SCRIPTS } from '@/lib/csp/inline-scripts';
+
+const ROOT_SCRIPT_HASHES = ROOT_INLINE_SCRIPTS.map(
+  (s) => `'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`,
+).join(' ');
+
+export function isStrictCspPath(pathname: string): boolean {
+  return (
+    pathname === '/app' || pathname.startsWith('/app/') ||
+    pathname === '/admin' || pathname.startsWith('/admin/')
+  );
+}
+
+export function newCspNonce(): string {
+  return Buffer.from(crypto.randomUUID()).toString('base64');
+}
+
+/**
+ * Endpoint de reportes CSP de Sentry, armado desde el DSN público.
+ * Solo en deploys de Vercel: en local los avisos se ven en la consola y no
+ * ensucian Sentry.
+ */
+function sentryCspReportUri(): string | null {
+  const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN;
+  const env = process.env.VERCEL_ENV;
+  if (!dsn || !env) return null;
+  try {
+    const u = new URL(dsn);
+    const projectId = u.pathname.replace(/^\/+/, '');
+    if (!u.username || !projectId) return null;
+    return `${u.protocol}//${u.host}/api/${projectId}/security/?sentry_key=${u.username}&sentry_environment=${env}`;
+  } catch {
+    return null;
+  }
+}
+
+const REPORT_URI = sentryCspReportUri();
+
+export function dashboardCsp(nonce: string): string {
+  return [
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' ${ROOT_SCRIPT_HASHES} 'unsafe-eval' 'unsafe-inline' https:`,
+    "worker-src 'self' blob: https://js.stripe.com",
+    "object-src 'none'",
+    "base-uri 'self'",
+    ...(REPORT_URI ? [`report-uri ${REPORT_URI}`] : []),
+  ].join('; ');
+}

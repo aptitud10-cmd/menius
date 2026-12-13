@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
 import { verifyAdmin } from '@/lib/auth/verify-admin';
 
 // Auth-gated per request. Explicit, because the root layout no longer reads
@@ -22,10 +23,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect('/login');
   }
 
+  // Nonce de la CSP estricta del panel (src/proxy.ts → lib/csp/dashboard-csp.ts).
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
+
   return (
     <>
       {children}
-      <script dangerouslySetInnerHTML={{
+      <script nonce={nonce} dangerouslySetInnerHTML={{
         __html: `
           if ('serviceWorker' in navigator) {
             navigator.serviceWorker.register('/sw-admin.js', { scope: '/admin' })
