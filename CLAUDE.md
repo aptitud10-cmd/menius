@@ -2,7 +2,7 @@
 
 SaaS de menús digitales + POS para restaurantes en LatAm.
 Repo: `github.com/aptitud10-cmd/menius` (main) · Prod: `menius.app` (Vercel auto-deploy)
-Stack: Next.js 14 App Router · Supabase · Stripe Connect · Resend
+Stack: Next.js 16 App Router · React 19 · TS 6 · Tailwind 4 · Supabase · Stripe Connect · Resend
 
 > Detalles extendidos (schema DB, env vars, clientes, crons, dev tool, stack extra) viven en memorias on-demand en `~/.claude/projects/c--Users-willi-menius/memory/`. Pedime lo que necesites.
 
