@@ -6,6 +6,7 @@ import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 import { useToast } from '@/components/dashboard/DashToast';
 import type { DashboardTranslations } from '@/lib/dashboard-translations';
 import { PAIRING_ALPHABET, PAIRING_CODE_LENGTH } from '@/lib/device-pairing-alphabet';
+import { TipsPayoutSection } from '@/components/dashboard/TipsPayoutSection';
 
 interface Driver {
   id: string;
@@ -352,11 +353,13 @@ function DriversSection({ t }: { t: DashboardTranslations }) {
  * repartidores.
  */
 export default function StaffContent() {
-  const { t } = useDashboardLocale();
+  const { t, locale } = useDashboardLocale();
 
   return (
     <div className="space-y-6 pb-10">
       <DriversSection t={t} />
+
+      <TipsPayoutSection locale={locale} />
 
       <section
         aria-labelledby="team-soon-title"
