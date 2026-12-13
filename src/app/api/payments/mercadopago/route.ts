@@ -20,6 +20,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
 import { captureError } from '@/lib/error-reporting';
+import { openMpAccessToken } from '@/lib/crypto/mp-token';
 import { MercadoPagoConfig, Preference } from 'mercadopago';
 import type { PaymentErrorCode } from '@/lib/payments/payment-errors';
 
@@ -90,7 +91,13 @@ export async function POST(req: NextRequest) {
       locale: string | null;
     } | null;
 
-    if (!restaurant?.mp_enabled || !restaurant?.mp_access_token) {
+    let mpAccessToken = '';
+    try {
+      mpAccessToken = restaurant?.mp_enabled ? openMpAccessToken(restaurant.mp_access_token) : '';
+    } catch (err) {
+      captureError(err, { route: '/api/payments/mercadopago', restaurantId: order.restaurant_id });
+    }
+    if (!restaurant || !mpAccessToken) {
       return fail('online_unavailable', 'MercadoPago not configured for this restaurant', 503);
     }
 
@@ -102,7 +109,7 @@ export async function POST(req: NextRequest) {
     const pendingUrl = `${appUrl}/${encodeURIComponent(slug)}/orden/${order.order_number}?paid=pending${tokenQs}`;
 
     // Initialize MP client with restaurant's own token
-    const mpClient = new MercadoPagoConfig({ accessToken: restaurant.mp_access_token });
+    const mpClient = new MercadoPagoConfig({ accessToken: mpAccessToken });
     const preferenceClient = new Preference(mpClient);
 
     const preference = await preferenceClient.create({

@@ -23,6 +23,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createLogger } from "@/lib/logger";
 import { captureError } from "@/lib/error-reporting";
+import { openMpAccessToken } from "@/lib/crypto/mp-token";
 import { sendPaymentConfirmedNotifications } from "@/lib/notifications/order-notifications";
 import { checkRateLimitAsync, getClientIP } from "@/lib/rate-limit";
 import { MercadoPagoConfig, Payment } from "mercadopago";
@@ -79,7 +80,16 @@ export async function POST(req: NextRequest) {
       .eq("id", order.restaurant_id)
       .maybeSingle();
 
-    if (!restaurant?.mp_enabled || !restaurant?.mp_access_token) {
+    let mpAccessToken = "";
+    try {
+      mpAccessToken = restaurant?.mp_enabled ? openMpAccessToken(restaurant.mp_access_token) : "";
+    } catch (err) {
+      logger.error("MP webhook: token could not be decrypted", {
+        restaurantId: order.restaurant_id,
+      });
+      captureError(err, { route: "/api/payments/mercadopago-webhook" });
+    }
+    if (!mpAccessToken) {
       logger.warn("MP webhook: restaurant MP not enabled", {
         restaurantId: order.restaurant_id,
       });
@@ -88,7 +98,7 @@ export async function POST(req: NextRequest) {
 
     // Verify payment status with MP API
     const mpClient = new MercadoPagoConfig({
-      accessToken: restaurant.mp_access_token,
+      accessToken: mpAccessToken,
     });
     const paymentClient = new Payment(mpClient);
     let payment: Awaited<ReturnType<Payment["get"]>>;

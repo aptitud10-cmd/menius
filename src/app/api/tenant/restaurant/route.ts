@@ -14,6 +14,7 @@ import { getDeviceSession } from '@/lib/auth/device-session';
 import { OWNER_ONLY_FIELDS, ownerOnlyChanges, stripRestaurantSecrets } from '@/lib/restaurant-owner-fields';
 import { inTimeZone, localDateKey, sanitizeSpecialHours } from '@/lib/orders/business-hours';
 import { parseTipSettingsInput } from '@/lib/tip-settings';
+import { sealMpAccessToken } from '@/lib/crypto/mp-token';
 
 const logger = createLogger('tenant-restaurant');
 
@@ -203,6 +204,15 @@ export async function PATCH(request: NextRequest) {
           return NextResponse.json({ error: 'NO_CHANGES' }, { status: 400 });
         }
       }
+    }
+
+    // Token de Mercado Pago: se guarda cifrado; vacío lo borra.
+    if (updates.mp_access_token !== undefined) {
+      const raw = updates.mp_access_token;
+      if (raw !== null && (typeof raw !== 'string' || raw.length > 300)) {
+        return NextResponse.json({ error: 'MP_TOKEN_INVALID' }, { status: 400 });
+      }
+      updates.mp_access_token = sealMpAccessToken(raw ?? '');
     }
 
     let restaurant: Record<string, unknown> | null = null;
