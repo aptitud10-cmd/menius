@@ -68,7 +68,7 @@ const T: Record<LandingV2Locale, {
         n: '02',
         title: 'AI photos',
         where: ['Products', 'a dish', 'Generate with AI'],
-        desc: 'For dishes without a photo, included in Pro. If you’d rather use your real dishes, send us phone photos and we enhance them for $10 per dish.',
+        desc: 'For dishes without a photo, included in Pro. If you’d rather use your real dishes, send us phone photos and we enhance them, included in the Professional Setup.',
         link: { href: '/ai-fotos', label: 'How AI photos work' },
       },
       {
@@ -98,7 +98,7 @@ const T: Record<LandingV2Locale, {
       },
       {
         q: 'How do I add photos to my dishes?',
-        a: 'Open the dish in Menu → Products and upload your own photo. For dishes without one, Pro can create an AI photo with Generate with AI. If you’d rather we handle it, send us phone photos of your dishes and we enhance them with AI for $10 per dish.',
+        a: 'Open the dish in Menu → Products and upload your own photo. For dishes without one, Pro can create an AI photo with Generate with AI. If you’d rather we handle it, send us phone photos of your dishes and we enhance them with AI, included in the Professional Setup.',
       },
       {
         q: 'What tablet and printer do I need?',
@@ -176,7 +176,7 @@ const T: Record<LandingV2Locale, {
         n: '02',
         title: 'Fotos con IA',
         where: ['Productos', 'un plato', 'Generar con IA'],
-        desc: 'Para los platos sin foto, incluido en Pro. Si prefieres tus platos reales, nos mandas fotos del celular y las mejoramos por $10 por plato.',
+        desc: 'Para los platos sin foto, incluido en Pro. Si prefieres tus platos reales, nos mandas fotos del celular y las mejoramos, incluido en el Setup profesional.',
         link: { href: '/ai-fotos', label: 'Cómo funcionan las fotos con IA' },
       },
       {
@@ -206,7 +206,7 @@ const T: Record<LandingV2Locale, {
       },
       {
         q: '¿Cómo agrego fotos a mis platos?',
-        a: 'Abre el plato en Menú → Productos y sube tu propia foto. Para los platos sin foto, Pro puede crear una con IA desde Generar con IA. Si prefieres que nos encarguemos, nos mandas fotos de tus platos sacadas con el celular y las mejoramos con IA por $10 por plato.',
+        a: 'Abre el plato en Menú → Productos y sube tu propia foto. Para los platos sin foto, Pro puede crear una con IA desde Generar con IA. Si prefieres que nos encarguemos, nos mandas fotos de tus platos sacadas con el celular y las mejoramos con IA, incluido en el Setup profesional.',
       },
       {
         q: '¿Qué tablet e impresora necesito?',

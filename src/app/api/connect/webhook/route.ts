@@ -5,8 +5,9 @@ export const dynamic = 'force-dynamic';
  * depender de que el dueño abra Configuración (antes era el único camino).
  *
  * Antes escuchaba eventos v2 "thin" con `parseThinEvent`, que no existe en el
- * SDK instalado (stripe 20): respondía 400 a todo y nunca funcionó. Nuestras
- * cuentas son Express (API v1), así que se usan los eventos clásicos.
+ * SDK instalado (stripe 20): respondía 400 a todo y nunca funcionó. Las
+ * cuentas se crean con la API v1 (cuenta propia del restaurante, direct
+ * charges), así que se usan los eventos clásicos.
  *
  * Configuración en Stripe (modo Live) → Developers → Webhooks → Add endpoint:
  *   • URL: https://menius.app/api/connect/webhook
@@ -25,7 +26,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getStripe, getConnectWebhookSecret } from '@/lib/stripe';
 import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
-import { isConnectAccountReady } from '@/lib/payments/connect-account';
+import { isConnectAccountReady, isDirectChargeAccount } from '@/lib/payments/connect-account';
+import { registerWalletDomain } from '@/lib/payments/wallet-domain';
 
 const logger = createLogger('connect-webhook');
 
@@ -60,7 +62,16 @@ export async function POST(request: NextRequest) {
         // Se relee la cuenta: los eventos pueden llegar desordenados y el
         // estado actual es lo único que importa.
         const account = await stripe.accounts.retrieve(accountId);
-        await setOnboardingComplete(accountId, isConnectAccountReady(account));
+        const ready = isDirectChargeAccount(account) && isConnectAccountReady(account);
+        await setOnboardingComplete(accountId, ready);
+        if (ready) {
+          // Apple Pay / Google Pay: dominio registrado en la cuenta del
+          // restaurante. Si falla no se reintenta el evento: Configuración
+          // lo vuelve a intentar al abrirse.
+          await registerWalletDomain(accountId).catch((e: unknown) => {
+            captureError(e, { route: '/api/connect/webhook', step: 'wallet_domain', accountId });
+          });
+        }
         break;
       }
       case 'account.application.deauthorized': {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import { X, Bell, CheckCircle, Printer, History, AlertTriangle, WifiOff, ChevronRight, ChevronDown, Settings2, Plus, Ban, BellOff, Palette, Wallet, LifeBuoy, Languages, QrCode, Bike, Lock } from 'lucide-react';
+import { X, Bell, CheckCircle, Printer, History, AlertTriangle, WifiOff, PauseCircle, ChevronRight, ChevronDown, Settings2, Plus, Ban, BellOff, Palette, Wallet, LifeBuoy, Languages, QrCode, Bike, Lock } from 'lucide-react';
 import { useRealtimeOrders } from '@/hooks/use-realtime-orders';
 import { useLeaderTab } from '@/hooks/use-leader-tab';
 import {
@@ -9,7 +9,7 @@ import {
   sendOrderNotification, openShift, closeShift, getActiveShift, getTodaySummary,
   fetchOrderStatusHistory, getFlaggedCustomers,
 } from '@/lib/actions/restaurant';
-import { reprintOrder } from '@/lib/actions/printers';
+import { reprintOrder, printStoreQr } from '@/lib/actions/printers';
 import { useCloudPrnt } from '@/hooks/use-cloudprnt';
 import { isOrderIncident, type CustomerFlag } from '@/lib/customer-incidents';
 import { PrinterService } from '@/lib/printing/PrinterService';
@@ -18,7 +18,7 @@ import { COUNTER_APP_MIN_VERSION_CODE } from '@/lib/counter-app';
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
 import { PrinterConfig } from '@/lib/printing/PrinterConfig';
 import type { PrinterConfigData } from '@/lib/printing/PrinterConfig';
-import type { Order } from '@/types';
+import type { Order, OrderItem } from '@/types';
 import { cn } from '@/lib/utils';
 import { escapeHtml } from '@/lib/sanitize';
 import { isSale } from '@/lib/sales';
@@ -29,7 +29,7 @@ import {
   setAlertActive, playEvent, eventForChange,
 } from './counter/audio';
 import { CustomizePanel, type AppearancePreview } from './counter/CustomizePanel';
-import { usePauseSync } from '@/hooks/use-pause-sync';
+import { usePauseSync, type PauseReason } from '@/hooks/use-pause-sync';
 import { useDeployReload } from '@/hooks/use-deploy-reload';
 import { BUSY_DURATION_MIN, BUSY_OFF, busyExtraAt, busyFromRow, type BusyState } from '@/lib/busy-mode';
 import { useCounterDemo, isDemoId, DEMO_URGENT_AFTER_SECONDS, DEMO_MAX_MS } from './counter/demo';
@@ -39,10 +39,12 @@ import { getScreenTheme, resolveThemeTokens, themeCssVars } from '@/lib/counter-
 import { CounterBoard, orderTime, type PrimaryKind } from './counter/CounterBoard';
 import { NewOrdersAlert } from './counter/NewOrdersAlert';
 import { OrderSheet } from './counter/OrderSheet';
+import { UnavailableDialog } from './counter/UnavailableDialog';
 import { OwnerPanelButton } from './counter/OwnerPanelButton';
 import { DriverInbox } from './counter/DriverInbox';
 import { HelpSheet } from './counter/HelpSheet';
 import { DriversSheet } from './counter/DriversSheet';
+import { DriversMapView, countDriversOut } from './counter/DriverMap';
 import { TodayView } from './counter/TodayView';
 import { MenuView } from './counter/MenuView';
 import { shortOrderNumber } from '@/lib/orders/short-number';
@@ -262,6 +264,8 @@ interface CounterViewProps {
   isDevice?: boolean;
   /** restaurants.orders_paused_until al cargar — la pausa vive en la DB, no en el aparato. */
   initialPausedUntil?: string | null;
+  /** restaurants.orders_paused_reason: 'missed_order' = la pausó el sistema (pedido sin aceptar). */
+  initialPausedReason?: PauseReason;
   /** Modo ocupado guardado (restaurants.busy_extra_minutes / busy_until). */
   initialBusy?: { extra: number; until: string | null };
   /** Counter a pantalla completa (/counter): muestra "Panel del dueño" al final del menú. */
@@ -291,9 +295,9 @@ export interface ShiftReport {
 // ══════════════════════════════════════════════════════════════════════════════
 
 export function CounterView({
-  initialOrders, restaurantId, restaurantName, currency, locale = 'es',
+  initialOrders, restaurantId, restaurantName, currency, locale = 'es', restaurantLat = null, restaurantLng = null,
   taxLabel, taxIncluded, restaurantSlug, tabletMode = false, isDevice = false,
-  initialPausedUntil = null, initialBusy, ownerPanel = false, previewAlertIds, previewShiftReport, previewModal,
+  initialPausedUntil = null, initialPausedReason = null, initialBusy, ownerPanel = false, previewAlertIds, previewShiftReport, previewModal,
   initialSettings = DEFAULT_COUNTER_SETTINGS, settingsLive = true,
 }: CounterViewProps) {
   // Idioma de la pantalla, por tablet: el cocinero lee español aunque la tienda
@@ -453,13 +457,18 @@ export function CounterView({
     const ms = initialPausedUntil ? new Date(initialPausedUntil).getTime() : NaN;
     return Number.isFinite(ms) && ms > Date.now() ? ms : null;
   });
+  const [pausedReason, setPausedReason] = useState<PauseReason>(() => initialPausedReason ?? null);
+  const setPauseFromServer = useCallback((ms: number | null, reason?: PauseReason) => {
+    setPausedUntil(ms);
+    setPausedReason(reason ?? null);
+  }, []);
   const [pauseModalOpen, setPauseModalOpen] = useState(false);
   // El sync trae el modo ocupado cada 30 s como objeto nuevo: sin esta comparación,
   // re-renderizaba el Counter entero aunque no hubiera cambiado nada.
   const setBusyIfChanged = useCallback((b: BusyState) => {
     setBusy((prev) => (prev.extra === b.extra && prev.until === b.until ? prev : b));
   }, []);
-  const pauseSync = usePauseSync(setPausedUntil, setBusyIfChanged, { heartbeat: true, heartbeatOnlyVisible: getCounterAppBridge() != null });
+  const pauseSync = usePauseSync(setPauseFromServer, setBusyIfChanged, { heartbeat: true, heartbeatOnlyVisible: getCounterAppBridge() != null });
 
   // ── Auto-print on accept ──
   const [autoPrint, setAutoPrint] = useState(() =>
@@ -564,6 +573,8 @@ export function CounterView({
 
   // Edit order items
   const [editItemsModal, setEditItemsModal] = useState<{ orderId: string } | null>(null);
+  // "No hay" un plato (tanda 3 Uber): qué plato de qué pedido.
+  const [unavail, setUnavail] = useState<{ orderId: string; item: OrderItem; name: string } | null>(null);
   const [editSearch, setEditSearch] = useState('');
   const [editProducts, setEditProducts] = useState<{ id: string; name: string; price: number; image_url?: string; in_stock: boolean }[]>([]);
   const [editLoading, setEditLoading] = useState(false);
@@ -680,6 +691,27 @@ export function CounterView({
       if (r.ok) { showSuccess(t.en ? `Reprinting #${num}` : `Reimprimiendo #${num}`); void cloud.refresh(); return; }
     } catch { /* abajo */ }
     showError(t.en ? `Could not reprint #${num}. Try again.` : `No se pudo reimprimir el #${num}. Intenta de nuevo.`);
+  };
+  // Hoja con el QR de la tienda en la impresora del mostrador (para dar en mano).
+  const [qrPrinting, setQrPrinting] = useState(false);
+  // Dos toques: el primero solo arma el botón (un toque al frenar el scroll del
+  // menú no gasta papel); si no llega el segundo en 4 s, se desarma solo.
+  const [qrArmed, setQrArmed] = useState(false);
+  useEffect(() => {
+    if (!qrArmed) return;
+    const id = window.setTimeout(() => setQrArmed(false), 4000);
+    return () => window.clearTimeout(id);
+  }, [qrArmed]);
+  const printQrOnPrinter = async () => {
+    if (qrPrinting) return;
+    if (!qrArmed) { setQrArmed(true); return; }
+    setQrArmed(false);
+    setQrPrinting(true);
+    try {
+      const r = await printStoreQr({});
+      if (r.ok) { showSuccess(t.en ? 'Printing QR code' : 'Imprimiendo el QR'); void cloud.refresh(); return; }
+    } catch { /* abajo */ } finally { setQrPrinting(false); }
+    showError(t.en ? 'Could not print the QR code. Try again.' : 'No se pudo imprimir el QR. Intenta de nuevo.');
   };
   // Los avisos al cliente son automáticos y silenciosos (como en Uber). Antes
   // cada "Casi listo"/"Servir" mostraba "Notificación fallida" aunque nada
@@ -955,6 +987,27 @@ export function CounterView({
     if (prev !== null && n > prev && isLeaderRef.current) void playEvent('cancelled');
   }, [cloud.active, cloud.failed]);
 
+  // Sin papel / tapa abierta / error: suena una vez cuando aparece (poco papel no suena).
+  const cloudProblem = cloud.active ? cloud.problem : null;
+  const cloudProblemRef = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = cloudProblemRef.current;
+    cloudProblemRef.current = cloudProblem;
+    if (cloudProblem && cloudProblem !== 'paper_low' && cloudProblem !== prev && isLeaderRef.current) void playEvent('cancelled');
+  }, [cloudProblem]);
+  const cloudProblemText = (() => {
+    if (!cloudProblem) return null;
+    const q = cloud.queued > 0
+      ? (t.en ? ` — ${cloud.queued} ${cloud.queued === 1 ? 'order' : 'orders'} waiting` : ` — ${cloud.queued} ${cloud.queued === 1 ? 'pedido espera' : 'pedidos esperan'}`)
+      : '';
+    switch (cloudProblem) {
+      case 'paper_out': return (t.en ? 'Printer out of paper — change the roll' : 'Impresora sin papel — cambia el rollo') + q;
+      case 'cover_open': return (t.en ? 'Printer cover open — close it' : 'Tapa de la impresora abierta — ciérrala') + q;
+      case 'error': return (t.en ? 'Printer error — check the printer' : 'Error en la impresora — revísala') + q;
+      case 'paper_low': return t.en ? 'Printer paper running low — keep a roll handy' : 'Queda poco papel en la impresora — ten un rollo a mano';
+    }
+  })();
+
   // El cliente puede corregir las instrucciones de entrega desde su seguimiento
   // (apto, timbre…) hasta que el repartidor sale. Si cambian con el ticket ya
   // impreso, la tablet suena y avisa para que nadie trabaje con la nota vieja.
@@ -1061,6 +1114,25 @@ export function CounterView({
     });
     return out;
   }, [ordersView]);
+
+  // Mapa del repartidor (vista nueva de Uber, 2026-12-12): coordenadas del local, tema y unidades.
+  const mapDark = getScreenTheme(themeId).mode === 'dark';
+  const boardMap = useMemo(() => ({
+    restaurant: restaurantLat != null && restaurantLng != null ? { lat: Number(restaurantLat), lng: Number(restaurantLng) } : null,
+    dark: mapDark,
+    miles: currency === 'USD',
+  }), [restaurantLat, restaurantLng, mapDark, currency]);
+  const driversOut = useMemo(() => countDriversOut(ordersView), [ordersView]);
+  // Repartidores activos sin ningún delivery abierto asignado (ni esperando ni en la calle).
+  const freeDrivers = useMemo(() => {
+    const busyIds = new Set<string>(), busyNames = new Set<string>();
+    for (const o of ordersView) {
+      if (o.order_type !== 'delivery' || ['delivered', 'completed', 'cancelled'].includes(o.status)) continue;
+      if (o.driver_id) busyIds.add(o.driver_id);
+      if (o.driver_name) busyNames.add(o.driver_name.trim().toLowerCase());
+    }
+    return driverPool.filter(d => !busyIds.has(d.id) && !busyNames.has(d.name.trim().toLowerCase()));
+  }, [ordersView, driverPool]);
 
   const historyOrders = useMemo(() => {
     let r = ordersView.filter(o => ['delivered', 'completed', 'cancelled'].includes(o.status))
@@ -1501,17 +1573,19 @@ export function CounterView({
     const nextDay = mins === 9999;
     const until = nextDay ? Date.now() + 60 * 60_000 : Date.now() + mins * 60_000;
     const prev = pausedUntil;
+    const prevReason = pausedReason;
     pauseSync.touch();
     setPausedUntil(until);
+    setPausedReason(null);
     setPauseModalOpen(false);
     // Si no se guarda, la tienda sigue recibiendo pedidos: no mostrar "Pausado".
     const res: { error?: string; pausedUntil?: string | null } = await setPauseOrders(
       nextDay ? 'next_day' : new Date(until).toISOString(),
     ).catch(() => ({ error: 'network' }));
-    if (res?.error) { setPausedUntil(prev); showError(t.pauseFailed); return; }
+    if (res?.error) { setPausedUntil(prev); setPausedReason(prevReason); showError(t.pauseFailed); return; }
     if (res?.pausedUntil) setPausedUntil(new Date(res.pausedUntil).getTime());
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pausedUntil, t]);
+  }, [pausedUntil, pausedReason, t]);
 
   const doBusy = useCallback(async (m: number) => {
     const prev = busy;
@@ -1525,12 +1599,14 @@ export function CounterView({
 
   const doUnpause = useCallback(async () => {
     const prev = pausedUntil;
+    const prevReason = pausedReason;
     pauseSync.touch();
     setPausedUntil(null);
+    setPausedReason(null);
     const res = await setPauseOrders(null).catch(() => ({ error: 'network' }));
-    if (res?.error) { setPausedUntil(prev); showError(t.pauseFailed); }
+    if (res?.error) { setPausedUntil(prev); setPausedReason(prevReason); showError(t.pauseFailed); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pausedUntil, t]);
+  }, [pausedUntil, pausedReason, t]);
 
   // ── Shift handlers ──
   const handleOpenShift = useCallback(async () => {
@@ -1673,7 +1749,7 @@ export function CounterView({
     || (rtStatus !== 'connected' && Date.now() - lastSyncAt > 35_000);
   const storeState: StoreState =
     offline ? { kind: 'offline' }
-      : isPaused ? { kind: 'paused', minsLeft: pauseLeftMins }
+      : isPaused ? { kind: 'paused', minsLeft: pauseLeftMins, missed: pausedReason === 'missed_order' }
       : busyExtra > 0 ? { kind: 'busy', extra: busyExtra }
       : { kind: 'open' };
 
@@ -1822,10 +1898,10 @@ export function CounterView({
       )}
 
       {/* ── Impresora del mostrador (CloudPRNT, F5): pedidos que no salieron ── */}
-      {cloud.active && (cloud.failed > 0 || (cloud.offline && cloud.queued > 0)) && (
+      {cloud.active && (cloudProblemText || cloud.failed > 0 || (cloud.offline && cloud.queued > 0)) && (
         <a href="/app/settings/printers" role="alert" className="flex-none text-[16px] font-semibold py-2.5 px-4 flex items-center justify-center gap-2 z-20" style={{ background: C.critical, color: C.onCritical }}>
           <Printer className="w-4 h-4" />
-          {cloud.offline && cloud.queued > 0
+          {cloudProblemText ? cloudProblemText : cloud.offline && cloud.queued > 0
             ? (t.en ? `Printer disconnected — ${cloud.queued} ${cloud.queued === 1 ? 'order' : 'orders'} not printed` : `Impresora desconectada — ${cloud.queued} ${cloud.queued === 1 ? 'pedido' : 'pedidos'} sin imprimir`)
             : (t.en ? `${cloud.failed} ${cloud.failed === 1 ? 'ticket' : 'tickets'} failed to print — reprint from the order` : `${cloud.failed} ${cloud.failed === 1 ? 'ticket no salió' : 'tickets no salieron'} — reimprime desde el pedido`)}
         </a>
@@ -1842,6 +1918,18 @@ export function CounterView({
           <BellOff className="w-4 h-4" />
           {t.soundOffBanner}
         </button>
+      )}
+
+      {/* ── Pausa automática: un pedido no se aceptó en 15 min (cron order-timeouts) ── */}
+      {isPaused && pausedReason === 'missed_order' && (
+        <div role="alert" className="flex-none py-2.5 pl-4 pr-2.5 flex items-center gap-3 z-20" style={{ background: C.warnBg, color: C.warnText, boxShadow: `inset 0 -1px 0 ${C.warnBar}` }}>
+          <PauseCircle className="w-5 h-5 flex-none" strokeWidth={2.2} />
+          <span className="flex-1 min-w-0 text-[16px] font-semibold leading-snug">{T.autoPausedBanner}</span>
+          <button type="button" onClick={() => { void doUnpause(); }}
+            className="flex-none h-11 px-4 rounded-full text-[16px] font-bold" style={{ background: C.accent, color: C.onAccent }}>
+            {T.resume}
+          </button>
+        </div>
       )}
 
       {/* ── Turno de caja abierto ── */}
@@ -1869,12 +1957,13 @@ export function CounterView({
         onView={setView}
         onMenu={() => setSidebarOpen(true)}
         showToday={hasDaily}
+        driversOut={driversOut}
       />
 
       {view === 'today' ? (
         <TodayView en={t.en} restaurantName={restaurantName} />
       ) : view === 'menu' ? (
-        <MenuView T={T} currency={currency} onGoToday={hasDaily ? goToday : undefined} />
+        <MenuView T={T} currency={currency} cacheKey={restaurantId} onGoToday={hasDaily ? goToday : undefined} />
       ) : view === 'board' ? (
         <CounterBoard
           T={T}
@@ -1888,6 +1977,21 @@ export function CounterView({
           onPrimary={onPrimary}
           onNoShow={commitNoShow}
           routeStops={routeStops}
+          onAdjustEta={(o, m) => {
+            if (isDemoId(o.id)) { demoUpdate(o.id, { estimated_ready_minutes: m }); return; }
+            updateOrderLocally(o.id, { estimated_ready_minutes: m });
+            void handleAdjustEta(o, m);
+          }}
+          map={boardMap}
+        />
+      ) : view === 'map' ? (
+        <DriversMapView
+          T={T}
+          orders={ordersView}
+          freeDrivers={freeDrivers}
+          restaurant={boardMap.restaurant}
+          dark={boardMap.dark}
+          miles={boardMap.miles}
         />
       ) : (
         <OrdersListView
@@ -1967,6 +2071,8 @@ export function CounterView({
               : undefined,
           }}
           historySlot={<StatusHistory orderId={sheetOrder.id} t={t} preview={previewModal === 'history' ? PREVIEW_HISTORY : undefined} />}
+          onUnavailable={(item, name) => setUnavail({ orderId: sheetOrder.id, item, name })}
+          map={{ ...boardMap, onFullMap: () => { setSheetId(null); setView('map'); } }}
         />
       )}
 
@@ -2011,6 +2117,7 @@ export function CounterView({
           T={T}
           isPaused={isPaused}
           pauseLeft={pauseLeftMins}
+          pausedMissed={pausedReason === 'missed_order'}
           busyExtra={busyExtra}
           busyUntil={busyExtra > 0 ? busy.until : null}
           onBusy={(m) => { void doBusy(m); }}
@@ -2088,17 +2195,40 @@ export function CounterView({
               {/* Auto-print */}
               <SidebarSection title={t.autoPrint} icon={<Printer className="w-4 h-4" />}>
                 {cloud.active ? (
+                  <>
                   <div className="px-3 py-3 rounded-xl border border-(--kds-line) flex items-start gap-3">
-                    <span className="mt-1.5 w-2.5 h-2.5 rounded-full flex-none" style={{ background: cloud.offline ? C.critical : C.accent }} />
+                    <span className="mt-1.5 w-2.5 h-2.5 rounded-full flex-none" style={{ background: cloud.offline || (cloudProblem && cloudProblem !== 'paper_low') ? C.critical : C.accent }} />
                     <span className="min-w-0">
                       <span className="block text-[16px] font-semibold text-(--kds-ink)">
-                        {cloud.offline ? (t.en ? 'Counter printer disconnected' : 'Impresora del mostrador desconectada') : (t.en ? 'Counter printer online' : 'Impresora del mostrador en línea')}
+                        {cloud.offline ? (t.en ? 'Counter printer disconnected' : 'Impresora del mostrador desconectada') : cloudProblemText ?? (t.en ? 'Counter printer online' : 'Impresora del mostrador en línea')}
                       </span>
                       <span className="block text-[14px] text-(--kds-sub)">
                         {t.en ? 'Tickets print by themselves on accept. Print from an order to reprint.' : 'El ticket sale solo al aceptar. "Imprimir" en un pedido lo reimprime.'}
                       </span>
                     </span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void printQrOnPrinter()}
+                    disabled={qrPrinting}
+                    aria-live="polite"
+                    className={`w-full mt-2 flex items-center gap-3 px-3 py-2 min-h-[56px] rounded-xl border transition-colors text-left disabled:opacity-60 ${qrArmed ? '' : 'border-(--kds-line) hover:border-(--kds-line-strong)'}`}
+                    style={qrArmed ? { borderColor: C.accent, boxShadow: `0 0 0 1px ${C.accent}` } : undefined}
+                  >
+                    <QrCode className="w-5 h-5 shrink-0 text-(--kds-sub)" />
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-[16px] font-semibold text-(--kds-ink)">
+                        {qrArmed ? (t.en ? 'Tap again to print' : 'Toca otra vez para imprimir') : (t.en ? 'Print QR to order' : 'Imprimir QR para pedir')}
+                      </span>
+                      <span className="block text-[14px] text-(--kds-sub)">
+                        {qrArmed
+                          ? (t.en ? 'Prints one sheet on the counter printer.' : 'Imprime una hoja en la impresora del mostrador.')
+                          : (t.en ? 'To hand to a customer. Thermal paper fades: not for tables.' : 'Para darle al cliente. El papel térmico se borra: no es para mesas.')}
+                      </span>
+                    </span>
+                    <Printer className="w-5 h-5 shrink-0 text-(--kds-sub)" />
+                  </button>
+                  </>
                 ) : (
                 <div className="px-3 rounded-xl border border-(--kds-line)">
                   <ToggleRow
@@ -2361,6 +2491,42 @@ export function CounterView({
           </div>
         </CounterModal>
       )}
+
+      {/* ══ "NO HAY" UN PLATO ══ */}
+      {unavail && (() => {
+        const o = orders.find((x) => x.id === unavail.orderId);
+        if (!o) return null;
+        return (
+          <UnavailableDialog
+            key={`${unavail.orderId}:${unavail.item.id}`}
+            T={T}
+            order={o}
+            item={unavail.item}
+            name={unavail.name}
+            currency={currency}
+            onClose={() => setUnavail(null)}
+            onCancelOrder={() => {
+              setUnavail(null);
+              setCancelModal({ orderId: o.id, type: o.status === 'pending' ? 'reject' : 'cancel' });
+              setCancelReason(t.reasons[0] ?? '');
+            }}
+            onDone={(r, soldOut) => {
+              setUnavail(null);
+              const items = (o.items ?? []).flatMap((it) => it.id !== r.itemId ? [it]
+                : r.newQty > 0 ? [{ ...it, qty: r.newQty, line_total: r.newLineTotal }] : []);
+              const prev = Array.isArray((o as { unavailable_items?: unknown }).unavailable_items)
+                ? (o as { unavailable_items: unknown[] }).unavailable_items : [];
+              updateOrderLocally(o.id, {
+                items, total: r.newTotal, tax_amount: r.newTax, discount_amount: r.newDiscount,
+                unavailable_items: [...prev, r.entry], refunded_amount: r.refundedAmount,
+              } as Partial<Order>);
+              if (!r.totalsSaved) showError(T.unavNotSaved);
+              else if (soldOut === 'failed') showError(T.unavOutFailed);
+              else showSuccess(soldOut === 'ok' ? T.unavDoneOut(unavail.name) : T.unavDone(unavail.name));
+            }}
+          />
+        );
+      })()}
 
       {/* ══ EDIT ORDER ITEMS MODAL ══ */}
       {editItemsModal && (

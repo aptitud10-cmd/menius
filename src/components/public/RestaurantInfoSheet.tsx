@@ -2,13 +2,13 @@
 
 import { useEffect, useId, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Clock, ExternalLink, Globe, MapPin, Phone, X } from 'lucide-react';
+import { CalendarDays, Clock, ExternalLink, Globe, MapPin, Phone, X } from 'lucide-react';
 import { hoursRangeLabel } from '@/lib/option-hours';
-import { inTimeZone } from '@/lib/orders/business-hours';
+import { inTimeZone, localDateKey } from '@/lib/orders/business-hours';
 import { prettyPhone, telHref } from '@/lib/phone-format';
 import type { getTranslations } from '@/lib/translations';
 
-type DayHours = { open?: string | null; close?: string | null; closed?: boolean | null; fullDay?: boolean | null };
+type DayHours = { open?: string | null; close?: string | null; closed?: boolean | null; fullDay?: boolean | null; label?: string | null };
 
 export interface RestaurantInfo {
   name: string;
@@ -20,6 +20,8 @@ export interface RestaurantInfo {
   google_business_url?: string | null;
   website?: string | null;
   operating_hours?: Record<string, DayHours> | null;
+  /** Feriados: YYYY-MM-DD → día. Se muestran los de las próximas 3 semanas. */
+  special_hours?: Record<string, DayHours | null> | null;
 }
 
 const DAY_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -85,7 +87,22 @@ export function RestaurantInfoSheet({
 
   const hours = restaurant.operating_hours ?? null;
   const hasHours = !!hours && Object.keys(hours).length > 0;
-  const todayIdx = inTimeZone(new Date(), restaurant.timezone || 'UTC').getDay();
+  const localNow = inTimeZone(new Date(), restaurant.timezone || 'UTC');
+  const todayIdx = localNow.getDay();
+  // Feriados de las próximas 3 semanas (hoy incluido): "jue 25 dic · Cerrado".
+  const fromKey = localDateKey(localNow);
+  const toKey = localDateKey(new Date(localNow.getFullYear(), localNow.getMonth(), localNow.getDate() + 21));
+  const specials = Object.entries(restaurant.special_hours ?? {})
+    .filter(([k, v]) => v && k >= fromKey && k <= toKey)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(0, 6) as [string, DayHours][];
+  // Solo la primera letra en mayúscula ("Jue 24 de dic"): `capitalize` dejaba "De".
+  const specialDate = (key: string) => {
+    const s = new Date(`${key}T12:00:00Z`).toLocaleDateString(locale === 'en' ? 'en-US' : 'es-MX', {
+      weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC',
+    });
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  };
   // Today first, like Google Maps: the line you came for is on top.
   const week = Array.from({ length: 7 }, (_, i) => (todayIdx + i) % 7);
   // Weekday names in the menu's language (2026-11-15 was a Sunday).
@@ -138,6 +155,26 @@ export function RestaurantInfoSheet({
             </div>
 
             <div className="px-5 space-y-5">
+              {specials.length > 0 && (
+                <section>
+                  <h3 className="flex items-center gap-2 text-[13px] font-semibold text-gray-600 uppercase tracking-wide mb-2">
+                    <CalendarDays className="w-4 h-4" aria-hidden="true" />
+                    {t.specialHours}
+                  </h3>
+                  <ul className="rounded-2xl border border-amber-200 bg-amber-50/60 divide-y divide-amber-100">
+                    {specials.map(([key, dh]) => (
+                      <li key={key} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[15px] text-gray-900">
+                        <span className="min-w-0">
+                          <span className="font-semibold">{specialDate(key)}</span>
+                          {dh.label && <span className="text-gray-600"> · {dh.label}</span>}
+                        </span>
+                        <span className="tabular-nums text-right shrink-0">{dayHoursText(dh, locale, t)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
               {hasHours && (
                 <section>
                   <h3 className="flex items-center gap-2 text-[13px] font-semibold text-gray-600 uppercase tracking-wide mb-2">

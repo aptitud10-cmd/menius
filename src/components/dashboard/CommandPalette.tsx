@@ -26,7 +26,7 @@ export function CommandPalette({ slug }: { slug: string }) {
   const NAV_ITEMS: PaletteItem[] = [
     { id: 'home', label: t.nav_home, section: t.cmd_sectionNav, icon: LayoutDashboard, href: '/app' },
     { id: 'orders', label: t.nav_orders, section: t.cmd_sectionNav, icon: ClipboardList, href: '/app/orders', keywords: 'pedidos' },
-    { id: 'kds', label: t.nav_kds, section: t.cmd_sectionNav, icon: Monitor, href: '/kds', keywords: 'kitchen display tablet' },
+    { id: 'kds', label: t.nav_kds, section: t.cmd_sectionNav, icon: Monitor, href: '/app/kds', keywords: 'kitchen display tablet cocina vincular' },
     { id: 'categories', label: t.nav_categories, section: t.cmd_sectionNav, icon: Tag, href: '/app/menu/categories' },
     { id: 'products', label: t.nav_products, section: t.cmd_sectionNav, icon: ShoppingBag, href: '/app/menu/products', keywords: 'menu platos' },
     { id: 'tables', label: t.nav_tables, section: t.cmd_sectionNav, icon: QrCode, href: '/app/tables' },

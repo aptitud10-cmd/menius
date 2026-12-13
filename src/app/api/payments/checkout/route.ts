@@ -5,7 +5,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
 import { getStripe } from '@/lib/stripe';
 import { captureError } from '@/lib/error-reporting';
-import { computeApplicationFeeCents, feeModelFor } from '@/lib/order-pricing';
 import type { PaymentErrorCode } from '@/lib/payments/payment-errors';
 
 export async function POST(request: NextRequest) {
@@ -35,8 +34,8 @@ export async function POST(request: NextRequest) {
     const { data: order, error } = await adminDb
       .from('orders')
       .select(`
-        id, order_number, status, total, tip_amount, customer_name, restaurant_id, payment_status, customer_token, payment_method,
-        restaurants ( currency, stripe_account_id, stripe_onboarding_complete, name, commission_plan )
+        id, order_number, status, total, tip_amount, customer_name, restaurant_id, payment_status, customer_token, payment_method, stripe_account_id,
+        restaurants ( currency, stripe_account_id, stripe_onboarding_complete, name )
       `)
       .eq('id', order_id)
       .maybeSingle();
@@ -98,19 +97,25 @@ export async function POST(request: NextRequest) {
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app';
 
-    // Commission-plan restaurants pay 4% per order; all others pay Stripe's
-    // processing at cost on the full charge, tip included (0% MENIUS commission).
-    // The commission itself is never charged on the tip.
-    const commissionBps = (rest as any)?.commission_plan === true ? 400 : 0;
-    const applicationFeeAmount = computeApplicationFeeCents(
-      Math.round(Number(order.total) * 100),
-      Math.round(Number(order.tip_amount ?? 0) * 100),
-      currency,
-      commissionBps,
-    );
+    // Direct charge (mismo modelo que /api/orders): el pago nace en la cuenta
+    // Stripe del restaurante, que paga las tarifas de Stripe y responde por
+    // reembolsos y disputas. MENIUS no cobra nada por pedido.
+    // Se guarda en el pedido qué cuenta lo cobra ANTES de crear la sesión: el
+    // webhook solo acepta el pago si viene de esa cuenta, y los reembolsos se
+    // emiten ahí aunque el restaurante cambie de cuenta después.
+    // Si el pedido ya se empezó a cobrar en OTRA cuenta (el restaurante se
+    // reconectó a mitad de pedido), no se pisa: un pago viejo que se complete
+    // en la cuenta anterior quedaría cobrado y sin marcar. Se pide rehacer.
+    const prevAccount = (order as { stripe_account_id?: string | null }).stripe_account_id ?? null;
+    if (prevAccount && prevAccount !== connectedAccount) {
+      return NextResponse.json({ error: 'El restaurante cambió su cuenta de pagos. Haz el pedido de nuevo.', code: 'order_closed' satisfies PaymentErrorCode }, { status: 409 });
+    }
+    const { error: acctErr } = await adminDb
+      .from('orders')
+      .update({ stripe_account_id: connectedAccount })
+      .eq('id', order.id);
+    if (acctErr) throw new Error(`could not save stripe_account_id: ${acctErr.message}`);
 
-    // Use destination charge (same model as /api/orders) so the webhook fires
-    // on the platform account and the order gets marked as paid correctly.
     const sessionParams: import('stripe').Stripe.Checkout.SessionCreateParams = {
       line_items: lineItems,
       mode: 'payment',
@@ -124,17 +129,12 @@ export async function POST(request: NextRequest) {
         order_number: order.order_number,
       },
       payment_intent_data: {
-        transfer_data: { destination: connectedAccount },
-        // The restaurant is the merchant of record (its name on the statement).
-        on_behalf_of: connectedAccount,
         metadata: {
           order_id: order.id,
           order_number: order.order_number,
-          fee_model: feeModelFor(commissionBps),
+          // La propina se ve aparte en el panel de Stripe del restaurante.
+          ...(Number(order.tip_amount) > 0 ? { tip_amount: Number(order.tip_amount).toFixed(2) } : {}),
         },
-        ...(applicationFeeAmount > 0 && {
-          application_fee_amount: applicationFeeAmount,
-        }),
       },
     };
 
@@ -143,6 +143,7 @@ export async function POST(request: NextRequest) {
     // Keying on order_id makes Stripe return the same session for repeat requests.
     const stripe = getStripe();
     const session = await stripe.checkout.sessions.create(sessionParams, {
+      stripeAccount: connectedAccount,
       idempotencyKey: `checkout:${order.id}`,
     });
 

@@ -22,11 +22,12 @@ insert into public.restaurants (id, name, slug, owner_user_id) values
   ('00000000-0000-4000-8000-00000000000c', 'Print Test C', 'zz-print-test-c', '00000000-0000-4000-8000-0000000000a2'),
   ('00000000-0000-4000-8000-00000000000d', 'Print Test D', 'zz-print-test-d', '00000000-0000-4000-8000-0000000000a1');
 
-insert into public.printers (id, restaurant_id, token_hash, print_on) values
-  ('00000000-0000-4000-8000-0000000000fa', '00000000-0000-4000-8000-00000000000a', 'hash-a', 'accepted'),
-  ('00000000-0000-4000-8000-0000000000fb', '00000000-0000-4000-8000-00000000000b', 'hash-b', 'created'),
-  ('00000000-0000-4000-8000-0000000000fc', '00000000-0000-4000-8000-00000000000c', 'hash-c', 'accepted'),
-  ('00000000-0000-4000-8000-0000000000fd', '00000000-0000-4000-8000-00000000000d', 'hash-d', 'accepted');
+-- last_poll_at = now(): el trigger solo encola en impresoras conectadas (20261211b).
+insert into public.printers (id, restaurant_id, token_hash, print_on, last_poll_at) values
+  ('00000000-0000-4000-8000-0000000000fa', '00000000-0000-4000-8000-00000000000a', 'hash-a', 'accepted', now()),
+  ('00000000-0000-4000-8000-0000000000fb', '00000000-0000-4000-8000-00000000000b', 'hash-b', 'created',  now()),
+  ('00000000-0000-4000-8000-0000000000fc', '00000000-0000-4000-8000-00000000000c', 'hash-c', 'accepted', now()),
+  ('00000000-0000-4000-8000-0000000000fd', '00000000-0000-4000-8000-00000000000d', 'hash-d', 'accepted', now());
 
 create function pg_temp.new_order(rid uuid, num text, otype text default 'pickup',
                                   pmethod text default 'cash')
@@ -143,6 +144,32 @@ begin
   assert pg_temp.jobs(o) = 2, 'copies = 2 encola 2 jobs (copy_index 1 y 2)';
 end $$;
 
+-- ── Impresora desconectada: no junta cola (20261211b) ───────────────────────
+do $$
+declare o uuid;
+begin
+  -- Nunca se conectó.
+  update public.printers set last_poll_at = null where id = '00000000-0000-4000-8000-0000000000fd';
+  o := pg_temp.new_order('00000000-0000-4000-8000-00000000000d', 'ZZ-D-010');
+  update public.orders set status = 'preparing' where id = o;
+  assert pg_temp.jobs(o) = 0, 'sin poll nunca: no encola (la tablet imprime local)';
+
+  -- Caída hace más de 10 min: la tablet ya imprime local.
+  update public.printers set last_poll_at = now() - interval '11 minutes' where id = '00000000-0000-4000-8000-0000000000fd';
+  o := pg_temp.new_order('00000000-0000-4000-8000-00000000000d', 'ZZ-D-011');
+  update public.orders set status = 'preparing' where id = o;
+  assert pg_temp.jobs(o) = 0, 'sin poll hace 11 min: no encola';
+
+  -- Corte corto (< 10 min): la tablet NO imprime, el ticket espera en la cola.
+  update public.printers set last_poll_at = now() - interval '3 minutes', copies = 1
+  where id = '00000000-0000-4000-8000-0000000000fd';
+  o := pg_temp.new_order('00000000-0000-4000-8000-00000000000d', 'ZZ-D-012');
+  update public.orders set status = 'preparing' where id = o;
+  assert pg_temp.jobs(o, 'queued') = 1, 'sin poll hace 3 min: encola';
+
+  update public.printers set last_poll_at = now() where id = '00000000-0000-4000-8000-0000000000fd';
+end $$;
+
 -- ── Cron de reintento ───────────────────────────────────────────────────────
 do $$
 declare o1 uuid; o2 uuid; o3 uuid; o4 uuid;
@@ -163,6 +190,13 @@ begin
   assert pg_temp.jobs(o2, 'failed') = 1, 'cron: sent > 120 s con 3 intentos → failed';
   assert pg_temp.jobs(o3, 'sent')   = 1, 'cron: sent hace < 120 s no se toca';
   assert pg_temp.jobs(o4, 'queued') = 1, 'cron: queued no se toca';
+
+  -- Queued de hace más de 2 h → cancelled; el de hace 1 h sigue en cola.
+  update public.print_jobs set created_at = now() - interval '3 hours' where order_id = o4;
+  update public.print_jobs set status = 'queued', created_at = now() - interval '1 hour' where order_id = o1;
+  perform public.print_jobs_requeue();
+  assert pg_temp.jobs(o4, 'cancelled') = 1, 'cron: queued de > 2 h → cancelled';
+  assert pg_temp.jobs(o1, 'queued') = 1, 'cron: queued de 1 h sigue en cola';
 end $$;
 
 -- ── Purga ───────────────────────────────────────────────────────────────────

@@ -205,7 +205,7 @@ export function buildReceiptHTML(data: ReceiptData): string {
       ? `<tr><td class="label">${en ? 'Delivery fee' : 'Envío'}</td><td class="value">${fmt(deliveryFee)}</td></tr>`
       : '',
     tip && tip > 0
-      ? `<tr><td class="label">${en ? 'Tip' : 'Propina'}</td><td class="value">${fmt(tip)}</td></tr>`
+      ? `<tr><td class="label">${orderType === 'delivery' ? (en ? 'Driver tip' : 'Propina repartidor') : orderType === 'pickup' ? (en ? 'Staff tip' : 'Propina equipo') : (en ? 'Tip' : 'Propina')}</td><td class="value">${fmt(tip)}</td></tr>`
       : '',
     // F: tax included → italic note, no amount line; tax excluded → amount line
     tax && tax > 0
@@ -457,7 +457,7 @@ export function buildReceiptText(data: ReceiptData): string {
     lines.push(pad(txtEn ? 'Delivery fee:' : 'Envío:', txtFmt(data.deliveryFee)));
   }
   if (data.tip && data.tip > 0) {
-    lines.push(pad(txtEn ? 'Tip:' : 'Propina:', txtFmt(data.tip)));
+    lines.push(pad(data.orderType === 'delivery' ? (txtEn ? 'Driver tip:' : 'Propina repartidor:') : data.orderType === 'pickup' ? (txtEn ? 'Staff tip:' : 'Propina equipo:') : (txtEn ? 'Tip:' : 'Propina:'), txtFmt(data.tip)));
   }
   if (data.tax && data.tax > 0) {
     if (data.taxIncluded) {

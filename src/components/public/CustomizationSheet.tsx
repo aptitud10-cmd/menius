@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { flushSync } from "react-dom";
 import Image from "next/image";
 import { X, Minus, Plus, Check, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
@@ -96,6 +96,12 @@ interface CustomizationSheetProps {
 
 /** Empty default for sheets opened outside the menu (product editor preview). */
 const NO_QUEUE: Product[] = [];
+
+/** "Done" al pie de lo abierto (Ingredients y filas de Add-ons): relleno verde oscuro con
+ *  letra blanca (Pedro, 2026-12-12: "sin cambio de color no se entera"). Oscuro y no menta
+ *  para que no se confunda con "Add", que es el menta de la marca. Blanco/#047a63 = 5.4:1. */
+const POS_DONE_CLASS =
+  "w-full h-12 inline-flex items-center justify-center gap-2 rounded-xl bg-[#047a63] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(4,36,30,0.22)] active:bg-[#03634f] transition-colors";
 
 export function CustomizationSheet({
   product,
@@ -552,10 +558,14 @@ export function CustomizationSheet({
       }
     }, 450);
   };
-  /** "Change": abre la pregunta y deja el foco en lo elegido. */
+  /**
+   * "Change": abre la pregunta y deja el foco en lo elegido. Abrir una pliega la que
+   * estaba abierta (Pedro, 2026-12-11): lo elegido ya está guardado, nadie tiene que
+   * acordarse de tocar "Done" para no dejar la ficha a medio cerrar.
+   */
   const unfoldPos = (groupId: string) => {
     resetAdded();
-    setPosOpen((prev) => new Set(prev).add(groupId));
+    setPosOpen(new Set([groupId]));
     afterReveal(() => {
       // "Ingredients" abre varios bloques: lo elegido puede estar en cualquiera.
       const ids = groupId === leaveOutKey ? posLeaveOut.map((g) => g.id) : [groupId];
@@ -788,6 +798,21 @@ export function CustomizationSheet({
     io.observe(el);
     return () => io.disconnect();
   }, [product.id, isDesktop]);
+
+  // Celular y tablet: tocar "Deluxe" con la foto ya fuera de pantalla cambiaba una foto
+  // que nadie veía. Sube la hoja hasta la foto nueva (Pedro, 2026-12-11), y también al
+  // volver a Regular, que devuelve la foto del plato (Pedro, 2026-12-12). No al abrir:
+  // editar un Deluxe ya la trae puesta. En desktop la foto está fija a la izquierda.
+  const prevHeroOptionSrc = useRef(heroOptionSrc);
+  useEffect(() => {
+    const prev = prevHeroOptionSrc.current;
+    prevHeroOptionSrc.current = heroOptionSrc;
+    if (isDesktop || heroOptionSrc === prev) return;
+    const container = bodyScrollRef.current;
+    if (!container || container.scrollTop <= 0) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    container.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+  }, [heroOptionSrc, isDesktop]);
 
   // No wheel → sideways hijack any more: with the pointer over the carousel the
   // vertical wheel never reached the options (and never let go at the last card).
@@ -1705,34 +1730,14 @@ export function CustomizationSheet({
                   order (a required group) keeps colour. Size and weight rather
                   than a brand colour: teal already means "selected" here. */}
               <div className="border-t border-gray-100 pt-4 mb-3">
-                {posOpen.has(group.id) &&
-                (group.id === leaveOutKey ||
-                  (posFoldable(group) && (selected.length > 0 || isAsItComesGroup(group)))) ? (
-                  // Abierta con "Change": "Done" la vuelve a plegar sin cambiar nada.
-                  <div className="flex items-start gap-3">
-                    <h4
-                      id={headingId}
-                      className="flex-1 min-w-0 text-[17px] font-semibold leading-snug text-gray-900"
-                    >
-                      {groupTitle}
-                    </h4>
-                    <button
-                      type="button"
-                      data-pos-done=""
-                      onClick={() => closePos(group.id)}
-                      className="shrink-0 -my-2 min-h-[40px] px-1 text-[14px] font-semibold text-[#047a65] underline-offset-4 hover:underline"
-                    >
-                      {t.groupDone}
-                    </button>
-                  </div>
-                ) : (
-                  <h4
-                    id={headingId}
-                    className="text-[17px] font-semibold leading-snug text-gray-900"
-                  >
-                    {groupTitle}
-                  </h4>
-                )}
+                {/* El "Done" de la pregunta abierta va al pie (renderPosDone): arriba a la
+                    derecha era un texto chico que nadie veía (Pedro, 2026-12-11). */}
+                <h4
+                  id={headingId}
+                  className="text-[17px] font-semibold leading-snug text-gray-900"
+                >
+                  {groupTitle}
+                </h4>
                 <div className="mt-1.5 min-h-[24px] flex items-center gap-2 flex-wrap">
                   {/* Pending required groups read as a quiet grey "Required" — red
                       only once the diner tried to add without answering (the same
@@ -1986,6 +1991,13 @@ export function CustomizationSheet({
       question,
       (extra !== 0 ? `${answer} ${priceLabel(extra)}` : answer) + (detail ? `, ${detail}` : ""),
     );
+    // Burger en Regular: en vez de "Change", "Make it Deluxe" la cambia de un toque,
+    // como lo ofrecería el mesero (Pedro, 2026-12-11). Solo si hay un único Deluxe.
+    const deluxeOptions =
+      !leaveOut && !merged && picked.length === 1 && /^regular or deluxe\b/i.test(group.name) && /^regular\b/i.test(picked[0].name)
+        ? group.options.filter((o) => /^deluxe\b/i.test(o.name) && isAvailableNow(o))
+        : [];
+    const deluxe = deluxeOptions.length === 1 ? deluxeOptions[0] : null;
     return (
       <div key={group.id} ref={refs.outer} className="px-5 pt-2">
         <div
@@ -1995,13 +2007,17 @@ export function CustomizationSheet({
             isPointedHere && "ring-2 ring-brand-500 ring-offset-4",
           )}
         >
+          <div className="flex items-center rounded-2xl bg-[#F0FBF8] ring-1 ring-inset ring-[#C4EDE2]">
           <button
             type="button"
             data-pos-fold=""
             onClick={() => unfoldPos(group.id)}
             aria-expanded={false}
             aria-label={changeLabel}
-            className="w-full min-h-[64px] flex items-center gap-3 rounded-2xl bg-[#F0FBF8] ring-1 ring-inset ring-[#C4EDE2] py-2.5 pl-4 pr-3 text-left"
+            className={cn(
+              "flex-1 min-w-0 min-h-[64px] flex items-center gap-3 rounded-2xl py-2.5 pl-4 text-left",
+              deluxe ? "pr-2" : "pr-3",
+            )}
           >
             <span
               aria-hidden="true"
@@ -2023,13 +2039,26 @@ export function CustomizationSheet({
               </span>
               {detail && <span className="block text-[13px] leading-snug text-gray-600">{detail}</span>}
             </span>
-            <span
-              aria-hidden="true"
-              className="shrink-0 inline-flex items-center h-9 px-3.5 rounded-full bg-white ring-1 ring-inset ring-[#A7E3D4] text-[13px] font-semibold text-[#047a65]"
-            >
-              {t.posChange}
-            </span>
+            {!deluxe && (
+              <span
+                aria-hidden="true"
+                className="shrink-0 inline-flex items-center h-9 px-3.5 rounded-full bg-white ring-1 ring-inset ring-[#A7E3D4] text-[13px] font-semibold text-[#047a65]"
+              >
+                {t.posChange}
+              </span>
+            )}
           </button>
+          {deluxe && (
+            <button
+              type="button"
+              onClick={() => toggleOption(group, deluxe)}
+              aria-label={t.posMakeDeluxeLabel(priceLabel(Number(deluxe.price_delta)))}
+              className="shrink-0 mr-3 inline-flex items-center h-9 px-3.5 rounded-full bg-brand-500 text-[13px] font-semibold text-[#04241E] whitespace-nowrap active:bg-brand-600"
+            >
+              {t.posMakeDeluxe}
+            </button>
+          )}
+          </div>
           {hints.length > 0 && (
             <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[14px] leading-snug text-amber-900">
               {hints.map((h) => (
@@ -2133,7 +2162,8 @@ export function CustomizationSheet({
         <div
           ref={refs.inner}
           className={cn(
-            "rounded-[14px] overflow-hidden transition-[background-color,box-shadow] duration-300",
+            // clip, no hidden: hidden la vuelve contenedor de scroll y el "Done" pegajoso no se pega.
+            "rounded-[14px] overflow-clip transition-[background-color,box-shadow] duration-300",
             picked.length > 0
               ? "bg-[#F0FBF8] ring-[1.5px] ring-inset ring-[#047a63]"
               : "bg-white ring-1 ring-inset ring-gray-200",
@@ -2204,15 +2234,21 @@ export function CustomizationSheet({
               {children.map((c) => renderGroupBlock(c, planGroupLayout([c]), true))}
               {/* Con algo elegido, la fila dice cómo cerrarse: si no se cierra sola
                   (se pueden elegir más, o quedó lo que ya venía marcado) el cliente
-                  no sabía si faltaba algo (Pedro, 2026-12-08). */}
+                  no sabía si faltaba algo (Pedro, 2026-12-08). Pegado abajo mientras
+                  la fila se ve, con contador: blanco sobre el verde claro no se veía y
+                  con 7 opciones quedaba tapado por "Add" (Pedro, 2026-12-12). */}
               {picked.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => closeAddonRow(group.id, 0)}
-                  className="mt-3 w-full h-11 rounded-xl bg-white ring-1 ring-inset ring-[#A7E3D4] text-[14px] font-semibold text-[#047a65] active:bg-[#E3F8F2]"
-                >
-                  {t.groupDone}
-                </button>
+                <div className="sticky bottom-0 z-10 -mx-4 px-4 pt-3 pb-1 bg-gradient-to-t from-[#F0FBF8] from-70% to-[#F0FBF8]/0">
+                  <button
+                    type="button"
+                    data-pos-done=""
+                    onClick={() => closeAddonRow(group.id, 0)}
+                    className={POS_DONE_CLASS}
+                  >
+                    <Check className="w-4 h-4" strokeWidth={3} aria-hidden="true" />
+                    <span aria-live="polite">{t.posDoneAdded(picked.length)}</span>
+                  </button>
+                </div>
               )}
             </div>
           )}
@@ -2227,6 +2263,26 @@ export function CustomizationSheet({
       </div>
     );
   };
+
+  /**
+   * Pie de la pregunta abierta con "Change": botón ancho pegado encima de "Add" mientras
+   * la pregunta se ve (sticky dentro de su propia caja, así no aparece abajo cuando la
+   * pregunta todavía no llegó a la pantalla). Lo elegido ya está guardado: "Done" solo
+   * pliega, y "Add" funciona igual con la pregunta abierta.
+   */
+  const renderPosDone = (groupId: string, removed: number | null) => (
+    <div className="sticky bottom-0 z-10 px-5 pt-4 pb-3 bg-gradient-to-t from-white from-75% to-white/0">
+      <button
+        type="button"
+        data-pos-done=""
+        onClick={() => closePos(groupId)}
+        className={POS_DONE_CLASS}
+      >
+        <Check className="w-4 h-4" strokeWidth={3} aria-hidden="true" />
+        <span aria-live="polite">{removed ? t.posDoneRemoved(removed) : t.groupDone}</span>
+      </button>
+    </div>
+  );
 
   /** Ficha POS: lo básico, después "Add-ons" (y "Side of meat" solo si quedó algo elegido). */
   const renderPosGroups = () => {
@@ -2250,11 +2306,27 @@ export function CustomizationSheet({
             return isPosFolded(group) ? (
               renderPosFolded(group)
             ) : (
-              <Fragment key={group.id}>{posLeaveOut.map((g) => renderGroupBlock(g, leaveOutLayout))}</Fragment>
+              <div key={group.id}>
+                {posLeaveOut.map((g) => renderGroupBlock(g, leaveOutLayout))}
+                {posOpen.has(group.id) &&
+                  renderPosDone(group.id, posLeaveOut.reduce((n, g) => n + (selections[g.id] ?? []).length, 0))}
+              </div>
             );
           }
           if (posMergedAway.has(group.id)) return null;
-          return isPosFolded(group) ? renderPosFolded(group) : renderGroupBlock(group, posLayout);
+          if (isPosFolded(group)) return renderPosFolded(group);
+          const reopened =
+            posOpen.has(group.id) &&
+            posFoldable(group) &&
+            ((selections[group.id] ?? []).length > 0 || isAsItComesGroup(group));
+          return reopened ? (
+            <div key={group.id}>
+              {renderGroupBlock(group, posLayout)}
+              {renderPosDone(group.id, null)}
+            </div>
+          ) : (
+            renderGroupBlock(group, posLayout)
+          );
         })}
         {posPlan.addons.length > 0 && (
           <div className="px-5 pt-4">

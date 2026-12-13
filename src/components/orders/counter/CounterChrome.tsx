@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BookOpen, CalendarClock, History, Palette, Settings, Sun, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, CalendarClock, History, Map as MapIcon, Palette, Settings, Sun, X } from 'lucide-react';
 import type { Order } from '@/types';
 import { C, RAISED, type CounterText } from './ui';
 import { BUSY_CHOICES } from '@/lib/busy-mode';
@@ -10,7 +10,7 @@ import { OrderCard, type PrimaryKind } from './CounterBoard';
 export type StoreState =
   | { kind: 'offline' }
   | { kind: 'reconnecting' }
-  | { kind: 'paused'; minsLeft: number }
+  | { kind: 'paused'; minsLeft: number; missed?: boolean }
   | { kind: 'busy'; extra: number }
   | { kind: 'open' };
 
@@ -20,7 +20,7 @@ export function StatusPill({ state, T, onClick }: { state: StoreState; T: Counte
   const look = {
     offline: { bg: C.critical, fg: C.onCritical, dot: C.onCritical, text: T.offline },
     reconnecting: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: T.reconnecting },
-    paused: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: state.kind === 'paused' ? T.paused(state.minsLeft) : '' },
+    paused: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: state.kind === 'paused' ? (state.missed ? T.pausedMissed : T.paused(state.minsLeft)) : '' },
     busy: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: state.kind === 'busy' ? T.busy(state.extra) : '' },
     open: { bg: C.fill, fg: C.ink, dot: C.status, text: T.receiving },
   }[state.kind];
@@ -41,12 +41,14 @@ export function StatusPill({ state, T, onClick }: { state: StoreState; T: Counte
   );
 }
 
-export type CounterViewMode = 'board' | 'scheduled' | 'history' | 'today' | 'menu';
+export type CounterViewMode = 'board' | 'scheduled' | 'history' | 'today' | 'menu' | 'map';
 
 export function CounterTopBar({
-  T, restaurantName, state, view, scheduledCount, onStatus, onView, onMenu, onCustomize, showToday,
+  T, restaurantName, state, view, scheduledCount, onStatus, onView, onMenu, onCustomize, showToday, driversOut = 0,
 }: {
   T: CounterText; restaurantName: string; state: StoreState; view: CounterViewMode; scheduledCount: number;
+  /** Repartidores en la calle: con uno o más aparece "Mapa" (vista Repartidores afuera). */
+  driversOut?: number;
   onStatus: () => void; onView: (v: CounterViewMode) => void; onMenu: () => void;
   /** Sonido, colores y volumen (panel lateral). */
   onCustomize?: () => void;
@@ -72,6 +74,18 @@ export function CounterTopBar({
       <StatusPill state={state} T={T} onClick={onStatus} />
       <span className="flex-1 min-w-0" />
       <Clock locale={T.locale} />
+      {(driversOut > 0 || view === 'map') && (
+        // Oscuro aunque no esté abierto: es lo único "en vivo" de la barra (maqueta 2026-12-12).
+        <button type="button" onClick={() => onView('map')} className={btn} aria-label={`${T.mapTab} ${driversOut}`}
+          style={{ background: C.inverse, color: C.onInverse, boxShadow: view === 'map' ? `0 0 0 3px ${C.bg}, 0 0 0 5px ${C.inverse}` : undefined }}>
+          <MapIcon className="w-5 h-5" strokeWidth={2.2} />
+          <span className="hidden xl:inline">{T.mapTab}</span>
+          {driversOut > 0 && (
+            <span className="tabular-nums min-w-[26px] h-[26px] px-1.5 rounded-full text-[15px] font-bold inline-flex items-center justify-center"
+              style={{ background: C.onInverse, color: C.inverse }}>{driversOut}</span>
+          )}
+        </button>
+      )}
       {(scheduledCount > 0 || view === 'scheduled') && (
         <button type="button" onClick={() => onView('scheduled')} className={btn} aria-label={`${T.scheduled} ${scheduledCount}`}
           style={view === 'scheduled' ? active : idle}>
@@ -151,9 +165,11 @@ export function DemoBanner({ T, onExit }: { T: CounterText; onExit: () => void }
 
 /** Estado de la tienda (como la píldora "Open" de Uber): Ocupado y Pausar en un solo lugar. */
 export function StoreStatusSheet({
-  T, isPaused, pauseLeft, busyExtra, busyUntil, onBusy, onPause, onResume, onClose,
+  T, isPaused, pauseLeft, pausedMissed, busyExtra, busyUntil, onBusy, onPause, onResume, onClose,
 }: {
   T: CounterText; isPaused: boolean; pauseLeft: number; busyExtra: number;
+  /** La pausó el sistema porque un pedido no se aceptó en 15 min. */
+  pausedMissed?: boolean;
   /** ms epoch en que se apaga solo el modo ocupado (null si está en normal). */
   busyUntil?: number | null;
   onBusy: (m: number) => void; onPause: (mins: number) => void; onResume: () => void; onClose: () => void;
@@ -167,7 +183,7 @@ export function StoreStatusSheet({
           <div>
             <h2 className="text-[24px] font-bold tracking-[-0.02em]">{T.storeStatus}</h2>
             <p className="text-[16px] font-medium mt-0.5" style={{ color: isPaused ? C.amber : C.sub }}>
-              {isPaused ? T.paused(pauseLeft)
+              {isPaused ? (pausedMissed ? T.autoPausedBanner : T.paused(pauseLeft))
                 : busyExtra > 0
                   ? (busyUntil ? `${T.busy(busyExtra)} · ${T.busyEnds(new Date(busyUntil).toLocaleTimeString(T.locale, { hour: 'numeric', minute: '2-digit' }))}` : T.busy(busyExtra))
                   : T.storeOpen}

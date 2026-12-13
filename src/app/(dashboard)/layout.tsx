@@ -9,6 +9,8 @@ import {
 } from "@/lib/dashboard-locale-server";
 import { DashboardNav } from "@/components/dashboard/DashboardNav";
 import { DashboardLocaleProvider } from "@/hooks/use-dashboard-locale";
+import { PriceRegionProvider } from "@/hooks/use-price-region";
+import { regionForCountry } from "@/lib/pricing-regions";
 import { AIChatWidget } from "@/components/dashboard/AIChatWidget";
 import { Breadcrumbs } from "@/components/dashboard/Breadcrumbs";
 import { CommandPalette } from "@/components/dashboard/CommandPalette";
@@ -57,7 +59,7 @@ export default async function DashboardLayout({
       .maybeSingle(),
     supabase
       .from("restaurants")
-      .select("name, slug, locale, currency, stripe_onboarding_complete")
+      .select("name, slug, locale, currency, country_code, stripe_onboarding_complete")
       .eq("id", restaurantId)
       .maybeSingle(),
     supabase
@@ -66,7 +68,7 @@ export default async function DashboardLayout({
       .eq("restaurant_id", restaurantId)
       .maybeSingle(),
     // El plan del menú lateral sale de la misma fuente que los gates del
-    // backend (commission_plan, gracia de past_due, trial vigente): así el
+    // backend (gracia de past_due, trial vigente): así el
     // dueño no ve candados que el servidor no aplica, ni al revés.
     // `subscription` se sigue leyendo aparte solo para TrialBanner.
     getEffectivePlanId(restaurantId),
@@ -85,6 +87,7 @@ export default async function DashboardLayout({
 
   return (
     <DashboardLocaleProvider defaultLocale={defaultLocale}>
+      <PriceRegionProvider region={regionForCountry(restaurant.country_code)}>
       <DashToastProvider>
         <DashboardScrollFix />
         <div className="min-h-dvh bg-gray-50 text-gray-900 flex overflow-x-hidden">
@@ -218,6 +221,7 @@ export default async function DashboardLayout({
           />
         </div>
       </DashToastProvider>
+      </PriceRegionProvider>
     </DashboardLocaleProvider>
   );
 }

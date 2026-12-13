@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  buildReceiptEmail, buildEtaEmail, buildReadyEmail, buildOnTheWayEmail, buildCancelledEmail, buildReviewEmail,
+  buildReceiptEmail, buildEtaEmail, buildReadyEmail, buildOnTheWayEmail, buildCancelledEmail, buildReviewEmail, buildItemUnavailableEmail,
   customerEmailKind, shortOrderNumber, cleanSenderName, windowLabel, prettyPhone, type CustomerEmailCtx,
 } from '@/lib/notifications/customer-email';
 
@@ -109,6 +109,23 @@ describe('customer emails', () => {
     const c = buildCancelledEmail({ ...base, paid: true }, { refunded: false, refundPending: true });
     expect(c.html).toContain('The restaurant will refund your');
     expect(c.html).not.toContain('back to your card');
+  });
+
+  it('"no había" un plato: dice qué se quitó y qué pasa con la plata', () => {
+    const card = buildItemUnavailableEmail({ ...base, paid: true }, { itemName: 'Western Omelette', qty: 1, amount: 14.95, refund: 'card' });
+    expect(card.subject).toBe('Western Omelette is sold out — order #014 updated');
+    expect(card.html).toContain('<s>Western Omelette</s>');
+    expect(card.html).toContain('$14.95</b> back to your card');
+    const cash = buildItemUnavailableEmail({ ...base, locale: 'es', total: 20 }, { itemName: 'Pancakes', qty: 2, amount: 9.5, refund: 'none' });
+    expect(cash.subject).toBe('Se acabó Pancakes — pedido #014 actualizado');
+    expect(cash.html).toContain('<s>2× Pancakes</s>');
+    expect(cash.html).toContain('Pagas <b>$9.50</b> menos');
+    expect(cash.html).not.toContain('tarjeta');
+    const manual = buildItemUnavailableEmail({ ...base, paid: true }, { itemName: 'Soup', qty: 1, amount: 5, refund: 'manual' });
+    expect(manual.html).toContain('The restaurant will refund your');
+    // Texto del restaurante escapado.
+    const x = buildItemUnavailableEmail(base, { itemName: '<b>x</b>', qty: 1, amount: 1, refund: 'none' });
+    expect(x.html).not.toContain('<b>x</b>');
   });
 
   it('review email links each star with its rating and has unsubscribe', () => {

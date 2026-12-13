@@ -1,6 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { inMeniusApp } from '@/lib/native-app';
 
 /**
  * "Add to Apple Wallet" bajo la franja de la hora (maqueta aprobada 2026-12-08).
@@ -14,6 +15,8 @@ const noSubscribe = () => () => {};
 
 function walletSupported(): boolean {
   if (process.env.NEXT_PUBLIC_WALLET_PASSES !== '1') return false;
+  // Dentro de la app MENIUS (que tampoco tiene PushManager) los avisos son nativos.
+  if (inMeniusApp()) return false;
   const ua = navigator.userAgent;
   const iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   return iOS && !('PushManager' in window);

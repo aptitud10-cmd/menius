@@ -10,6 +10,8 @@ function topLevelRoutes(dir = join(process.cwd(), 'src/app')): string[] {
     if (!statSync(full).isDirectory()) return [];
     if (name.startsWith('(') && name.endsWith(')')) return topLevelRoutes(full);
     if (name.startsWith('[') || name.startsWith('_') || name.startsWith('@')) return [];
+    // .well-known (universal links de la app driver): un slug nunca empieza con punto.
+    if (name.startsWith('.')) return [];
     return [name];
   });
 }

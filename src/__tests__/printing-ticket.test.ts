@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { toTicketData, orderDirectUrl, displayCustomerName, type ToTicketDataInput, type TicketItemRow } from '@/lib/printing/ticket-data';
-import { renderTicketPng } from '@/lib/printing/render-ticket';
+import { renderTicketPng, renderQrTicketPng } from '@/lib/printing/render-ticket';
 import { buildTicketHTML } from '@/lib/printing/ticket-html';
 import { orderToTicketData } from '@/lib/printing/order-to-ticket';
 import type { Order } from '@/types';
@@ -103,6 +103,13 @@ const CASES: Record<string, ToTicketDataInput> = {
         { text: 'V8 Juice', price: 0, indent: false, choice: { option: 'V8 Juice', of: ['Tomato Juice', 'V8 Juice'] } },
         { text: 'Large', price: 0, indent: false },
       ] },
+    ],
+  }),
+  // El Counter quitó un plato ("No hay"): ya no está en los ítems; va en su recuadro.
+  'sold-out': input({
+    unavailable_items: [
+      { name: 'Western Omelette', variant: null, qty: 1, amount: 14.95, refund: 'none', at: CREATED },
+      { name: 'Pancakes', variant: 'Short stack', qty: 2, amount: 17.9, refund: 'none', at: CREATED },
     ],
   }),
   'long-note': input({}, {
@@ -203,6 +210,32 @@ describe('toTicketData', () => {
   });
 });
 
+describe('lo que se quitó porque no había', () => {
+  it('toTicketData: cantidad y nombre con variante; sin entradas no aparece', () => {
+    expect(toTicketData(CASES['sold-out']).removed).toEqual([
+      { qty: 1, name: 'Western Omelette' },
+      { qty: 2, name: 'Pancakes · Short stack' },
+    ]);
+    expect(toTicketData(CASES['pickup-cash']).removed).toBeUndefined();
+    expect(toTicketData(input({ unavailable_items: 'basura' })).removed).toBeUndefined();
+  });
+  it('navegador: recuadro con el título y los platos tachados', () => {
+    const html = buildTicketHTML(toTicketData(CASES['sold-out']));
+    expect(html).toContain('>SOLD OUT — REMOVED<');
+    expect(html).toContain('class="box-text removed">1 × Western Omelette<');
+    const es = buildTicketHTML(toTicketData(input({ unavailable_items: [{ name: 'Huevos', qty: 1 }] }, { restaurant: { ...BUCCANEER, locale: 'es' } })));
+    expect(es).toContain('>SE ACABÓ — QUITADO<');
+  });
+  it('desde la tablet (orderToTicketData) también sale', () => {
+    const order = {
+      id: 'o1', order_number: 'ORD-261114-003', status: 'preparing', created_at: CREATED, total: 20, items: [],
+      unavailable_items: [{ name: 'Western Omelette', qty: 1 }],
+    } as unknown as Order;
+    const { ticket } = orderToTicketData(order, { restaurantName: 'Buccaneer Diner', currency: 'USD', locale: 'en', appUrl: 'https://menius.app' });
+    expect(ticket.removed).toEqual([{ qty: 1, name: 'Western Omelette' }]);
+  });
+});
+
 describe('detectAllergy (CA-16)', () => {
   it('detecta y devuelve la frase', () => {
     expect(detectAllergy(['Please hurry. Peanut allergy, no nuts at all!'])).toBe('Peanut allergy, no nuts at all!');
@@ -243,6 +276,18 @@ describe('renderTicketPng', () => {
     expect(png.readUInt32BE(16)).toBe(576);
     if (outDir) writeFileSync(path.join(outDir, 'test-print.png'), png);
   });
+
+  for (const locale of ['en', 'es'] as const) {
+    it(`render: qr (${locale})`, async () => {
+      const png = await renderQrTicketPng({
+        locale, restaurantName: 'Buccaneer Diner',
+        url: 'https://menius.app/buccaneer', displayUrl: 'menius.app/buccaneer',
+      });
+      expect(png.readUInt32BE(16)).toBe(576);
+      expect(png[24]).toBe(1);
+      if (outDir) writeFileSync(path.join(outDir, `qr-${locale}.png`), png);
+    }, 20_000);
+  }
 });
 
 // Impresión desde el navegador: el mismo diseño, en HTML. Para mirarlos:
@@ -267,6 +312,12 @@ describe('buildTicketHTML (navegador)', () => {
       if (outDir) writeFileSync(path.join(outDir, `${name}.html`), html);
     });
   }
+
+  it('la propina dice a quién va: "Driver tip" en delivery', () => {
+    const html = buildTicketHTML(toTicketData(CASES['delivery-paid']));
+    expect(html).toContain('Driver tip');
+    expect(html).not.toContain('>Tip<');
+  });
 
   it('delivery en efectivo: COLLECT, dirección y QR del repartidor', () => {
     const html = buildTicketHTML(toTicketData(CASES['delivery-cash']));

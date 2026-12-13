@@ -40,7 +40,7 @@ export default async function SettingsPage() {
   // read does not claim cards are off (the server fails open too).
   const onlinePaymentsAllowed = subResult.error
     ? true
-    : onlinePaymentsAllowedByPlan(restaurant.commission_plan === true, subResult.data);
+    : onlinePaymentsAllowedByPlan(subResult.data);
 
   return (
     <div className="space-y-10 pb-10">

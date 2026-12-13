@@ -19,10 +19,10 @@ export default async function KDSFullscreenPage() {
     return <PlanUpgradeWall requiredPlan="pro" locale={locale} featureEs="Pantalla de Cocina (KDS)" featureEn="Kitchen Display (KDS)" />;
   }
 
-  const [{ data: restaurant }, { data: orders }, { data: kdsStations }, { data: stationProducts }] = await Promise.all([
+  const [{ data: restaurant }, { data: orders }, { data: kdsStations }, { data: stationProducts }, { data: counterSettings }] = await Promise.all([
     supabase
       .from('restaurants')
-      .select('name, currency, phone, address, slug, tax_label, tax_included, orders_paused_until, busy_extra_minutes, busy_until')
+      .select('name, currency, phone, address, slug, tax_label, tax_included, orders_paused_until, busy_extra_minutes, busy_until, locale, day_cutoff')
       .eq('id', restaurantId)
       .maybeSingle(),
     supabase
@@ -44,12 +44,15 @@ export default async function KDSFullscreenPage() {
       .limit(200),
     supabase.from('kds_stations').select('*').eq('restaurant_id', restaurantId).order('position'),
     supabase.from('products').select('station_id').eq('restaurant_id', restaurantId).not('station_id', 'is', null).limit(5000),
+    // La cocina sigue la apariencia del Counter. Sin fila (nunca se guardaron los ajustes del Counter) → Oscuro.
+    supabase.from('counter_settings').select('screen_theme').eq('restaurant_id', restaurantId).maybeSingle(),
   ]);
 
   // Only stations with at least one dish: picking an empty one left the
   // kitchen screen blank (a station created but never assigned).
-  const usedStations = new Set(((stationProducts ?? []) as { station_id: string }[]).map((p) => p.station_id));
-  const activeStations = (kdsStations ?? []).filter((s: { id: string }) => usedStations.has(s.id));
+  const stationDishCount: Record<string, number> = {};
+  for (const p of (stationProducts ?? []) as { station_id: string }[]) stationDishCount[p.station_id] = (stationDishCount[p.station_id] ?? 0) + 1;
+  const activeStations = (kdsStations ?? []).filter((s: { id: string }) => (stationDishCount[s.id] ?? 0) > 0);
 
   const mappedOrders = (orders ?? []).map((o: any) => ({
     ...o,
@@ -71,6 +74,10 @@ export default async function KDSFullscreenPage() {
       initialPausedUntil={restaurant?.orders_paused_until ?? null}
       inKitchenApp={inKitchenApp}
       initialBusy={{ extra: Number(restaurant?.busy_extra_minutes) || 0, until: restaurant?.busy_until ?? null }}
+      stationDishCount={stationDishCount}
+      locale={restaurant?.locale === 'en' ? 'en' : 'es'}
+      initialTheme={(counterSettings as { screen_theme?: string | null } | null)?.screen_theme ?? null}
+      dayCutoff={(restaurant as { day_cutoff?: string | null } | null)?.day_cutoff ?? null}
     />
   );
 }

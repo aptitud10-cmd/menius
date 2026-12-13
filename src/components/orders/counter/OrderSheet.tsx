@@ -3,12 +3,14 @@
 import { useState, type ReactNode } from 'react';
 import { Printer, MoreHorizontal, X, Phone, Send, Pencil, Bike, History, Ban, LifeBuoy, AlertTriangle } from 'lucide-react';
 import { prettyPhone } from '@/lib/phone-format';
-import type { Order } from '@/types';
+import type { Order, OrderItem } from '@/types';
+import { parseUnavailable, UNAVAILABLE_EDITABLE } from '@/lib/orders/item-unavailable';
 import {
   C, RAISED, type CounterText, PREP_CHOICES, money, parseItems, isAllergyText, stripNoteLabel,
   minsSince, minsLeft, isClosed,
 } from './ui';
-import { KindTag, NewCustomerTag } from './KindTag';
+import { KindTag, NewCustomerTag, ReturningTag } from './KindTag';
+import { DriverMapBox, driverPosition, type Coords } from './DriverMap';
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import { PhotoViewer } from './PhotoViewer';
 import { primaryAction, CustomerFlagLine, AllergyBlock, type PrimaryKind } from './CounterBoard';
@@ -25,7 +27,7 @@ export interface SheetMoreActions {
 
 export function OrderSheet({
   order, T, currency, taxLabel, busy, acceptMins, onClose, onPrint, onAccept, onPrimary, onAdjustEta,
-  more, historySlot,
+  more, historySlot, map, onUnavailable,
 }: {
   order: Order; T: CounterText; currency: string; taxLabel?: string; busy: boolean;
   acceptMins: number;
@@ -37,12 +39,22 @@ export function OrderSheet({
   onAdjustEta: (o: Order, totalMins: number) => void;
   more: SheetMoreActions;
   historySlot?: ReactNode;
+  /** Mapa del repartidor (en lugar de la caja de la dirección mientras va en camino con GPS). */
+  map?: { restaurant: Coords | null; dark: boolean; miles: boolean; onFullMap?: () => void };
+  /** "No hay" un plato: abre la ventana que lo quita del pedido (tanda 3 Uber). */
+  onUnavailable?: (item: OrderItem, name: string) => void;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
   const [mins, setMins] = useState(acceptMins);
-  const items = (order.items ?? []).flatMap(parseItems);
+  // Cada fila sabe de qué plato del pedido viene: "No hay" va en la primera
+  // (los platos de acompañamiento que parseItems separa se quitan con ella).
+  const rows = (order.items ?? []).flatMap((src) => parseItems(src).map((it, k) => ({ it, src, main: k === 0 })));
+  const items = rows.map((r) => r.it);
+  const canUnavail = !!onUnavailable && (UNAVAILABLE_EDITABLE as readonly string[]).includes(order.status);
+  const removed = parseUnavailable((order as { unavailable_items?: unknown }).unavailable_items);
+  const refunded = Number((order as { refunded_amount?: number | null }).refunded_amount ?? 0);
   const action = primaryAction(order, T, mins);
   const shortNum = shortOrderNumber(order.order_number);
   const paidOnline = (order as { payment_status?: string }).payment_status === 'paid';
@@ -82,10 +94,10 @@ export function OrderSheet({
               <h2 className="font-bold text-[22px] sm:text-[26px] leading-tight tracking-[-0.02em] line-clamp-2 sm:line-clamp-1 wrap-break-word">{order.customer_name || '—'}</h2>
               <KindTag order={order} T={T} />
               <NewCustomerTag order={order} T={T} />
+              <ReturningTag order={order} T={T} />
             </div>
             <p className="text-[16px] font-medium tabular-nums" style={{ color: C.sub }}>
               #{shortNum} · {T.minAgo(minsSince(order.created_at))}
-              {(order.customer_order_count ?? 0) > 1 && ` · ${T.ordersCount(order.customer_order_count as number)}`}
               {order.scheduled_for && ` · ${T.scheduledFor(new Date(order.scheduled_for).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}`}
             </p>
           </div>
@@ -137,18 +149,28 @@ export function OrderSheet({
                   </p>
                 ))}
               <ul className="flex flex-col rounded-[22px] px-4" style={{ background: C.surface }}>
-                {items.map((it, i) => (
+                {rows.map(({ it, src, main }, i) => (
                   <li key={i} className={`grid grid-cols-[44px_1fr] gap-3 py-3.5 ${i > 0 ? 'border-t' : ''}`} style={{ borderColor: C.line }}>
                     <span className="w-11 h-11 rounded-xl inline-flex items-center justify-center font-bold text-[20px] tabular-nums" style={{ background: C.fill, color: C.ink }}>{it.qty}</span>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flow-root">
                       {/* Con opciones: precio base arriba, cada cosa con su precio y el total del plato
                           abajo (Pedro 2026-11-13). Sin opciones: el total al lado del nombre. */}
-                      <p className="flex justify-between gap-4 text-[20px] font-semibold tracking-[-0.01em] leading-snug">
-                        <span className="min-w-0">{it.name}{it.variant ? ` · ${it.variant}` : ''}</span>
-                        <span className="text-[17px] font-medium tracking-normal tabular-nums pt-0.5 shrink-0" style={{ color: C.sub }}>
+                      {/* Precio (y "No hay") flotando a la derecha: las opciones de abajo lo
+                          rodean, sin dejar un hueco debajo del nombre. */}
+                      <span className="float-right ml-4 flex flex-col items-end gap-1">
+                        <span className="text-[17px] font-medium tabular-nums pt-0.5" style={{ color: C.sub }}>
                           {money(it.lines.length + it.extras.length > 0 ? it.basePrice : it.lineTotal, currency)}
                         </span>
-                      </p>
+                        {/* Discreto: uno por plato, sin competir con el pedido. */}
+                        {canUnavail && main && (
+                          <button type="button" onClick={() => onUnavailable!(src, it.name)}
+                            className="h-10 -mr-1 px-3 rounded-full inline-flex items-center gap-1.5 text-[15px] font-semibold"
+                            style={{ color: C.sub, boxShadow: `inset 0 0 0 1px ${C.line}` }}>
+                            <Ban className="w-4 h-4" aria-hidden />{T.unavBtn}
+                          </button>
+                        )}
+                      </span>
+                      <p className="text-[20px] font-semibold tracking-[-0.01em] leading-snug">{it.name}{it.variant ? ` · ${it.variant}` : ''}</p>
                       {it.notes && (isAllergyText(it.notes) ? (
                         <div className="mt-1.5"><AllergyBlock T={T} text={it.notes} /></div>
                       ) : (
@@ -169,7 +191,7 @@ export function OrderSheet({
                         </p>
                       ))}
                       {it.lines.length + it.extras.length > 0 && (
-                        <p className="flex justify-between gap-4 text-[17px] font-semibold mt-2 pt-2 border-t" style={{ borderColor: C.line }}>
+                        <p className="clear-both flex justify-between gap-4 text-[17px] font-semibold mt-2 pt-2 border-t" style={{ borderColor: C.line }}>
                           <span>{it.qty > 1 ? `${it.qty} × ${money(it.lineTotal / it.qty, currency)}` : T.itemTotal}</span>
                           <span className="tabular-nums">{money(it.lineTotal, currency)}</span>
                         </p>
@@ -178,6 +200,19 @@ export function OrderSheet({
                   </li>
                 ))}
               </ul>
+              {removed.length > 0 && (
+                <section className="rounded-[22px] px-4 py-3" style={{ background: C.surface }}>
+                  <h3 className="text-[14px] font-semibold mb-1" style={{ color: C.sub }}>{T.unavRemoved}</h3>
+                  <ul className="flex flex-col gap-1">
+                    {removed.map((r, k) => (
+                      <li key={k} className="flex justify-between gap-4 text-[17px] leading-snug">
+                        <span className="min-w-0 line-through" style={{ color: C.sub }}>{r.qty} × {r.name}{r.variant ? ` · ${r.variant}` : ''}</span>
+                        <span className="tabular-nums shrink-0" style={{ color: C.sub }}>−{money(r.amount, currency)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {order.include_utensils && <p className="text-[16px] font-medium" style={{ color: C.sub }}>{T.utensilsYes}</p>}
               {showHistory && historySlot}
             </div>
@@ -213,7 +248,10 @@ export function OrderSheet({
                 )}
               </Box>
 
-              {order.order_type === 'delivery' && order.delivery_address && (
+              {map && driverPosition(order) ? (
+                <DriverMapBox order={order} T={T} restaurant={map.restaurant} dark={map.dark} miles={map.miles}
+                  onFullMap={map.onFullMap} issue={drvIssue} />
+              ) : order.order_type === 'delivery' && order.delivery_address && (
                 <Box k={T.address}>
                   {/* Sin "Abrir mapa": en la app Android abría Google Maps encima
                       del Counter. El repartidor navega desde su propia página. */}
@@ -249,12 +287,18 @@ export function OrderSheet({
                   {(order.tax_amount ?? 0) > 0 && <Row k={taxLabel || T.tax} v={money(order.tax_amount!, currency)} />}
                   {(order.delivery_fee ?? 0) > 0 && <Row k={T.deliveryFee} v={money(order.delivery_fee!, currency)} />}
                   {(order.discount_amount ?? 0) > 0 && <Row k={T.discount} v={`−${money(order.discount_amount!, currency)}`} />}
-                  {(order.tip_amount ?? 0) > 0 && <Row k={T.tip} v={money(order.tip_amount!, currency)} />}
+                  {(order.tip_amount ?? 0) > 0 && <Row k={order.order_type === 'delivery' ? T.tipDriver : order.order_type === 'pickup' ? T.tipStaff : T.tip} v={money(order.tip_amount!, currency)} />}
                 </dl>
                 <div className="flex items-baseline justify-between mt-1.5 pt-1.5 border-t" style={{ borderColor: C.line }}>
                   <span className="text-[15px] font-semibold">{T.total}</span>
                   <span className="text-[26px] font-bold tracking-[-0.02em] tabular-nums">{money(Number(order.total), currency)}</span>
                 </div>
+                {/* Ya descontado del total: es lo que volvió a la tarjeta por "No hay". */}
+                {refunded > 0 && (
+                  <p className="mt-1 flex justify-between gap-3 text-[15px]" style={{ color: C.sub }}>
+                    <span>{T.unavRefunded}</span><span className="tabular-nums">{money(refunded, currency)}</span>
+                  </p>
+                )}
               </Box>
             </aside>
           </div>

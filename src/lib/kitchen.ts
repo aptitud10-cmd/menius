@@ -11,6 +11,8 @@ import { orderItemModLines, splitPlates, withTitle } from '@/lib/modifier-lines'
 import { shortOrderNumber as baseShortOrderNumber } from '@/lib/orders/short-number';
 
 export interface KitchenRawItem {
+  /** order_items.id: la clave de "hecho" en la cocina (la posición cambia si el Counter quita un plato). */
+  id?: string | null;
   qty: number;
   notes?: string | null;
   product?: {
@@ -35,6 +37,12 @@ export interface KitchenLine {
 
 export interface KitchenItem {
   index: number;
+  /**
+   * Clave estable para tachar ("ya salió"): el id del plato, no su posición.
+   * Si el Counter quita un plato o cambia una cantidad, la lista se reordena y
+   * una marca por posición pasaría a otro plato.
+   */
+  key: string;
   productId: string | null;
   stationId: string | null;
   qty: number;
@@ -75,7 +83,8 @@ export function kitchenItems(items: KitchenRawItem[] | undefined, stationId: str
       .map((e) => e.product_extras?.name?.trim())
       .filter((n): n is string => !!n)
       .map((n) => ({ text: `+ ${n}`, indent: false, kind: 'normal' as const }));
-    const base = { index, productId: item.product?.id ?? null, stationId: item.product?.station_id ?? null, qty: item.qty };
+    const key = item.id ? String(item.id) : `i${index}`;
+    const base = { index, key, productId: item.product?.id ?? null, stationId: item.product?.station_id ?? null, qty: item.qty };
     out.push({
       ...base,
       name: titled.name,
@@ -91,6 +100,7 @@ export function kitchenItems(items: KitchenRawItem[] | undefined, stationId: str
         // Su propio número (tachar la carne no tacha el plato) y sin producto: el toque
         // largo "agotar" apagaría el plato que la eligió, no la carne.
         index: index + (k + 1) / 100,
+        key: `${key}:p${k + 1}`,
         productId: null,
         name: p.name,
         lines: p.lines.map((l) => ({ text: l.text, indent: l.indent, kind: lineKind(l.text) })),

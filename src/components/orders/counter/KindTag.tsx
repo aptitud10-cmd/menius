@@ -1,4 +1,4 @@
-import { Bike, ShoppingBag, Sparkles, UtensilsCrossed } from 'lucide-react';
+import { Bike, Repeat, ShoppingBag, Sparkles, UtensilsCrossed } from 'lucide-react';
 import type { Order } from '@/types';
 import { C, type CounterText, kindLabel, orderKind } from './ui';
 
@@ -19,6 +19,23 @@ export function NewCustomerTag({ order, T, size = 'md' }: { order: Order; T: Cou
     >
       <Sparkles className={lg ? 'w-5 h-5' : 'w-4 h-4'} strokeWidth={2.4} aria-hidden />
       {T.newCustomer}
+    </span>
+  );
+}
+
+/**
+ * "Repite · 4 pedidos": ya pidió antes en el restaurante (customer_order_count ≥ 2, incluye
+ * este). Como "Return customer (4 orders)" de la tablet de Uber (2026-12-12). Gris, sin
+ * color: es un dato para atenderlo bien, no una alarma.
+ */
+export function ReturningTag({ order, T }: { order: Order; T: CounterText }) {
+  const n = order.customer_order_count ?? 0;
+  if (n < 2) return null;
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-lg px-2 py-px text-[15px] font-semibold whitespace-nowrap tabular-nums"
+      style={{ background: C.fill, color: C.ink }}>
+      <Repeat className="w-4 h-4" strokeWidth={2.4} aria-hidden />
+      {T.returning(n)}
     </span>
   );
 }

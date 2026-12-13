@@ -1,23 +1,48 @@
 import type Stripe from 'stripe';
 
 /**
- * ¿La cuenta Connect del restaurante ya puede cobrar con tarjeta?
+ * ¿La cuenta Stripe del restaurante ya puede cobrar con tarjeta?
  * Una sola regla para /api/connect/status (al abrir Configuración) y para el
  * webhook de Connect (cuando Stripe avisa un cambio), así no se contradicen.
  *
- * Se mira lo mismo que mira Stripe para dejar cobrar: charges_enabled, más las
- * dos capacidades que usa un destination charge (card_payments por
- * on_behalf_of, transfers por transfer_data). Antes también exigía
- * `currently_due` vacío: cuando Stripe pide un dato nuevo con plazo, sigue
- * dejando cobrar hasta la fecha límite, y nosotros apagábamos la tarjeta en el
- * acto. Si el plazo vence, Stripe apaga charges_enabled y el webhook lo refleja.
+ * Direct charges: el cobro nace en la cuenta del restaurante, así que alcanza
+ * con charges_enabled y card_payments (ya no hace falta `transfers`). No se
+ * exige `currently_due` vacío: cuando Stripe pide un dato nuevo con plazo,
+ * sigue dejando cobrar hasta la fecha límite; si el plazo vence, Stripe apaga
+ * charges_enabled y el webhook lo refleja.
  */
 export function isConnectAccountReady(
   account: Pick<Stripe.Account, 'charges_enabled' | 'capabilities'>,
 ): boolean {
   return account.charges_enabled === true
-    && account.capabilities?.card_payments === 'active'
-    && account.capabilities?.transfers === 'active';
+    && account.capabilities?.card_payments === 'active';
+}
+
+/**
+ * Cuenta propia del restaurante (direct charges), decidido por Pedro el
+ * 2026-12-10: panel completo de Stripe, Stripe le cobra sus tarifas al
+ * restaurante (fees.payer 'account') y las pérdidas que el restaurante no
+ * pueda pagar las cubre Stripe, no MENIUS (losses.payments 'stripe'). Así
+ * MENIUS no paga tarifas de Connect ni responde por reembolsos o contracargos.
+ * Stripe no deja cambiar esto después de creada la cuenta.
+ */
+export const RESTAURANT_ACCOUNT_CONTROLLER = {
+  fees: { payer: 'account' },
+  losses: { payments: 'stripe' },
+  requirement_collection: 'stripe',
+  stripe_dashboard: { type: 'full' },
+} as const satisfies Stripe.AccountCreateParams.Controller;
+
+/**
+ * ¿La cuenta está creada como cuenta propia del restaurante (la config de
+ * arriba)? Las Express del modelo viejo (destination charges) no sirven para
+ * cobrar directo y no se pueden convertir: el dueño conecta una nueva.
+ */
+export function isDirectChargeAccount(account: Pick<Stripe.Account, 'controller'>): boolean {
+  const c = account.controller;
+  return c?.fees?.payer === 'account'
+    && c?.losses?.payments === 'stripe'
+    && c?.stripe_dashboard?.type === 'full';
 }
 
 export type ConnectAccountState = 'not_connected' | 'incomplete' | 'in_review' | 'rejected' | 'active';

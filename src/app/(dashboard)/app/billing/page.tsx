@@ -156,23 +156,17 @@ export default function BillingPage() {
   const [effectivePlanId, setEffectivePlanId] = useState<string | null>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [usage, setUsage] = useState<UsageData | null>(null);
+  // Tarjeta "0% de comisión de MENIUS": cuánto entró online este mes.
   const [commissions, setCommissions] = useState<{
-    planId: string;
     isTrial: boolean;
-    isCommissionPlan: boolean;
     currency: string;
-    countryCode: string | null;
-    commissionBps: number;
-    commissionRate: number;
-    thisMonth: { onlineRevenue: number; orderCount: number; commissionAmount: number };
-    prevMonth: { onlineRevenue: number; orderCount: number; commissionAmount: number };
+    thisMonth: { onlineRevenue: number; orderCount: number };
+    prevMonth: { onlineRevenue: number; orderCount: number };
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<'success' | 'cancel' | null>(null);
-  // El plan 4% es interno: se activa desde /admin (verifyAdmin), no self-service.
-  // Acá solo queda la desactivación — ver /api/billing/activate-commission-plan.
   const [showCancelModal, setShowCancelModal] = useState(false);
 
   useEffect(() => {
@@ -294,31 +288,6 @@ export default function BillingPage() {
     }
   }, [t.billing_connectionError, t.billing_noCheckout]);
 
-  // Solo desactivación: el alta del plan 4% es interna (/admin + verifyAdmin).
-  const handleDeactivateCommissionPlan = useCallback(async () => {
-    setActionLoading('deactivate-commission');
-    setError(null);
-    try {
-      const res = await fetch('/api/billing/activate-commission-plan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deactivate: true }),
-      });
-      const data = await res.json();
-      if (!data.success) {
-        setError(data.error || (locale === 'en'
-          ? 'Could not deactivate plan'
-          : 'No se pudo desactivar el plan'));
-        setActionLoading(null);
-        return;
-      }
-      window.location.reload();
-    } catch {
-      setError(locale === 'en' ? 'Connection error' : 'Error de conexión');
-      setActionLoading(null);
-    }
-  }, [locale]);
-
   /* ─── Loading state ─── */
   if (loading) {
     return (
@@ -334,19 +303,16 @@ export default function BillingPage() {
     );
   }
 
-  const isCommissionPlanActive = commissions?.isCommissionPlan === true;
-  const resolvedId = isCommissionPlanActive ? 'starter' : (sub ? resolvePlanId(sub.plan_id) : 'free');
-  const isFreePlan = !isCommissionPlanActive && (!sub || sub.plan_id === 'free' || sub.status === 'free' || sub.status === 'canceled');
+  const resolvedId = sub ? resolvePlanId(sub.plan_id) : 'free';
+  const isFreePlan = !sub || sub.plan_id === 'free' || sub.status === 'free' || sub.status === 'canceled';
   // Prueba vencida/cancelada: la fila queda plan_id='pro' status='canceled', pero la cuenta es Free.
   const planInfo = isFreePlan ? PLANS.free : resolvedId ? (PLANS[resolvedId] ?? PLANS.free) : PLANS.free;
-  const statusInfo = isCommissionPlanActive
-    ? { label: locale === 'en' ? 'Commission Plan' : 'Plan Comisión', color: 'text-amber-700', bg: 'bg-amber-50 border-amber-200', dot: 'bg-amber-500' }
-    : isFreePlan
+  const statusInfo = isFreePlan
       ? { label: t.billing_freePlanLabel, color: 'text-gray-600', bg: 'bg-gray-50 border-gray-200', dot: 'bg-gray-400' }
       : sub ? (STATUS_MAP[sub.status] ?? STATUS_MAP.incomplete) : null;
   const isTrialing = sub?.status === 'trialing';
   // Pago vencido y ya pasó la gracia: el plan sigue (Stripe reintenta) pero las funciones están pausadas.
-  const isPaidPaused = !isCommissionPlanActive && sub?.status === 'past_due' && effectivePlanId === 'free';
+  const isPaidPaused = sub?.status === 'past_due' && effectivePlanId === 'free';
   // Se suscribió durante la prueba: Stripe la deja en trialing y cobra solo al terminar.
   const isTrialSubscribed = isTrialing && !!sub?.stripe_subscription_id;
   const isActive = sub?.status === 'active';
@@ -453,11 +419,6 @@ export default function BillingPage() {
                         <span className={cn('w-1.5 h-1.5 rounded-full', statusInfo.dot)} />
                         {statusInfo.label}
                       </span>
-                      {commissions?.isCommissionPlan && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                          4% {locale === 'en' ? 'commission' : 'comisión'}
-                        </span>
-                      )}
                     </div>
                   </div>
                 </div>
@@ -491,20 +452,6 @@ export default function BillingPage() {
                     </>
                   )}
                 </div>
-
-                {/* Commission plan explanation */}
-                {commissions?.isCommissionPlan && (
-                  <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200">
-                    <p className="text-xs font-semibold text-amber-800 mb-1">
-                      {locale === 'en' ? 'Commission Plan — how it works' : 'Plan por Comisión — cómo funciona'}
-                    </p>
-                    <p className="text-xs text-amber-700 leading-relaxed">
-                      {locale === 'en'
-                        ? 'You pay $0/month. Instead, Menius charges 4% on each online card payment processed via Stripe Connect. Cash and Wompi orders are always free. You get Starter-tier features.'
-                        : 'Pagas $0/mes. En cambio, Menius cobra el 4% de cada pago online con tarjeta procesado por Stripe Connect. Efectivo y Wompi siempre son gratuitos. Accedes a funciones del plan Starter.'}
-                    </p>
-                  </div>
-                )}
 
                 {/* Suscrito durante la prueba: el plan arranca y se cobra al terminar */}
                 {isTrialSubscribed && trialEndLabel && (
@@ -549,7 +496,7 @@ export default function BillingPage() {
                 )}
 
                 {/* Billing date */}
-                {!isTrialing && !isFreePlan && !isCommissionPlanActive && periodEnd && sub && (
+                {!isTrialing && !isFreePlan && periodEnd && sub && (
                   <p className="text-sm text-gray-500">
                     {sub.canceled_at ? t.billing_cancelsAt : t.billing_nextBilling}{' '}
                     <span className="font-medium text-gray-700">{periodEnd}</span>
@@ -563,7 +510,7 @@ export default function BillingPage() {
                   </p>
                 )}
 
-                {!isCommissionPlanActive && sub?.canceled_at && sub.status !== 'canceled' && (
+                {sub?.canceled_at && sub.status !== 'canceled' && (
                   <p className="text-sm text-amber-600 font-medium flex items-center gap-1.5 mt-2">
                     <AlertTriangle className="w-3.5 h-3.5" />
                     {t.billing_cancelEnd}
@@ -595,7 +542,7 @@ export default function BillingPage() {
                     {actionLoading === 'portal' ? t.billing_redirecting : t.billing_manageSubscription}
                   </button>
                 )}
-                {isFreePlan && !commissions?.isCommissionPlan && (
+                {isFreePlan && (
                   <button
                     onClick={() => handlePlanSelect('pro', 'monthly')}
                     disabled={actionLoading !== null}
@@ -625,217 +572,14 @@ export default function BillingPage() {
                     {locale === 'en' ? 'Cancel subscription' : 'Cancelar suscripción'}
                   </button>
                 )}
-                {commissions?.isCommissionPlan && (
-                  <button
-                    onClick={handleDeactivateCommissionPlan}
-                    disabled={actionLoading !== null}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl border border-red-200 text-sm font-medium text-red-600 hover:bg-red-50 hover:border-red-300 disabled:opacity-50 transition-all"
-                  >
-                    <X className="w-4 h-4" />
-                    {actionLoading === 'deactivate-commission'
-                      ? (locale === 'en' ? 'Deactivating...' : 'Desactivando...')
-                      : (locale === 'en' ? 'Deactivate commission plan' : 'Desactivar plan comisión')}
-                  </button>
-                )}
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* ─── Commission-plan upsell calculator ─── */}
-      {commissions?.isCommissionPlan && (() => {
-        const paid = commissions.thisMonth.commissionAmount;
-        const currency = (commissions.currency || 'USD').toUpperCase();
-        const isUSD = currency === (pricing?.currency ?? 'USD');
-
-        const fmtLocal = (n: number) =>
-          new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-MX', {
-            style: 'currency',
-            currency,
-            minimumFractionDigits: 0,
-            maximumFractionDigits: 0,
-          }).format(n);
-
-        // Pro se cobra en la moneda de la región del restaurante (USD, MXN, EUR…).
-        const planCurrency = pricing?.currency ?? 'USD';
-        const fmtUSD = (n: number) => formatRegionAmount(Math.round(n), planCurrency, locale);
-
-        // Savings math is only valid when the restaurant's commission currency is
-        // the same as the plan's. Otherwise show the plan price and skip the arithmetic.
-        const PLAN_PRICES = { pro: pricing?.monthly ?? PLANS.pro.price.monthly } as const;
-        type UpsellPlan = keyof typeof PLAN_PRICES;
-        const upsellPlans: UpsellPlan[] = ['pro'];
-
-        // Breakeven = plan_price_USD / 0.04 — how much USD online revenue needed
-        // for the plan to pay itself. Only shown for USD restaurants.
-        const bestPlan = isUSD
-          ? upsellPlans.find((p) => PLAN_PRICES[p] < paid) ?? null
-          : null;
-
-        return (
-          <div className="relative overflow-hidden rounded-2xl border-2 border-emerald-300 bg-linear-to-br from-emerald-50 to-teal-50 mb-6">
-            <div className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-emerald-400 via-teal-400 to-cyan-400" />
-            <div className="p-6 sm:p-8">
-              {/* Header */}
-              <div className="flex items-start gap-4 mb-6">
-                <div className="shrink-0 w-11 h-11 rounded-xl bg-emerald-100 flex items-center justify-center">
-                  <Sparkles className="w-5 h-5 text-emerald-600" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-lg font-bold text-gray-900">
-                      {locale === 'en' ? 'Commission Plan' : 'Plan por Comisión'}
-                    </h3>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 border border-emerald-200">
-                      4% {locale === 'en' ? 'per online order' : 'por orden online'}
-                    </span>
-                  </div>
-                  <p className="text-sm text-gray-500 mt-0.5">
-                    {locale === 'en'
-                      ? 'Starter-tier features · No monthly fee · Pay only when you sell online'
-                      : 'Acceso Starter · Sin cuota mensual · Solo pagas cuando vendes online'}
-                  </p>
-                </div>
-              </div>
-
-              {/* This month summary */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
-                <div className="bg-white/70 rounded-xl border border-white p-4">
-                  <p className="text-xs text-gray-400 mb-1">
-                    {locale === 'en' ? 'Commission paid this month' : 'Comisión pagada este mes'}
-                  </p>
-                  <p className="text-2xl font-extrabold text-gray-900 tabular-nums">
-                    {fmtLocal(paid)}
-                  </p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    {commissions.thisMonth.orderCount}{' '}
-                    {locale === 'en' ? 'online orders' : 'órdenes online'}
-                  </p>
-                </div>
-                <div className="bg-white/70 rounded-xl border border-white p-4">
-                  <p className="text-xs text-gray-400 mb-1">
-                    {locale === 'en' ? 'Online revenue' : 'Ingresos online'}
-                  </p>
-                  <p className="text-2xl font-extrabold text-gray-900 tabular-nums">
-                    {fmtLocal(commissions.thisMonth.onlineRevenue)}
-                  </p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    {locale === 'en' ? 'this month' : 'este mes'}
-                  </p>
-                </div>
-                <div className="col-span-2 sm:col-span-1 bg-white/70 rounded-xl border border-white p-4">
-                  <p className="text-xs text-gray-400 mb-1">
-                    {locale === 'en' ? 'Effective rate' : 'Tasa efectiva'}
-                  </p>
-                  <p className="text-2xl font-extrabold text-emerald-600 tabular-nums">4%</p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    {locale === 'en' ? 'on online payments only' : 'solo en pagos online'}
-                  </p>
-                </div>
-              </div>
-
-              {/* Savings calculator */}
-              <div className="bg-white/60 rounded-xl border border-emerald-100 p-4 mb-4">
-                <p className="text-sm font-semibold text-gray-700 mb-3">
-                  {locale === 'en' ? '💡 Compare with a subscription' : '💡 Comparar con una suscripción'}
-                </p>
-                <div className="space-y-2">
-                  {upsellPlans.map((planKey) => {
-                    const priceUSD = PLAN_PRICES[planKey];
-                    // Savings math is only valid when both amounts are in USD
-                    const savings = isUSD ? paid - priceUSD : null;
-                    const wouldSave = savings !== null && savings > 0;
-                    return (
-                      <div
-                        key={planKey}
-                        className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm ${
-                          wouldSave
-                            ? 'bg-emerald-50 border border-emerald-200'
-                            : 'bg-gray-50 border border-gray-100'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className={`font-semibold capitalize ${wouldSave ? 'text-emerald-800' : 'text-gray-600'}`}>
-                            {planKey.charAt(0).toUpperCase() + planKey.slice(1)}
-                          </span>
-                          <span className={`text-xs ${wouldSave ? 'text-emerald-600' : 'text-gray-400'}`}>
-                            {fmtUSD(priceUSD)}/{locale === 'en' ? 'mo' : 'mes'} · 0%
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {wouldSave && savings !== null ? (
-                            <>
-                              <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                                {locale === 'en'
-                                  ? `Save ${fmtUSD(savings)}/mo`
-                                  : `Ahorras ${fmtUSD(savings)}/mes`}
-                              </span>
-                              <button
-                                onClick={() => handlePlanSelect(planKey as Parameters<typeof handlePlanSelect>[0], 'monthly')}
-                                disabled={actionLoading !== null}
-                                className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 underline underline-offset-2 disabled:opacity-50"
-                              >
-                                {locale === 'en' ? 'Switch' : 'Cambiar'}
-                              </button>
-                            </>
-                          ) : isUSD ? (
-                            <span className="text-xs text-gray-400">
-                              {locale === 'en'
-                                ? `Breakeven at ${fmtUSD(priceUSD * 25)}/mo revenue`
-                                : `Se paga con ${fmtUSD(priceUSD * 25)}/mes en ventas`}
-                            </span>
-                          ) : (
-                            // Non-USD: show switch button without savings arithmetic
-                            <button
-                              onClick={() => handlePlanSelect(planKey as Parameters<typeof handlePlanSelect>[0], 'monthly')}
-                              disabled={actionLoading !== null}
-                              className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 underline underline-offset-2 disabled:opacity-50"
-                            >
-                              {locale === 'en' ? 'Switch → 0%' : 'Cambiar → 0%'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {bestPlan && paid > 0 && isUSD && (
-                  <p className="text-xs text-emerald-700 font-medium mt-3 px-1">
-                    {locale === 'en'
-                      ? `✓ At your current volume, ${bestPlan.charAt(0).toUpperCase() + bestPlan.slice(1)} already pays for itself.`
-                      : `✓ Con tu volumen actual, el plan ${bestPlan.charAt(0).toUpperCase() + bestPlan.slice(1)} ya se paga solo.`}
-                  </p>
-                )}
-                {!isUSD && (
-                  <p className="text-xs text-gray-400 mt-3 px-1">
-                    {locale === 'en'
-                      ? `Plans are billed in ${pricing?.currency ?? 'USD'} via Stripe. Your commissions are in ${currency}.`
-                      : `Los planes se cobran en ${pricing?.currency ?? 'USD'} vía Stripe. Tus comisiones están en ${currency}.`}
-                  </p>
-                )}
-                {paid === 0 && (
-                  <p className="text-xs text-gray-400 mt-3 px-1">
-                    {locale === 'en'
-                      ? 'No online orders this month yet — commissions will show here as you process payments.'
-                      : 'Aún no hay órdenes online este mes — las comisiones aparecerán aquí conforme proceses pagos.'}
-                  </p>
-                )}
-              </div>
-
-              <p className="text-xs text-gray-400 leading-relaxed">
-                {locale === 'en'
-                  ? 'Commission is only charged on online card payments via Stripe Connect. Cash and Wompi orders are always free.'
-                  : 'La comisión solo aplica a pagos online con tarjeta vía Stripe Connect. Efectivo y Wompi siempre son gratuitos.'}
-              </p>
-            </div>
-          </div>
-        );
-      })()}
-
       {/* ─── Commission card (subscription plans) ─── */}
-      {commissions && !commissions.isCommissionPlan && (
+      {commissions && (
         <div className="rounded-2xl border border-gray-200 bg-white p-6 mb-6">
           {/* En el teléfono la píldora de tasa va debajo del texto: al lado le
               robaba el ancho a la columna y el título quedaba en tres renglones. */}
@@ -851,19 +595,10 @@ export default function BillingPage() {
               </p>
             </div>
             {/* Current rate badge */}
-            <span className={cn(
-              'self-start shrink-0 text-xs font-bold px-3 py-1.5 rounded-full border',
-              commissions.commissionBps === 0
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : commissions.commissionBps <= 100
-                  ? 'bg-amber-50 text-amber-700 border-amber-200'
-                  : 'bg-red-50 text-red-700 border-red-200'
-            )}>
+            <span className="self-start shrink-0 text-xs font-bold px-3 py-1.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-200">
               {commissions.isTrial
                 ? (locale === 'en' ? '0% MENIUS commission — trial period' : '0% de comisión de MENIUS — período de prueba')
-                : commissions.commissionBps === 0
-                  ? (locale === 'en' ? '0% MENIUS commission' : '0% de comisión de MENIUS')
-                  : `${commissions.commissionBps / 100}% ${locale === 'en' ? 'per online order' : 'por orden online'}`}
+                : (locale === 'en' ? '0% MENIUS commission' : '0% de comisión de MENIUS')}
             </span>
           </div>
 
@@ -874,13 +609,9 @@ export default function BillingPage() {
                 {locale === 'en' ? 'MENIUS commission this month' : 'Comisión de MENIUS este mes'}
               </p>
               <p className="text-2xl font-bold text-gray-900 tabular-nums">
-                {commissions.commissionBps === 0
-                  ? new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-MX', {
-                      style: 'currency', currency: commissions.currency || 'USD', minimumFractionDigits: 0,
-                    }).format(0)
-                  : new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-MX', {
-                      style: 'currency', currency: commissions.currency || 'USD', minimumFractionDigits: 2,
-                    }).format(commissions.thisMonth.commissionAmount)}
+                {new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-MX', {
+                  style: 'currency', currency: commissions.currency || 'USD', minimumFractionDigits: 0,
+                }).format(0)}
               </p>
               <p className="text-xs text-gray-400 mt-1">
                 {commissions.thisMonth.orderCount}{' '}
@@ -903,41 +634,19 @@ export default function BillingPage() {
               </p>
             </div>
 
-            {/* Upgrade CTA if paying commission */}
-            {commissions.commissionBps > 0 ? (
-              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 flex flex-col justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-emerald-700 mb-1">
-                    {locale === 'en' ? 'Upgrade to Pro → 0% MENIUS commission' : 'Sube a Pro → 0% de comisión de MENIUS'}
-                  </p>
-                  <p className="text-xs text-emerald-600 leading-relaxed">
-                    {locale === 'en'
-                      ? "With Pro, MENIUS charges 0% per order. Your payment processor's fee still applies."
-                      : 'Con Pro, MENIUS cobra 0% por pedido. La tarifa de tu procesador de pagos sigue aplicando.'}
-                  </p>
-                </div>
-                <button
-                  onClick={() => document.getElementById('pricing-table')?.scrollIntoView({ behavior: 'smooth' })}
-                  className="mt-3 text-xs font-semibold text-emerald-700 hover:text-emerald-900 transition-colors flex items-center gap-1"
-                >
-                  {locale === 'en' ? 'See Pro →' : 'Ver Pro →'}
-                </button>
+            <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-4 flex items-center gap-3">
+              <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
+                <Check className="w-4 h-4 text-emerald-600" />
               </div>
-            ) : (
-              <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-4 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
-                  <Check className="w-4 h-4 text-emerald-600" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-emerald-800">
-                    {locale === 'en' ? '0% MENIUS commission' : '0% de comisión de MENIUS'}
-                  </p>
-                  <p className="text-xs text-emerald-600">
-                    {locale === 'en' ? "MENIUS charges nothing per order. Your payment processor's fee is paid by your restaurant." : 'MENIUS no cobra nada por pedido. La tarifa de tu procesador de pagos la paga tu restaurante.'}
-                  </p>
-                </div>
+              <div>
+                <p className="text-sm font-semibold text-emerald-800">
+                  {locale === 'en' ? '0% MENIUS commission' : '0% de comisión de MENIUS'}
+                </p>
+                <p className="text-xs text-emerald-600">
+                  {locale === 'en' ? "MENIUS charges nothing per order. Your payment processor's fee is paid by your restaurant." : 'MENIUS no cobra nada por pedido. La tarifa de tu procesador de pagos la paga tu restaurante.'}
+                </p>
               </div>
-            )}
+            </div>
           </div>
         </div>
       )}

@@ -5,30 +5,44 @@ export { isStripePaymentIntent } from './stripe-ids';
 export type StripeRefundReason = 'duplicate' | 'fraudulent' | 'requested_by_customer';
 
 /**
- * Reembolso TOTAL de un pedido cobrado con destination charge.
+ * Reembolso de un pedido cobrado con direct charge: TOTAL (o lo que queda sin
+ * devolver) si no se pasa `amount`; parcial con `amount` en centavos ("No hay"
+ * un plato: api/tenant/orders/[id]/items/unavailable).
  *
- * - Se emite desde la plataforma (sin header stripeAccount): el cobro nació ahí.
- * - reverse_transfer: sin esto el restaurante se queda con la plata y el
- *   reembolso sale del saldo de MENIUS (Stripe no revierte el transfer solo).
- *   Con reverse_transfer, si la cuenta del restaurante no alcanza, Stripe
- *   rechaza el reembolso con un error en vez de dejarlo pendiente.
- * - refund_application_fee: false: Stripe no devuelve su tarifa de
- *   procesamiento en un reembolso, y el application fee es lo que la cubre.
+ * El cobro vive en la cuenta Stripe del restaurante (`stripeAccount`, la que
+ * quedó guardada en orders.stripe_account_id), así que el reembolso se emite
+ * ahí y sale del saldo del restaurante. MENIUS no pone plata: si el saldo no
+ * alcanza, Stripe se lo cobra al restaurante.
  */
 export function refundStripePayment(
   paymentIntentId: string,
-  opts: { reason: StripeRefundReason; idempotencyKey?: string; metadata?: Record<string, string> },
+  stripeAccount: string,
+  opts: { reason: StripeRefundReason; idempotencyKey?: string; metadata?: Record<string, string>; amount?: number },
 ) {
   return getStripe().refunds.create(
     {
       payment_intent: paymentIntentId,
       reason: opts.reason,
-      reverse_transfer: true,
-      refund_application_fee: false,
+      ...(opts.amount != null ? { amount: opts.amount } : {}),
       ...(opts.metadata ? { metadata: opts.metadata } : {}),
     },
-    opts.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : undefined,
+    {
+      stripeAccount,
+      ...(opts.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : {}),
+    },
   );
+}
+
+/**
+ * ¿Este PaymentIntent, en esta cuenta, es de verdad el cobro de este pedido?
+ * Obligatorio antes de reembolsar con datos leídos de la fila del pedido
+ * (ruta de reembolso, cron): MENIUS pone metadata.order_id en todo PI que crea,
+ * y sin este chequeo una fila adulterada podría apuntar al cobro de otro pedido
+ * u otro restaurante. Si Stripe no encuentra el PI en esa cuenta, lanza.
+ */
+export async function paymentBelongsToOrder(paymentIntentId: string, stripeAccount: string, orderId: string): Promise<boolean> {
+  const pi = await getStripe().paymentIntents.retrieve(paymentIntentId, {}, { stripeAccount });
+  return pi.metadata?.order_id === orderId;
 }
 
 /** Stripe responde esto si el cobro ya estaba devuelto: para nosotros es éxito. */
@@ -41,9 +55,10 @@ export function isAlreadyRefundedError(err: unknown): boolean {
  * Clave de idempotencia para un reembolso que se puede reintentar: cambia cada
  * hora (UTC). Stripe guarda 24 h la respuesta de una clave, errores incluidos:
  * con una clave fija o por día, un rechazo por saldo se "repetía" desde la
- * caché sin volver a intentarse hasta el día siguiente. Todos nuestros
- * reembolsos son totales, así que no se pueden duplicar: el segundo da
- * charge_already_refunded (Stripe cuenta también los pendientes).
+ * caché sin volver a intentarse hasta el día siguiente. Los reembolsos que
+ * usan esta clave son totales (sin amount: Stripe devuelve lo que queda, aun
+ * después de uno parcial por "No hay"), así que no se pueden duplicar: el
+ * segundo da charge_already_refunded (Stripe cuenta también los pendientes).
  */
 export function refundRetryKey(prefix: string, paymentIntentId: string, now = new Date()): string {
   return `${prefix}:${paymentIntentId}:${now.toISOString().slice(0, 13)}`;
@@ -54,7 +69,7 @@ export function refundRetryKey(prefix: string, paymentIntentId: string, now = ne
  * cerrada, perdida, etc.)? Reintentar a la misma tarjeta vuelve a fallar: esos
  * casos los resuelve una persona (el webhook refund.failed avisa por email).
  */
-export async function hasFailedRefund(paymentIntentId: string): Promise<boolean> {
-  const refunds = await getStripe().refunds.list({ payment_intent: paymentIntentId, limit: 10 });
+export async function hasFailedRefund(paymentIntentId: string, stripeAccount: string): Promise<boolean> {
+  const refunds = await getStripe().refunds.list({ payment_intent: paymentIntentId, limit: 10 }, { stripeAccount });
   return refunds.data.some((r) => r.status === 'failed');
 }

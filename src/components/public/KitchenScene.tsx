@@ -6,11 +6,13 @@
  * espera → línea cocinando → empacando → listo (lámpara / mostrador) → recogido |
  * en camino (e-bike) → en la puerta → entregado.
  *
- * Movimiento: solo en un cambio real de estado (la escena se vuelve a montar con
- * .enter). Al cargar la página se ve el último cuadro del estado, quieto.
+ * Movimiento: al abrir la página (el cliente casi siempre entra desde un link: antes
+ * veía el último cuadro quieto y "la animación no funcionaba") y en cada cambio real
+ * de estado (.enter). El HTML del servidor trae la escena oculta (.boot) para que no
+ * se vea el cuadro final y luego salte al inicio de la animación.
  * prefers-reduced-motion = siempre el cuadro final.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Anton, Permanent_Marker } from 'next/font/google';
 import { drawScene, type DrawInput } from './kitchenSceneDraw';
 import { PACKAGING_DEFAULT, planScene, type KitchenSceneId, type SceneItem, type TrackerPackaging } from '@/lib/kitchen-scene';
@@ -53,12 +55,12 @@ function prefersReducedMotion(): boolean {
 
 export function KitchenScene(props: KitchenSceneProps) {
   const { scene, delivery, items, restaurantName, en, calm = false } = props;
-  // La escena anterior decide si hay llegada animada: primer render = cuadro final quieto.
+  // Primer render (servidor + hidratación): escena oculta y sin animar; al montar arranca la llegada.
   const [shown, setShown] = useState<{ scene: KitchenSceneId; enter: boolean; confetti: boolean }>({ scene, enter: false, confetti: false });
+  const [boot, setBoot] = useState(true);
   // Salida en bici (abg5 c4): park = estacionada · go = arranca hacia la derecha · map = el mapa ocupa el cuadro.
-  // Página cargada ya en camino y con GPS → el mapa directo.
   const hasMap = scene === 'curb' && props.map != null;
-  const [ride, setRide] = useState<'park' | 'go' | 'map'>(() => (hasMap ? 'map' : 'park'));
+  const [ride, setRide] = useState<'park' | 'go' | 'map'>('park');
   if (shown.scene !== scene) {
     const still = prefersReducedMotion();
     setShown({ scene, enter: !still, confetti: !still && !calm && scene === 'handed' });
@@ -67,6 +69,14 @@ export function KitchenScene(props: KitchenSceneProps) {
   const k = calm ? 0.45 : 1;
   const enteredAt = useRef(0);
   useEffect(() => { enteredAt.current = Date.now(); }, [scene]);
+  // Al abrir la página: la llegada del estado actual (antes del primer pintado del cliente).
+  // Con GPS en camino: la bolsa entra en la caja, la bici sale y aparece el mapa.
+  useLayoutEffect(() => {
+    enteredAt.current = Date.now();
+    if (!prefersReducedMotion()) setShown({ scene, enter: true, confetti: !calm && scene === 'handed' });
+    setBoot(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (!hasMap || ride !== 'park') return;
     // Sin movimiento (reduced motion): el mapa directo. Recién llegada a 'curb': primero la bolsa
@@ -164,7 +174,7 @@ export function KitchenScene(props: KitchenSceneProps) {
 
   const enter = shown.enter && shown.scene === scene;
   const kitchenFamily = KITCHEN_FAMILY.has(scene);
-  const cls = [s.view, enter ? s.enter : '', rideNow !== 'park' ? s.go : '', calm ? s.calm : '', anton.variable, marker.variable].filter(Boolean).join(' ');
+  const cls = [s.view, boot ? s.boot : '', enter ? s.enter : '', rideNow !== 'park' ? s.go : '', calm ? s.calm : '', anton.variable, marker.variable].filter(Boolean).join(' ');
   return (
     // key = escena: un estado nuevo monta el dibujo de nuevo, así las animaciones de llegada arrancan desde cero.
     <div key={scene} className={cls} data-scene={scene} data-flow={delivery ? 'delivery' : 'pickup'} role="img" aria-label={aria}>

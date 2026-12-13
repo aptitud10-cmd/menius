@@ -7,9 +7,10 @@ begin;
 insert into auth.users (id) values ('00000000-0000-4000-8000-0000000000b1');
 insert into public.restaurants (id, name, slug, owner_user_id) values
   ('00000000-0000-4000-8000-0000000000ba', 'Claim Test A', 'zz-claim-test-a', '00000000-0000-4000-8000-0000000000b1');
-insert into public.printers (id, restaurant_id, token_hash) values
-  ('00000000-0000-4000-8000-0000000000e1', '00000000-0000-4000-8000-0000000000ba', 'hash-claim-1'),
-  ('00000000-0000-4000-8000-0000000000e2', '00000000-0000-4000-8000-0000000000ba', 'hash-claim-2');
+-- last_poll_at = now(): el trigger solo encola en impresoras conectadas (20261211b).
+insert into public.printers (id, restaurant_id, token_hash, last_poll_at) values
+  ('00000000-0000-4000-8000-0000000000e1', '00000000-0000-4000-8000-0000000000ba', 'hash-claim-1', now()),
+  ('00000000-0000-4000-8000-0000000000e2', '00000000-0000-4000-8000-0000000000ba', 'hash-claim-2', now());
 
 create function pg_temp.accepted_job(num text) returns uuid language plpgsql as $$
 declare o uuid; j uuid;

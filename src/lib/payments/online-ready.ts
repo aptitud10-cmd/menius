@@ -1,5 +1,5 @@
 import type { PaymentMethod } from '@/types';
-import { resolveCommission, type SubscriptionSnapshot } from '@/lib/order-pricing';
+import { isFreeTierPlan, type SubscriptionSnapshot } from '@/lib/order-pricing';
 
 interface PaymentRestaurant {
   payment_methods_enabled?: PaymentMethod[] | null;
@@ -17,15 +17,14 @@ interface PaymentRestaurant {
 
 /**
  * Same plan rule /api/orders applies before accepting an online payment
- * (resolveCommission → isFreeTier): commission_plan, an active subscription,
- * past_due inside the grace window, or a valid trial.
+ * (isFreeTierPlan): an active subscription, past_due inside the grace window,
+ * or a valid trial.
  */
 export function onlinePaymentsAllowedByPlan(
-  commissionPlan: boolean,
   sub: SubscriptionSnapshot | null,
   now: Date = new Date(),
 ): boolean {
-  return !resolveCommission(commissionPlan, sub, now).isFreeTier;
+  return !isFreeTierPlan(sub, now);
 }
 
 /**

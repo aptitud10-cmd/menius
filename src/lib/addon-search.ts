@@ -202,6 +202,7 @@ export function matchScore(query: string, opt: SearchableOption): number {
 function scoreFor(q: string, opt: SearchableOption): number {
   if (q.length < 2) return 0;
   const qWords = q.split(' ').map(stem);
+  const baseName = normalize(opt.name);
   let best = 0;
   for (const { text: term, full } of termsOf(opt)) {
     // Un sinónimo parcial encuentra la opción pero queda debajo de la exacta:
@@ -216,7 +217,9 @@ function scoreFor(q: string, opt: SearchableOption): number {
     if (joined.startsWith(qWords.join(' '))) best = Math.max(best, cap(90));
     // Cada palabra escrita empieza alguna palabra del término ("turk bac" → Turkey Bacon).
     if (qWords.every((qw) => words.some((w) => w.startsWith(qw)))) best = Math.max(best, cap(80));
-    if (q.length >= 3 && term.includes(q)) best = Math.max(best, cap(60));
+    // A mitad de palabra solo contra el nombre del menú: en español/sinónimos
+    // "avo" caía dentro de "pavo" y Turkey salía al buscar avocado.
+    if (q.length >= 3 && term === baseName && term.includes(q)) best = Math.max(best, cap(60));
     // Errores de tipeo, palabra por palabra.
     const fuzzy = qWords.every((qw) => {
       const budget = typoBudget(qw.length);

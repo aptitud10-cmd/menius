@@ -18,11 +18,10 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getDriverAuthUser } from '@/lib/auth/driver-auth';
 import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
-import { inTimeZone, isOpenAt, nextOpening, type DayHours, type OperatingHours } from '@/lib/orders/business-hours';
+import { dayFor, hasSchedule, inTimeZone, isOpenAt, nextOpening, type DayHours, type OperatingHours, type SpecialHours } from '@/lib/orders/business-hours';
 
 const logger = createLogger('api/driver/restaurant');
 
-const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 // Un delivery "listo" que nadie cerró en horas ya no es un pedido esperando.
 const STALE_MS = 6 * 60 * 60 * 1000;
 // Programados para más adelante no cuentan como "en preparación".
@@ -43,25 +42,26 @@ function toMin(v: string | null | undefined): number | null {
 }
 
 /** Estado de hoy con la misma regla que el menú (isOpenAt / nextOpening). null = sin horario cargado. */
-function hoursStatus(raw: unknown, tz: string): HoursStatus | null {
-  if (!raw || typeof raw !== 'object' || Object.keys(raw).length === 0) return null;
-  const hours = raw as OperatingHours;
+function hoursStatus(raw: unknown, rawSpecial: unknown, tz: string): HoursStatus | null {
+  const hours = (raw && typeof raw === 'object' ? raw : {}) as OperatingHours;
+  const special = (rawSpecial && typeof rawSpecial === 'object' ? rawSpecial : null) as SpecialHours | null;
+  if (!hasSchedule(hours, special)) return null;
   const local = inTimeZone(new Date(), tz || 'UTC');
   if (!Number.isFinite(local.getTime())) return null;
 
-  if (!isOpenAt(hours, local)) {
-    const next = nextOpening(hours, local);
+  if (!isOpenAt(hours, local, special)) {
+    const next = nextOpening(hours, local, special);
     return { open: false, opensAt: next ? { daysAhead: next.daysAhead, time: hhmm(next.minutes) } : null };
   }
 
   const now = local.getHours() * 60 + local.getMinutes();
-  const yesterday: DayHours = hours[DAYS[(local.getDay() + 6) % 7]];
+  const yesterday: DayHours = dayFor(hours, special, local, -1);
   const yo = toMin(yesterday?.open), yc = toMin(yesterday?.close);
   // Madrugada de un horario de ayer que cruza la medianoche: cierra a la hora de ayer.
   if (yesterday && !yesterday.closed && yo != null && yc != null && yc < yo && now < yc) {
     return { open: true, fullDay: false, closesAt: yesterday.close ?? null };
   }
-  const today: DayHours = hours[DAYS[local.getDay()]];
+  const today: DayHours = dayFor(hours, special, local, 0);
   const o = toMin(today?.open), c = toMin(today?.close);
   if (today?.fullDay || (o != null && o === c)) return { open: true, fullDay: true, closesAt: null };
   return { open: true, fullDay: false, closesAt: c != null ? today?.close ?? null : null };
@@ -99,7 +99,7 @@ export async function GET(req: NextRequest) {
   const [{ data: r, error: rError }, ready, cooking] = await Promise.all([
     admin
       .from('restaurants')
-      .select('name, logo_url, address, phone, operating_hours, timezone, orders_paused_until, busy_extra_minutes, busy_until')
+      .select('name, logo_url, address, phone, operating_hours, special_hours, timezone, orders_paused_until, busy_extra_minutes, busy_until')
       .eq('id', driver.restaurant_id)
       .maybeSingle(),
     admin
@@ -142,7 +142,7 @@ export async function GET(req: NextRequest) {
     logoUrl: (r.logo_url as string | null) || null,
     address: (r.address as string | null) || null,
     phone: (r.phone as string | null) || null,
-    hours: hoursStatus(r.operating_hours, (r.timezone as string | null) ?? 'UTC'),
+    hours: hoursStatus(r.operating_hours, r.special_hours, (r.timezone as string | null) ?? 'UTC'),
     pausedUntil: Number.isFinite(pausedMs) && pausedMs > nowMs ? (r.orders_paused_until as string) : null,
     busy: busyOn ? { minutes: Number(r.busy_extra_minutes), until: r.busy_until as string } : null,
     // null = no se pudieron contar (la app no muestra ceros falsos).

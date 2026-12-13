@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { usePWAInstall } from '@/hooks/use-pwa-install';
 import { getTranslations } from '@/lib/translations';
 import { useCartStore } from '@/store/cartStore';
+import { inMeniusApp } from '@/lib/native-app';
 
 interface InstallBannerProps {
   restaurantName: string;
@@ -48,6 +49,8 @@ export function InstallBanner({ restaurantName, slug, logoUrl, locale = 'es', re
     // Solo a recurrentes: el visitante de una sola vez no instala.
     if (!recurring) return;
     if (isInStandaloneMode()) return;
+    // Ya está en la app MENIUS: no tiene sentido ofrecer "instalar".
+    if (inMeniusApp()) return;
     const wasDismissed = localStorage.getItem(DISMISS_KEY);
     if (wasDismissed) return;
     setDismissed(false);

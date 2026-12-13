@@ -12,6 +12,7 @@ import { removeDomainFromProject } from '@/lib/vercel-domains';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getDeviceSession } from '@/lib/auth/device-session';
 import { OWNER_ONLY_FIELDS, ownerOnlyChanges, stripRestaurantSecrets } from '@/lib/restaurant-owner-fields';
+import { inTimeZone, localDateKey, sanitizeSpecialHours } from '@/lib/orders/business-hours';
 
 const logger = createLogger('tenant-restaurant');
 
@@ -46,7 +47,7 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
 
     // Only allow specific fields to be updated
-    const allowed = ['name', 'description', 'address', 'phone', 'email', 'website', 'timezone', 'currency', 'locale', 'available_locales', 'logo_url', 'cover_image_url', 'operating_hours', 'notification_whatsapp', 'notification_email', 'notifications_enabled', 'order_types_enabled', 'payment_methods_enabled', 'custom_domain', 'fiscal_rfc', 'fiscal_razon_social', 'fiscal_regimen_fiscal', 'fiscal_lugar_expedicion', 'delivery_fee', 'estimated_delivery_minutes', 'latitude', 'longitude', 'google_business_url', 'country_code', 'state_code', 'tax_rate', 'tax_included', 'tax_label', 'delivery_radius_km', 'delivery_min_order', 'mp_access_token', 'mp_enabled', 'instagram_url', 'brand_color'] as const;
+    const allowed = ['name', 'description', 'address', 'phone', 'email', 'website', 'timezone', 'currency', 'locale', 'available_locales', 'logo_url', 'cover_image_url', 'operating_hours', 'special_hours', 'notification_whatsapp', 'notification_email', 'notifications_enabled', 'order_types_enabled', 'payment_methods_enabled', 'custom_domain', 'fiscal_rfc', 'fiscal_razon_social', 'fiscal_regimen_fiscal', 'fiscal_lugar_expedicion', 'delivery_fee', 'estimated_delivery_minutes', 'latitude', 'longitude', 'google_business_url', 'country_code', 'state_code', 'tax_rate', 'tax_included', 'tax_label', 'delivery_radius_km', 'delivery_min_order', 'mp_access_token', 'mp_enabled', 'instagram_url', 'brand_color'] as const;
     const updates: Record<string, any> = {};
     // Columns the owner's session cannot write (no column grant, see
     // 20261110f): validated here, then written with the service role.
@@ -120,6 +121,22 @@ export async function PATCH(request: NextRequest) {
 
     if (Object.keys(updates).length === 0 && Object.keys(serverUpdates).length === 0) {
       return NextResponse.json({ error: 'NO_CHANGES' }, { status: 400 });
+    }
+
+    // Días especiales (feriados): formato válido y sin los que ya pasaron
+    // (según la fecha del restaurante, no la del servidor).
+    if (updates.special_hours !== undefined) {
+      let tz = typeof updates.timezone === 'string' ? updates.timezone : null;
+      if (!tz) {
+        const { data: tzRow } = await supabase.from('restaurants').select('timezone').eq('id', tenant.restaurantId).maybeSingle();
+        tz = (tzRow?.timezone as string | null) ?? 'UTC';
+      }
+      let local: Date;
+      try { local = inTimeZone(new Date(), tz); } catch { local = inTimeZone(new Date(), 'UTC'); }
+      local.setDate(local.getDate() - 1);
+      const clean = sanitizeSpecialHours(updates.special_hours, localDateKey(local));
+      if (clean === 'invalid') return NextResponse.json({ error: 'SPECIAL_HOURS_INVALID' }, { status: 400 });
+      updates.special_hours = clean;
     }
 
     // Validate tax_rate — clamp to 0-100 to prevent nonsensical values

@@ -28,6 +28,8 @@ export interface Restaurant {
   google_business_url?: string | null;
   custom_domain?: string | null;
   operating_hours?: Record<string, { open: string; close: string; closed?: boolean }>;
+  /** Días puntuales (feriados) que mandan sobre el horario semanal: YYYY-MM-DD → día. */
+  special_hours?: Record<string, { open?: string | null; close?: string | null; closed?: boolean | null; fullDay?: boolean | null; label?: string | null } | null> | null;
   notification_whatsapp?: string | null;
   notification_email?: string | null;
   notifications_enabled?: boolean;
@@ -35,6 +37,8 @@ export interface Restaurant {
   payment_methods_enabled?: PaymentMethod[];
   /** ISO timestamp until which online ordering is paused; null = accepting orders */
   orders_paused_until?: string | null;
+  /** 'missed_order' = la pausó el sistema porque un pedido no se aceptó; null = a mano. */
+  orders_paused_reason?: 'missed_order' | null;
   estimated_delivery_minutes?: number | null;
   delivery_fee?: number | null;
   delivery_min_order?: number | null;
@@ -329,6 +333,10 @@ export interface Order {
   customer_order_count?: number | null;
   /** Cancelado por culpa del cliente (customer-incidents). */
   incident?: 'not_received' | 'not_paid' | null;
+  /** "No hay": platos quitados (lib/orders/item-unavailable parseUnavailable). Migración 20261213. */
+  unavailable_items?: unknown;
+  /** Lo que ya volvió a la tarjeta en reembolsos parciales ("No hay"). */
+  refunded_amount?: number | null;
   // joined
   items?: OrderItem[];
   table?: Table;
@@ -402,7 +410,7 @@ export interface CartItem {
 
 // ---- Impresión CloudPRNT (migración 20261114_printing_cloudprnt) ----
 export type PrinterPrintOn = 'accepted' | 'created';
-export type PrintJobKind = 'order' | 'reprint' | 'test';
+export type PrintJobKind = 'order' | 'reprint' | 'test' | 'qr';
 export type PrintJobStatus = 'queued' | 'sent' | 'printed' | 'failed' | 'cancelled';
 
 /** Fila de `printers` tal como la ve un cliente: `token_hash` está revocado. */

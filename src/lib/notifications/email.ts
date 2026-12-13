@@ -785,6 +785,149 @@ function buildTrialEndingSubscribedEmail(p: {
   return shell(accentColor, header, body, footer);
 }
 
+// ---------- Suscripción: alta y cancelación (dueño) ----------
+
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+function titleBlock(title: string, restaurantName: string): string {
+  return (
+    meniusLogoHeader() +
+    `
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+    <tr>
+      <td style="padding:36px 32px 28px;text-align:center;border-bottom:1px solid #f0f0f0;">
+        <p style="margin:0 0 4px;font-size:20px;font-weight:800;color:#111827;font-family:${FONT};">${title}</p>
+        <p style="margin:0;font-size:13px;color:#9ca3af;font-family:${FONT};">${esc(restaurantName)}</p>
+      </td>
+    </tr>
+  </table>`
+  );
+}
+
+function grayBox(html: string): string {
+  return `
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom:8px;">
+    <tr>
+      <td style="background-color:#f9fafb;border-radius:12px;padding:16px 20px;">
+        <p style="margin:0;font-size:13px;color:#374151;font-family:${FONT};line-height:1.6;">${html}</p>
+      </td>
+    </tr>
+  </table>`;
+}
+
+/**
+ * Confirmación de alta a Pro. `trialing`: se suscribió durante la prueba y el
+ * primer cobro es al terminarla (dateLabel); si no, ya se cobró y dateLabel es
+ * el próximo cobro.
+ */
+export function buildProActivatedEmail(params: {
+  restaurantName: string;
+  billingUrl: string;
+  locale?: string;
+  amountLabel: string;
+  dateLabel: string;
+  trialing: boolean;
+}): string {
+  const { restaurantName, billingUrl, locale, amountLabel, dateLabel, trialing } = params;
+  const en = locale === "en";
+  const accentColor = "#7c3aed";
+  const name = `<strong>${esc(restaurantName)}</strong>`;
+  const amount = `<strong>${esc(amountLabel)}</strong>`;
+  const date = `<strong>${esc(dateLabel)}</strong>`;
+
+  const title = trialing
+    ? (en ? "You subscribed to Pro" : "Te suscribiste a Pro")
+    : (en ? "You're on Pro" : "Ya eres Pro");
+
+  const lead = trialing
+    ? (en
+      ? `Hi ${name} — your subscription to Pro is confirmed. Your trial continues until ${date}; that day we'll charge ${amount} to the card you added.`
+      : `Hola ${name} — tu suscripción a Pro quedó confirmada. Tu prueba sigue hasta el ${date}; ese día cobramos ${amount} a la tarjeta que registraste.`)
+    : (en
+      ? `Hi ${name} — your Pro plan is active. We charged ${amount} to your card. Your next charge is on ${date}.`
+      : `Hola ${name} — tu plan Pro está activo. Cobramos ${amount} a tu tarjeta. Tu próximo cobro es el ${date}.`);
+
+  const fine = trialing
+    ? (en
+      ? "If you cancel before that date from Billing, you won't be charged."
+      : "Si cancelas antes de esa fecha desde Facturación, no se te cobra.")
+    : (en
+      ? "You can see your invoices or cancel any time from Billing."
+      : "Puedes ver tus facturas o cancelar cuando quieras desde Facturación.");
+
+  const body = `
+  <p style="margin:0 0 20px;font-size:15px;color:#374151;font-family:${FONT};line-height:1.6;">${lead}</p>
+  ${grayBox(
+    `<strong style="color:#111827;">${en ? "Included in Pro" : "Incluido en Pro"}</strong><br />` +
+      (en
+        ? "Pickup &amp; delivery · Online payments (0% MENIUS commission) · Analytics · Up to 5 users"
+        : "Pickup y delivery · Pagos online (0% de comisión de MENIUS) · Analytics · Hasta 5 usuarios"),
+  )}
+  <p style="margin:16px 0 0;font-size:13px;color:#6b7280;font-family:${FONT};line-height:1.6;">${fine}</p>
+
+  ${ctaButton(billingUrl, en ? "View my subscription" : "Ver mi suscripción", accentColor)}
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%"><tr><td style="height:16px;line-height:16px;font-size:0;">&nbsp;</td></tr></table>`;
+
+  const footer = `${en ? "Questions? Reply to this email and we'll help you." : "¿Tienes dudas? Responde este correo y te ayudamos."}`;
+
+  return shell(accentColor, titleBlock(title, restaurantName), body, footer);
+}
+
+/**
+ * Cancelación. `scheduled`: canceló y sigue con Pro hasta untilLabel.
+ * `ended`: la suscripción ya terminó y la cuenta está en el plan Gratis.
+ */
+export function buildSubscriptionCanceledEmail(params: {
+  restaurantName: string;
+  billingUrl: string;
+  locale?: string;
+  mode: "scheduled" | "ended";
+  untilLabel?: string;
+}): string {
+  const { restaurantName, billingUrl, locale, mode, untilLabel } = params;
+  const en = locale === "en";
+  const accentColor = "#7c3aed";
+  const name = `<strong>${esc(restaurantName)}</strong>`;
+  const scheduled = mode === "scheduled" && !!untilLabel;
+  const until = `<strong>${esc(untilLabel)}</strong>`;
+
+  const title = scheduled
+    ? (en ? "You canceled your subscription" : "Cancelaste tu suscripción")
+    : (en ? "Your Pro subscription ended" : "Tu suscripción a Pro terminó");
+
+  const lead = scheduled
+    ? (en
+      ? `Hi ${name} — we got your cancellation. You keep Pro until ${until}. After that you won't be charged again and your account moves to the Free plan.`
+      : `Hola ${name} — recibimos tu cancelación. Sigues con Pro hasta el ${until}. Después de esa fecha no se te cobra nada más y tu cuenta pasa al plan Gratis.`)
+    : (en
+      ? `Hi ${name} — your Pro subscription was canceled and you won't be charged again. Your account is now on the Free plan.`
+      : `Hola ${name} — tu suscripción a Pro se canceló y no se te cobra nada más. Tu cuenta ahora está en el plan Gratis.`);
+
+  const freeBox = en
+    ? "<strong style=\"color:#111827;\">On the Free plan</strong><br />Your menu stays online, with up to 15 products and dine-in orders paid in cash. No pickup, delivery, online payments or analytics. Your products, photos and settings are kept."
+    : "<strong style=\"color:#111827;\">En el plan Gratis</strong><br />Tu menú sigue en línea, con hasta 15 productos y pedidos en mesa pagados en efectivo. Sin pickup, delivery, pagos online ni analytics. Tus productos, fotos y configuración se guardan.";
+
+  const fine = scheduled
+    ? (en
+      ? "Changed your mind? You can keep Pro from Billing before that date."
+      : "¿Cambiaste de opinión? Puedes seguir con Pro desde Facturación antes de esa fecha.")
+    : (en
+      ? "You can come back to Pro any time from Billing."
+      : "Puedes volver a Pro cuando quieras desde Facturación.");
+
+  const body = `
+  <p style="margin:0 0 20px;font-size:15px;color:#374151;font-family:${FONT};line-height:1.6;">${lead}</p>
+  ${grayBox(freeBox)}
+  <p style="margin:16px 0 0;font-size:13px;color:#6b7280;font-family:${FONT};line-height:1.6;">${fine}</p>
+
+  ${ctaButton(billingUrl, scheduled ? (en ? "Keep Pro" : "Seguir con Pro") : (en ? "Back to Pro" : "Volver a Pro"), accentColor)}
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%"><tr><td style="height:16px;line-height:16px;font-size:0;">&nbsp;</td></tr></table>`;
+
+  const footer = `${en ? "Questions? Reply to this email and we'll help you." : "¿Tienes dudas? Responde este correo y te ayudamos."}`;
+
+  return shell(accentColor, titleBlock(title, restaurantName), body, footer);
+}
+
 // ---------- Dunning / Failed Payment (restaurant owner) ----------
 
 /**
@@ -1172,5 +1315,63 @@ export function buildCounterOfflineEmail(params: {
   return {
     subject: en ? `Your Counter tablet is offline · ${restaurantName}` : `La tablet del Counter está desconectada · ${restaurantName}`,
     html: shell("#b91c1c", header, body, footer),
+  };
+}
+
+/**
+ * Pausa automática (cron order-timeouts, 2026-12-12): un pedido se canceló
+ * porque nadie lo aceptó en 15 min, y la tienda dejó de recibir pedidos hasta
+ * que alguien la reanude en el Counter (como "Store paused" de Uber Eats).
+ */
+export function buildAutoPausedEmail(params: {
+  restaurantName: string;
+  orderNumber: string;
+  at: string; // hora local ya formateada
+  counterUrl: string;
+  locale: string;
+}): { subject: string; html: string } {
+  const { restaurantName, orderNumber, at, counterUrl, locale } = params;
+  const en = locale === "en";
+  const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const p = (html: string) =>
+    `<p style="margin:0 0 16px;font-size:15px;color:#374151;font-family:${font};line-height:1.6;">${html}</p>`;
+
+  const header =
+    meniusLogoHeader() +
+    `
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+    <tr>
+      <td style="padding:32px 32px 24px;text-align:center;border-bottom:1px solid #f0f0f0;">
+        <p style="margin:0 0 4px;font-size:20px;font-weight:800;color:#111827;font-family:${font};letter-spacing:-0.02em;">
+          ${en ? "We paused your orders" : "Pausamos tus pedidos"}
+        </p>
+        <p style="margin:4px 0 0;font-size:13px;color:#b45309;font-weight:600;font-family:${font};">
+          ${esc(restaurantName)}
+        </p>
+      </td>
+    </tr>
+  </table>`;
+
+  const body =
+    p(
+      en
+        ? `Order <strong>#${esc(orderNumber)}</strong> wasn't accepted within 15 minutes, so it was cancelled at <strong>${esc(at)}</strong> and the customer was notified.`
+        : `El pedido <strong>#${esc(orderNumber)}</strong> no se aceptó en 15 minutos: se canceló a las <strong>${esc(at)}</strong> y se le avisó al cliente.`,
+    ) +
+    p(
+      en
+        ? "So no other customer waits for nothing, your store stopped taking orders. It stays paused until someone taps <strong>Resume orders</strong> on the Counter (24 hours at most)."
+        : "Para que otro cliente no espere en vano, tu tienda dejó de recibir pedidos. Sigue en pausa hasta que alguien toque <strong>Reanudar pedidos</strong> en el Counter (24 horas como máximo).",
+    ) +
+    ctaButton(counterUrl, en ? "Open the Counter" : "Abrir el Counter", "#b45309") +
+    `<div style="height:28px;line-height:28px;font-size:0;">&nbsp;</div>`;
+
+  const footer = en
+    ? "We send this each time an unaccepted order pauses your store."
+    : "Te lo mandamos cada vez que un pedido sin aceptar pausa tu tienda.";
+
+  return {
+    subject: en ? `Orders paused: an order wasn't accepted · ${restaurantName}` : `Pedidos en pausa: un pedido no se aceptó · ${restaurantName}`,
+    html: shell("#b45309", header, body, footer),
   };
 }

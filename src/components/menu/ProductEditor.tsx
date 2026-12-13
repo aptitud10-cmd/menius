@@ -19,6 +19,8 @@ import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 import { ModifierGroupsEditor } from './ModifierGroupsEditor';
 import { MediaPicker } from './MediaPicker';
 import { CustomizationSheet } from '@/components/public/CustomizationSheet';
+import { StoreConfigProvider } from '@/lib/store-config-context';
+import { getStoreOverrides } from '@/lib/store-overrides';
 import { PairingsEditor } from './PairingsEditor';
 import { UpgradePromptModal } from '@/components/dashboard/UpgradePromptModal';
 
@@ -1292,7 +1294,10 @@ export function ProductEditor({
         onSelect={handleGallerySelect}
       />
 
+      {/* La ficha de la tienda lee su diseño (ficha POS, cuadritos, notas) del
+          StoreConfigProvider que pone MenuShell. Sin él caía al diseño viejo. */}
       {showPreview && (
+        <StoreConfigProvider value={getStoreOverrides(slug ?? '')}>
         <CustomizationSheet
           product={liveProduct}
           editIndex={null}
@@ -1304,6 +1309,7 @@ export function ProductEditor({
           timeZone={timeZone}
           isPreview
         />
+        </StoreConfigProvider>
       )}
 
       <UpgradePromptModal

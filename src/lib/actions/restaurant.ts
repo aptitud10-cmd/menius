@@ -2508,7 +2508,8 @@ export async function setPauseOrders(pausedUntil: string | null | "next_day") {
 
   const { error } = await supabase
     .from("restaurants")
-    .update({ orders_paused_until: until })
+    // Pausar o reanudar a mano borra el motivo de una pausa automática.
+    .update({ orders_paused_until: until, orders_paused_reason: null })
     .eq("id", restaurantId);
 
   if (error) return { error: error.message };

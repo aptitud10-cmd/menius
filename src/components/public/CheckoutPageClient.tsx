@@ -38,8 +38,8 @@ import { supabaseLoader } from '@/lib/image-loader';
 import { showsAsRow, cartItemImage } from '@/lib/product-display';
 import { ProductGlyph } from './ProductGlyph';
 import { cartModLines, withTitle } from '@/lib/modifier-lines';
-import { tipAllowedFor, tipOptions, customTipAmount } from '@/lib/order-pricing';
-import { isOpenAt, inTimeZone, requiredNoticeHours, type OperatingHours } from '@/lib/orders/business-hours';
+import { tipAllowedFor, tipOptions, defaultTipIndex, customTipAmount } from '@/lib/order-pricing';
+import { isOpenAt, inTimeZone, hasSchedule, requiredNoticeHours, type OperatingHours, type SpecialHours } from '@/lib/orders/business-hours';
 import {
   isPossiblePhoneNumber, formatPhoneNumber, formatPhoneNumberIntl, getCountryCallingCode, type Country,
 } from 'react-phone-number-input';
@@ -318,10 +318,20 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
   const confirmRemoveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => { return () => { if (confirmRemoveTimer.current) clearTimeout(confirmRemoveTimer.current); }; }, []);
   // Propina: el índice de un botón en $ (sigue al subtotal si cambia el carrito)
-  // o "Otra" con lo que escribió el cliente. null = Ninguna (estado inicial).
+  // o "Otra" con lo que escribió el cliente. null = Ninguna. De entrada, delivery
+  // marca el botón del medio y pickup/mesa ninguno (defaultTipIndex).
   const [tipChoice, setTipChoice] = useState<
     null | { kind: 'preset'; index: number } | { kind: 'custom'; value: string; mode: '$' | '%' }
-  >(null);
+  >(() => {
+    const i = defaultTipIndex(orderType);
+    return i === null ? null : { kind: 'preset', index: i };
+  });
+  // Si el cliente ya tocó la propina, cambiar de delivery a pickup no se la pisa.
+  const tipTouchedRef = useRef(false);
+  const chooseTip = useCallback((c: typeof tipChoice) => {
+    tipTouchedRef.current = true;
+    setTipChoice(c);
+  }, []);
 
   // Checkout premium: los campos viven en hojas que se abren desde las filas.
   const [activeSheet, setActiveSheet] = useState<null | 'contact' | 'address' | 'when' | 'note' | 'promo' | 'table'>(null);
@@ -425,7 +435,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
   const [demoPayProcessing, setDemoPayProcessing] = useState(false);
   // En efectivo no se ofrece propina: el cliente la da en mano (tipAllowedFor).
   const tipAllowed = tipAllowedFor(paymentMethod);
-  const tipPresets = tipOptions(cartTotal);
+  const tipPresets = tipOptions(cartTotal, orderType);
   const tipAmount = !tipAllowed || tipChoice === null
     ? 0
     : tipChoice.kind === 'preset'
@@ -450,6 +460,15 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
     tipKeyRef.current = tipKey;
     trackFunnel('tip_selected', { option: tipKey, amount: tipAmountRef.current });
   }, [tipKey, trackFunnel]);
+  // Al cambiar el tipo de pedido, la propina de entrada sigue al tipo nuevo
+  // mientras el cliente no la haya tocado. No cuenta como "tip_selected".
+  useEffect(() => {
+    if (tipTouchedRef.current) return;
+    const i = defaultTipIndex(orderType);
+    const next = i === null ? null : { kind: 'preset' as const, index: i };
+    tipKeyRef.current = next === null ? 'none' : `preset_${next.index}`;
+    setTipChoice(next);
+  }, [orderType]);
   const paymentMethodRef = useRef(paymentMethod);
   useEffect(() => {
     if (paymentMethodRef.current === paymentMethod) return;
@@ -1866,13 +1885,14 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
   // sus pedidos son simulados: un prospecto que prueba de noche no debe chocar
   // con "cerrado" ni con la pausa.
   const isDemoRestaurant = restaurant.id.startsWith('demo');
-  const opHours = restaurant.operating_hours as OperatingHours | undefined;
-  const hasHours = !isDemoRestaurant && !!opHours && Object.keys(opHours).length > 0;
+  const opHours = (restaurant.operating_hours ?? {}) as OperatingHours;
+  const special = (restaurant.special_hours ?? null) as SpecialHours | null;
+  const hasHours = !isDemoRestaurant && hasSchedule(opHours, special);
   const restTz = restaurant.timezone || 'UTC';
   const pausedNow = !isDemoRestaurant && !!restaurant.orders_paused_until && new Date(restaurant.orders_paused_until) > new Date();
-  const closedNow = hasHours && !isOpenAt(opHours as OperatingHours, inTimeZone(new Date(), restTz));
+  const closedNow = hasHours && !isOpenAt(opHours, inTimeZone(new Date(), restTz), special);
   const scheduledClosed = hasHours && scheduleOn && !Number.isNaN(new Date(scheduledFor).getTime())
-    && !isOpenAt(opHours as OperatingHours, inTimeZone(new Date(scheduledFor), restTz));
+    && !isOpenAt(opHours, inTimeZone(new Date(scheduledFor), restTz), special);
   // Hora pasada o a menos de 5 min: el servidor la rechaza (SCHEDULE_TOO_SOON).
   // Antes la tomaba como "lo antes posible" y la cocina lo hacía en el acto
   // aunque la pantalla dijera "mañana 8:00" (iOS no respeta el min del input).
@@ -2096,20 +2116,20 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
       </p>
       <div role="radiogroup" aria-labelledby="tip-title" className="grid grid-cols-5 gap-1.5 mt-2.5">
         {[
-          { key: 'none', label: t.tipNone, sub: null as string | null, active: tipChoice === null, onSelect: () => setTipChoice(null) },
+          { key: 'none', label: t.tipNone, sub: null as string | null, active: tipChoice === null, onSelect: () => chooseTip(null) },
           ...tipPresets.map((o, index) => ({
             key: `p${index}`,
             label: fmtPrice(o.amount).replace(/[.,]00(?=\D*$)/, ''),
             sub: o.pct > 0 ? `${o.pct}%` : null,
             active: tipChoice?.kind === 'preset' && tipChoice.index === index,
-            onSelect: () => setTipChoice({ kind: 'preset', index }),
+            onSelect: () => chooseTip({ kind: 'preset', index }),
           })),
           {
             key: 'other',
             label: t.tipOther,
             sub: null,
             active: tipChoice?.kind === 'custom',
-            onSelect: () => { if (tipChoice?.kind !== 'custom') setTipChoice({ kind: 'custom', value: '', mode: '$' }); },
+            onSelect: () => { if (tipChoice?.kind !== 'custom') chooseTip({ kind: 'custom', value: '', mode: '$' }); },
           },
         ].map((opt) => (
           <button
@@ -2217,6 +2237,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
             amount={displayTotal}
             currency={restaurant.currency}
             country={restaurant.country_code || 'US'}
+            stripeAccount={restaurant.stripe_account_id ?? ''}
             label={restaurant.name}
             onCreateOrder={createOrderForWallet}
             onSuccess={(oid, onum) => { setWalletPaying(false); handleWalletSuccess(oid, onum); }}

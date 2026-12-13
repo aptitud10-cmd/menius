@@ -15,6 +15,13 @@ import { captureError } from "@/lib/error-reporting";
 import { flagPriceArbitrage } from "@/lib/billing/price-arbitrage";
 import { createDashboardNotification } from "@/lib/notifications/dashboard-notifications";
 import { sendTelegramAlert } from "@/lib/notifications/telegram";
+import {
+  emailForSubscriptionChange,
+  emailForSubscriptionDeleted,
+  sendSubscriptionEmail,
+  notifyAdminsOfSubscription,
+  type PrevSubscriptionRow,
+} from "@/lib/billing/subscription-emails";
 
 const logger = createLogger("billing-webhook");
 
@@ -132,13 +139,15 @@ export async function POST(request: NextRequest) {
             customerId,
           );
           let previousStatus: string | null = null;
+          let prevRow: PrevSubscriptionRow | null = null;
           if (resolvedId) {
             const { data: prevSub } = await supabase
               .from("subscriptions")
-              .select("status")
+              .select("status, stripe_subscription_id, cancel_at")
               .eq("restaurant_id", resolvedId)
               .maybeSingle();
             previousStatus = prevSub?.status ?? null;
+            prevRow = prevSub ?? null;
           }
 
           const priceId = sub.items?.data?.[0]?.price?.id;
@@ -280,6 +289,26 @@ export async function POST(request: NextRequest) {
             { plan_id: plan?.id, interval },
           );
 
+          // Correo al dueño: "Ya eres Pro" / "Te suscribiste" / "Cancelaste".
+          // Antes solo había campanita en el panel y nadie recibía nada.
+          if (resolvedId) {
+            const ownerEmail = emailForSubscriptionChange({
+              prev: prevRow,
+              subId: sub.id as string,
+              status,
+              priceId: priceId ?? null,
+              periodEndIso: endIso,
+              trialEndIso: (updateData.trial_end as string | undefined) ?? null,
+              cancelAtIso: (updateData.cancel_at as string | null) ?? null,
+              // Los correos hablan de "Pro": los planes viejos (starter/business) no.
+              hasPlan: plan?.id === "pro",
+            });
+            if (ownerEmail) {
+              await sendSubscriptionEmail(supabase, resolvedId, ownerEmail);
+              await notifyAdminsOfSubscription(supabase, resolvedId, sub.id as string, ownerEmail);
+            }
+          }
+
           // Arbitraje: precio de LatAm (niveles C/D) pagado con tarjeta de EE. UU.
           // Solo se avisa para revisión manual; el cobro sigue. Se mira al crear la
           // suscripción y cuando cambian el Price o la tarjeta (previous_attributes),
@@ -352,6 +381,10 @@ export async function POST(request: NextRequest) {
                   "warn",
                   `sub-pastdue:${resolvedId}`,
                 );
+                await notifyAdminsOfSubscription(supabase, resolvedId, sub.id as string, {
+                  kind: "payment_failed",
+                  key: `sub-pastdue:${sub.id as string}`,
+                });
               }
             }
           }
@@ -468,6 +501,19 @@ export async function POST(request: NextRequest) {
               actionUrl: "/app/billing",
               metadata: { status: "canceled" },
             }).catch(() => {});
+
+            const deletedPriceId = sub.items?.data?.[0]?.price?.id as string | undefined;
+            const wasPro = deletedPriceId ? getPlanByStripePrice(deletedPriceId)?.id === "pro" : false;
+            const ownerEmail = wasPro ? emailForSubscriptionDeleted(previousStatus, sub.id as string) : null;
+            if (ownerEmail) await sendSubscriptionEmail(supabase, resolvedId, ownerEmail);
+            // A MENIUS le avisa también si venía de un pago fallido (al dueño ahí
+            // le escribe el cron de dunning, no este correo).
+            if (wasPro && previousStatus && previousStatus !== "canceled") {
+              await notifyAdminsOfSubscription(supabase, resolvedId, sub.id as string, {
+                kind: "ended",
+                key: `sub-ended:${sub.id as string}`,
+              });
+            }
           }
           break;
         }
@@ -592,7 +638,26 @@ export async function POST(request: NextRequest) {
                 { count: "exact" },
               )
               .eq("stripe_customer_id", customerId)
-              .eq("stripe_subscription_id", subId);
+              .eq("stripe_subscription_id", subId)
+              // A canceled Stripe subscription never comes back (a new one gets a
+              // new id), so a late or retried invoice.paid must not revive it.
+              .neq("status", "canceled");
+
+            if (!dbError && matched === 0) {
+              const { data: canceledRow } = await supabase
+                .from("subscriptions")
+                .select("restaurant_id")
+                .eq("stripe_subscription_id", subId)
+                .eq("status", "canceled")
+                .maybeSingle();
+              if (canceledRow) {
+                logger.info("invoice.paid for a canceled subscription — ignored", {
+                  invoiceId: invoice.id,
+                  stripeSubscriptionId: subId,
+                });
+                break;
+              }
+            }
 
             // The worst no-match of the four: this update needs BOTH ids to
             // line up, and when it silently matches nothing the restaurant has

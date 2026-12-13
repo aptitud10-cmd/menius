@@ -8,16 +8,11 @@ import { resolveTimezone, localDateString, localDayStartUTC } from '@/lib/date-u
 /** Pagos online del restaurante: tarjeta ('online') y Apple Pay / Google Pay ('wallet'). */
 const ONLINE_PAYMENT_METHODS = ['online', 'wallet'];
 
-// Subscription-based commission rates (bps).
-// All paid plans (starter/pro/business) = 0%. Only commission_plan = 4% (handled separately).
-// free = 0 here because free restaurants can't process online payments anyway.
-const COMMISSION_BPS: Record<string, number> = {
-  free: 0,
-  starter: 0,
-  pro: 0,
-  business: 0,
-};
-
+/**
+ * Tarjeta "0% de comisión de MENIUS" de Facturación: MENIUS no cobra nada por
+ * pedido (el cobro es direct charge en la cuenta Stripe del restaurante). Solo
+ * devuelve cuánto entró online este mes y el anterior.
+ */
 export async function GET() {
   try {
     const tenant = await getTenant({ ownerOnly: true });
@@ -28,13 +23,11 @@ export async function GET() {
 
     // Single parallel fetch — avoids the extra sequential queries that getEffectivePlanId would add.
     const [restaurantRes, subRes] = await Promise.all([
-      db.from('restaurants').select('currency, commission_plan, country_code, timezone').eq('id', restaurantId).maybeSingle(),
-      db.from('subscriptions').select('status, trial_end, plan_id').eq('restaurant_id', restaurantId).maybeSingle(),
+      db.from('restaurants').select('currency, timezone').eq('id', restaurantId).maybeSingle(),
+      db.from('subscriptions').select('status, trial_end').eq('restaurant_id', restaurantId).maybeSingle(),
     ]);
 
     const currency = (restaurantRes.data?.currency as string | null | undefined) ?? 'USD';
-    const countryCode = (restaurantRes.data as { country_code?: string | null } | null)?.country_code ?? null;
-    const isCommissionPlan = (restaurantRes.data as { commission_plan?: boolean } | null)?.commission_plan === true;
 
     const sub = subRes.data;
     const now = new Date();
@@ -42,25 +35,6 @@ export async function GET() {
       sub?.status === 'trialing' &&
       sub.trial_end != null &&
       new Date(sub.trial_end) > now;
-
-    // Derive planId and commissionBps from the fetched data (avoids a third DB round-trip)
-    let planId: string;
-    let commissionBps: number;
-
-    if (isCommissionPlan) {
-      planId = 'starter';
-      commissionBps = 400; // 4%
-    } else if (isTrialing) {
-      planId = sub?.plan_id ?? 'starter';
-      commissionBps = 0;
-    } else if (sub?.status === 'active' || sub?.status === 'past_due') {
-      planId = sub.plan_id ?? 'free';
-      commissionBps = COMMISSION_BPS[planId] ?? 0;
-    } else {
-      planId = 'free';
-      commissionBps = COMMISSION_BPS.free;
-    }
-    const commissionRate = commissionBps / 10000; // e.g. 200 bps → 0.02
 
     // Month boundaries in the restaurant's timezone: cutting in UTC moved the last
     // evening of the month (Americas) into the next one.
@@ -106,30 +80,20 @@ export async function GET() {
     const onlineRevenueThisMonth = currOrders.reduce((sum, o) => sum + Number(o.total), 0);
     const onlineRevenuePrevMonth = prevOrders.reduce((sum, o) => sum + Number(o.total), 0);
 
-    const commissionThisMonth = onlineRevenueThisMonth * commissionRate;
-    const commissionPrevMonth = onlineRevenuePrevMonth * commissionRate;
-
     return NextResponse.json({
-      planId,
       isTrial: isTrialing,
-      isCommissionPlan,
       currency,
-      countryCode,
-      commissionBps,
-      commissionRate,
       thisMonth: {
         onlineRevenue: onlineRevenueThisMonth,
         orderCount: currOrders.length,
-        commissionAmount: commissionThisMonth,
       },
       prevMonth: {
         onlineRevenue: onlineRevenuePrevMonth,
         orderCount: prevOrders.length,
-        commissionAmount: commissionPrevMonth,
       },
     });
   } catch (err) {
     console.error('[billing/commissions]', err);
-    return NextResponse.json({ currency: 'USD', commissionBps: 0, commissionRate: 0, thisMonth: { onlineRevenue: 0, orderCount: 0, commissionAmount: 0 }, prevMonth: { onlineRevenue: 0, orderCount: 0, commissionAmount: 0 } });
+    return NextResponse.json({ isTrial: false, currency: 'USD', thisMonth: { onlineRevenue: 0, orderCount: 0 }, prevMonth: { onlineRevenue: 0, orderCount: 0 } });
   }
 }

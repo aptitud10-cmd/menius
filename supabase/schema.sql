@@ -45,6 +45,16 @@ CREATE TABLE public.analytics_daily (
   created_at timestamp with time zone DEFAULT now()
 );
 
+-- 2026-12-11 (migración 20261211d): un aviso de la app de clientes por (pedido, token).
+--   UNIQUE (order_id, expo_push_token) · FK order_id → orders ON DELETE CASCADE · RLS sin políticas
+CREATE TABLE public.app_order_push (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL,
+  expo_push_token text NOT NULL,
+  platform text NOT NULL DEFAULT 'unknown'::text,
+  created_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
 CREATE TABLE public.app_device_tokens (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   device_id uuid NOT NULL,
@@ -576,7 +586,10 @@ CREATE TABLE public.orders (
   driver_accepted_at timestamp with time zone,
   driver_declined_at timestamp with time zone,
   driver_declined_name text,
-  driver_failure_detail text CHECK (driver_failure_detail = ANY (ARRAY['no_show'::text, 'bad_address'::text, 'refused'::text, 'damaged'::text, 'other'::text]))
+  driver_failure_detail text CHECK (driver_failure_detail = ANY (ARRAY['no_show'::text, 'bad_address'::text, 'refused'::text, 'damaged'::text, 'other'::text])),
+  stripe_account_id text,
+  unavailable_items jsonb,
+  refunded_amount numeric NOT NULL DEFAULT 0
 );
 
 CREATE TABLE public.device_pairings (
@@ -646,7 +659,7 @@ CREATE TABLE public.print_jobs (
   restaurant_id uuid NOT NULL,
   printer_id uuid NOT NULL,
   order_id uuid,
-  kind text NOT NULL CHECK ((kind = ANY (ARRAY['order'::text, 'reprint'::text, 'test'::text]))),
+  kind text NOT NULL CHECK ((kind = ANY (ARRAY['order'::text, 'reprint'::text, 'test'::text, 'qr'::text]))),
   status text NOT NULL DEFAULT 'queued'::text CHECK ((status = ANY (ARRAY['queued'::text, 'sent'::text, 'printed'::text, 'failed'::text, 'cancelled'::text]))),
   not_before timestamp with time zone,
   attempts smallint NOT NULL DEFAULT 0,
@@ -673,7 +686,8 @@ CREATE TABLE public.printers (
   last_asb_status text,
   last_client_info jsonb,
   created_at timestamp with time zone NOT NULL DEFAULT now(),
-  updated_at timestamp with time zone NOT NULL DEFAULT now()
+  updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  last_status_code text
 );
 
 CREATE TABLE public.processed_webhook_events (
@@ -867,7 +881,6 @@ CREATE TABLE public.restaurants (
   google_business_url text,
   domain_verified boolean NOT NULL DEFAULT false,
   config_overrides jsonb DEFAULT '{}'::jsonb,
-  commission_plan boolean NOT NULL DEFAULT false,
   cuisine_type text,
   is_legacy_free boolean NOT NULL DEFAULT false,
   hero_video_url text,
@@ -878,7 +891,9 @@ CREATE TABLE public.restaurants (
   wompi_connected boolean NOT NULL DEFAULT false,
   brand_color text,
   day_cutoff time without time zone NOT NULL DEFAULT '05:00:00'::time without time zone,
-  daily_reset_on date
+  daily_reset_on date,
+  special_hours jsonb,
+  orders_paused_reason text
 );
 
 CREATE TABLE public.reviews (

@@ -62,7 +62,7 @@ language sql stable security definer set search_path to '' as $$
 $$;
 `;
 
-const MIGRATIONS = ['20261114_printing_cloudprnt.sql', '20261115_printing_claim_finish.sql']
+const MIGRATIONS = ['20261114_printing_cloudprnt.sql', '20261115_printing_claim_finish.sql', '20261211b_print_jobs_skip_offline.sql']
   .map((f) => readFileSync(join(here, '..', 'migrations', f), 'utf8'));
 const SUITES = [
   ['printing_cloudprnt.test.sql', 'ALL PRINTING TESTS PASSED'],

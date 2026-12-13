@@ -162,6 +162,11 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
     what: "Connect a Star CloudPRNT receipt printer: add it, copy its one-time server URL into the printer, choose when tickets print (when an order is created or accepted), copies and order types, see if it is online, and print a test ticket.",
   },
   {
+    path: "settings/stripe-guide",
+    label: "How to connect Stripe",
+    what: "Step-by-step guide to connect the restaurant's own Stripe account for online card payments: create or link the account, recognizable card statement name (descriptor), and fraud rules (Radar: CVC and postal code). Card payments go straight to the restaurant's Stripe; MENIUS charges 0% per order.",
+  },
+  {
     path: "billing",
     label: "Billing",
     what: "Current plan, invoices and payment method. Plan changes and cancellation happen here.",

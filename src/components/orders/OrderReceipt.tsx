@@ -250,7 +250,7 @@ export function OrderReceipt({
 
             {order.tip_amount && Number(order.tip_amount) > 0 && (
               <div className="row">
-                <span>{en ? 'Tip' : 'Propina'}</span>
+                <span>{order.order_type === 'delivery' ? (en ? 'Driver tip' : 'Propina repartidor') : order.order_type === 'pickup' ? (en ? 'Staff tip' : 'Propina equipo') : (en ? 'Tip' : 'Propina')}</span>
                 <span>{fmtPrice(Number(order.tip_amount))}</span>
               </div>
             )}
@@ -432,7 +432,7 @@ function buildBrowserReceiptHtml(data: ReceiptData, isEn = false): string {
     <div class="ln"></div>
     ${itemsHtml}
     <div class="ln"></div>
-    ${data.tip && data.tip > 0 ? `<div class="r"><span>${isEn ? 'Tip' : 'Propina'}</span><span>${fmt(data.tip)}</span></div>` : ''}
+    ${data.tip && data.tip > 0 ? `<div class="r"><span>${data.orderType === 'delivery' ? (isEn ? 'Driver tip' : 'Propina repartidor') : data.orderType === 'pickup' ? (isEn ? 'Staff tip' : 'Propina equipo') : (isEn ? 'Tip' : 'Propina')}</span><span>${fmt(data.tip)}</span></div>` : ''}
     ${data.tax && data.tax > 0 ? `<div class="r"><span>${e(data.taxLabel ?? 'Tax')}${data.taxIncluded ? ' (inc.)' : ''}</span><span>${fmt(data.tax)}</span></div>` : ''}
     <div class="r b bg"><span>TOTAL</span><span>${fmt(data.total)}</span></div>
     ${data.notes ? `<div class="ln"></div><div>${isEn ? 'Notes' : 'Notas'}: ${e(data.notes)}</div>` : ''}

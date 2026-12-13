@@ -306,23 +306,27 @@ label {
 /* Alias used by InstallBanner.tsx (was referenced but never defined → no-op bug) */
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
 
-/* ── View Transitions (page navigation) ── */
+/* ── View Transitions (page navigation: sitio → menú, etc.) ──
+   La página vieja queda quieta y la nueva aparece encima. Antes las dos se
+   desvanecían a la vez (ease-out + ease-in): a mitad de camino sumaban ~60 %
+   de opacidad y se veía el blanco de atrás = un destello en cada cambio de página. */
 @view-transition {
   navigation: auto;
 }
 ::view-transition-old(root) {
-  animation: vt-fade-out 150ms ease-out;
+  animation: none;
+  mix-blend-mode: normal;
 }
 ::view-transition-new(root) {
-  animation: vt-fade-in 150ms ease-in;
-}
-@keyframes vt-fade-out {
-  from { opacity: 1; }
-  to   { opacity: 0; }
+  animation: vt-fade-in 220ms ease-out;
+  mix-blend-mode: normal;
 }
 @keyframes vt-fade-in {
   from { opacity: 0; }
   to   { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
 }
 
 /* Toast animation */

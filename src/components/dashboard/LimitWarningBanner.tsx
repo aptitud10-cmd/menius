@@ -99,7 +99,7 @@ export function LimitWarningBanner() {
           <p className="text-[10px] opacity-70 font-normal mt-0.5">
             {isEn
               ? 'Upgrade to Pro to keep growing'
-              : 'Subí a Pro para seguir creciendo'}
+              : 'Sube a Pro para seguir creciendo'}
           </p>
         )}
       </div>

@@ -476,7 +476,8 @@
   background: #16181b;
   --map-h: 190px;
 }
-.mapBox a {
+/* el link "Abrir en Maps"; NO los controles de Mapbox (al logo le ponía un bloque oscuro detrás) */
+.mapBox a:not([class*='mapboxgl']) {
   color: #cfc8bb !important;
   border-color: #2a2d31 !important;
   background: #16181b;

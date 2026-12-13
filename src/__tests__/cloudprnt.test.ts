@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  handlePoll, handleGet, handleDelete, hashPrinterToken, isPlausiblePrinterToken,
+  handlePoll, handleGet, handleDelete, hashPrinterToken, isPlausiblePrinterToken, parseStatusCode,
   type CloudPrntStore, type PrinterRow, type ClaimedJob,
 } from '@/lib/printing/cloudprnt';
 
@@ -16,7 +16,7 @@ const JOB2 = '22222222-2222-4222-8222-222222222222';
 function printer(over: Partial<PrinterRow> = {}): PrinterRow {
   return {
     id: 'p1', restaurant_id: 'r1', mac_address: '00:11:62:aa:bb:cc',
-    last_poll_at: '2026-11-15T12:00:00.000Z', last_asb_status: 'ASB-OK',
+    last_poll_at: '2026-11-15T12:00:00.000Z', last_asb_status: 'ASB-OK', last_status_code: '200 OK',
     last_client_info: { ClientType: 'mC-Print3' }, ...over,
   };
 }
@@ -46,6 +46,28 @@ function fakeStore(opts: { queued?: string[]; sent?: string[]; claimable?: strin
 }
 
 const NOW = new Date('2026-11-15T12:00:10.000Z');
+
+describe('statusCode del poll', () => {
+  it('se decodifica de la URL y se recorta; basura → null', () => {
+    expect(parseStatusCode('410%20Out%20of%20paper')).toBe('410 Out of paper');
+    expect(parseStatusCode('200 OK')).toBe('200 OK');
+    expect(parseStatusCode('1202%20Token')).toBe('1202 Token');
+    expect(parseStatusCode('%E0%A4%A')).toBeNull();
+    expect(parseStatusCode('OK')).toBeNull();
+    expect(parseStatusCode(200)).toBeNull();
+    expect(parseStatusCode(undefined)).toBeNull();
+  });
+
+  it('se guarda apenas cambia (sin esperar 30 s), aunque el ASB no cambie', async () => {
+    const a = fakeStore();
+    await handlePoll(printer(), { status: 'ASB-OK', statusCode: '200%20OK' }, a.store, NOW);
+    expect(a.calls.updates).toEqual([]);
+
+    const b = fakeStore();
+    await handlePoll(printer(), { status: 'ASB-OK', statusCode: '420%20Cover%20open' }, b.store, NOW);
+    expect(b.calls.updates[0]).toMatchObject({ last_poll_at: NOW.toISOString(), last_status_code: '420 Cover open' });
+  });
+});
 
 describe('POST (poll)', () => {
   it('sin jobs → jobReady false', async () => {

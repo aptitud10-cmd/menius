@@ -71,23 +71,13 @@ export async function getEffectivePlanLimits(
  * Resolves the effective plan ID for a restaurant.
  *
  * Priority:
- *  1. commission_plan = true  → 'starter' (pay-per-order model, no subscription needed)
- *  2. Active subscription → subscription.plan_id
- *  3. past_due within grace period → subscription.plan_id; after grace → 'free'
- *  4. Valid trial → plan_id (usually 'starter')
- *  5. Otherwise → 'free'
+ *  1. Active subscription → subscription.plan_id
+ *  2. past_due within grace period → subscription.plan_id; after grace → 'free'
+ *  3. Valid trial → plan_id (usually 'starter')
+ *  4. Otherwise → 'free'
  */
 export async function getEffectivePlanId(restaurantId: string): Promise<string> {
   const supabase = await createClient();
-
-  // Commission-plan restaurants get starter-level access without a subscription.
-  const { data: rest } = await supabase
-    .from('restaurants')
-    .select('commission_plan')
-    .eq('id', restaurantId)
-    .maybeSingle();
-
-  if ((rest as any)?.commission_plan === true) return 'starter';
 
   const { data: sub } = await supabase
     .from('subscriptions')
@@ -95,6 +85,22 @@ export async function getEffectivePlanId(restaurantId: string): Promise<string> 
     .eq('restaurant_id', restaurantId)
     .maybeSingle();
 
+  return effectivePlanFromSubscription(sub);
+}
+
+export interface PlanSubscriptionRow {
+  plan_id: string | null;
+  status: string | null;
+  trial_end: string | null;
+  past_due_since?: string | null;
+}
+
+/**
+ * La regla de getEffectivePlanId sin la consulta, para quien ya tiene la fila
+ * (p. ej. un cron con admin client: el server client sin sesión no ve
+ * `subscriptions` por RLS y daría siempre 'free').
+ */
+export function effectivePlanFromSubscription(sub: PlanSubscriptionRow | null | undefined, now = Date.now()): string {
   if (!sub) return 'free';
   if (sub.status === 'active') return sub.plan_id ?? 'free';
 
@@ -102,22 +108,27 @@ export async function getEffectivePlanId(restaurantId: string): Promise<string> 
   // Stripe keeps retrying the charge in the background; if it recovers, invoice.paid
   // flips status back to 'active' and clears past_due_since.
   if (sub.status === 'past_due') {
-    const since = (sub as any).past_due_since;
+    const since = sub.past_due_since;
     // No timestamp recorded (legacy row) → fall back to keeping the plan, so we
     // never wrongly cut off an existing customer we have no grace data for.
     if (!since) return sub.plan_id ?? 'free';
     const graceEnd = new Date(since).getTime() + PAST_DUE_GRACE_DAYS * 86400_000;
-    return Date.now() < graceEnd ? (sub.plan_id ?? 'free') : 'free';
+    return now < graceEnd ? (sub.plan_id ?? 'free') : 'free';
   }
 
   if (
     sub.status === 'trialing' &&
     sub.trial_end &&
-    new Date(sub.trial_end) > new Date()
+    new Date(sub.trial_end).getTime() > now
   ) {
     return sub.plan_id ?? 'starter';
   }
   return 'free';
+}
+
+/** true si el plan efectivo alcanza `minPlan` (misma escala que hasPlanAccess). */
+export function planMeets(planId: string, minPlan: 'starter' | 'pro' | 'business'): boolean {
+  return rank(planId) >= rank(minPlan);
 }
 
 /**

@@ -167,6 +167,13 @@ export interface Translations {
   /** Línea que junta "Remove anything?" y "Hold the lettuce…": "Ingredients · As it comes". */
   posLeaveOut: string;
   posLeaveOutNothing: string;
+  /** Pie de la pregunta abierta: "Done · 2 removed" (contador en vivo de lo sacado). */
+  posDoneRemoved: (n: number) => string;
+  /** Pie de una fila de Add-ons abierta: "Done · 2 added". */
+  posDoneAdded: (n: number) => string;
+  /** Tarjeta plegada en Regular: venta directa en vez de "Change". */
+  posMakeDeluxe: string;
+  posMakeDeluxeLabel: (price: string) => string;
   /** "Grits: 5:30–11 AM only" — tapped an option outside its hours. */
   optionHoursOnly: (name: string, hours: string) => string;
   /** Option linked to a dish that sold out today ("Lentil" in "Which soup?"). */
@@ -260,6 +267,7 @@ export interface Translations {
   open24h: string;
   infoShort: string;
   everyDay: string;
+  specialHours: string;
   reviewsLatestNote: string;
   seeAll: string;
   phoneLabel: string;
@@ -728,6 +736,10 @@ const es: Translations = {
   posChangeLabel: (question, answer) => `${question}: ${answer}. Cambiar`,
   posLeaveOut: 'Ingredientes',
   posLeaveOutNothing: 'Como viene',
+  posDoneRemoved: (n) => `Listo · ${n} ${n === 1 ? 'quitado' : 'quitados'}`,
+  posDoneAdded: (n) => `Listo · ${n} ${n === 1 ? 'agregado' : 'agregados'}`,
+  posMakeDeluxe: 'Hazla Deluxe',
+  posMakeDeluxeLabel: (price) => `Hazla Deluxe, ${price}`,
   optionHoursOnly: (name, hours) => `${name}: solo ${hours}`,
   optionSoldOutToday: 'Se acabó por hoy',
   optionSoldOutNotice: (name) => `${name} se acabó por hoy`,
@@ -803,6 +815,7 @@ const es: Translations = {
   open24h: 'Abierto 24 horas',
   infoShort: 'Info',
   everyDay: 'Todos los días',
+  specialHours: 'Horario especial',
   reviewsLatestNote: 'Las reseñas más recientes con comentario.',
   seeAll: 'Ver todas',
   phoneLabel: 'Teléfono',
@@ -969,8 +982,8 @@ const es: Translations = {
   addTipQuestion: '¿Deseas dejar propina?',
   tipTitleTeam: 'Propina para el equipo',
   tipTitleDriver: 'Propina para tu repartidor',
-  tipHintTeam: 'Es para el personal de {name}. Calculada sobre el subtotal.',
-  tipHintDriver: 'Es para quien te lleva el pedido. Calculada sobre el subtotal.',
+  tipHintTeam: 'Tu propina es para el equipo de {name} que prepara tu pedido.',
+  tipHintDriver: 'Tu propina es para tu repartidor, además de su pago.',
   tipNone: 'Ninguna',
   tipOther: 'Otra',
   tipCustomLabel: 'Propina personalizada',
@@ -1257,6 +1270,10 @@ const en: Translations = {
   posChangeLabel: (question, answer) => `${question}: ${answer}. Change`,
   posLeaveOut: 'Ingredients',
   posLeaveOutNothing: 'As it comes',
+  posDoneRemoved: (n) => `Done · ${n} removed`,
+  posDoneAdded: (n) => `Done · ${n} added`,
+  posMakeDeluxe: 'Make it Deluxe',
+  posMakeDeluxeLabel: (price) => `Make it Deluxe, ${price}`,
   optionHoursOnly: (name, hours) => `${name}: ${hours} only`,
   optionSoldOutToday: 'Sold out today',
   optionSoldOutNotice: (name) => `${name} is sold out today`,
@@ -1332,6 +1349,7 @@ const en: Translations = {
   open24h: 'Open 24 hours',
   infoShort: 'Info',
   everyDay: 'Every day',
+  specialHours: 'Holiday hours',
   reviewsLatestNote: 'The most recent reviews with a comment.',
   seeAll: 'See all',
   phoneLabel: 'Phone',
@@ -1498,8 +1516,8 @@ const en: Translations = {
   addTipQuestion: 'Add a tip?',
   tipTitleTeam: 'Tip for the team',
   tipTitleDriver: 'Tip for your driver',
-  tipHintTeam: 'Goes to the staff at {name}. Based on the subtotal.',
-  tipHintDriver: 'Goes to whoever brings your order. Based on the subtotal.',
+  tipHintTeam: 'Your tip goes to the team at {name} that prepares your order.',
+  tipHintDriver: 'Your tip goes to your driver, on top of their pay.',
   tipNone: 'None',
   tipOther: 'Other',
   tipCustomLabel: 'Custom tip',

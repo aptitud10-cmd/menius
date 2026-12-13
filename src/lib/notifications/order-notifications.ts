@@ -361,7 +361,7 @@ export async function notifyStatusChange(params: {
   /** La cocina cambió la hora: el email dice "Nueva hora". */
   etaUpdate?: boolean;
 }): Promise<NotifyStatusResult> {
-  const { orderId, orderNumber, restaurantId, status, customerEmail, customerPhone, customerLocale, orderType, estimatedMinutes, allowRepeat, etaUpdate } = params;
+  const { orderId, orderNumber, restaurantId, status, customerEmail, customerLocale, orderType, estimatedMinutes, allowRepeat, etaUpdate } = params;
 
   try {
     const adminDb = createAdminClient();
@@ -436,7 +436,7 @@ export async function notifyStatusChange(params: {
     // Push notification — fire-and-forget
     if (orderId) {
       const TERMINAL_STATUSES = ['delivered', 'completed', 'cancelled'];
-      import('./push').then(({ sendPushToOrder, sendExpoPushToCustomerByPhone, getStatusPushPayload }) => {
+      import('./push').then(({ sendPushToOrder, sendExpoPushToOrder, getStatusPushPayload }) => {
         const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app';
         const trackUrl = `${appUrl}/${restaurant.slug}/orden/${orderNumber}${custToken ? `?t=${custToken}` : ''}`;
         const payload = getStatusPushPayload(status, orderNumber, restaurant.name, trackUrl, resolvedCustomerLocale, orderType);
@@ -444,18 +444,25 @@ export async function notifyStatusChange(params: {
         // Un push roto antes no dejaba rastro: ahora queda en el log.
         const logPushErr = (channel: string) => (err: unknown) =>
           logger.warn('push failed', { channel, orderId, status, error: err instanceof Error ? err.message : String(err) });
-        sendPushToOrder(orderId, payload).catch(logPushErr('web'));
-        // Expo push (Menius mobile app — guest-first, matched by phone)
-        if (customerPhone) {
-          sendExpoPushToCustomerByPhone(customerPhone, payload).catch(logPushErr('expo'));
-        }
+        const sends = Promise.allSettled([
+          sendPushToOrder(orderId, payload).catch(logPushErr('web')),
+          // App MENIUS de clientes: los teléfonos suscritos a ESTE pedido.
+          sendExpoPushToOrder(orderId, payload).catch(logPushErr('expo')),
+        ]);
 
-        // Clean up subscriptions after terminal statuses — no more updates coming
+        // Estado final: ya no hay más avisos. Se borran las suscripciones
+        // DESPUÉS de mandar, si no el borrado podía ganarle al select del envío
+        // y el aviso de "cancelado"/"entregado" no salía nunca.
         if (TERMINAL_STATUSES.includes(status)) {
-          const adminDb = createAdminClient();
-          void Promise.resolve(
-            adminDb.from('push_subscriptions').delete().eq('order_id', orderId),
-          ).catch(() => {});
+          void sends.finally(() => {
+            const adminDb = createAdminClient();
+            void Promise.resolve(
+              adminDb.from('push_subscriptions').delete().eq('order_id', orderId),
+            ).catch(() => {});
+            void Promise.resolve(
+              adminDb.from('app_order_push').delete().eq('order_id', orderId),
+            ).catch(() => {});
+          });
         }
       }).catch((err) => logger.warn('push module failed', { orderId, error: err instanceof Error ? err.message : String(err) }));
     }

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { MenuShell } from "@/components/public/MenuShell";
 import { DeepLinkGuard } from "@/components/public/DeepLinkGuard";
+import { EarlyImageReveal } from "@/components/public/EarlyImageReveal";
 import { HighConversionLayout } from "@/components/public/high-conversion/HighConversionLayout"; // Nuevo import
 import { fetchMenuData, fetchRestaurantMeta, fetchAllSlugs } from "./menu-data";
 import { demoRestaurant, demoCategories, demoProducts } from "@/lib/demo-data";
@@ -187,6 +188,12 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
   const description = restaurant.description || autoDescription;
 
   const url = `${APP_URL}/${restaurant.slug}`;
+  // Dominio propio verificado: esa es la URL que Google tiene que indexar (la de
+  // menius.app/<slug> es la misma página). La tarjeta para compartir sigue en APP_URL.
+  const ownDomain = restaurant.domain_verified
+    ? (restaurant.custom_domain ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")
+    : "";
+  const canonicalUrl = ownDomain ? `https://${ownDomain}` : url;
   // The shared card is generated (opengraph-image.tsx): photo + name + "Order
   // online", always a 1200×630 PNG. Before, the raw cover went out
   // (a .webp of any size, which WhatsApp doesn't always preview). `v` changes
@@ -218,7 +225,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     openGraph: {
       title: fullTitle,
       description,
-      url,
+      url: canonicalUrl,
       siteName: restaurant.name,
       type: "website",
       images: [{ url: image, width: 1200, height: 630, alt: restaurant.name }],
@@ -230,7 +237,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       description,
       images: [image],
     },
-    alternates: { canonical: url },
+    alternates: { canonical: canonicalUrl },
     robots: getStoreOverrides(restaurant.slug).noindex
       ? { index: false, follow: false }
       : { index: true, follow: true },
@@ -499,6 +506,7 @@ export default async function SlugMenuPage(props: PageProps) {
         {/* Sin JSON-LD: la demo tiene dirección y teléfono inventados y no
             debe aparecer en Google como un restaurante real (va en noindex). */}
         <DeepLinkGuard />
+        <EarlyImageReveal />
         <MenuShell
           restaurant={demoConfig.restaurant}
           categories={demoConfig.categories}
@@ -613,6 +621,7 @@ export default async function SlugMenuPage(props: PageProps) {
           />
         )}
       <DeepLinkGuard />
+      <EarlyImageReveal />
       <MenuShell
         restaurant={data.restaurant}
         categories={data.categories}

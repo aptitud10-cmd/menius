@@ -74,7 +74,7 @@ export function buildTicketHTML(d: TicketData): string {
     ...(d.totals.tax > 0 ? [[d.restaurant.taxLabel, money(d.totals.tax)] as [string, string]] : []),
     ...(d.totals.deliveryFee > 0 ? [[t.delivery, money(d.totals.deliveryFee)] as [string, string]] : []),
     ...(d.totals.discount > 0 ? [[t.discount, `-${money(d.totals.discount)}`] as [string, string]] : []),
-    ...(d.totals.tip > 0 ? [[t.tip, money(d.totals.tip)] as [string, string]] : []),
+    ...(d.totals.tip > 0 ? [[t.tip[d.orderType], money(d.totals.tip)] as [string, string]] : []),
   ];
   // A la derecha del bloque negro: programado o la hora de listo. En mesa el número grande
   // es la MESA y el del pedido sube a la franja (igual que render-ticket.tsx).
@@ -171,6 +171,7 @@ export function buildTicketHTML(d: TicketData): string {
   .mod.item-total { font-weight: 900; padding-top: ${mm(4)}; }
   .item-note { margin: ${mm(8)} ${mm(14)} 0 ${mm(76)}; font-size: ${mm(26)}; }
   .order-note { margin: ${mm(14)} ${mm(14)} 0; }
+  .removed { text-decoration: line-through; }
   .utensils { display: flex; align-items: center; justify-content: space-between; padding: 0 ${mm(14)}; font-size: ${mm(26)}; }
   .yes { background: #000; color: #fff; padding: ${mm(2)} ${mm(14)}; font-size: ${mm(30)}; }
   .no { font-size: ${mm(30)}; padding-right: ${mm(14)}; }
@@ -218,6 +219,7 @@ export function buildTicketHTML(d: TicketData): string {
   <div class="count">${esc(t.itemCount(d.itemCount))}</div>
   <div class="rule"></div>
   ${d.items.map((i, n) => itemHtml(i, t, money, n === 0)).join('')}
+  ${d.removed?.length ? `<div class="box order-note"><div class="lbl">${esc(t.soldOut)}</div>${d.removed.map((r) => `<div class="box-text removed">${esc(`${r.qty} × ${r.name}`)}</div>`).join('')}</div>` : ''}
   ${d.orderNotes ? `<div class="box order-note"><div class="lbl">${esc(t.orderNote)}</div><div class="box-text">${esc(d.orderNotes)}</div></div>` : ''}
   ${d.orderType !== 'dine_in' ? `<div class="rule mid"></div>
   <div class="utensils"><span>${esc(t.utensilsLabel)}</span>${d.includeUtensils ? `<span class="yes">${esc(t.yes)}</span>` : `<span class="no">${esc(t.no)}</span>`}</div>` : ''}

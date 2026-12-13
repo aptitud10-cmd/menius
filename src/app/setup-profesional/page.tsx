@@ -5,6 +5,7 @@ import Image from "next/image";
 import { V2Page } from "@/components/landing-v2/V2Page";
 import { resolveLandingV2Locale } from "@/lib/landing-v2-copy";
 import { supportEmail, supportWhatsAppLink } from "@/lib/support-contact";
+import { PRO_ANNUAL, PRO_MONTHLY, SETUP_TIERS, WEBSITE_ADDON, usd } from "@/lib/pricing";
 import { SetupForm } from "./SetupForm";
 
 export const metadata: Metadata = {
@@ -26,7 +27,7 @@ const t = {
     heroLine1: "Tú cocinas.",
     heroLine2: "Nosotros digitalizamos.",
     heroDesc:
-      "Nuestro equipo carga tu menú, instala la tablet y la impresora, y capacita a tu equipo, para que tu restaurante quede listo para recibir pedidos en línea. Las fotos son opcionales: $10 por plato.",
+      "Nuestro equipo carga tu menú, instala la tablet y la impresora, y capacita a tu equipo, para que tu restaurante quede listo para recibir pedidos en línea. Las fotos de tus platos, hechas con IA, van incluidas.",
     processTitle: "¿Cómo funciona?",
     processSteps: [
       {
@@ -53,12 +54,13 @@ const t = {
       {
         id: "setup-esencial",
         name: "Setup Esencial",
-        price: 299,
+        price: SETUP_TIERS[0],
         tag: null as string | null,
         tagHighlight: false,
         desc: "Para menús de hasta 80 platos.",
         includes: [
           "Menú completo con categorías, opciones y extras",
+          "Fotos de tus platos hechas con IA",
           "Logo, colores y portada de tu marca",
           "Pickup, delivery con tu zona y QR para mesas",
           "Pagos con tarjeta conectados (Stripe)",
@@ -71,7 +73,7 @@ const t = {
       {
         id: "setup-completo",
         name: "Setup Completo",
-        price: 499,
+        price: SETUP_TIERS[1],
         tag: "Recomendado",
         tagHighlight: true,
         desc: "Para menús de 81 a 200 platos.",
@@ -88,7 +90,7 @@ const t = {
       {
         id: "setup-grande",
         name: "Setup Grande",
-        price: 899,
+        price: SETUP_TIERS[2],
         tag: null as string | null,
         tagHighlight: false,
         desc: "Para menús de más de 200 platos, como diners.",
@@ -104,7 +106,7 @@ const t = {
       {
         id: "sitio-web",
         name: "Sitio web del restaurante",
-        price: 1200,
+        price: WEBSITE_ADDON,
         tag: "Opcional",
         tagHighlight: false,
         desc: "Tu propio sitio, diseñado a medida y conectado a tus pedidos.",
@@ -138,7 +140,7 @@ const t = {
       },
       {
         q: "¿Cómo generan las fotos de los platos?",
-        a: "Nos mandas fotos de tus platos sacadas con el celular y las mejoramos con inteligencia artificial para que se vean como una sesión profesional. Las fotos son opcionales: $10 por plato.",
+        a: "Nos mandas fotos de tus platos sacadas con el celular y las mejoramos con inteligencia artificial para que se vean como una sesión profesional. Si no tienes fotos, las creamos con IA. Van incluidas en el setup.",
       },
       {
         q: "¿Puedo hacer cambios después?",
@@ -154,7 +156,7 @@ const t = {
       },
       {
         q: "¿Necesito una suscripción mensual también?",
-        a: "Sí, el servicio de setup es adicional a tu suscripción de MENIUS (plan Pro, $149/mes o $1,490/año). El setup es un pago único que cubre la configuración inicial completa, y es gratis si eliges el plan anual.",
+        a: `Sí, el servicio de setup es adicional a tu suscripción de MENIUS (plan Pro, ${usd(PRO_MONTHLY)}/mes o ${usd(PRO_ANNUAL)}/año). El setup es un pago único que cubre la configuración inicial completa, y es gratis si eliges el plan anual.`,
       },
     ],
   },
@@ -163,7 +165,7 @@ const t = {
     heroLine1: "You cook.",
     heroLine2: "We handle the tech.",
     heroDesc:
-      "Our team loads your menu, sets up the tablet and printer, and trains your staff, so your restaurant is ready to take online orders. Photos are optional: $10 per dish.",
+      "Our team loads your menu, sets up the tablet and printer, and trains your staff, so your restaurant is ready to take online orders. AI photos of your dishes are included.",
     processTitle: "How does it work?",
     processSteps: [
       {
@@ -190,12 +192,13 @@ const t = {
       {
         id: "setup-esencial",
         name: "Essential Setup",
-        price: 299,
+        price: SETUP_TIERS[0],
         tag: null as string | null,
         tagHighlight: false,
         desc: "For menus with up to 80 items.",
         includes: [
           "Full menu with categories, options and add-ons",
+          "AI photos of your dishes",
           "Your logo, colors and cover photo",
           "Pickup, delivery with your own zone, and table QR codes",
           "Card payments connected (Stripe)",
@@ -208,7 +211,7 @@ const t = {
       {
         id: "setup-completo",
         name: "Complete Setup",
-        price: 499,
+        price: SETUP_TIERS[1],
         tag: "Recommended",
         tagHighlight: true,
         desc: "For menus with 81 to 200 items.",
@@ -225,7 +228,7 @@ const t = {
       {
         id: "setup-grande",
         name: "Large Setup",
-        price: 899,
+        price: SETUP_TIERS[2],
         tag: null as string | null,
         tagHighlight: false,
         desc: "For menus with more than 200 items, like diners.",
@@ -241,7 +244,7 @@ const t = {
       {
         id: "sitio-web",
         name: "Restaurant website",
-        price: 1200,
+        price: WEBSITE_ADDON,
         tag: "Optional",
         tagHighlight: false,
         desc: "Your own website, custom-designed and connected to your orders.",
@@ -275,7 +278,7 @@ const t = {
       },
       {
         q: "How do you generate the food photos?",
-        a: "You send us phone photos of your dishes and we enhance them with AI so they look like a professional shoot. Photos are optional: $10 per dish.",
+        a: "You send us phone photos of your dishes and we enhance them with AI so they look like a professional shoot. No photos? We create them with AI. They're included in the setup.",
       },
       {
         q: "Can I make changes later?",
@@ -291,7 +294,7 @@ const t = {
       },
       {
         q: "Do I need a monthly subscription too?",
-        a: "Yes, the setup service is in addition to your MENIUS subscription (Pro plan, $149/mo or $1,490/yr). The setup is a one-time payment that covers the full initial configuration, and it's free with the annual plan.",
+        a: `Yes, the setup service is in addition to your MENIUS subscription (Pro plan, ${usd(PRO_MONTHLY)}/mo or ${usd(PRO_ANNUAL)}/yr). The setup is a one-time payment that covers the full initial configuration, and it's free with the annual plan.`,
       },
     ],
   },
@@ -357,7 +360,7 @@ export default async function SetupProfesionalPage() {
                   <h3>{pkg.name}</h3>
                   <p className="for">{pkg.desc}</p>
                   <div className="price">
-                    <b>${pkg.price.toLocaleString("en-US")}</b>
+                    <b>{usd(pkg.price)}</b>
                     <span>{pkg.monthly ? s.priceMonthly : s.priceOneTime}</span>
                   </div>
                   <p className="when">{CLOCK}{pkg.timeline}</p>
@@ -396,7 +399,7 @@ export default async function SetupProfesionalPage() {
                   <h3>{site.name}</h3>
                   <p className="for">{site.desc}</p>
                   <div className="price">
-                    <b>${site.price.toLocaleString("en-US")}</b>
+                    <b>{usd(site.price)}</b>
                     <span>{s.priceOneTime}</span>
                   </div>
                   <p className="when">{CLOCK}{site.timeline}</p>

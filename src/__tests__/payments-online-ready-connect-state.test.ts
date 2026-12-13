@@ -1,26 +1,30 @@
 import { describe, it, expect } from 'vitest';
 import type Stripe from 'stripe';
 import { usablePaymentMethods, onlinePaymentsAllowedByPlan } from '@/lib/payments/online-ready';
-import { summarizeConnectAccount } from '@/lib/payments/connect-account';
+import {
+  summarizeConnectAccount,
+  isConnectAccountReady,
+  isDirectChargeAccount,
+  RESTAURANT_ACCOUNT_CONTROLLER,
+} from '@/lib/payments/connect-account';
 import { crossesMidnight, dayHoursError, isOpenAt } from '@/lib/orders/business-hours';
 
 const NOW = new Date('2026-11-25T12:00:00Z');
 const stripeReady = { stripe_account_id: 'connected', stripe_onboarding_complete: true, currency: 'USD' };
 
 describe('onlinePaymentsAllowedByPlan (same rule as /api/orders)', () => {
-  it('no subscription → not allowed; commission_plan → allowed', () => {
-    expect(onlinePaymentsAllowedByPlan(false, null, NOW)).toBe(false);
-    expect(onlinePaymentsAllowedByPlan(true, null, NOW)).toBe(true);
+  it('no subscription → not allowed', () => {
+    expect(onlinePaymentsAllowedByPlan(null, NOW)).toBe(false);
   });
   it('active, valid trial, past_due in grace → allowed', () => {
-    expect(onlinePaymentsAllowedByPlan(false, { status: 'active' }, NOW)).toBe(true);
-    expect(onlinePaymentsAllowedByPlan(false, { status: 'trialing', trial_end: '2026-12-01T00:00:00Z' }, NOW)).toBe(true);
-    expect(onlinePaymentsAllowedByPlan(false, { status: 'past_due', past_due_since: '2026-11-22T00:00:00Z' }, NOW)).toBe(true);
+    expect(onlinePaymentsAllowedByPlan({ status: 'active' }, NOW)).toBe(true);
+    expect(onlinePaymentsAllowedByPlan({ status: 'trialing', trial_end: '2026-12-01T00:00:00Z' }, NOW)).toBe(true);
+    expect(onlinePaymentsAllowedByPlan({ status: 'past_due', past_due_since: '2026-11-22T00:00:00Z' }, NOW)).toBe(true);
   });
   it('trial ended (canceled by the cron) or past_due after grace → not allowed', () => {
-    expect(onlinePaymentsAllowedByPlan(false, { status: 'canceled', trial_end: '2026-11-20T00:00:00Z' }, NOW)).toBe(false);
-    expect(onlinePaymentsAllowedByPlan(false, { status: 'trialing', trial_end: '2026-11-20T00:00:00Z' }, NOW)).toBe(false);
-    expect(onlinePaymentsAllowedByPlan(false, { status: 'past_due', past_due_since: '2026-11-01T00:00:00Z' }, NOW)).toBe(false);
+    expect(onlinePaymentsAllowedByPlan({ status: 'canceled', trial_end: '2026-11-20T00:00:00Z' }, NOW)).toBe(false);
+    expect(onlinePaymentsAllowedByPlan({ status: 'trialing', trial_end: '2026-11-20T00:00:00Z' }, NOW)).toBe(false);
+    expect(onlinePaymentsAllowedByPlan({ status: 'past_due', past_due_since: '2026-11-01T00:00:00Z' }, NOW)).toBe(false);
   });
 });
 
@@ -122,6 +126,34 @@ describe('summarizeConnectAccount', () => {
   it('charges and payouts on but card capability inactive → not active (cards would be off)', () => {
     const a = account({ details_submitted: true, charges_enabled: true, payouts_enabled: true, card: 'inactive', transfers: 'active' });
     expect(summarizeConnectAccount(a).state).toBe('in_review');
+  });
+});
+
+describe('isConnectAccountReady (direct charges)', () => {
+  it('charges_enabled + card_payments active is enough (transfers no longer needed)', () => {
+    expect(isConnectAccountReady(account({ charges_enabled: true, card: 'active', transfers: 'inactive' })!)).toBe(true);
+  });
+  it('charges off or card capability not active → not ready', () => {
+    expect(isConnectAccountReady(account({ charges_enabled: false, card: 'active' })!)).toBe(false);
+    expect(isConnectAccountReady(account({ charges_enabled: true, card: 'pending' })!)).toBe(false);
+  });
+});
+
+describe('isDirectChargeAccount', () => {
+  type Ctl = Parameters<typeof isDirectChargeAccount>[0];
+  it('account created with RESTAURANT_ACCOUNT_CONTROLLER → direct charge account', () => {
+    expect(isDirectChargeAccount({ controller: RESTAURANT_ACCOUNT_CONTROLLER } as unknown as Ctl)).toBe(true);
+  });
+  it('legacy Express (platform pays fees, application losses, express dashboard) → not direct', () => {
+    const express = { controller: { fees: { payer: 'application' }, losses: { payments: 'application' }, stripe_dashboard: { type: 'express' } } } as unknown as Ctl;
+    expect(isDirectChargeAccount(express)).toBe(false);
+  });
+  it('any one field off, or no controller at all → not direct', () => {
+    const ok = RESTAURANT_ACCOUNT_CONTROLLER;
+    expect(isDirectChargeAccount({ controller: { ...ok, fees: { payer: 'application' } } } as unknown as Ctl)).toBe(false);
+    expect(isDirectChargeAccount({ controller: { ...ok, losses: { payments: 'application' } } } as unknown as Ctl)).toBe(false);
+    expect(isDirectChargeAccount({ controller: { ...ok, stripe_dashboard: { type: 'express' } } } as unknown as Ctl)).toBe(false);
+    expect(isDirectChargeAccount({} as Ctl)).toBe(false);
   });
 });
 

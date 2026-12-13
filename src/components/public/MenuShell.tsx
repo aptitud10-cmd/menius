@@ -84,7 +84,7 @@ import { CartFlyParticles } from "./CartFlyParticles";
 import { MenuSheet, type MenuSheetEntry } from "./MenuSheet";
 import { TodaySheet, todayItemCount, type SoupSize } from "./TodaySheet";
 import { hasHours, isOptionAvailableAt, optionHoursLabel, hoursRangeLabel, clockLabel } from "@/lib/option-hours";
-import { inTimeZone, isOpenAt, nextOpening, type OperatingHours } from "@/lib/orders/business-hours";
+import { hasSchedule, inTimeZone, isOpenAt, localDateKey, nextOpening, type OperatingHours, type SpecialHours } from "@/lib/orders/business-hours";
 import { RestaurantInfoSheet, dayHoursText, websiteHref } from "./RestaurantInfoSheet";
 import { ReviewsSheet } from "./ReviewsSheet";
 import { DietIcon } from "./DietIcon";
@@ -93,6 +93,7 @@ import { usablePaymentMethods } from "@/lib/payments/online-ready";
 import { DEEP_LINK_ATTR } from "./DeepLinkGuard";
 import { ActiveOrderPill } from "./ActiveOrderPill";
 import { uniqueTopic } from '@/lib/supabase/realtime-topic';
+import { inMeniusApp, postToMeniusApp } from '@/lib/native-app';
 interface ReviewStats {
   average: number;
   total: number;
@@ -158,7 +159,14 @@ const MENU_POS_TTL_MS = 30 * 60 * 1000;
 
 /** Shows the menu DeepLinkGuard hid while a ?category= / ?item= link lands. */
 function revealDeepLink() {
-  document.documentElement.removeAttribute(DEEP_LINK_ATTR);
+  const root = document.documentElement;
+  if (!root.hasAttribute(DEEP_LINK_ATTR)) return;
+  root.removeAttribute(DEEP_LINK_ATTR);
+  // Fade the menu in over the placeholder cards instead of snapping into view.
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document
+    .getElementById("main-content")
+    ?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
 }
 
 /** The header cart button that is on screen (tablet and desktop headers both render one). */
@@ -211,6 +219,20 @@ export function MenuShell({
       if (state.items.length > prev.items.length) trackStoreEvent(restaurant.id, 'cart');
     });
   }, [restaurant.id]);
+  // App MENIUS de clientes: le dice qué restaurante está abierto (lo guarda como
+  // "su" restaurante, con logo y color). Fuera de la app no hace nada.
+  useEffect(() => {
+    if (!inMeniusApp()) return;
+    const r = restaurant as { logo_url?: string | null; brand_color?: string | null };
+    postToMeniusApp({
+      type: 'restaurant_info',
+      restaurantId: restaurant.id,
+      slug: restaurant.slug,
+      name: restaurant.name,
+      logoUrl: r.logo_url ?? null,
+      brandColor: r.brand_color ?? null,
+    });
+  }, [restaurant]);
   // The root layout can't know the menu's language (no cookies() there, to
   // keep ISR) and sets <html lang> from the MENIUS UI preference, so an
   // English menu was announced as Spanish to screen readers (WCAG 3.1.1).
@@ -1416,9 +1438,10 @@ export function MenuShell({
         when: soon ? t.storeBackAt.replace("{time}", clockLabel(toMin(inTimeZone(until, tz)), locale)) : undefined,
       };
     }
-    const hours = restaurant.operating_hours as OperatingHours | null | undefined;
-    if (!hours || Object.keys(hours).length === 0 || isOpenAt(hours, local)) return null;
-    const next = nextOpening(hours, local);
+    const hours = (restaurant.operating_hours ?? {}) as OperatingHours;
+    const special = (restaurant.special_hours ?? null) as SpecialHours | null;
+    if (!hasSchedule(hours, special) || isOpenAt(hours, local, special)) return null;
+    const next = nextOpening(hours, local, special);
     let when: string | undefined;
     if (next) {
       const time = clockLabel(next.minutes, locale);
@@ -1433,7 +1456,7 @@ export function MenuShell({
       }
     }
     return { title: t.ckClosedNow, when, hint: t.storeScheduleHint };
-  }, [storeClock, restaurant.timezone, restaurant.operating_hours, isDemo, pausedUntil, t, locale]);
+  }, [storeClock, restaurant.timezone, restaurant.operating_hours, restaurant.special_hours, isDemo, pausedUntil, t, locale]);
   const storeNoticeLine = storeNotice
     ? [storeNotice.title, storeNotice.when].filter(Boolean).join(" · ")
     : null;
@@ -3152,6 +3175,23 @@ export function MenuShell({
             } as React.CSSProperties
           }
         >
+          {/* Placeholder cards for a ?category= / ?item= landing (see
+              DeepLinkGuard): zero height, so offsets and scroll are untouched. pt-16 clears the
+              round header buttons that float over the (hidden) cover on phones. */}
+          <div aria-hidden="true" className="menu-dl-skel">
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 px-4 pt-16 md:pt-3">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <div key={i} className="rounded-2xl bg-white border border-ink-100 overflow-hidden">
+                  <div className="aspect-square skeleton" />
+                  <div className="p-3 space-y-2">
+                    <div className="h-4 w-4/5 rounded-sm bg-ink-100" />
+                    <div className="h-3 w-3/5 rounded-sm bg-ink-100" />
+                    <div className="h-5 w-2/5 rounded-sm bg-ink-100 mt-4" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
           {/* Cover banner — full width, scrolls away naturally with content.
               lg was 288px: on a 1024x768 iPad or a 1280x800 laptop the cover
               plus header pushed the first dishes to y=373, half the screen.
@@ -3343,9 +3383,14 @@ export function MenuShell({
                 "friday",
                 "saturday",
               ][inTimeZone(new Date(), restaurant.timezone || "UTC").getDay()];
+              // El feriado de hoy manda sobre el día de la semana (special_hours).
               const today =
                 hrs && Object.keys(hrs).length > 0
-                  ? dayHoursText(hrs[todayKey], locale, t)
+                  ? dayHoursText(
+                      restaurant.special_hours?.[localDateKey(inTimeZone(new Date(), restaurant.timezone || "UTC"))] ?? hrs[todayKey],
+                      locale,
+                      t,
+                    )
                   : null;
               const street = restaurant.address?.split(",")[0]?.trim() ?? "";
               return (
@@ -4553,8 +4598,12 @@ export function MenuShell({
                             ];
                             const todayIdx = inTimeZone(new Date(), restaurant.timezone || "UTC").getDay();
                             const todayKey = dayKeys[todayIdx];
-                            const todayHours =
-                              restaurant.operating_hours?.[todayKey];
+                            const todayLocal = inTimeZone(new Date(), restaurant.timezone || "UTC");
+                            const todayText = dayHoursText(
+                              restaurant.special_hours?.[localDateKey(todayLocal)] ?? restaurant.operating_hours?.[todayKey],
+                              locale,
+                              t,
+                            );
                             return (
                               <div className="flex items-start gap-3">
                                 <div className="w-9 h-9 rounded-xl bg-[#e6faf7] flex items-center justify-center shrink-0">
@@ -4568,17 +4617,12 @@ export function MenuShell({
                                     <span className="font-medium text-gray-700">
                                       {dayNames[todayIdx]}:
                                     </span>{" "}
-                                    {todayHours && !todayHours.closed ? (
-                                      todayHours.open === "00:00" &&
-                                      todayHours.close === "23:59" ? (
-                                        <span className="text-[#047a65] font-medium">
-                                          {t.open24h}
-                                        </span>
-                                      ) : (
-                                        hoursRangeLabel(todayHours.open, todayHours.close, locale)
-                                      )
+                                    {todayText === t.open24h ? (
+                                      <span className="text-[#047a65] font-medium">
+                                        {t.open24h}
+                                      </span>
                                     ) : (
-                                      t.closedDay
+                                      todayText
                                     )}
                                   </p>
                                 </div>

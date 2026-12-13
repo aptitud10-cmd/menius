@@ -20,12 +20,17 @@ export type AlertOrder = {
   restaurantName: string | null;
 };
 
-/** Pedido para un aviso a los admins, por id o por PaymentIntent (solo si es único). */
-export async function findOrderForAlert(by: { orderId?: string | null; paymentIntentId?: string | null }): Promise<AlertOrder | null> {
-  if (!by.orderId && !by.paymentIntentId) return null;
-  const q = createAdminClient()
+/**
+ * Pedido para un aviso, por id o por PaymentIntent (solo si es único).
+ * Solo vale un pedido cobrado en esa cuenta Stripe (obligatoria): el
+ * dueño tiene el panel completo y podría inventar un pago con datos de otro.
+ */
+export async function findOrderForAlert(by: { orderId?: string | null; paymentIntentId?: string | null; stripeAccount: string }): Promise<AlertOrder | null> {
+  if ((!by.orderId && !by.paymentIntentId) || !by.stripeAccount) return null;
+  let q = createAdminClient()
     .from('orders')
     .select('id, order_number, customer_name, customer_email, customer_phone, restaurants(name)');
+  q = q.eq('stripe_account_id', by.stripeAccount);
   const { data: rows } = by.orderId
     ? await q.eq('id', by.orderId).limit(2)
     : await q.eq('payment_intent_id', by.paymentIntentId as string).limit(2);
@@ -49,6 +54,11 @@ export async function emailAdmins(opts: {
   intro: string;
   rows: [string, string][];
   link: { href: string; label: string };
+  /** Color del título (por defecto rojo de alerta). */
+  accent?: string;
+  /** Idempotency-Key de Resend: un reintento del webhook no duplica el aviso. */
+  idempotencyKey?: string;
+  category?: string;
 }) {
   const admins = (process.env.ADMIN_EMAIL ?? '').split(',').map((e) => e.trim()).filter(Boolean);
   if (!admins.length) {
@@ -60,7 +70,7 @@ export async function emailAdmins(opts: {
     `<tr><td style="padding:6px 0;color:#6b7280;font-size:14px;">${esc(k)}</td><td style="padding:6px 0;font-size:14px;font-weight:600;">${esc(v)}</td></tr>`;
   const html = `
     <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:20px;">
-      <h2 style="color:#b91c1c;margin:0 0 8px;">${esc(opts.title)}</h2>
+      <h2 style="color:${esc(opts.accent ?? '#b91c1c')};margin:0 0 8px;">${esc(opts.title)}</h2>
       <p style="font-size:14px;color:#374151;margin:0 0 16px;">${esc(opts.intro)}</p>
       <table style="width:100%;border-collapse:collapse;">
         ${opts.rows.map(row).join('')}
@@ -69,7 +79,13 @@ export async function emailAdmins(opts: {
     </div>`;
   for (const to of admins) {
     try {
-      const sent = await sendEmail({ to, subject: opts.subject, html });
+      const sent = await sendEmail({
+        to,
+        subject: opts.subject,
+        html,
+        ...(opts.idempotencyKey ? { idempotencyKey: `${opts.idempotencyKey}:${to}` } : {}),
+        ...(opts.category ? { tags: [{ name: 'category', value: opts.category }] } : {}),
+      });
       if (!sent) logger.error('Admin alert email not sent', { subject: opts.subject });
     } catch (err) {
       logger.error('Admin alert email threw', { subject: opts.subject, error: err instanceof Error ? err.message : String(err) });
@@ -80,8 +96,8 @@ export async function emailAdmins(opts: {
 type OwnerEmail = { subject: string; title: string; intro: string; rows: [string, string][] };
 
 /**
- * Email al dueño del restaurante de un pedido (disputas: a él se le descuentan
- * la multa y el monto). Va a la dirección de avisos del restaurante o, si no
+ * Email al dueño del restaurante de un pedido (disputas, reembolsos fallidos:
+ * con direct charges pasan en su cuenta Stripe). Va a la dirección de avisos del restaurante o, si no
  * hay, al email de su cuenta; en el idioma del restaurante. Nunca lanza.
  */
 export async function emailRestaurantOwner(orderId: string, build: (en: boolean) => OwnerEmail) {

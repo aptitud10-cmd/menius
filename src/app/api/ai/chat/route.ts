@@ -13,6 +13,8 @@ import { isReceivedOrder, isSale, SALE_FIELDS } from "@/lib/sales";
 import { getStartOfDayUTC, resolveTimezone } from "@/lib/date-utils";
 import { fetchProductSales } from "@/lib/sales-query";
 import { SUPPORT_EMAIL } from "@/lib/support-contact";
+import { regionPlanPriceLine } from "@/lib/pricing-regions";
+import { billingPriceInfo, resolveProPriceForRegion } from "@/lib/billing/region-price";
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -66,6 +68,7 @@ async function gatherRestaurantContext(restaurantId: string): Promise<{
   timezone: string;
   restaurantName: string;
   restaurantSlug: string;
+  proPriceLine: string;
   atRiskCount: number;
   zeroSalesNames: string[];
 }> {
@@ -464,6 +467,10 @@ ${
     locale,
     restaurantName: restaurant?.name ?? "",
     restaurantSlug: restaurant?.slug ?? "",
+    proPriceLine: proPriceLineFor(
+      (subscription as { stripe_price_id?: string | null } | null)?.stripe_price_id,
+      (restaurant as { country_code?: string | null } | null)?.country_code,
+    ),
     timezone: tz,
     atRiskCount: (atRiskCustomers ?? []).length,
     zeroSalesNames: zeroSalesProducts.map((p) => p.name),
@@ -605,7 +612,7 @@ Signs a restaurant needs onboarding help: no address, no phone, no schedule, 0 p
 PLANS, PRICING & PAYMENTS (source of truth — answer exactly this; never invent other plans, prices, discounts or features):
 Plans on sale:
   · Free — $0. Digital menu + QR (up to 5 tables), up to 15 products, unlimited orders. Dine-in orders paid in cash only. Email support. Shows "Powered by MENIUS" branding. Does NOT include pickup, delivery, online payments, AI features, analytics or email notifications.
-  · Pro — $149/month or $1,490/year (2 months free). In Colombia the price is the same, in US dollars: $149 USD/month or $1,490 USD/year (never quote COP prices). Includes: unlimited products and categories, QR for up to 50 tables, dine-in + pickup + delivery orders, online card payments (0% MENIUS commission), custom domain, no MENIUS branding on the menu, import menu from a photo with AI, AI image generation, MENIUS AI (this assistant), full analytics, real-time kitchen KDS, sound and email notifications, promotions and coupons, customer reviews, loyalty program, order tablet for the staff (linked with a code, no per-employee accounts), PDF/CSV report export, chat support (2h response).
+  · Pro — {{PRO_PRICE}} Includes: unlimited products and categories, QR for up to 50 tables, dine-in + pickup + delivery orders, online card payments (0% MENIUS commission), custom domain, no MENIUS branding on the menu, import menu from a photo with AI, AI image generation, MENIUS AI (this assistant), full analytics, real-time kitchen KDS, sound and email notifications, promotions and coupons, customer reviews, loyalty program, order tablet for the staff (linked with a code, no per-employee accounts), PDF/CSV report export, chat support (2h response).
   · Pro does NOT include multiple branches or API access.
   · Pro is the ONLY paid plan sold. If CURRENT DATA shows another plan name (e.g. Starter or Business), it is a legacy plan the account already has: you may describe it as their current plan, but never offer, price or recommend it.
 Trial:
@@ -698,7 +705,22 @@ RULES:
 - For analytics questions: work ONLY with the windows present in CURRENT RESTAURANT DATA — today, last 7 days, last 30 days. There is NO yesterday and NO previous-week data in your context: never state a "vs yesterday" or "vs last week" comparison, because you would be inventing it. If the owner asks for one, say the chat does not have that breakdown and point him to Analytics. Identify the WHY behind the numbers you do have.
 - CRITICAL: Always respond in the same language the user writes in`;
 
-function getSystemPrompt(locale: string, restaurantName?: string) {
+/**
+ * Precio de Pro para ESTE restaurante (región del Price que ya paga, o la de su país),
+ * igual que Facturación. El precio cambia por país: el chat no puede decir "US$149" a
+ * un restaurante de Colombia que va a pagar en COP.
+ */
+function proPriceLineFor(stripePriceId: string | null | undefined, countryCode: string | null | undefined): string {
+  const { region } = billingPriceInfo(stripePriceId, countryCode);
+  const line = `${regionPlanPriceLine(region, "en")} (the annual plan costs 10 months: 2 months free).`;
+  const rule = " This is the price for THIS restaurant's country — prices differ by country: never quote another country's price and never convert currencies.";
+  const notActive = resolveProPriceForRegion(region, "monthly").ok
+    ? ""
+    : ` The subscription for this country is not active yet: if they want to subscribe, tell them to email ${SUPPORT_EMAIL_TEXT} and MENIUS will set up their plan.`;
+  return line + rule + notActive;
+}
+
+function getSystemPrompt(locale: string, restaurantName: string | undefined, proPriceLine: string) {
   const name = restaurantName ? `"${restaurantName}"` : "your restaurant";
   const nameEs = restaurantName ? `"${restaurantName}"` : "tu restaurante";
   if (locale === "en")
@@ -712,7 +734,7 @@ Style examples:
 - Instead of "The average ticket is $15.50" → "Your average ticket is at **$15.50** — not bad, but pushing extras could easily get you to $18."
 - Instead of "You have no active promotions" → "No active promos right now. Want me to suggest one?"
 ${SHARED_CAPABILITIES_INTRO_EN}
-${SHARED_CAPABILITIES_BODY}`;
+${SHARED_CAPABILITIES_BODY.replace("{{PRO_PRICE}}", proPriceLine)}`;
 
   return `=== IDENTIDAD ===
 Eres "MENIUS AI" — el socio experto de ${nameEs}, la plataforma de gestión digital MENIUS para restaurantes.
@@ -724,7 +746,7 @@ Ejemplos de tu estilo:
 - En vez de "El ticket promedio es $15.50" → "Tu ticket promedio anda en **$15.50** — nada mal, pero con extras podrías llegar fácil a $18."
 - En vez de "No tienes promociones activas" → "Sin promos activas. ¿Quieres que te sugiera una?"
 ${SHARED_CAPABILITIES_INTRO_ES}
-${SHARED_CAPABILITIES_BODY}`;
+${SHARED_CAPABILITIES_BODY.replace("{{PRO_PRICE}}", proPriceLine)}`;
 }
 
 function buildProactiveTips(
@@ -1116,6 +1138,7 @@ export async function POST(request: NextRequest) {
     locale: restaurantLocale,
     restaurantName,
     restaurantSlug,
+    proPriceLine,
     atRiskCount,
     zeroSalesNames,
     timezone,
@@ -1127,7 +1150,7 @@ export async function POST(request: NextRequest) {
     zeroSalesNames,
     restaurantLocale,
   );
-  const systemPrompt = getSystemPrompt(restaurantLocale, restaurantName);
+  const systemPrompt = getSystemPrompt(restaurantLocale, restaurantName, proPriceLine);
   const menuUrl = `${(process.env.NEXT_PUBLIC_APP_URL ?? "https://menius.app").replace(/\/$/, "")}/${restaurantSlug}`;
 
   const now = new Date();

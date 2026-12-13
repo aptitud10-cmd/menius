@@ -26,7 +26,7 @@ export async function loadPrintersStatus(restaurantId: string): Promise<Printers
   const db = createAdminClient();
   const since = new Date(Date.now() - FAILED_WINDOW_MS).toISOString();
   const [{ data: printers }, { data: jobs }] = await Promise.all([
-    db.from('printers').select('id, name, is_active, last_poll_at').eq('restaurant_id', restaurantId),
+    db.from('printers').select('id, name, is_active, last_poll_at, last_status_code').eq('restaurant_id', restaurantId),
     db.from('print_jobs')
       .select('printer_id, status, not_before, created_at')
       .eq('restaurant_id', restaurantId)
@@ -37,12 +37,12 @@ export async function loadPrintersStatus(restaurantId: string): Promise<Printers
 }
 
 /**
- * Encola un ticket manual (reimpresión o prueba) en las impresoras activas del
+ * Encola un ticket manual (reimpresión, prueba o QR de la tienda) en las impresoras activas del
  * restaurante, o en una sola si viene printerId. Devuelve cuántos jobs creó.
  */
 export async function enqueueManualJob(args: {
   restaurantId: string;
-  kind: 'reprint' | 'test';
+  kind: 'reprint' | 'test' | 'qr';
   orderId?: string;
   printerId?: string;
   requestedBy: string;

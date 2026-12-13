@@ -123,6 +123,7 @@ export const ProductCardMobile = memo(function ProductCardMobile({
               placeholder={getBlurUrl(product.image_url) ? 'blur' : undefined}
               blurDataURL={getBlurUrl(product.image_url)}
               className={cn('object-cover transition-opacity duration-150', imgLoaded || priority ? 'opacity-100' : 'opacity-0', outOfStock && 'grayscale')}
+              data-early-reveal=""
               onLoad={() => setImgLoaded(true)}
               onError={() => (skipTransform ? setImgError(true) : setSkipTransform(true))}
             />

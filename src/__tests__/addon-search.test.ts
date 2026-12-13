@@ -90,6 +90,15 @@ describe('searchAddons', () => {
     expect(r[0].option.id).toBe('s-avocado');
   });
 
+  it('"avo" trae Avocado y no Turkey ("avo" está dentro de "pavo")', () => {
+    const turkey = { id: 'g-t', options: [opt('t-turkey', 'Turkey', 'Pavo'), opt('t-avocado', 'Avocado', 'Aguacate')] };
+    const ids = searchAddons('avo', turkey, []).map((x) => x.option.id);
+    expect(ids).toContain('t-avocado');
+    expect(ids).not.toContain('t-turkey');
+    // A mitad de palabra en el nombre del menú sigue andando.
+    expect(matchScore('cado', opt('a', 'Avocado'))).toBeGreaterThan(0);
+  });
+
   it('si el plato ya lo pregunta, manda a esa pregunta y no lo duplica', () => {
     const r = searchAddons('bacon', search, [meatGroup, cheeseGroup]);
     expect(r[0]).toMatchObject({ groupId: 'g-meat', inSearchGroup: false });

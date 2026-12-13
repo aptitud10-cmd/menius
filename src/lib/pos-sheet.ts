@@ -214,6 +214,9 @@ export function planPosSheet(visible: ModifierGroup[], all: ModifierGroup[]): Po
     .map((a, i) => [a, i] as const)
     .sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j)
     .map(([a]) => a);
+  // "Ingredients · As it comes" va al final de lo básico, justo antes de Add-ons: arriba
+  // de todo tapaba lo que hay que elegir (Pedro, 2026-12-12). Sin cambiar el orden entre ellos.
+  plan.basics = [...plan.basics.filter((g) => !isRemovalGroup(g)), ...plan.basics.filter(isRemovalGroup)];
   return plan;
 }
 
@@ -238,7 +241,8 @@ const SHORT_LABELS: { re: RegExp; en: string; es: string }[] = [
   { re: /^comes with [^.]*\bonions?\b/i, en: 'Onions', es: 'Cebolla' },
   { re: /^how do you want (it cooked|your steak)\b/i, en: 'Cooked', es: 'Punto' },
   { re: /\bshrimp\?$/i, en: 'Shrimp', es: 'Camarones' },
-  { re: /^regular or deluxe\b/i, en: 'Style', es: 'Estilo' },
+  // "Style" no lo dice nadie en un diner (Pedro, 2026-12-11): las palabras de la carta.
+  { re: /^regular or deluxe\b/i, en: 'Regular or Deluxe', es: 'Regular o Deluxe' },
   { re: /^which sauce\b/i, en: 'Sauce', es: 'Salsa' },
   { re: /\b(fries|potato(es)?|hash ?browns?)\b/i, en: 'Potatoes', es: 'Papas' },
   { re: /\btoast\b/i, en: 'Toast', es: 'Tostada' },

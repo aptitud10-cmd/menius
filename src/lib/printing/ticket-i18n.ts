@@ -24,7 +24,8 @@ export interface TicketStrings {
   subtotal: string;
   delivery: string;
   discount: string;
-  tip: string;
+  /** Por tipo de pedido: en delivery es del repartidor, en pickup del equipo (Pedro 2026-12-13). */
+  tip: Record<'delivery' | 'pickup' | 'dine_in', string>;
   total: string;
   paid: string;
   collectCash: (amount: string) => string;
@@ -47,6 +48,8 @@ export interface TicketStrings {
   driverHint: string;
   noteLabel: string;
   orderNote: string;
+  /** Recuadro con lo que el Counter quitó del pedido porque no había ("No hay"). */
+  soldOut: string;
   utensilsLabel: string;
   yes: string;
   no: string;
@@ -64,6 +67,9 @@ export interface TicketStrings {
   cashWho: Record<'delivery' | 'pickup' | 'dine_in', string>;
   paidTitle: string;
   doNotCharge: string;
+  /** Hoja con el QR de la tienda (kind 'qr', desde el Counter). */
+  qrScan: string;
+  qrHint: string;
 }
 
 const en: TicketStrings = {
@@ -82,7 +88,7 @@ const en: TicketStrings = {
   subtotal: 'Subtotal',
   delivery: 'Delivery',
   discount: 'Discount',
-  tip: 'Tip',
+  tip: { delivery: 'Driver tip', pickup: 'Staff tip', dine_in: 'Tip' },
   total: 'TOTAL',
   paid: 'PAID — DO NOT COLLECT',
   collectCash: (amount) => `COLLECT ${amount} CASH`,
@@ -102,6 +108,7 @@ const en: TicketStrings = {
   driverHint: 'Scan to start the delivery',
   noteLabel: 'NOTE',
   orderNote: 'ORDER NOTE',
+  soldOut: 'SOLD OUT — REMOVED',
   utensilsLabel: 'Utensils & napkins',
   yes: 'YES',
   no: 'NO',
@@ -114,6 +121,8 @@ const en: TicketStrings = {
   cashWho: { delivery: 'Driver collects at the door', pickup: 'Customer pays at pickup', dine_in: 'Customer pays at the table' },
   paidTitle: 'PAID ONLINE',
   doNotCharge: 'Do not charge the customer',
+  qrScan: 'SCAN TO ORDER',
+  qrHint: 'Order from your phone',
 };
 
 const es: TicketStrings = {
@@ -132,7 +141,7 @@ const es: TicketStrings = {
   subtotal: 'Subtotal',
   delivery: 'Envío',
   discount: 'Descuento',
-  tip: 'Propina',
+  tip: { delivery: 'Propina repartidor', pickup: 'Propina equipo', dine_in: 'Propina' },
   total: 'TOTAL',
   paid: 'PAGADO — NO COBRAR',
   collectCash: (amount) => `COBRAR ${amount} EFECTIVO`,
@@ -152,6 +161,7 @@ const es: TicketStrings = {
   driverHint: 'Escanea para iniciar la entrega',
   noteLabel: 'NOTA',
   orderNote: 'NOTA DEL PEDIDO',
+  soldOut: 'SE ACABÓ — QUITADO',
   utensilsLabel: 'Cubiertos y servilletas',
   yes: 'SÍ',
   no: 'NO',
@@ -164,6 +174,8 @@ const es: TicketStrings = {
   cashWho: { delivery: 'Cobra el repartidor', pickup: 'Paga al recoger', dine_in: 'Paga en la mesa' },
   paidTitle: 'PAGADO EN LÍNEA',
   doNotCharge: 'No cobrar al cliente',
+  qrScan: 'ESCANEA PARA PEDIR',
+  qrHint: 'Pide desde tu celular',
 };
 
 /**
@@ -250,7 +262,7 @@ export function ticketTextFor(
     tax: d.restaurant.taxLabel,
     delivery: t.delivery,
     discount: t.discount,
-    tip: t.tip,
+    tip: t.tip[d.orderType],
     total: t.total,
     payment: ascii(d.payment.kind === 'paid' ? t.paid : d.payment.kind === 'collect_cash' ? t.collectCash(paymentAmount) : t.verifyPayment),
     table: t.table,

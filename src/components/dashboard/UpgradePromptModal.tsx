@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { Zap, X, ArrowRight, MessageCircle, Mail } from 'lucide-react';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 import { supportEmail, supportWhatsAppUrl } from '@/lib/support-contact';
+import { usePriceRegion } from '@/hooks/use-price-region';
+import { REGION_PRICES, formatRegionAmount, intervalSuffix, regionTaxSuffix } from '@/lib/pricing-regions';
 
 interface UpgradePromptModalProps {
   open: boolean;
@@ -24,12 +26,16 @@ interface UpgradePromptModalProps {
   contact?: { title: string; text: string; whatsAppMessage: string };
 }
 
-const PLAN = { name: 'Pro', price: '$149' };
+const PLAN = { name: 'Pro' };
 
 export function UpgradePromptModal({ open, onClose, reason, contact }: UpgradePromptModalProps) {
   const { locale } = useDashboardLocale();
   const isEn = locale === 'en';
   const plan = PLAN;
+  // Precio de la región del restaurante (el mismo que cobra el checkout), no US$149 fijo.
+  const region = usePriceRegion();
+  const regionPrice = REGION_PRICES[region];
+  const loc = isEn ? 'en' : 'es';
 
   if (!open) return null;
   if (contact) return <ContactModal onClose={onClose} {...contact} />;
@@ -60,8 +66,8 @@ export function UpgradePromptModal({ open, onClose, reason, contact }: UpgradePr
             {isEn ? `Upgrade to ${plan.name}` : `Sube a ${plan.name}`}
           </h2>
           <p className="text-purple-100 text-sm mt-1">
-            {plan.price}
-            <span className="opacity-70">{isEn ? '/mo' : '/mes'}</span>
+            {formatRegionAmount(regionPrice.monthly, regionPrice.currency, loc)}
+            <span className="opacity-70">{intervalSuffix('monthly', loc)}{regionTaxSuffix(region, loc)}</span>
           </p>
         </div>
 

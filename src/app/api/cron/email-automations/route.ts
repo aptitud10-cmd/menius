@@ -8,6 +8,7 @@ import { ownerListUnsubscribeHeaders, ownerMarketingOff, withOwnerMarketingFoote
 import { buildReviewEmail } from "@/lib/notifications/customer-email";
 import { loadCustomerEmailOrder, sendCustomerEmail } from "@/lib/notifications/customer-email-data";
 import { createLogger } from "@/lib/logger";
+import { regionForCountry, regionPlanPriceLine } from "@/lib/pricing-regions";
 import { listUnsubscribeHeaders, unsubscribeUrl as signedUnsubscribeUrl } from "@/lib/marketing/unsubscribe-token";
 
 const logger = createLogger("email-automations", { report: true });
@@ -258,7 +259,7 @@ export async function GET(request: NextRequest) {
 
         const { data: targetRestaurants } = await supabase
           .from("restaurants")
-          .select("id, name, slug, notification_email, locale, tags")
+          .select("id, name, slug, notification_email, locale, tags, country_code")
           .gte("created_at", dayStart.toISOString())
           .lt("created_at", dayEnd.toISOString())
           .not("notification_email", "is", null)
@@ -274,6 +275,8 @@ export async function GET(request: NextRequest) {
             const en = restaurant.locale === "en";
             const dashUrl = `${appUrl}/app`;
             const menuUrl = `${appUrl}/${restaurant.slug}`;
+            // Precio de Pro del país del restaurante (el mismo que cobra Facturación).
+            const proPrice = regionPlanPriceLine(regionForCountry(restaurant.country_code), en ? "en" : "es");
 
             const sent = await sendEmail({
               to: restaurant.notification_email,
@@ -285,8 +288,8 @@ export async function GET(request: NextRequest) {
                 en,
               ),
               html: step.promo
-                ? withOwnerMarketingFooter(step.builder("html", restaurant.name, dashUrl, menuUrl, en), appUrl, restaurant.id, en)
-                : step.builder("html", restaurant.name, dashUrl, menuUrl, en),
+                ? withOwnerMarketingFooter(step.builder("html", restaurant.name, dashUrl, menuUrl, en, proPrice), appUrl, restaurant.id, en)
+                : step.builder("html", restaurant.name, dashUrl, menuUrl, en, proPrice),
               ...(step.promo ? { headers: ownerListUnsubscribeHeaders(appUrl, restaurant.id) } : {}),
             });
 
@@ -493,6 +496,7 @@ function buildOnboardingDay1Email(
   dashUrl?: string,
   menuUrl?: string,
   en = false,
+  _proPrice?: string,
 ): string {
   if (type === "subject")
     return en
@@ -525,6 +529,7 @@ function buildOnboardingDay3Email(
   dashUrl?: string,
   _menuUrl?: string,
   en = false,
+  _proPrice?: string,
 ): string {
   if (type === "subject")
     return en
@@ -560,7 +565,9 @@ function buildOnboardingDay7Email(
   dashUrl?: string,
   _menuUrl?: string,
   en = false,
+  proPrice?: string,
 ): string {
+  const price = proPrice ?? regionPlanPriceLine("us", en ? "en" : "es");
   if (type === "subject")
     return en
       ? `🚀 ${restaurantName}: advanced tips to grow with MENIUS`
@@ -583,7 +590,7 @@ function buildOnboardingDay7Email(
         <p style="margin:0;font-size:14px;color:#c4b5fd;"><strong>${en ? "🎯 Promotions" : "🎯 Promociones"}</strong> — ${en ? "Create discount codes to attract customers" : "Crea códigos de descuento para atraer clientes"}</p>
       </div>
       <div style="margin:16px 0;padding:12px;background:rgba(245,158,11,0.08);border-radius:10px;border:1px solid rgba(245,158,11,0.15);">
-        <p style="margin:0;font-size:13px;color:#fbbf24;">💡 <strong>${en ? "Did you know?" : "¿Sabías?"}</strong> ${en ? "With the Pro plan ($149/mo or $1,490/yr) you get pickup, delivery, online card payments (0% MENIUS commission) and up to 5 users." : "Con el plan Pro ($149/mes o $1,490/año) tienes pickup, delivery, pagos online con tarjeta (0% de comisión de MENIUS) y hasta 5 usuarios."}</p>
+        <p style="margin:0;font-size:13px;color:#fbbf24;">💡 <strong>${en ? "Did you know?" : "¿Sabías?"}</strong> ${en ? `With the Pro plan (${price}) you get pickup, delivery, online card payments (0% MENIUS commission) and up to 5 users.` : `Con el plan Pro (${price}) tienes pickup, delivery, pagos online con tarjeta (0% de comisión de MENIUS) y hasta 5 usuarios.`}</p>
       </div>
       <a href="${dashUrl}/billing" style="display:block;margin-top:20px;padding:14px;background:linear-gradient(135deg,#7c3aed,#6d28d9);color:#fff;text-align:center;border-radius:12px;font-weight:600;font-size:15px;text-decoration:none;">${en ? "View Pro plan" : "Ver plan Pro"}</a>
     </div>

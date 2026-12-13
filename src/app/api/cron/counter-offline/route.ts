@@ -21,7 +21,7 @@ import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
 import { createAlert } from '@/lib/dev-tool/alerts';
 import { sendEmail, buildCounterOfflineEmail } from '@/lib/notifications/email';
-import { isOpenAt, inTimeZone, type OperatingHours } from '@/lib/orders/business-hours';
+import { hasSchedule, isOpenAt, inTimeZone, type OperatingHours, type SpecialHours } from '@/lib/orders/business-hours';
 
 const logger = createLogger('counter-offline');
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://menius.app';
@@ -37,6 +37,7 @@ type Row = {
   locale: string | null;
   timezone: string | null;
   operating_hours: OperatingHours | null;
+  special_hours: SpecialHours | null;
   notification_email: string | null;
   notifications_enabled: boolean | null;
   orders_paused_until: string | null;
@@ -45,10 +46,11 @@ type Row = {
 };
 
 /** Abierta en ese instante y sin cerrar en los próximos 30 min. Sin horario cargado = siempre abierta. */
-function openAndStaying(hours: OperatingHours | null, tz: string, at: number): boolean {
-  if (!hours || Object.keys(hours).length === 0) return true;
-  return isOpenAt(hours, inTimeZone(new Date(at), tz))
-    && isOpenAt(hours, inTimeZone(new Date(at + CLOSING_SOON_MIN * 60_000), tz));
+function openAndStaying(hours: OperatingHours | null, special: SpecialHours | null, tz: string, at: number): boolean {
+  if (!hasSchedule(hours, special)) return true;
+  const h = hours ?? {};
+  return isOpenAt(h, inTimeZone(new Date(at), tz), special)
+    && isOpenAt(h, inTimeZone(new Date(at + CLOSING_SOON_MIN * 60_000), tz), special);
 }
 
 export async function GET(request: NextRequest) {
@@ -63,7 +65,7 @@ export async function GET(request: NextRequest) {
     const now = Date.now();
     const { data, error } = await db
       .from('restaurants')
-      .select('id, name, slug, locale, timezone, operating_hours, notification_email, notifications_enabled, orders_paused_until, counter_seen_at, counter_offline_alerted_at')
+      .select('id, name, slug, locale, timezone, operating_hours, special_hours, notification_email, notifications_enabled, orders_paused_until, counter_seen_at, counter_offline_alerted_at')
       .gte('counter_seen_at', new Date(now - LOOKBACK_H * 3_600_000).toISOString())
       .lt('counter_seen_at', new Date(now - OFFLINE_AFTER_MIN * 60_000).toISOString())
       .limit(200);
@@ -79,7 +81,7 @@ export async function GET(request: NextRequest) {
       if (!r.notification_email || r.notifications_enabled === false) continue;
       if (r.orders_paused_until && new Date(r.orders_paused_until).getTime() > now) continue;
       const tz = r.timezone || 'UTC';
-      if (!openAndStaying(r.operating_hours, tz, seen) || !openAndStaying(r.operating_hours, tz, now)) continue;
+      if (!openAndStaying(r.operating_hours, r.special_hours, tz, seen) || !openAndStaying(r.operating_hours, r.special_hours, tz, now)) continue;
 
       // Se marca antes de mandar (dos corridas a la vez no mandan dos emails);
       // si el envío falla se devuelve el valor anterior y la próxima corrida reintenta.
