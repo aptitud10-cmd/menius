@@ -275,7 +275,13 @@ function totalsBlock(ctx: CustomerEmailCtx): string {
     const rate = ctx.taxRate ? ` (${Number(ctx.taxRate)}%)` : '';
     rows.push(line(ctx.taxIncluded ? `${esc(label)}${rate} ${en ? 'included' : 'incluido'}` : `${esc(label)}${rate}`, money(ctx, ctx.tax)));
   }
-  if (ctx.tip > 0) rows.push(line(en ? 'Tip' : 'Propina', money(ctx, ctx.tip)));
+  if (ctx.tip > 0) {
+    // A quién va la propina, igual que en el checkout (Pedro 2026-12-13).
+    const tipLabel = ctx.orderType === 'delivery'
+      ? (en ? 'Driver tip' : 'Propina para tu repartidor')
+      : ctx.orderType === 'pickup' ? (en ? 'Staff tip' : 'Propina para el equipo') : (en ? 'Tip' : 'Propina');
+    rows.push(line(tipLabel, money(ctx, ctx.tip)));
+  }
   rows.push(`<tr><td class="ink" style="padding-top:6px;font-family:${BODY};font-size:17px;font-weight:800;color:${T.ink};">Total</td><td class="ink" align="right" style="padding-top:6px;font-family:${BODY};font-size:17px;font-weight:800;color:${T.ink};white-space:nowrap;">${money(ctx, ctx.total)}</td></tr>`);
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="line" style="border-top:1px solid ${T.line};"><tr><td style="padding-top:10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows.join('')}</table></td></tr></table>`;
 }

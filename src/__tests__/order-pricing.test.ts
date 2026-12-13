@@ -6,6 +6,7 @@ import {
   isFreeTierPlan,
   tipAllowedFor,
   tipOptions,
+  defaultTipIndex,
   customTipAmount,
   utensilsRequested,
   type ProductRecord,
@@ -423,6 +424,50 @@ describe('tipOptions', () => {
     expect(tipOptions(0)).toEqual([{ amount: 1, pct: 0 }, { amount: 2, pct: 0 }, { amount: 3, pct: 0 }]);
     expect(amounts(-5)).toEqual([1, 2, 3]);
     expect(amounts(Number.NaN)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('tipOptions delivery', () => {
+  const amounts = (s: number) => tipOptions(s, 'delivery').map((o) => o.amount);
+  const pcts = (s: number) => tipOptions(s, 'delivery').map((o) => o.pct);
+
+  it('subtotal < $20: $3 / $4 / $5 fijos y sin %', () => {
+    expect(amounts(8)).toEqual([3, 4, 5]);
+    expect(amounts(15)).toEqual([3, 4, 5]);
+    expect(pcts(15)).toEqual([0, 0, 0]);
+    expect(amounts(0)).toEqual([3, 4, 5]);
+    expect(amounts(Number.NaN)).toEqual([3, 4, 5]);
+  });
+
+  it('montos del documento: $25 → 4/5/6, $35 → 5/6/7, $50 → 8/9/10', () => {
+    expect(amounts(25)).toEqual([4, 5, 6]);
+    expect(amounts(35)).toEqual([5, 6, 7]);
+    expect(amounts(50)).toEqual([8, 9, 10]);
+    expect(pcts(50)).toEqual([16, 18, 20]);
+  });
+
+  it('enteros, crecientes, piso $3 y la primera ≥ 10% (NYC)', () => {
+    for (let s = 0; s <= 300; s += 0.73) {
+      const [a, b, c] = amounts(s);
+      expect(Number.isInteger(a) && Number.isInteger(b) && Number.isInteger(c)).toBe(true);
+      expect(a < b && b < c, `subtotal ${s}`).toBe(true);
+      expect(a).toBeGreaterThanOrEqual(3);
+      expect(a * 100, `subtotal ${s}`).toBeGreaterThanOrEqual(Math.round(s * 100) / 10 - 1e-9);
+    }
+  });
+
+  it('pickup y mesa no cambian', () => {
+    expect(tipOptions(17.95, 'pickup')).toEqual(tipOptions(17.95));
+    expect(tipOptions(44.4, 'dine_in')).toEqual(tipOptions(44.4));
+  });
+});
+
+describe('defaultTipIndex', () => {
+  it('delivery marca el del medio; pickup y mesa ninguno', () => {
+    expect(defaultTipIndex('delivery')).toBe(1);
+    expect(defaultTipIndex('pickup')).toBeNull();
+    expect(defaultTipIndex('dine_in')).toBeNull();
+    expect(defaultTipIndex(null)).toBeNull();
   });
 });
 

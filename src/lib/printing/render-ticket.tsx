@@ -164,7 +164,7 @@ function OrderTicket({ d }: { d: TicketData }) {
     ...(d.totals.tax > 0 ? [[d.restaurant.taxLabel, money(d.totals.tax)] as [string, string]] : []),
     ...(d.totals.deliveryFee > 0 ? [[t.delivery, money(d.totals.deliveryFee)] as [string, string]] : []),
     ...(d.totals.discount > 0 ? [[t.discount, `-${money(d.totals.discount)}`] as [string, string]] : []),
-    ...(d.totals.tip > 0 ? [[t.tip, money(d.totals.tip)] as [string, string]] : []),
+    ...(d.totals.tip > 0 ? [[t.tip[d.orderType], money(d.totals.tip)] as [string, string]] : []),
   ];
   const TOTALS_COL = 330;
 

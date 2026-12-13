@@ -313,6 +313,12 @@ describe('buildTicketHTML (navegador)', () => {
     });
   }
 
+  it('la propina dice a quién va: "Driver tip" en delivery', () => {
+    const html = buildTicketHTML(toTicketData(CASES['delivery-paid']));
+    expect(html).toContain('Driver tip');
+    expect(html).not.toContain('>Tip<');
+  });
+
   it('delivery en efectivo: COLLECT, dirección y QR del repartidor', () => {
     const html = buildTicketHTML(toTicketData(CASES['delivery-cash']));
     expect(html).toContain('>COLLECT CASH<');

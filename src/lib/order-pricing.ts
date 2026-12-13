@@ -160,9 +160,21 @@ export interface TipOption {
  * round(15%)), C = max(B+1, round(20%)). A ≥ 10% cumple el mínimo que pide NYC
  * (LL 107/108 de 2025). Se calcula en centavos para que 10% de $30 no dé $4 por
  * error de coma flotante.
+ *
+ * Delivery tiene sus propios montos (Pedro 2026-12-13): cerca de 15 / 18 / 20 %
+ * con piso de $3 / $4 / $5, porque el repartidor hace el mismo viaje con un
+ * pedido de $12 que con uno de $50. Bajo $20 son $3 / $4 / $5 fijos y sin % (un
+ * "33%" debajo de $5 se lee como presión, igual que Square bajo $10).
  */
-export function tipOptions(subtotal: number): TipOption[] {
+export function tipOptions(subtotal: number, orderType?: string | null): TipOption[] {
   const cents = Number.isFinite(subtotal) && subtotal > 0 ? Math.round(subtotal * 100) : 0;
+  if (orderType === 'delivery') {
+    if (cents < 2000) return [3, 4, 5].map((amount) => ({ amount, pct: 0 }));
+    const a = Math.max(3, Math.round((cents * 15) / 10000));
+    const b = Math.max(a + 1, Math.round((cents * 18) / 10000));
+    const c = Math.max(b + 1, Math.round(cents / 500));
+    return [a, b, c].map((amount) => ({ amount, pct: Math.round((amount * 10000) / cents) }));
+  }
   let amounts: number[];
   if (cents < 1000) {
     amounts = [1, 2, 3];
@@ -176,6 +188,16 @@ export function tipOptions(subtotal: number): TipOption[] {
     amount,
     pct: cents > 0 ? Math.round((amount * 10000) / cents) : 0,
   }));
+}
+
+/**
+ * Botón de propina marcado al entrar al checkout: en delivery el del medio (más
+ * de la mitad de la gente siempre deja propina en delivery); en pickup y mesa
+ * ninguno, porque ahí una propina ya puesta se siente como un cobro. El cliente
+ * siempre puede cambiarla o quitarla ("Ninguna" tiene el mismo tamaño).
+ */
+export function defaultTipIndex(orderType: string | null | undefined): number | null {
+  return orderType === 'delivery' ? 1 : null;
 }
 
 /**

@@ -235,6 +235,8 @@ const ES = {
   deliveryFee: 'Envío',
   discount: 'Descuento',
   tip: 'Propina',
+  tipDriver: 'Propina del repartidor',
+  tipStaff: 'Propina del equipo',
   changeTime: 'Cambiar tiempo',
   scheduledFor: (when: string) => `Programado · ${when}`,
   // Más ⋯
@@ -500,6 +502,8 @@ const EN: Dict = {
   deliveryFee: 'Delivery fee',
   discount: 'Discount',
   tip: 'Tip',
+  tipDriver: 'Driver tip',
+  tipStaff: 'Staff tip',
   changeTime: 'Change time',
   scheduledFor: (when) => `Scheduled · ${when}`,
   callCustomer: 'Call customer',

@@ -24,7 +24,8 @@ export interface TicketStrings {
   subtotal: string;
   delivery: string;
   discount: string;
-  tip: string;
+  /** Por tipo de pedido: en delivery es del repartidor, en pickup del equipo (Pedro 2026-12-13). */
+  tip: Record<'delivery' | 'pickup' | 'dine_in', string>;
   total: string;
   paid: string;
   collectCash: (amount: string) => string;
@@ -87,7 +88,7 @@ const en: TicketStrings = {
   subtotal: 'Subtotal',
   delivery: 'Delivery',
   discount: 'Discount',
-  tip: 'Tip',
+  tip: { delivery: 'Driver tip', pickup: 'Staff tip', dine_in: 'Tip' },
   total: 'TOTAL',
   paid: 'PAID — DO NOT COLLECT',
   collectCash: (amount) => `COLLECT ${amount} CASH`,
@@ -140,7 +141,7 @@ const es: TicketStrings = {
   subtotal: 'Subtotal',
   delivery: 'Envío',
   discount: 'Descuento',
-  tip: 'Propina',
+  tip: { delivery: 'Propina repartidor', pickup: 'Propina equipo', dine_in: 'Propina' },
   total: 'TOTAL',
   paid: 'PAGADO — NO COBRAR',
   collectCash: (amount) => `COBRAR ${amount} EFECTIVO`,
@@ -261,7 +262,7 @@ export function ticketTextFor(
     tax: d.restaurant.taxLabel,
     delivery: t.delivery,
     discount: t.discount,
-    tip: t.tip,
+    tip: t.tip[d.orderType],
     total: t.total,
     payment: ascii(d.payment.kind === 'paid' ? t.paid : d.payment.kind === 'collect_cash' ? t.collectCash(paymentAmount) : t.verifyPayment),
     table: t.table,

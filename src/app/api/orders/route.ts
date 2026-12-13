@@ -1733,6 +1733,8 @@ export async function POST(request: NextRequest) {
               metadata: {
                 order_id: order.id,
                 order_number: order.order_number,
+                // La propina se ve aparte en el panel de Stripe del restaurante.
+                ...(tipAmt > 0 ? { tip_amount: tipAmt.toFixed(2) } : {}),
               },
             },
           };

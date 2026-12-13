@@ -74,7 +74,7 @@ export function buildTicketHTML(d: TicketData): string {
     ...(d.totals.tax > 0 ? [[d.restaurant.taxLabel, money(d.totals.tax)] as [string, string]] : []),
     ...(d.totals.deliveryFee > 0 ? [[t.delivery, money(d.totals.deliveryFee)] as [string, string]] : []),
     ...(d.totals.discount > 0 ? [[t.discount, `-${money(d.totals.discount)}`] as [string, string]] : []),
-    ...(d.totals.tip > 0 ? [[t.tip, money(d.totals.tip)] as [string, string]] : []),
+    ...(d.totals.tip > 0 ? [[t.tip[d.orderType], money(d.totals.tip)] as [string, string]] : []),
   ];
   // A la derecha del bloque negro: programado o la hora de listo. En mesa el número grande
   // es la MESA y el del pedido sube a la franja (igual que render-ticket.tsx).

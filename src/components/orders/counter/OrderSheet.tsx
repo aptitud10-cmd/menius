@@ -287,7 +287,7 @@ export function OrderSheet({
                   {(order.tax_amount ?? 0) > 0 && <Row k={taxLabel || T.tax} v={money(order.tax_amount!, currency)} />}
                   {(order.delivery_fee ?? 0) > 0 && <Row k={T.deliveryFee} v={money(order.delivery_fee!, currency)} />}
                   {(order.discount_amount ?? 0) > 0 && <Row k={T.discount} v={`−${money(order.discount_amount!, currency)}`} />}
-                  {(order.tip_amount ?? 0) > 0 && <Row k={T.tip} v={money(order.tip_amount!, currency)} />}
+                  {(order.tip_amount ?? 0) > 0 && <Row k={order.order_type === 'delivery' ? T.tipDriver : order.order_type === 'pickup' ? T.tipStaff : T.tip} v={money(order.tip_amount!, currency)} />}
                 </dl>
                 <div className="flex items-baseline justify-between mt-1.5 pt-1.5 border-t" style={{ borderColor: C.line }}>
                   <span className="text-[15px] font-semibold">{T.total}</span>

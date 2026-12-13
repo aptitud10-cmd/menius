@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
     const { data: order } = await adminDb
       .from("orders")
       .select(
-        "id, status, total, order_number, payment_intent_id, payment_status, restaurant_id, customer_token, payment_method, stripe_account_id, restaurants ( currency, stripe_account_id, stripe_onboarding_complete )",
+        "id, status, total, tip_amount, order_number, payment_intent_id, payment_status, restaurant_id, customer_token, payment_method, stripe_account_id, restaurants ( currency, stripe_account_id, stripe_onboarding_complete )",
       )
       .eq("id", order_id)
       .maybeSingle();
@@ -142,6 +142,8 @@ export async function POST(request: NextRequest) {
       metadata: {
         order_id: order.id,
         order_number: order.order_number ?? "",
+        // La propina se ve aparte en el panel de Stripe del restaurante.
+        ...(Number(order.tip_amount) > 0 ? { tip_amount: Number(order.tip_amount).toFixed(2) } : {}),
       },
     };
 
