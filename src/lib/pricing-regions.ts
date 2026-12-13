@@ -37,7 +37,7 @@ export interface RegionPrice {
 }
 
 export const REGION_PRICES: Record<PriceRegion, RegionPrice> = {
-  us:      { region: 'us',      tier: 'A', currency: 'USD', monthly: PLANS.pro.price.monthly, annual: PLANS.pro.price.annual, taxNote: null },
+  us:      { region: 'us',      tier: 'A', currency: 'USD', monthly: PLANS.pro.price.monthly, annual: PLANS.pro.price.annual, taxNote: { es: '+ impuestos si corresponden', en: '+ tax where applicable' } },
   eu:      { region: 'eu',      tier: 'B', currency: 'EUR', monthly: 99,     annual: 990,     taxNote: { es: '+ IVA', en: '+ VAT' } },
   uk:      { region: 'uk',      tier: 'B', currency: 'GBP', monthly: 89,     annual: 890,     taxNote: { es: '+ IVA', en: '+ VAT' } },
   mx:      { region: 'mx',      tier: 'C', currency: 'MXN', monthly: 1490,   annual: 14900,   taxNote: { es: '+ IVA', en: '+ VAT' } },

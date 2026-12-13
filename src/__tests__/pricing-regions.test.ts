@@ -77,7 +77,8 @@ describe('formato de montos', () => {
   it('etiqueta completa con intervalo e impuestos', () => {
     expect(regionPriceLabel('mx', 'monthly', 'es')).toBe('MXN 1490/mes + IVA');
     expect(regionPriceLabel('uk', 'annual', 'en')).toBe('£890/yr + VAT');
-    expect(regionPriceLabel('us', 'monthly', 'es')).toBe('US$149/mes');
+    expect(regionPriceLabel('us', 'monthly', 'es')).toBe('US$149/mes + impuestos si corresponden');
+    expect(regionPriceLabel('us', 'monthly', 'en')).toBe('$149/mo + tax where applicable');
     expect(regionPriceLabel('latam_d', 'annual', 'es')).toBe('US$490/año');
     expect(regionPriceLabel('co', 'monthly', 'es')).toBe('COP 279.000/mes + IVA si corresponde');
   });

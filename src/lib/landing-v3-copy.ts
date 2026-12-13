@@ -416,7 +416,7 @@ const en: LandingV3Copy = {
       setupIncluded: 'Included',
       equipment: 'Tablet + printer, yours',
       equipmentValue: `≈ ${equipment}`,
-      fine: `You buy the tablet and printer from any seller; the trial doesn’t need them. Setup is billed once, when you subscribe, never during the ${TRIAL_DAYS}-day trial.`,
+      fine: `You buy the tablet and printer from any seller; the trial doesn’t need them. Setup is billed once, when you subscribe, never during the ${TRIAL_DAYS}-day trial. Prices are plus sales tax where applicable.`,
     },
   },
   calc: {
@@ -970,7 +970,7 @@ const esUS: LandingV3Copy = {
       setupIncluded: 'Incluida',
       equipment: 'Tablet e impresora, tuyas',
       equipmentValue: `≈ ${usEs(EQUIPMENT_ESTIMATE)}`,
-      fine: `La tablet y la impresora las compras tú, a cualquier vendedor; para la prueba no hacen falta. La configuración se cobra una sola vez, al activar la suscripción, nunca durante los ${TRIAL_DAYS} días de prueba.`,
+      fine: `La tablet y la impresora las compras tú, a cualquier vendedor; para la prueba no hacen falta. La configuración se cobra una sola vez, al activar la suscripción, nunca durante los ${TRIAL_DAYS} días de prueba. Precios más impuestos donde corresponda.`,
     },
   },
   calc: {

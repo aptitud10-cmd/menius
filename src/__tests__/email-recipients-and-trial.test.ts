@@ -54,7 +54,7 @@ describe('aviso de fin de prueba', () => {
     const notice = notice149('2026-12-01T15:00:00Z', 'price_pro_m', false, 'America/New_York');
     vi.unstubAllEnvs();
     // En español nunca "$" a secas: US$ (en LatAm "$" es peso).
-    expect(notice.amountLabel).toBe('US$149/mes');
+    expect(notice.amountLabel).toBe('US$149/mes + impuestos si corresponden');
     expect(notice.chargeDateLabel).toMatch(/1 de diciembre/);
     const html = buildTrialEndingEmail({ ownerName: 'Buccaneer', restaurantName: 'Buccaneer', daysLeft: 3, billingUrl: 'https://menius.app/app/billing', locale: 'es', subscribed: notice });
     expect(html).toContain('US$149/mes');

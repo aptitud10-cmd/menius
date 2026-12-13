@@ -179,6 +179,13 @@ export async function POST(request: NextRequest) {
 
     const cardHint = checkoutCardHint(priceRegion, locale);
 
+    // Sales tax de EE. UU. con Stripe Tax: APAGADO hasta que MENIUS LLC tenga el
+    // Certificate of Authority de NY (cobrar el impuesto sin registro es ilegal).
+    // Al prenderlo (STRIPE_AUTOMATIC_TAX_US=true en Vercel), Stripe calcula por la
+    // dirección del restaurante y cobra solo donde hay registro cargado en
+    // Stripe Tax (hoy NY): $149 + tax en NY, $149 en el resto.
+    const usAutomaticTax = priceRegion === 'us' && process.env.STRIPE_AUTOMATIC_TAX_US === 'true';
+
     logger.info('Creating checkout session', { customerId, hasValidTrial, region: priceRegion });
     let session;
     try {
@@ -189,17 +196,22 @@ export async function POST(request: NextRequest) {
           // completa: los pide la factura de Stripe y los va a necesitar Stripe Tax.
           // customer_update guarda nombre y dirección en el Customer (Stripe lo exige
           // para tax_id_collection cuando el Customer ya existe).
-          // automatic_tax NO se activa todavía: falta la consulta al contador sobre
-          // dónde registrarse (informe precios-por-pais.md, sección 5.3).
-          // Solo fuera de EE. UU.: el checkout de EE. UU. sigue igual que antes
-          // (sin pasos extra en el único mercado que hoy vende).
+          // Fuera de EE. UU. automatic_tax NO se activa todavía: falta la consulta al
+          // contador sobre dónde registrarse (informe precios-por-pais.md, sección 5.3).
+          // En EE. UU. solo con usAutomaticTax (arriba).
           ...(priceRegion !== 'us'
             ? {
                 tax_id_collection: { enabled: true },
                 billing_address_collection: 'required' as const,
                 customer_update: { address: 'auto' as const, name: 'auto' as const },
               }
-            : {}),
+            : usAutomaticTax
+              ? {
+                  automatic_tax: { enabled: true },
+                  billing_address_collection: 'required' as const,
+                  customer_update: { address: 'auto' as const, name: 'auto' as const },
+                }
+              : {}),
           payment_method_types: ['card'],
           // LatAm: sugerir crédito sobre débito (muchos bancos rechazan los cobros
           // mensuales del exterior con débito). Texto sobre el botón de pagar.
