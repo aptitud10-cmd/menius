@@ -141,6 +141,10 @@ function ContentEs({ className }: { className: string }) {
           Grabaciones de algunas sesiones para detectar errores (ver Sentry en
           la sección 4).
         </li>
+        <li>
+          Datos de uso: páginas visitadas y pasos completados (ver PostHog en
+          la sección 4).
+        </li>
       </ul>
 
       <h2>3. Cómo Usamos la Información</h2>
@@ -226,6 +230,14 @@ function ContentEs({ className }: { className: string }) {
           panel, el Counter y la cocina se enmascara lo que se escribe en los
           campos de formulario, pero puede verse el resto del texto en pantalla
           y el contenido de las solicitudes a nuestros servidores.
+        </li>
+        <li>
+          <strong>PostHog:</strong> para medir cómo se usa MENIUS (qué páginas
+          se visitan y qué pasos se completan al pedir o al configurar la
+          tienda). En las tiendas las visitas son anónimas. En el panel recibe
+          tu nombre, tu email y el restaurante. No usa cookies: guarda un
+          identificador en el almacenamiento de sesión del navegador, que se
+          borra al cerrar la pestaña. No graba sesiones.
         </li>
         <li>
           <strong>Crisp:</strong> para el chat de soporte de nuestro sitio y del
@@ -566,6 +578,10 @@ function ContentEn({ className }: { className: string }) {
           Recordings of some sessions to detect errors (see Sentry in section
           4).
         </li>
+        <li>
+          Usage data: pages visited and steps completed (see PostHog in
+          section 4).
+        </li>
       </ul>
 
       <h2>3. How We Use Information</h2>
@@ -647,6 +663,14 @@ function ContentEn({ className }: { className: string }) {
           servers is not stored. On the dashboard, Counter and kitchen, what you
           type into form fields is masked, but the rest of the on-screen text
           may be visible, as well as the content of requests to our servers.
+        </li>
+        <li>
+          <strong>PostHog:</strong> to measure how MENIUS is used (which pages
+          are visited and which steps are completed when ordering or setting
+          up the store). Store visits are anonymous. In the dashboard it
+          receives your name, your email and the restaurant. It does not use
+          cookies: it keeps an identifier in the browser&apos;s session storage,
+          which is deleted when the tab closes. It does not record sessions.
         </li>
         <li>
           <strong>Crisp:</strong> for the support chat on our website and in
