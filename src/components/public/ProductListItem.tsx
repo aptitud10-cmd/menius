@@ -153,7 +153,7 @@ export const ProductListItem = memo(function ProductListItem({
               key={cartQty}
               initial={{ scale: 0.7, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-brand-500 text-[#04241E] text-[12px] font-extrabold flex items-center justify-center tabular-nums"
+              className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-brand-500 text-brand-ink text-[12px] font-extrabold flex items-center justify-center tabular-nums"
               aria-label={`${cartQty} ${t.addedToCart}`}
             >
               {cartQty}
@@ -190,7 +190,7 @@ export const ProductListItem = memo(function ProductListItem({
               <span
                 className={cn(
                   'w-[34px] h-[34px] rounded-full flex items-center justify-center shadow-[0_1px_4px_rgba(0,0,0,0.18)] pointer-events-none transition-colors',
-                  justAdded ? 'bg-brand-500 text-[#04241E]' : 'bg-white text-ink-950'
+                  justAdded ? 'bg-brand-500 text-brand-ink' : 'bg-white text-ink-950'
                 )}
               >
                 {justAdded ? <Check className="w-4 h-4" aria-hidden="true" /> : <Plus className="w-[18px] h-[18px]" aria-hidden="true" />}

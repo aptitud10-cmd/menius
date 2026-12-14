@@ -347,12 +347,12 @@ export function AddonSearch({
         className={cn(
           "flex items-center justify-center gap-1.5 min-h-[50px] px-3 rounded-xl border text-[15px] font-bold transition-colors",
           on
-            ? "bg-[#e6faf7] border-brand-500 ring-1 ring-inset ring-brand-500 text-gray-900"
+            ? "bg-brand-soft border-brand-500 ring-1 ring-inset ring-brand-500 text-gray-900"
             : "bg-white border-gray-400 text-gray-900 hover:border-gray-500 active:border-gray-600",
         )}
       >
         {label}
-        {count > 0 && <span className="font-semibold text-[#047a65] tabular-nums">· {count}</span>}
+        {count > 0 && <span className="font-semibold text-brand-text tabular-nums">· {count}</span>}
         <ChevronDown
           aria-hidden="true"
           className={cn("w-4 h-4 shrink-0 transition-transform duration-150", on && "rotate-180")}
@@ -407,7 +407,7 @@ export function AddonSearch({
         className={cn(
           "relative flex w-full min-w-0 items-center gap-2.5 min-h-[64px] p-1.5 pr-2.5 rounded-xl border text-left transition-colors",
           qty > 0 || asking
-            ? "bg-[#e6faf7] border-brand-500 ring-1 ring-inset ring-brand-500"
+            ? "bg-brand-soft border-brand-500 ring-1 ring-inset ring-brand-500"
             : "bg-white border-gray-400 hover:border-gray-500 active:border-gray-600",
           !img && "pl-3",
         )}
@@ -428,7 +428,7 @@ export function AddonSearch({
         {qty > 0 && (
           <span
             aria-label={`× ${qty}`}
-            className="absolute -top-2 -right-1.5 min-w-[22px] h-[22px] px-1.5 grid place-items-center rounded-full bg-brand-500 text-[#04241E] text-[12px] font-extrabold"
+            className="absolute -top-2 -right-1.5 min-w-[22px] h-[22px] px-1.5 grid place-items-center rounded-full bg-brand-select text-brand-select-ink text-[12px] font-extrabold"
           >
             {qty}
           </span>
@@ -464,7 +464,7 @@ export function AddonSearch({
         {open.status === "ready" && open.step && (
           <div role="group" aria-labelledby={`${panelId}-q`}>
             {Object.values(open.picks).flat().length > 0 && (
-              <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-[#047a65] font-semibold">
+              <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-brand-text font-semibold">
                 <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden="true" />
                 {Object.values(open.picks)
                   .flat()
@@ -625,11 +625,11 @@ export function AddonSearch({
                       aria-hidden="true"
                       className={cn(
                         "w-[22px] h-[22px] rounded-md flex items-center justify-center shrink-0 transition-colors",
-                        on ? "bg-brand-500" : "border-2 border-gray-300 bg-white",
+                        on ? "bg-brand-select" : "border-2 border-gray-300 bg-white",
                       )}
                     >
                       {on ? (
-                        <Check className="w-3.5 h-3.5 text-[#04241E]" strokeWidth={3} />
+                        <Check className="w-3.5 h-3.5 text-brand-select-ink" strokeWidth={3} />
                       ) : (
                         <Plus className="w-3.5 h-3.5 text-gray-400" strokeWidth={3} />
                       )}
@@ -699,7 +699,7 @@ export function AddonSearch({
                         </span>
                       </span>
                       {pendingQty(p) > 0 ? (
-                        <span className="inline-flex items-center gap-1 min-h-[36px] px-3.5 rounded-xl bg-brand-500 text-[14px] font-semibold text-[#04241E] shrink-0 tabular-nums">
+                        <span className="inline-flex items-center gap-1 min-h-[36px] px-3.5 rounded-xl bg-brand-select text-[14px] font-semibold text-brand-select-ink shrink-0 tabular-nums">
                           <Check className="w-4 h-4" strokeWidth={3} aria-hidden="true" />
                           {t.addonSearchAdded(pendingQty(p))}
                         </span>
@@ -709,7 +709,7 @@ export function AddonSearch({
                           {t.addonSearchPickCancel}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 min-h-[36px] px-3.5 rounded-xl bg-[#e6faf7] text-[14px] font-semibold text-[#047a65] shrink-0">
+                        <span className="inline-flex items-center gap-1 min-h-[36px] px-3.5 rounded-xl bg-brand-soft text-[14px] font-semibold text-brand-text shrink-0">
                           <Plus className="w-4 h-4" aria-hidden="true" />
                           {t.addonSearchAddToOrder}
                         </span>
@@ -786,7 +786,7 @@ export function AddonSearch({
                       className={cn(
                         "flex w-full min-w-0 items-center gap-1.5 min-h-[48px] px-3 py-2 rounded-xl border text-left text-[15px] leading-tight transition-colors duration-150",
                         on
-                          ? "bg-brand-500 border-brand-500 text-[#04241E]"
+                          ? "bg-brand-select border-brand-select text-brand-select-ink"
                           : why
                             ? "bg-gray-50 border-dashed border-gray-200 text-gray-500 cursor-default"
                             : "bg-white border-gray-400 text-gray-800 hover:border-gray-500 active:border-gray-600",
@@ -802,7 +802,7 @@ export function AddonSearch({
                           {tName(o, locale, defaultLocale)}
                         </span>
                         {price !== 0 && (
-                          <span className={cn("block text-[13px] font-medium tabular-nums", on ? "text-[#04241E]/80" : "text-gray-600")}>
+                          <span className={cn("block text-[13px] font-medium tabular-nums", on ? "text-brand-select-ink/80" : "text-gray-600")}>
                             {price > 0 ? "+" : ""}
                             {fmtPrice(price)}
                           </span>
@@ -840,7 +840,7 @@ export function AddonSearch({
             <button
               type="button"
               onClick={() => setAllSides((v) => !v)}
-              className="mt-3 min-h-[44px] text-[14px] font-semibold text-[#047a65] underline-offset-2 hover:underline"
+              className="mt-3 min-h-[44px] text-[14px] font-semibold text-brand-text underline-offset-2 hover:underline"
             >
               {allSides ? t.sidesSeeFewer : t.sidesSeeAll(sides.first.length + sides.rest.length)}
             </button>
@@ -849,24 +849,24 @@ export function AddonSearch({
       )}
 
       {sentToOrder.length > 0 && (
-        <div className="mt-3 flex items-center gap-2 rounded-2xl bg-[#e6faf7] px-4 py-2.5" role="status">
-          <Check className="w-4 h-4 text-[#047a65] shrink-0" strokeWidth={3} aria-hidden="true" />
-          <p className="flex-1 min-w-0 text-[14px] leading-snug text-[#04241E]">
+        <div className="mt-3 flex items-center gap-2 rounded-2xl bg-brand-soft px-4 py-2.5" role="status">
+          <Check className="w-4 h-4 text-brand-text shrink-0" strokeWidth={3} aria-hidden="true" />
+          <p className="flex-1 min-w-0 text-[14px] leading-snug text-brand-deep">
             {t.addonSearchSentToOrder(sentToOrder.join(", "))}
           </p>
         </div>
       )}
 
       {queued && (
-        <div className="mt-3 flex items-center gap-2 rounded-2xl bg-[#e6faf7] px-4 py-2.5" role="status">
-          <p className="flex-1 min-w-0 text-[14px] leading-snug text-[#04241E]">
+        <div className="mt-3 flex items-center gap-2 rounded-2xl bg-brand-soft px-4 py-2.5" role="status">
+          <p className="flex-1 min-w-0 text-[14px] leading-snug text-brand-deep">
             {t.addonSearchQueued(tName(queued, locale, defaultLocale))}
           </p>
           {onUnqueue && (
             <button
               type="button"
               onClick={onUnqueue}
-              className="shrink-0 min-h-[40px] px-2 text-[13px] font-semibold text-[#047a65] underline underline-offset-2"
+              className="shrink-0 min-h-[40px] px-2 text-[13px] font-semibold text-brand-text underline underline-offset-2"
             >
               {t.addonSearchUnqueue}
             </button>
@@ -886,11 +886,11 @@ export function AddonSearch({
                   type="button"
                   onClick={() => onToggle(group, o)}
                   aria-label={t.addonSearchRemove(name)}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] pl-3.5 pr-2.5 rounded-xl bg-brand-500 text-[#04241E] text-[14px] font-semibold"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] pl-3.5 pr-2.5 rounded-xl bg-brand-select text-brand-select-ink text-[14px] font-semibold"
                 >
                   {name}
                   {price !== 0 && (
-                    <span className="font-medium text-[#04241E]/80 tabular-nums">
+                    <span className="font-medium text-brand-select-ink/80 tabular-nums">
                       {price > 0 ? "+" : ""}
                       {fmtPrice(price)}
                     </span>

@@ -35,6 +35,29 @@
   --color-brand-800: #0a655a;
   --color-brand-900: #0d544b;
   --color-brand-950: #00332f;
+  /* Roles del acento en la tienda (menú, ficha, carrito, checkout). Valen el
+     verde de MENIUS; una tienda con color propio los pisa en :root
+     (lib/store-theme.ts). Los hex de antes estaban escritos a mano. */
+  --color-brand-press: #04b096;
+  --color-brand-ink: #04241e;
+  --color-brand-text: #047a65;
+  --color-brand-soft: #e6faf7;
+  --color-brand-wash: #f0fbf8;
+  --color-brand-tint: #d0f7f1;
+  --color-brand-line: #b3efe6;
+  --color-brand-on-dark: #5be3c9;
+  /* Lo SELECCIONADO (opción elegida, check, filtro activo). En MENIUS es el
+     mismo verde; una tienda puede darle otro color de su marca para que no se
+     confunda con el rojo de error ni con el botón de acción. */
+  --color-brand-select: #05c8a7;
+  --color-brand-select-ink: #04241e;
+  /* Texto oscuro sobre los fondos suaves (bg-brand-soft). */
+  --color-brand-deep: #04241e;
+  /* "Abierto": estado, no marca. Siempre verde, aunque la tienda sea roja
+     (en rojo, "Open" se leía como cerrado). */
+  --color-open: #047a65;
+  --color-open-soft: #e6faf7;
+  --color-open-dot: #05c8a7;
 
   --radius-xl: 14px;
   --radius-2xl: 18px;

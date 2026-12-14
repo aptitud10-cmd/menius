@@ -185,7 +185,7 @@ export function RestaurantInfoSheet({
                     {sameAllWeek ? (
                       <li className="flex items-center justify-between gap-3 px-4 py-3 text-[15px] font-semibold text-gray-900">
                         <span>{t.everyDay}</span>
-                        <span className="text-[#047a65]">{texts[0]}</span>
+                        <span className="text-open">{texts[0]}</span>
                       </li>
                     ) : week.map((idx, i) => {
                       const today = i === 0;
@@ -195,7 +195,7 @@ export function RestaurantInfoSheet({
                           className={`flex items-center justify-between gap-3 px-4 py-2.5 text-[15px] ${today ? 'font-semibold text-gray-900' : 'text-gray-700'}`}
                         >
                           <span className="capitalize">{dayName(idx)}</span>
-                          <span className={`tabular-nums text-right ${today ? 'text-[#047a65]' : ''}`}>
+                          <span className={`tabular-nums text-right ${today ? 'text-open' : ''}`}>
                             {texts[i]}
                           </span>
                         </li>
@@ -221,7 +221,7 @@ export function RestaurantInfoSheet({
                     href={directions}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="h-12 flex items-center justify-center gap-2 rounded-full bg-brand-500 text-[#04241E] text-[15px] font-semibold hover:bg-[#04b096] transition-colors"
+                    className="h-12 flex items-center justify-center gap-2 rounded-full bg-brand-500 text-brand-ink text-[15px] font-semibold hover:bg-brand-press transition-colors"
                   >
                     <MapPin className="w-4 h-4" aria-hidden="true" />
                     {t.getDirections}
@@ -250,7 +250,7 @@ export function RestaurantInfoSheet({
                     href={restaurant.google_business_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="h-11 inline-flex items-center justify-center gap-1.5 text-[14px] font-semibold text-[#047a65] hover:underline"
+                    className="h-11 inline-flex items-center justify-center gap-1.5 text-[14px] font-semibold text-brand-text hover:underline"
                   >
                     {t.seeOnGoogleMaps}
                     <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />

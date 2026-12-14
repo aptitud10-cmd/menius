@@ -89,7 +89,7 @@ export function InstallBanner({ restaurantName, slug, logoUrl, locale = 'es', re
         <div className="mx-3 mb-3 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden">
           <div className="flex items-center gap-3 px-4 py-3.5">
             {/* Icon */}
-            <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-[#e6faf7] flex items-center justify-center">
+            <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-brand-soft flex items-center justify-center">
               {logoUrl ? (
                 <Image src={logoUrl} alt={restaurantName} width={48} height={48} className="object-cover w-full h-full" />
               ) : (
@@ -122,7 +122,7 @@ export function InstallBanner({ restaurantName, slug, logoUrl, locale = 'es', re
             <button
               onClick={handleInstall}
               disabled={installing}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-brand-500 hover:bg-[#04b096] active:scale-[0.98] text-[#04241E] text-sm font-semibold transition-all disabled:opacity-60"
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-press active:scale-[0.98] text-brand-ink text-sm font-semibold transition-all disabled:opacity-60"
             >
               <Download className="w-4 h-4" />
               {installing ? t.installInstalling : t.installAdd}
