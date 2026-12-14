@@ -22,7 +22,7 @@ import {
   ChevronRight,
   ExternalLink,
 } from "lucide-react";
-import { motion, AnimatePresence, useDragControls } from "framer-motion";
+import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from "framer-motion";
 import { useCartStore } from "@/store/cartStore";
 import { useFavoritesStore } from "@/store/favoritesStore";
 import { formatPrice, cn } from "@/lib/utils";
@@ -277,6 +277,8 @@ export function MenuShell({
   const addItem = useCartStore((s) => s.addItem);
 
   const cartDragControls = useDragControls();
+  // Posición vertical del carrito en el teléfono (arrastre + vuelta arriba).
+  const cartY = useMotionValue<number | string>(0);
 
   const [hasMounted, setHasMounted] = useState(false);
   const [visitCount, setVisitCount] = useState(0);
@@ -4874,11 +4876,13 @@ export function MenuShell({
                 style={
                   isTabletUp
                     ? undefined
-                    : { maxHeight: "calc(95dvh - env(safe-area-inset-bottom, 0px))" }
+                    : { maxHeight: "calc(95dvh - env(safe-area-inset-bottom, 0px))", y: cartY }
                 }
                 initial={isTabletUp ? { x: "100%" } : { y: "100%" }}
                 animate={isTabletUp ? { x: 0 } : { y: 0 }}
-                exit={isTabletUp ? { x: "100%" } : { y: "100%" }}
+                // Teléfono: salida en px (ver CustomizationSheet: tras un
+                // arrastre, px → "100%" se trababa en iPhone).
+                exit={isTabletUp ? { x: "100%" } : { y: typeof window === "undefined" ? "100%" : window.innerHeight }}
                 // Phone: a real spring, so a flick carries its finger velocity
                 // into the close (same as the product sheet). Tablet drawer:
                 // no finger to follow, the short tween stays.
@@ -4896,13 +4900,21 @@ export function MenuShell({
                 dragConstraints={{ top: 0 }}
                 dragElastic={0.15}
                 dragListener={false}
-                // Released short of the threshold it springs back up instead of
-                // staying wherever the finger let go.
-                dragSnapToOrigin
-                dragTransition={{ bounceStiffness: 400, bounceDamping: 40 }}
+                // No momentum: onDragEnd decides. Released short of the
+                // threshold it springs back up (by hand, not dragSnapToOrigin,
+                // which started the way back before a close and fought it).
+                dragMomentum={false}
                 onDragEnd={(_, info) => {
-                  if (info.offset.y > 80 || info.velocity.y > 500)
-                    setOpen(false);
+                  const spring = { type: "spring" as const, bounce: 0, visualDuration: 0.3 };
+                  if (info.offset.y > 80 || info.velocity.y > 500) {
+                    // Primero sale la hoja, después se cierra: cerrar de entrada
+                    // re-renderiza el menú en plena animación y en iPhone se
+                    // trababa a mitad (ver dismissByDrag en CustomizationSheet).
+                    animate(cartY, window.innerHeight, {
+                      ...spring,
+                      velocity: Math.max(0, info.velocity.y),
+                    }).then(() => setOpen(false));
+                  } else animate(cartY, 0, spring);
                 }}
               >
                 {/* Drag handle + hidden title for screen readers */}
@@ -4929,6 +4941,16 @@ export function MenuShell({
                     }}
                     onCheckout={handleOpenCheckout}
                     onClose={() => setOpen(false)}
+                    // Teléfono: el título también arrastra (la rayita sola era
+                    // un blanco de ~20 px, Pedro 2026-12-14: "no se mueve mucho").
+                    onHeaderPointerDown={
+                      isTabletUp
+                        ? undefined
+                        : (e) => {
+                            if ((e.target as HTMLElement).closest("button")) return;
+                            cartDragControls.start(e);
+                          }
+                    }
                     estimatedMinutes={
                       restaurant.estimated_delivery_minutes ?? undefined
                     }

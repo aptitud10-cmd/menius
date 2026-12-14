@@ -889,14 +889,41 @@ export function CustomizationSheet({
   // getBoundingClientRect() in the pill scroll-spy underneath. The sheet body already has
   // overscroll-contain to prevent scroll propagation to the parent.
 
+  // Posición vertical de la hoja del teléfono: la misma que mueven la animación
+  // de entrada/salida, el arrastre de la cabecera y el tirón desde el contenido.
+  const sheetY = useMotionValue<number | string>(0);
+
+  // Cierre por arrastre: PRIMERO la hoja baja hasta salir (en px, con la
+  // velocidad del dedo) y RECIÉN AHÍ se avisa al menú. Cerrar de entrada
+  // re-renderiza el menú entero (Buccaneer ~400 platos) en plena animación: en
+  // el iPhone la hoja se quedaba quieta a mitad y después desaparecía de golpe
+  // (Pedro 2026-12-14). Con la hoja ya afuera, la salida de AnimatePresence no
+  // se ve.
+  const dismissingRef = useRef(false);
+  const dismissByDrag = useCallback(
+    (velocity: number) => {
+      if (dismissingRef.current) return;
+      dismissingRef.current = true;
+      animate(sheetY, window.innerHeight, { ...SHEET_SPRING, velocity: Math.max(0, velocity) }).then(
+        () => onCloseRef.current(),
+      );
+    },
+    [sheetY],
+  );
+
   const handleDragEnd = useCallback(
     (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
       // Higher threshold — requires an intentional drag from the handle/header to close.
       if (info.offset.y > DISMISS_OFFSET_PX || info.velocity.y > DISMISS_VELOCITY) {
-        onClose();
+        dismissByDrag(info.velocity.y);
+      } else {
+        // Soltada antes del umbral: vuelve arriba. A mano y no con
+        // dragSnapToOrigin, que arrancaba la vuelta un cuadro ANTES de este
+        // onDragEnd: al cerrar, la hoja primero subía y después bajaba.
+        animate(sheetY, 0, SHEET_SPRING);
       }
     },
-    [onClose],
+    [dismissByDrag, sheetY],
   );
 
   // The handle bar alone was a ~16px target; the header (title + close) is the
@@ -910,10 +937,6 @@ export function CustomizationSheet({
     },
     [dragControls],
   );
-
-  // Posición vertical de la hoja del teléfono: la misma que mueven la animación
-  // de entrada/salida, el arrastre de la cabecera y el tirón desde el contenido.
-  const sheetY = useMotionValue<number | string>(0);
 
   // Tirar hacia abajo desde el CONTENIDO (la foto, el nombre) con todo arriba
   // cierra la ficha, como en iOS. Antes solo se podía desde la cabecera, y el
@@ -973,7 +996,7 @@ export function CustomizationSheet({
       mode = "idle";
       if (!wasPull) return;
       const offset = Number(sheetY.get()) || 0;
-      if (offset > DISMISS_OFFSET_PX || velocity > DISMISS_VELOCITY) onCloseRef.current();
+      if (offset > DISMISS_OFFSET_PX || velocity > DISMISS_VELOCITY) dismissByDrag(velocity);
       else animate(sheetY, 0, SHEET_SPRING);
     };
 
@@ -987,7 +1010,7 @@ export function CustomizationSheet({
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onEnd);
     };
-  }, [isDesktop, sheetY]);
+  }, [isDesktop, sheetY, dismissByDrag]);
 
   /**
    * La fila de Add-ons abierta tiene que quedar a la vista (Pedro 2026-12-08, Apple
@@ -3049,17 +3072,19 @@ export function CustomizationSheet({
           style={{ minHeight: "min(60dvh, 100dvh)", y: sheetY }}
           initial={{ y: "100%" }}
           animate={{ y: 0 }}
-          exit={{ y: "100%" }}
+          // Salida en px, no "100%": después de un arrastre la hoja está en px
+          // y en iPhone la conversión px → % se trababa (Pedro 2026-12-14: se
+          // quedaba a mitad y desaparecía de golpe). innerHeight ≥ la hoja.
+          exit={{ y: typeof window === "undefined" ? "100%" : window.innerHeight }}
           transition={SHEET_SPRING}
           drag="y"
           dragControls={dragControls}
           dragConstraints={{ top: 0 }}
           dragElastic={0.2}
           dragListener={false}
-          // Soltada antes del umbral, vuelve arriba sola. Sin esto se quedaba
-          // colgando donde la soltaste (medido en prod 2026-12-13: 90 px abajo).
-          dragSnapToOrigin
-          dragTransition={{ bounceStiffness: 400, bounceDamping: 40 }}
+          // Sin inercia: al soltar, handleDragEnd decide entre volver arriba
+          // (antes se quedaba colgando, 2026-12-13) o cerrar.
+          dragMomentum={false}
           onDragEnd={handleDragEnd}
         >
           {sheetChrome}

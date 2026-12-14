@@ -34,6 +34,8 @@ interface CartPanelProps {
   onEdit: (index: number) => void;
   onCheckout: () => void;
   onClose?: () => void;
+  /** Teléfono: arrastrar el encabezado ("Your order") mueve la hoja. */
+  onHeaderPointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void;
   estimatedMinutes?: number;
   /** Datos para calcular el tiempo del carrito (plato más lento + viaje). */
   etaRestaurant?: EtaRestaurant;
@@ -173,6 +175,7 @@ export function CartPanel({
   onEdit,
   onCheckout,
   onClose,
+  onHeaderPointerDown,
   estimatedMinutes,
   etaRestaurant,
   storeNotice = null,
@@ -379,7 +382,11 @@ export function CartPanel({
             or delivery (picked here, it is preselected at checkout through
             the cart store), how long it takes, and what to do next. */}
         <div className="flex flex-col mb-6">
-          <div className="flex items-center justify-between gap-2">
+          <div
+            className="flex items-center justify-between gap-2"
+            onPointerDown={onHeaderPointerDown}
+            style={onHeaderPointerDown ? { touchAction: "none" } : undefined}
+          >
             <h2 className="text-[17px] font-semibold text-gray-900">{t.yourOrder}</h2>
             {/* Tablet/desktop drawer: a visible way out (the phone sheet closes
                 by dragging down, unchanged). */}
@@ -502,7 +509,11 @@ export function CartPanel({
       {/* ── Header: "Your order" + item count + clear + close ──
           Same title as the empty cart, so the panel never loses its name
           (a grey "1 item" pill alone read as a tag, not a heading). */}
-      <div className="px-4 pt-2 pb-2 shrink-0">
+      <div
+        className="px-4 pt-2 pb-2 shrink-0"
+        onPointerDown={onHeaderPointerDown}
+        style={onHeaderPointerDown ? { touchAction: "none" } : undefined}
+      >
         <div className="flex items-center gap-2">
           <div className="flex-1 flex items-baseline gap-2 min-w-0">
             <span className="text-[17px] font-semibold text-gray-900">{t.yourOrder}</span>
