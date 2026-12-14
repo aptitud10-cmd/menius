@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { flushSync } from "react-dom";
 import Image from "next/image";
 import { X, Minus, Plus, Check, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
-import { motion, useDragControls, type PanInfo } from "framer-motion";
+import { motion, animate, useDragControls, useMotionValue, type PanInfo } from "framer-motion";
 import { useCartStore } from "@/store/cartStore";
 import { cn } from "@/lib/utils";
 import type {
@@ -101,6 +101,16 @@ interface CustomizationSheetProps {
 
 /** Empty default for sheets opened outside the menu (product editor preview). */
 const NO_QUEUE: Product[] = [];
+
+// Hoja del teléfono: resorte de verdad, sin rebote (como la hoja de iOS).
+// Un tween ignora la velocidad del dedo: al soltar un arrastre rápido la hoja
+// frenaba y arrancaba de nuevo con sus 180 ms fijos. El resorte hereda esa
+// velocidad, así que sigue el gesto al cerrar y vuelve suave si no llegó al
+// umbral. visualDuration = lo que tarda en verse llegar, el resto es asentarse.
+const SHEET_SPRING = { type: "spring" as const, bounce: 0, visualDuration: 0.3 };
+// Cierre por arrastre (cabecera o contenido): distancia o velocidad.
+const DISMISS_OFFSET_PX = 160;
+const DISMISS_VELOCITY = 700;
 
 /** "Done" al pie de lo abierto (Ingredients y filas de Add-ons): relleno verde oscuro con
  *  letra blanca (Pedro, 2026-12-12: "sin cambio de color no se entera"). Oscuro y no menta
@@ -882,7 +892,7 @@ export function CustomizationSheet({
   const handleDragEnd = useCallback(
     (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
       // Higher threshold — requires an intentional drag from the handle/header to close.
-      if (info.offset.y > 160 || info.velocity.y > 700) {
+      if (info.offset.y > DISMISS_OFFSET_PX || info.velocity.y > DISMISS_VELOCITY) {
         onClose();
       }
     },
@@ -900,6 +910,84 @@ export function CustomizationSheet({
     },
     [dragControls],
   );
+
+  // Posición vertical de la hoja del teléfono: la misma que mueven la animación
+  // de entrada/salida, el arrastre de la cabecera y el tirón desde el contenido.
+  const sheetY = useMotionValue<number | string>(0);
+
+  // Tirar hacia abajo desde el CONTENIDO (la foto, el nombre) con todo arriba
+  // cierra la ficha, como en iOS. Antes solo se podía desde la cabecera, y el
+  // tirón sobre la foto hacía rebotar el scroll. Con eventos táctiles propios y
+  // no con dragControls: en iOS el navegador cancela el gesto (pointercancel)
+  // en cuanto decide hacer scroll; acá frenamos ese scroll (preventDefault en
+  // touchmove, por eso passive:false) SOLO si el gesto es hacia abajo, vertical
+  // y con scrollTop en 0. Cualquier otro gesto sigue siendo scroll nativo, y el
+  // carrusel horizontal de sugerencias no se toca. onClose se lee de onCloseRef
+  // (arriba) para no reenganchar los listeners cada vez que cambia.
+  useEffect(() => {
+    if (isDesktop) return;
+    const el = bodyScrollRef.current;
+    if (!el) return;
+    let mode: "idle" | "pull" | "native" = "idle";
+    let startX = 0;
+    let startY = 0;
+    let lastY = 0;
+    let lastT = 0;
+    let velocity = 0;
+
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        mode = "native";
+        return;
+      }
+      const t = e.touches[0];
+      mode = "idle";
+      startX = t.clientX;
+      startY = t.clientY;
+      lastY = t.clientY;
+      lastT = e.timeStamp;
+      velocity = 0;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (mode === "native" || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (mode === "idle") {
+        const dx = t.clientX - startX;
+        const dy = t.clientY - startY;
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        const pull = dy > 0 && Math.abs(dy) > Math.abs(dx) && el.scrollTop <= 0;
+        mode = pull ? "pull" : "native";
+        if (!pull) return;
+        // Desde acá, sin el salto de los primeros píxeles.
+        startY = t.clientY;
+      }
+      e.preventDefault();
+      const dt = e.timeStamp - lastT;
+      if (dt > 0) velocity = ((t.clientY - lastY) / dt) * 1000;
+      lastY = t.clientY;
+      lastT = e.timeStamp;
+      sheetY.set(Math.max(0, t.clientY - startY));
+    };
+    const onEnd = () => {
+      const wasPull = mode === "pull";
+      mode = "idle";
+      if (!wasPull) return;
+      const offset = Number(sheetY.get()) || 0;
+      if (offset > DISMISS_OFFSET_PX || velocity > DISMISS_VELOCITY) onCloseRef.current();
+      else animate(sheetY, 0, SHEET_SPRING);
+    };
+
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd);
+    el.addEventListener("touchcancel", onEnd);
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+    };
+  }, [isDesktop, sheetY]);
 
   /**
    * La fila de Add-ons abierta tiene que quedar a la vista (Pedro 2026-12-08, Apple
@@ -1510,16 +1598,6 @@ export function CustomizationSheet({
     type: "tween" as const,
     duration: 0.18,
     ease: [0.25, 0.46, 0.45, 0.94] as const,
-  };
-  // Hoja del teléfono: resorte de verdad, sin rebote (como la hoja de iOS).
-  // Un tween ignora la velocidad del dedo: al soltar un arrastre rápido la hoja
-  // frenaba y arrancaba de nuevo con sus 180 ms fijos. El resorte hereda esa
-  // velocidad, así que sigue el gesto al cerrar y vuelve suave si no llegó al
-  // umbral. visualDuration = lo que tarda en verse llegar, el resto es asentarse.
-  const sheetSpring = {
-    type: "spring" as const,
-    bounce: 0,
-    visualDuration: 0.3,
   };
 
   const renderHeroMedia = (desktop: boolean) => (
@@ -2580,6 +2658,11 @@ export function CustomizationSheet({
                           alt={tName(p, locale, defaultLocale)}
                           fill
                           sizes="160px"
+                          // Fotos optimizadas: el archivo de 640 px que ya existe
+                          // (el mismo que usa la tarjeta, casi siempre en caché).
+                          // Sin loader, cada miniatura era una transformación de
+                          // /_next/image facturada por Vercel (~12 por ficha).
+                          loader={OPTIMIZED_LG.test(p.image_url) ? supabaseLoader : undefined}
                           className="object-cover"
                         />
                       ) : (
@@ -2963,11 +3046,11 @@ export function CustomizationSheet({
           aria-modal="true"
           aria-labelledby="customization-dialog-title"
           className="fixed left-0 right-0 bottom-0 bg-white flex flex-col overflow-hidden shadow-2xl rounded-t-2xl max-h-[92dvh]"
-          style={{ minHeight: "min(60dvh, 100dvh)" }}
+          style={{ minHeight: "min(60dvh, 100dvh)", y: sheetY }}
           initial={{ y: "100%" }}
           animate={{ y: 0 }}
           exit={{ y: "100%" }}
-          transition={sheetSpring}
+          transition={SHEET_SPRING}
           drag="y"
           dragControls={dragControls}
           dragConstraints={{ top: 0 }}
