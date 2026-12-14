@@ -47,6 +47,16 @@ const nextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self)' },
           { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
+        ],
+      },
+      {
+        // CSP permisiva: todo MENOS /app y /admin, que llevan la estricta con nonce
+        // (src/proxy.ts). En Vercel los headers de acá se copian al REQUEST después
+        // del proxy, y Next saca el nonce de `content-security-policy` antes que de
+        // la Report-Only: si esta CSP llegara al panel, Next no vería el nonce y
+        // ningún script suyo lo llevaría (Sentry 1Y, 2026-12-14).
+        source: '/((?!(?:app|admin)(?:/|$)).*)',
+        headers: [
           {
             key: 'Content-Security-Policy',
             value: [

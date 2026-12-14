@@ -1,9 +1,11 @@
 /**
  * CSP estricta para /app y /admin (auditoría 2026-12-13, M6), en modo
- * Report-Only: NO bloquea nada. La CSP de next.config.js (con 'unsafe-inline')
- * sigue siendo la que manda; esta solo avisa a Sentry cada vez que algo la
- * rompería. Con reportes limpios se pasa a obligatoria cambiando el nombre del
- * header en src/proxy.ts.
+ * Report-Only: NO bloquea nada, solo avisa a Sentry cada vez que algo la
+ * rompería. Mientras dure la prueba, /app y /admin NO llevan la CSP permisiva
+ * de next.config.js: en Vercel esa se copia al request y Next tomaría el nonce
+ * de ella (no tiene) en vez de esta (2026-12-14). X-Frame-Options DENY sigue.
+ * Con reportes limpios se pasa a obligatoria cambiando el nombre del header en
+ * src/proxy.ts, en el request y en la respuesta.
  *
  * - nonce por request: Next.js lo lee del header del request y lo pone en sus
  *   propios scripts (el panel ya se renderiza dinámico).
