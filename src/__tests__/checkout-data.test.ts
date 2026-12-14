@@ -1,0 +1,87 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+// Base falsa: cada tabla devuelve su fila/filas; todos los métodos encadenan.
+const rows: Record<string, unknown> = {};
+const tablesRead: string[] = [];
+function builder(table: string) {
+  const result = () => {
+    const data = rows[table] ?? null;
+    return { data, error: null };
+  };
+  const b: Record<string, unknown> = {};
+  for (const m of ['select', 'eq', 'order', 'in', 'not', 'limit', 'gte']) b[m] = () => b;
+  b.maybeSingle = () => Promise.resolve(result());
+  b.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(result()).then(ok, ko);
+  return b;
+}
+vi.mock('@/lib/supabase/admin', () => ({
+  createAdminClient: () => ({
+    from: (table: string) => {
+      tablesRead.push(table);
+      return builder(table);
+    },
+  }),
+}));
+
+import { fetchCheckoutData } from '@/app/[slug]/menu-data';
+
+const RESTAURANT = {
+  id: 'r1',
+  slug: 'diner',
+  name: 'Diner',
+  locale: 'en',
+  config_overrides: { hide_menius_branding: true },
+  stripe_account_id: 'acct_123',
+  // privados: nunca al navegador
+  mp_access_token: 'APP_USR-secret',
+  wompi_integrity_secret_enc: 'enc1',
+  wompi_events_secret_enc: 'enc2',
+  owner_user_id: 'u1',
+  notification_email: 'owner@x.com',
+  notification_whatsapp: '+1555',
+  notifications_enabled: true,
+  fiscal_rfc: 'RFC',
+  fiscal_razon_social: 'RS',
+  fiscal_regimen_fiscal: 'RF',
+  fiscal_lugar_expedicion: 'LE',
+  is_legacy_free: false,
+  tags: ['internal'],
+};
+
+describe('datos del checkout', () => {
+  beforeEach(() => {
+    tablesRead.length = 0;
+    rows.restaurants = RESTAURANT;
+    rows.subscriptions = { status: 'active', plan_id: 'pro', trial_end: null, current_period_end: null, past_due_since: null };
+    rows.categories = [{ id: 'c1', name: 'Catering', min_notice_hours: 48 }];
+  });
+
+  it('no manda columnas privadas al navegador', async () => {
+    const data = await fetchCheckoutData('diner');
+    const json = JSON.stringify(data);
+    for (const secret of ['APP_USR', 'enc1', 'enc2', 'owner@x.com', '+1555', 'RFC', '"RS"', 'internal', 'owner_user_id']) {
+      expect(json).not.toContain(secret);
+    }
+    expect(data?.restaurant.stripe_account_id).toBe('acct_123');
+    expect(data?.locale).toBe('en');
+  });
+
+  it('lee solo restaurante, plan y categorías (nunca el catálogo)', async () => {
+    const data = await fetchCheckoutData('diner');
+    expect(new Set(tablesRead)).toEqual(new Set(['restaurants', 'subscriptions', 'categories']));
+    expect(data?.categories[0].min_notice_hours).toBe(48);
+  });
+
+  it('sin suscripción paga: sin tarjeta y vuelve el pie de MENIUS', async () => {
+    rows.subscriptions = null;
+    const data = await fetchCheckoutData('diner');
+    const r = data?.restaurant as unknown as { online_payments_allowed: boolean; hide_menius_branding: boolean };
+    expect(r.online_payments_allowed).toBe(false);
+    expect(r.hide_menius_branding).toBe(false);
+  });
+
+  it('slug que no existe: null', async () => {
+    rows.restaurants = null;
+    expect(await fetchCheckoutData('nope')).toBeNull();
+  });
+});

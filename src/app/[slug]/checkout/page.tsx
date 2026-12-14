@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { fetchMenuData } from '../menu-data';
+import { fetchCheckoutData } from '../menu-data';
 import { demoRestaurant } from '@/lib/demo-data';
 import { grillHouseRestaurant } from '@/lib/demo-data-en';
 import { CheckoutPageClient } from '@/components/public/CheckoutPageClient';
@@ -23,7 +23,8 @@ export default async function CheckoutPage(props: PageProps) {
     return <CheckoutPageClient restaurant={demo.restaurant} locale={demo.locale} slug={params.slug} orderToken="" />;
   }
 
-  const data = await fetchMenuData(params.slug);
+  // Solo restaurante + plan + categorías: el menú completo era ~0,5 s de esqueleto.
+  const data = await fetchCheckoutData(params.slug);
   if (!data) notFound();
 
   const orderToken = generateOrderToken(data.restaurant.id);

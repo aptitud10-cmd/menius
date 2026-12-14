@@ -410,50 +410,14 @@ async function fetchMenuDataFromDB(slug: string): Promise<MenuData | null> {
         owner_response: typeof r.owner_response === 'string' && r.owner_response.trim() ? r.owner_response.trim() : null,
       }));
 
-    // The row comes from select('*') and is passed as a PROP to client
-    // components (MenuShell/CheckoutPageClient) — anything left here ships to
-    // every visitor's browser. Strip credentials and internal/owner-only data;
-    // boolean flags like wompi_connected / mp_enabled stay (the checkout gate
-    // needs them). A NEW private column must be added to this list.
-    const {
-      mp_access_token: _mp,
-      wompi_integrity_secret_enc: _wi,
-      wompi_events_secret_enc: _we,
-      owner_user_id: _owner,
-      notification_email: _nEmail,
-      notification_whatsapp: notificationWhatsapp,
-      notifications_enabled: _nEnabled,
-      fiscal_rfc: _fRfc,
-      fiscal_razon_social: _fRazon,
-      fiscal_regimen_fiscal: _fRegimen,
-      fiscal_lugar_expedicion: _fLugar,
-      is_legacy_free: _legacy,
-      tags: _tags,
-      stripe_account_id: stripeAccountId,
-      ...rest
-    } = restaurant as Record<string, unknown>;
-    // Direct charges: Apple Pay / Google Pay cargan Stripe.js con la cuenta del
-    // restaurante, así que el id (acct_…, público en Stripe: no da acceso a
-    // nada sin la clave secreta) viaja al checkout.
-    // Pro can hide the "Powered by MENIUS" footer (Settings). Paid tiers only:
-    // onlinePaymentsAllowed is false exactly on the free tier, so a lapsed
-    // subscription brings the footer back without touching the saved choice.
-    const overrides = (restaurant as { config_overrides?: unknown }).config_overrides;
-    const hideMeniusBranding =
-      onlinePaymentsAllowed &&
-      !!overrides &&
-      typeof overrides === 'object' &&
-      (overrides as Record<string, unknown>).hide_menius_branding === true;
-    const publicRestaurant = {
-      ...rest,
-      stripe_account_id: (stripeAccountId as string | null) ?? null,
-      online_payments_allowed: onlinePaymentsAllowed,
-      hide_menius_branding: hideMeniusBranding,
-    };
+    const { restaurant: publicRestaurant, notificationWhatsapp } = toPublicRestaurant(
+      restaurant as Record<string, unknown>,
+      onlinePaymentsAllowed,
+    );
 
     return {
-      restaurant: publicRestaurant as unknown as Restaurant,
-      notificationWhatsapp: (notificationWhatsapp as string | null) ?? null,
+      restaurant: publicRestaurant,
+      notificationWhatsapp,
       categories: (categories ?? []) as unknown as Category[],
       products: mappedProducts as unknown as Product[],
       isOwner: false,
@@ -476,6 +440,122 @@ async function fetchMenuDataFromDB(slug: string): Promise<MenuData | null> {
     return null;
   }
 }
+
+/**
+ * The restaurants row (select('*')) as it may reach the browser. Shared by the
+ * menu and the checkout so there is ONE list of private columns to strip.
+ */
+function toPublicRestaurant(
+  restaurant: Record<string, unknown>,
+  onlinePaymentsAllowed: boolean,
+): { restaurant: Restaurant; notificationWhatsapp: string | null } {
+  // The row comes from select('*') and is passed as a PROP to client
+  // components (MenuShell/CheckoutPageClient) — anything left here ships to
+  // every visitor's browser. Strip credentials and internal/owner-only data;
+  // boolean flags like wompi_connected / mp_enabled stay (the checkout gate
+  // needs them). A NEW private column must be added to this list.
+  const {
+    mp_access_token: _mp,
+    wompi_integrity_secret_enc: _wi,
+    wompi_events_secret_enc: _we,
+    owner_user_id: _owner,
+    notification_email: _nEmail,
+    notification_whatsapp: notificationWhatsapp,
+    notifications_enabled: _nEnabled,
+    fiscal_rfc: _fRfc,
+    fiscal_razon_social: _fRazon,
+    fiscal_regimen_fiscal: _fRegimen,
+    fiscal_lugar_expedicion: _fLugar,
+    is_legacy_free: _legacy,
+    tags: _tags,
+    stripe_account_id: stripeAccountId,
+    ...rest
+  } = restaurant;
+  // Direct charges: Apple Pay / Google Pay cargan Stripe.js con la cuenta del
+  // restaurante, así que el id (acct_…, público en Stripe: no da acceso a
+  // nada sin la clave secreta) viaja al checkout.
+  // Pro can hide the "Powered by MENIUS" footer (Settings). Paid tiers only:
+  // onlinePaymentsAllowed is false exactly on the free tier, so a lapsed
+  // subscription brings the footer back without touching the saved choice.
+  const overrides = restaurant.config_overrides;
+  const hideMeniusBranding =
+    onlinePaymentsAllowed &&
+    !!overrides &&
+    typeof overrides === 'object' &&
+    (overrides as Record<string, unknown>).hide_menius_branding === true;
+  const publicRestaurant = {
+    ...rest,
+    stripe_account_id: (stripeAccountId as string | null) ?? null,
+    online_payments_allowed: onlinePaymentsAllowed,
+    hide_menius_branding: hideMeniusBranding,
+  };
+  return {
+    restaurant: publicRestaurant as unknown as Restaurant,
+    notificationWhatsapp: (notificationWhatsapp as string | null) ?? null,
+  };
+}
+
+export interface CheckoutData {
+  restaurant: Restaurant;
+  locale: 'es' | 'en';
+  categories: Category[];
+}
+
+/**
+ * What the checkout page needs, and nothing else. It used to call
+ * fetchMenuData: every product (~400 rows for Buccaneer), reviews and three
+ * modifier probes in 3–4 chained round trips (~0.5 s measured 2026-12-13), all
+ * thrown away — the checkout only reads the restaurant, its plan (card payments)
+ * and the categories' notice hours. That half second was a grey skeleton
+ * between the cart and the checkout.
+ */
+export const fetchCheckoutData = cache(async function fetchCheckoutData(
+  slug: string,
+): Promise<CheckoutData | null> {
+  try {
+    const db = createAdminClient({ isr: true });
+    const { data: restaurant, error } = await db
+      .from('restaurants')
+      .select('*')
+      .eq('slug', slug)
+      .maybeSingle();
+    if (error) {
+      logger.error('Restaurant query failed (checkout)', { slug, error: error.message, code: error.code });
+      return null;
+    }
+    if (!restaurant) return null;
+
+    const [subResult, { data: categories }] = await Promise.all([
+      Promise.resolve(
+        db
+          .from('subscriptions')
+          .select('status, trial_end, current_period_end, plan_id, past_due_since')
+          .eq('restaurant_id', restaurant.id)
+          .maybeSingle()
+      ).then((r) => ({ row: r.data, ok: !r.error }), () => ({ row: null, ok: false })),
+      db
+        .from('categories')
+        .select('*')
+        .eq('restaurant_id', restaurant.id)
+        .eq('is_active', true)
+        .order('sort_order', { ascending: true }),
+    ] as const);
+
+    // Same rule as fetchMenuData (and /api/orders): a failed read fails open.
+    const onlinePaymentsAllowed = subResult.ok ? onlinePaymentsAllowedByPlan(subResult.row) : true;
+    return {
+      restaurant: toPublicRestaurant(restaurant as Record<string, unknown>, onlinePaymentsAllowed).restaurant,
+      locale: (restaurant.locale ?? 'es') as 'es' | 'en',
+      categories: (categories ?? []) as unknown as Category[],
+    };
+  } catch (err) {
+    logger.error('Unexpected error in fetchCheckoutData', {
+      slug,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+});
 
 /**
  * Load public menu data. React.cache() deduplicates within the same render pass.
