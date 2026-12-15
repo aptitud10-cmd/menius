@@ -2255,11 +2255,16 @@
   }
   /* The scroller and the fixed dock share one box. With height:100dvh, iOS 26 Safari
      (floating toolbar) sized the scroller taller than the box the dock is pinned to,
-     so the end of the page ("Powered by MENIUS") ended up under the dock (2026-11-25). */
+     so the end of the page ("Powered by MENIUS") ended up under the dock (2026-11-25).
+     min-height:0 undoes the base min-height:100vh: on iOS 100vh is the LARGE viewport (as if
+     the browser bars were hidden), so it still stretched the scroller below the dock. Measured on
+     an iPhone with ?diag=1 (2026-12-15): scroller 862 vs dock 772 in Chrome (90px of page hidden,
+     "Powered by MENIUS" under the dock), 819 vs 796 in Safari (23px, Powered touching the dock). */
   .b2-root.b2-scroll {
     position: fixed;
     inset: 0;
     height: auto;
+    min-height: 0;
   }
   .b2-root[data-sheet] {
     overflow-y: hidden; /* freezes the page behind a sheet without losing scrollTop */
