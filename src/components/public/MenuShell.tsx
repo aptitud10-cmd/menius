@@ -982,9 +982,9 @@ export function MenuShell({
         // Unlock scroll-spy when the animation ends; fall back to 1.5 s.
         // (scrollend is not supported on iOS Safari < 16.4 — the timeout is the safety net.)
         // 1.5s covers long pages where iOS smooth-scroll can take > 1s.
-        // Sections off screen use content-visibility with a 900px estimate;
-        // as the smooth scroll passes them they render at their real height
-        // and the target drifts ("French Toast" landed mid-screen). Once the
+        // Sections can still change height while the smooth scroll runs
+        // (they used to render off-screen sections late, with a 900px
+        // estimate: "French Toast" landed mid-screen). Once the
         // scroll ends, measure again and close the gap without animation —
         // twice, since the correction can reveal one more section.
         const correct = () => {
@@ -4141,7 +4141,7 @@ export function MenuShell({
                           let globalProductIdx = 0;
                           const priorityCardImages = restaurant.cover_image_url ? 0 : PRIORITY_CARD_IMAGES;
                           return displayedGroups.map(
-                            ({ category, items, available }, groupIdx) => {
+                            ({ category, items, available }) => {
                               const isPopular = category.id === POPULAR_ID;
                               const isLocked = !available;
                               // Photo cards first, then the photo-less items as a
@@ -4170,20 +4170,15 @@ export function MenuShell({
                                 <section
                                   key={category.id}
                                   data-cat-id={category.id}
-                                  // Never on the first section: it is on screen at
-                                  // load, and content-visibility measures it as 0 px
-                                  // for the first frame of the server-rendered HTML
-                                  // — the footer painted mid-screen and jumped
-                                  // (CLS 0.14–0.19). The rest keep the skip, with a
-                                  // reserved height so scrolling to them doesn't jump.
-                                  style={
-                                    groupIdx === 0
-                                      ? undefined
-                                      : {
-                                          contentVisibility: "auto",
-                                          containIntrinsicSize: "auto 900px",
-                                        }
-                                  }
+                                  // No content-visibility (Pedro, iPhone 2026-12-15:
+                                  // flashing, shaking and white flashes in every
+                                  // category, Safari and Chrome). Sections skipped
+                                  // off screen were painted only once they came in
+                                  // view, and their 900px placeholder was nothing
+                                  // like their real height (334–2924px at Buccaneer),
+                                  // so the page changed length during the fling.
+                                  // Cost, measured at CPU x4: switching groups takes
+                                  // ~140 → ~240 ms.
                                   ref={(el) => {
                                     if (el)
                                       sectionRefs.current.set(category.id, el);
