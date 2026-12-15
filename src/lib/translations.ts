@@ -492,6 +492,8 @@ export interface Translations {
   ckRemove: string;
   ckLegal: string;
   ckPrivacy: string;
+  /** Enlace a la declaración de accesibilidad (pie del menú y checkout). */
+  accessibilityLink: string;
   ckCall: string;
   ckTable: string;
   ckTableSub: string;
@@ -1032,6 +1034,7 @@ const es: Translations = {
   ckRemove: 'Quitar',
   ckLegal: '{name} prepara tu pedido.',
   ckPrivacy: 'Privacidad',
+  accessibilityLink: 'Accesibilidad',
   ckCall: 'Llamar al restaurante',
   ckTable: 'Mesa {name}',
   ckTableSub: 'Pides desde tu mesa · te lo llevamos ahí',
@@ -1568,6 +1571,7 @@ const en: Translations = {
   ckRemove: 'Remove',
   ckLegal: '{name} prepares your order.',
   ckPrivacy: 'Privacy',
+  accessibilityLink: 'Accessibility',
   ckCall: 'Call the restaurant',
   ckTable: 'Table {name}',
   ckTableSub: 'Ordering from your table · we bring it to you',

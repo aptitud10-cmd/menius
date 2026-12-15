@@ -4770,6 +4770,15 @@ export function MenuShell({
                     </a>
                   </div>
                   )}
+                  {/* Declaración de accesibilidad: siempre, también si la marca MENIUS está oculta. */}
+                  <div className="-mt-3 mb-3 flex justify-center">
+                    <a
+                      href={`/${restaurant.slug}/legal/accessibility`}
+                      className="inline-flex items-center min-h-[44px] px-2 text-[12px] text-[#697181] underline underline-offset-2 hover:text-gray-900 transition-colors"
+                    >
+                      {t.accessibilityLink}
+                    </a>
+                  </div>
                 </div>
                 {/* end px wrapper */}
               </main>

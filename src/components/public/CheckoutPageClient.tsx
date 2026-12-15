@@ -1667,10 +1667,12 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
                   <path d="M59.64 14.28h-8.06c.19 1.93 1.6 2.55 3.2 2.55 1.64 0 2.96-.37 4.05-.95v3.32a8.33 8.33 0 01-4.56 1.1c-4.01 0-6.83-2.5-6.83-7.48 0-4.19 2.39-7.52 6.3-7.52 3.92 0 5.96 3.28 5.96 7.5 0 .4-.04 1.26-.06 1.48zm-5.92-5.62c-1.03 0-2.17.73-2.17 2.58h4.25c0-1.85-1.07-2.58-2.08-2.58zM40.95 20.3c-1.44 0-2.32-.6-2.9-1.04l-.02 4.63-4.44.94V5.2h3.94l.14 1.07c.6-.72 1.7-1.33 3.29-1.33 3.01 0 5.7 2.68 5.7 7.5-.02 5.29-2.67 7.86-5.71 7.86zm-.95-11.64c-.95 0-1.55.35-1.97.8l.05 5.99c.42.47 1.01.8 1.92.8 1.51 0 2.54-1.65 2.54-3.81-.01-2.22-.99-3.78-2.54-3.78zM28.24 5.2h4.44v14.83h-4.44V5.2zm0-4.75l4.44-.94v3.56l-4.44.94V.45zM19.69 20.03c-1.87 0-3.49-.75-3.49-3.83V8.43h-1.89V5.2h1.89V1.51l4.42-.93V5.2h2.56v3.23h-2.56v6.82c0 1.14.49 1.63 1.55 1.63.36 0 .74-.07 1.01-.15v3.2c-.43.12-1.16.1-1.49.1zM12.06 6.01l-.17-1.15c-.62-.56-1.72-1.1-3.07-1.1C5.49 3.76 3.01 6.24 3.01 10c0 4.01 2.61 6.26 5.81 6.26 1.35 0 2.45-.52 3.07-1.07l.17-1.14v1.99H16V5.2h-3.94v.81zm-3.07 8.08c-1.51 0-2.62-1.24-2.62-3.11 0-1.87 1.11-3.11 2.62-3.11 1.5 0 2.63 1.24 2.63 3.11 0 1.87-1.13 3.11-2.63 3.11z" fill="#6772E5"/>
                 </svg>
               </div>
-              <div className="flex items-center gap-3 text-[13px] text-[#6b6b74]">
-                <a href={`/${slug}/legal/refunds`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] underline underline-offset-2 hover:text-[#111114] transition-colors">{t.ckRefunds}</a>
+              <div className="flex flex-wrap justify-center items-center gap-x-3 text-[13px] text-[#6b6b74]">
+                <a href={`/${slug}/legal/refunds?from=checkout`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] underline underline-offset-2 hover:text-[#111114] transition-colors">{t.ckRefunds}</a>
                 <span aria-hidden="true">·</span>
-                <a href={`/${slug}/legal/privacy`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] underline underline-offset-2 hover:text-[#111114] transition-colors">{t.privacyLabel}</a>
+                <a href={`/${slug}/legal/privacy?from=checkout`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] underline underline-offset-2 hover:text-[#111114] transition-colors">{t.privacyLabel}</a>
+                <span aria-hidden="true">·</span>
+                <a href={`/${slug}/legal/accessibility?from=checkout`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] underline underline-offset-2 hover:text-[#111114] transition-colors">{t.accessibilityLink}</a>
               </div>
             </div>
 
@@ -2102,6 +2104,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
       <div className="flex flex-wrap gap-x-5 -mb-2">
         <a href={`/${slug}/legal/refunds?from=checkout`} target="_blank" rel="noopener noreferrer" className={legalLinkCls}>{t.ckRefunds}</a>
         <a href={`/${slug}/legal/privacy?from=checkout`} target="_blank" rel="noopener noreferrer" className={legalLinkCls}>{t.ckPrivacy}</a>
+        <a href={`/${slug}/legal/accessibility?from=checkout`} target="_blank" rel="noopener noreferrer" className={legalLinkCls}>{t.accessibilityLink}</a>
         {restaurant.phone && (
           <a href={`tel:${restaurant.phone.replace(/[^\d+]/g, '')}`} className={legalLinkCls}>{t.ckCall}</a>
         )}

@@ -3,8 +3,9 @@ import type { Metadata } from 'next';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { demoRestaurant } from '@/lib/demo-data';
 import { grillHouseRestaurant } from '@/lib/demo-data-en';
-import { PrivacyPolicyContent } from '@/components/legal/PrivacyPolicyContent';
+import { PrivacyPolicyContent, LEGAL_PROSE_LIGHT } from '@/components/legal/PrivacyPolicyContent';
 import { RefundPolicyContent, REFUND_POLICY_UPDATED } from '@/components/legal/RefundPolicyContent';
+import { accessibilityElement, ACCESSIBILITY_UPDATED } from '@/components/legal/AccessibilityContent';
 import { usablePaymentMethods } from '@/lib/payments/online-ready';
 import type { PaymentMethod } from '@/types';
 import { LegalBackButton, LegalSeeAlsoLink } from './LegalBackButton';
@@ -12,12 +13,13 @@ import { LegalBackButton, LegalSeeAlsoLink } from './LegalBackButton';
 // Páginas legales DENTRO de la tienda (claras, con el nombre del restaurante),
 // para que el link del checkout no saque al comensal al sitio de MENIUS.
 // refunds = política de reembolsos del restaurante · privacy = la de MENIUS,
-// que es quien procesa los datos del pedido (como hacen Toast o ChowNow).
+// que es quien procesa los datos del pedido (como hacen Toast o ChowNow) ·
+// accessibility = la declaración de MENIUS, con el teléfono del restaurante.
 
 export const revalidate = 3600;
 
-type Doc = 'refunds' | 'privacy';
-const DOCS: Doc[] = ['refunds', 'privacy'];
+type Doc = 'refunds' | 'privacy' | 'accessibility';
+const DOCS: Doc[] = ['refunds', 'privacy', 'accessibility'];
 
 interface StoreInfo {
   name: string;
@@ -58,26 +60,36 @@ const COPY = {
   es: {
     refunds: 'Política de reembolsos',
     privacy: 'Política de privacidad',
+    accessibility: 'Declaración de accesibilidad',
     updated: 'Última actualización',
     back: 'Volver al menú',
     backCheckout: 'Volver al pedido',
     privacyIntro: (r: string) => `${r} usa MENIUS para recibir pedidos en línea. Esta es la política de privacidad de MENIUS y cubre los datos que das al hacer tu pedido. Para dudas sobre el pedido en sí, habla con ${r}.`,
+    accessibilityIntro: (r: string) => `${r} usa MENIUS para su menú y sus pedidos en línea. Esta es la declaración de accesibilidad de MENIUS y cubre este menú y el pedido.`,
     seeAlso: 'Ver también',
     poweredBy: 'Pedidos en línea con MENIUS',
   },
   en: {
     refunds: 'Refund policy',
     privacy: 'Privacy policy',
+    accessibility: 'Accessibility statement',
     updated: 'Last updated',
     back: 'Back to menu',
     backCheckout: 'Back to checkout',
     privacyIntro: (r: string) => `${r} uses MENIUS to take orders online. This is the MENIUS privacy policy, and it covers the details you give when you order. For questions about the order itself, talk to ${r}.`,
+    accessibilityIntro: (r: string) => `${r} uses MENIUS for its menu and online ordering. This is the MENIUS accessibility statement, and it covers this menu and ordering.`,
     seeAlso: 'See also',
     poweredBy: 'Online ordering by MENIUS',
   },
 };
 
 const PRIVACY_UPDATED = { es: '25 de noviembre de 2026', en: 'November 25, 2026' };
+
+const UPDATED: Record<Doc, { es: string; en: string }> = {
+  refunds: REFUND_POLICY_UPDATED,
+  privacy: PRIVACY_UPDATED,
+  accessibility: ACCESSIBILITY_UPDATED,
+};
 
 interface PageProps {
   params: Promise<{ slug: string; doc: string }>;
@@ -90,7 +102,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
   const c = COPY[store.locale];
   return {
     // absolute: sin el "| MENIUS" del template del sitio; es una página de la tienda.
-    title: { absolute: `${params.doc === 'refunds' ? c.refunds : c.privacy} · ${store.name}` },
+    title: { absolute: `${c[params.doc as Doc]} · ${store.name}` },
     robots: { index: false },
   };
 }
@@ -104,7 +116,7 @@ export default async function StoreLegalPage(props: PageProps) {
 
   const { locale } = store;
   const c = COPY[locale];
-  const other: Doc = doc === 'refunds' ? 'privacy' : 'refunds';
+  const others = DOCS.filter((d) => d !== doc);
 
   return (
     <div className="min-h-dvh bg-white text-[#111114]">
@@ -123,29 +135,36 @@ export default async function StoreLegalPage(props: PageProps) {
 
       <main className="max-w-[680px] mx-auto px-4 pt-8 pb-12 sm:pt-12">
         <h1 className="text-[28px] sm:text-[34px] leading-tight font-semibold tracking-tight m-0">
-          {doc === 'refunds' ? c.refunds : c.privacy}
+          {c[doc]}
         </h1>
         <p className="text-[13px] text-[#6b6b74] mt-2 mb-0">
-          {c.updated}: {doc === 'refunds' ? REFUND_POLICY_UPDATED[locale] : PRIVACY_UPDATED[locale]}
+          {c.updated}: {UPDATED[doc][locale]}
         </p>
 
-        {doc === 'privacy' && (
+        {doc !== 'refunds' && (
           <p className="mt-6 mb-0 rounded-2xl bg-[#f5f5f8] p-4 text-[14.5px] leading-relaxed text-[#4f4f57]">
-            {c.privacyIntro(store.name)}
+            {doc === 'privacy' ? c.privacyIntro(store.name) : c.accessibilityIntro(store.name)}
           </p>
         )}
 
         <div className="mt-4">
           {doc === 'refunds'
             ? <RefundPolicyContent locale={locale} name={store.name} phone={store.phone} address={store.address} cashOnly={store.cashOnly} />
-            : <PrivacyPolicyContent locale={locale} tone="light" />}
+            : doc === 'privacy'
+              ? <PrivacyPolicyContent locale={locale} tone="light" />
+              : accessibilityElement(locale, LEGAL_PROSE_LIGHT, { name: store.name, phone: store.phone })}
         </div>
 
         <p className="mt-10 pt-5 border-t border-black/[0.07] text-[14px] text-[#4f4f57]">
           {c.seeAlso}:{' '}
-          <LegalSeeAlsoLink href={`/${store.slug}/legal/${other}`} className="font-medium text-[#047a65] underline underline-offset-2">
-            {other === 'refunds' ? c.refunds : c.privacy}
-          </LegalSeeAlsoLink>
+          {others.map((d, i) => (
+            <span key={d}>
+              {i > 0 && <span aria-hidden="true"> · </span>}
+              <LegalSeeAlsoLink href={`/${store.slug}/legal/${d}`} className="font-medium text-[#047a65] underline underline-offset-2">
+                {c[d]}
+              </LegalSeeAlsoLink>
+            </span>
+          ))}
         </p>
         <p className="mt-6 text-[12.5px] text-[#6b6b74]">{c.poweredBy}</p>
       </main>
