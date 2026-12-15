@@ -3,6 +3,7 @@
 // Panel, Counter, KDS y demás pantallas del staff lo arrancan enseguida; las
 // públicas, cuando la página terminó de cargar. Un error en esos primeros
 // segundos de una página pública no se reporta: es el precio, chico.
+import { SENTRY_DATA_COLLECTION } from './sentry.data-collection';
 type SentryModule = typeof import('@sentry/nextjs');
 
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
@@ -34,6 +35,7 @@ function initSentry(Sentry: SentryModule) {
   Sentry.init({
     dsn,
     environment: process.env.NODE_ENV,
+    dataCollection: SENTRY_DATA_COLLECTION,
 
     // Performance: capture 20% of transactions in production, 100% in dev
     tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.2 : 1.0,

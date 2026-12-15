@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/nextjs';
+import { SENTRY_DATA_COLLECTION } from './sentry.data-collection';
 
 const dsn = process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN;
 
@@ -6,6 +7,7 @@ if (dsn) {
   Sentry.init({
     dsn,
     environment: process.env.NODE_ENV,
+    dataCollection: SENTRY_DATA_COLLECTION,
 
     // Higher sample rate on server — less traffic, more critical
     tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.3 : 1.0,
