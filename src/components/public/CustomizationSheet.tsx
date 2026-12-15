@@ -3069,7 +3069,10 @@ export function CustomizationSheet({
           aria-modal="true"
           aria-labelledby="customization-dialog-title"
           className="fixed left-0 right-0 bottom-0 bg-white flex flex-col overflow-hidden shadow-2xl rounded-t-2xl max-h-[92dvh]"
-          style={{ minHeight: "min(60dvh, 100dvh)", y: sheetY }}
+          // willChange fijo: quieta la hoja queda en transform:none y Safari iOS
+          // creaba y tiraba su capa en cada arrastre/cierre, repintando las
+          // fotos → destellos (Pedro 2026-12-14). Así la capa vive todo el rato.
+          style={{ minHeight: "min(60dvh, 100dvh)", y: sheetY, willChange: "transform" }}
           initial={{ y: "100%" }}
           animate={{ y: 0 }}
           // Salida en px, no "100%": después de un arrastre la hoja está en px

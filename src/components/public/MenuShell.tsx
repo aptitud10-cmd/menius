@@ -4898,7 +4898,9 @@ export function MenuShell({
                 style={
                   isTabletUp
                     ? undefined
-                    : { maxHeight: "calc(95dvh - env(safe-area-inset-bottom, 0px))", y: cartY }
+                    : // willChange fijo: sin él Safari iOS rehacía la capa en
+                      // cada arrastre/cierre y parpadeaba (ver CustomizationSheet).
+                      { maxHeight: "calc(95dvh - env(safe-area-inset-bottom, 0px))", y: cartY, willChange: "transform" }
                 }
                 initial={isTabletUp ? { x: "100%" } : { y: "100%" }}
                 animate={isTabletUp ? { x: 0 } : { y: 0 }}
