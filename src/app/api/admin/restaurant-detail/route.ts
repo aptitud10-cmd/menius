@@ -117,7 +117,7 @@ export async function GET(req: Request) {
   if (subscription?.stripe_customer_id && process.env.STRIPE_SECRET_KEY) {
     try {
       const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-        apiVersion: '2026-01-28.clover',
+        apiVersion: '2026-11-18.endive',
         maxNetworkRetries: 1,
         timeout: 8000,
       });

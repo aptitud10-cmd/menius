@@ -24,7 +24,7 @@ export async function GET() {
   const stripeKey = process.env.STRIPE_SECRET_KEY;
   if (!stripeKey) return NextResponse.json({ error: 'No Stripe key' }, { status: 500 });
 
-  const stripe = new Stripe(stripeKey, { apiVersion: '2026-01-28.clover', maxNetworkRetries: 1, timeout: 12000 });
+  const stripe = new Stripe(stripeKey, { apiVersion: '2026-11-18.endive', maxNetworkRetries: 1, timeout: 12000 });
   const db = createAdminClient();
 
   const [stripeData, supabaseData] = await Promise.all([

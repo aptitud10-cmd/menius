@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Webhook secret not configured' }, { status: 500 });
   }
 
-  const stripe = new Stripe(stripeKey, { apiVersion: '2026-01-28.clover' });
+  const stripe = new Stripe(stripeKey, { apiVersion: '2026-11-18.endive' });
   const rawBody = await request.text();
   const sig = request.headers.get('stripe-signature') ?? '';
 

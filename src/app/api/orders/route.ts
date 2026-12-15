@@ -1726,8 +1726,10 @@ export async function POST(request: NextRequest) {
             // Solo tarjeta (Apple Pay / Google Pay entran acá), igual que
             // /api/payments/checkout. Sin esto Checkout usa los métodos
             // dinámicos del dashboard: uno asíncrono (ACH) puede confirmarse
-            // después de cancelado el pedido.
-            payment_method_types: ["card"],
+            // después de cancelado el pedido. Desde la API endive (stripe 23)
+            // `payment_method_types` ya no existe y da 400: el reemplazo filtra
+            // los métodos que la cuenta tiene activos y deja solo tarjeta.
+            allowed_payment_method_types: ["card"],
             // custToken (solo lectura): el token del driver permite cambiar el estado
             // del pedido y no debe quedar en Stripe ni en el historial del cliente.
             success_url: `${appUrl}/${restaurant.slug}/orden/${order.order_number}?paid=true&t=${custToken}`,

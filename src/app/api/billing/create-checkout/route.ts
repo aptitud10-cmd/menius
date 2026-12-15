@@ -212,7 +212,7 @@ export async function POST(request: NextRequest) {
                   customer_update: { address: 'auto' as const, name: 'auto' as const },
                 }
               : {}),
-          payment_method_types: ['card'],
+          allowed_payment_method_types: ['card'],
           // LatAm: sugerir crédito sobre débito (muchos bancos rechazan los cobros
           // mensuales del exterior con débito). Texto sobre el botón de pagar.
           ...(cardHint ? { custom_text: { submit: { message: cardHint } } } : {}),

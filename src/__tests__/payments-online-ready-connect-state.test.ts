@@ -113,6 +113,11 @@ describe('summarizeConnectAccount', () => {
     const a = account({ details_submitted: true, disabled_reason: 'rejected.fraud', currently_due: ['x'] });
     expect(summarizeConnectAccount(a).state).toBe('rejected');
     expect(summarizeConnectAccount(account({ disabled_reason: 'rejected.terms_of_service' })).state).toBe('rejected');
+    // API endive (stripe 23): los rechazos hechos por la plataforma llegan como
+    // rejected.platform_* en vez de rejected.fraud/terms_of_service/other.
+    expect(summarizeConnectAccount(account({ disabled_reason: 'rejected.platform_fraud' })).state).toBe('rejected');
+    expect(summarizeConnectAccount(account({ disabled_reason: 'rejected.platform_terms_of_service' })).state).toBe('rejected');
+    expect(summarizeConnectAccount(account({ disabled_reason: 'rejected.platform_other' })).state).toBe('rejected');
   });
   it('fully enabled → active', () => {
     const a = account({ details_submitted: true, charges_enabled: true, payouts_enabled: true, card: 'active', transfers: 'active' });

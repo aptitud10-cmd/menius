@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
     const sessionParams: import('stripe').Stripe.Checkout.SessionCreateParams = {
       line_items: lineItems,
       mode: 'payment',
-      payment_method_types: ['card'],
+      allowed_payment_method_types: ['card'],
       // VIEW-ONLY customer_token here — the driver action token must never reach
       // browser history or the PSP's logs via redirect URLs.
       success_url: `${appUrl}/${slug}/orden/${order.order_number}?paid=true${(order as any).customer_token ? `&t=${(order as any).customer_token}` : ''}`,
