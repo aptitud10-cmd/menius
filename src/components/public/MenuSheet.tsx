@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useModalFocus } from '@/hooks/use-modal-focus';
 
 export interface MenuSheetSection {
   id: string;
@@ -61,6 +62,10 @@ export function MenuSheet({
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const expandedRowRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Teclado y lector de pantalla: el foco entra a la hoja, Tab no se escapa al
+  // menú de atrás y al cerrar vuelve al botón que la abrió. Nada visible cambia.
+  useModalFocus(open, panelRef);
 
   // Fresh state on every open: folded, or the requested group unfolded.
   useEffect(() => {
@@ -102,9 +107,11 @@ export function MenuSheet({
             onClick={onClose}
           />
           <motion.div
+            ref={panelRef}
+            tabIndex={-1}
             className={cn(
               hiddenFromClass,
-              'fixed bottom-0 left-0 right-0 z-81 bg-white rounded-t-3xl overflow-hidden flex flex-col',
+              'fixed bottom-0 left-0 right-0 z-81 bg-white rounded-t-3xl overflow-hidden flex flex-col focus:outline-hidden',
             )}
             style={{ maxHeight: '85dvh' }}
             initial={{ y: '100%' }}

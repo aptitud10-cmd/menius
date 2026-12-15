@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Check, Globe } from 'lucide-react';
 import { SUPPORTED_LOCALES } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -27,6 +27,7 @@ export function LanguageMenu({
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const listId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -55,8 +56,8 @@ export function LanguageMenu({
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label={label}
-        aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? listId : undefined}
         className={cn(
           'h-10 min-w-[44px] px-2.5 inline-flex items-center justify-center gap-1 rounded-full text-[13px] font-semibold uppercase transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500',
           tone === 'overlay'
@@ -68,8 +69,11 @@ export function LanguageMenu({
         {current}
       </button>
       {open && (
+        // Lista simple de botones (patrón "disclosure"), no listbox: un listbox
+        // exige flechas y no admite botones adentro (los lectores de pantalla
+        // anunciaban opciones que no se podían recorrer). Mismo aspecto.
         <ul
-          role="listbox"
+          id={listId}
           aria-label={label}
           className="absolute right-0 top-full mt-2 z-80 min-w-[168px] py-1.5 bg-white rounded-2xl shadow-xl border border-gray-200"
         >
@@ -77,10 +81,11 @@ export function LanguageMenu({
             const active = code === current;
             const name = SUPPORTED_LOCALES.find((l) => l.code === code)?.label ?? code.toUpperCase();
             return (
-              <li key={code} role="option" aria-selected={active}>
+              <li key={code}>
                 <button
                   type="button"
                   lang={code}
+                  aria-current={active || undefined}
                   onClick={() => {
                     onChange(code);
                     setOpen(false);

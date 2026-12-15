@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { AnimatePresence, motion, useMotionValue } from 'framer-motion';
 import { useSheetBackdropOpacity } from './useSheetBackdropOpacity';
+import { useModalFocus } from '@/hooks/use-modal-focus';
 import { CalendarDays, Clock, ExternalLink, Globe, MapPin, Phone, X } from 'lucide-react';
 import { hoursRangeLabel } from '@/lib/option-hours';
 import { inTimeZone, localDateKey } from '@/lib/orders/business-hours';
@@ -84,6 +85,10 @@ export function RestaurantInfoSheet({
   const backdropOpacity = useSheetBackdropOpacity(y, panelRef);
   // Solo se lee con la hoja abierta (cerrada no se dibuja nada): sin desajuste al hidratar.
   const isPhone = typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches;
+
+  // Antes que el efecto que enfoca la X: así recuerda el botón que abrió la hoja.
+  // Tab queda dentro de la hoja y al cerrar el foco vuelve a ese botón.
+  useModalFocus(open, panelRef);
 
   useEffect(() => {
     if (!open) return;

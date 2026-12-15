@@ -4,6 +4,7 @@ import { useEffect, useId, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Star, X } from 'lucide-react';
 import type { getTranslations } from '@/lib/translations';
+import { useModalFocus } from '@/hooks/use-modal-focus';
 
 export interface SheetReview {
   id: string;
@@ -62,6 +63,11 @@ export function ReviewsSheet({
 }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  // Antes que el efecto que enfoca la X: así recuerda el botón que abrió la hoja.
+  // Tab queda dentro de la hoja y al cerrar el foco vuelve a ese botón.
+  useModalFocus(open, panelRef);
 
   useEffect(() => {
     if (!open) return;
@@ -92,6 +98,7 @@ export function ReviewsSheet({
             aria-hidden="true"
           />
           <motion.div
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}

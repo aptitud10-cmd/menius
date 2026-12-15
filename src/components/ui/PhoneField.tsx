@@ -22,6 +22,8 @@ interface PhoneFieldProps {
   ios?: boolean;
   /** Idioma de los nombres de país del selector (sin esto, inglés). */
   locale?: 'es' | 'en';
+  /** id del mensaje de error, para que el lector de pantalla lo lea con el campo. */
+  describedBy?: string;
 }
 
 export function PhoneField({
@@ -38,6 +40,7 @@ export function PhoneField({
   country,
   ios = false,
   locale,
+  describedBy,
 }: PhoneFieldProps) {
   const labels = locale === 'es' ? esLabels : undefined;
   const defaultCountry = (country?.toUpperCase() ?? 'US') as Country;
@@ -66,6 +69,7 @@ export function PhoneField({
             autoComplete: 'tel',
             'aria-required': required ? 'true' : undefined,
             'aria-invalid': error || undefined,
+            'aria-describedby': describedBy,
           }}
         />
       </div>

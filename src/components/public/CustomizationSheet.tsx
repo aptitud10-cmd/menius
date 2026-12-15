@@ -797,6 +797,11 @@ export function CustomizationSheet({
     getFocusable()[0]?.focus();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // Sin esto el mismo Escape llegaba también al atajo global del menú
+        // (MenuShell), que cerraba la ficha otra vez y con ella el buscador de
+        // atrás: la ficha abierta desde el buscador perdía los resultados y el
+        // foco quedaba en ninguna parte (auditoría de accesibilidad 2026-12-15).
+        e.stopPropagation();
         onCloseRef.current();
         return;
       }

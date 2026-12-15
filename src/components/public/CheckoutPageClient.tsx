@@ -2648,10 +2648,11 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
             dark={false}
             country={restaurant.country_code ?? undefined}
             error={!!fieldErrors.customer_phone}
+            describedBy={fieldErrors.customer_phone ? 'checkout-phone-error' : undefined}
             valid={fieldTouched.customer_phone && !fieldErrors.customer_phone && phoneLooksValid(customerPhone)}
           />
         </div>
-        {fieldErrors.customer_phone && <CkError>{fieldErrors.customer_phone}</CkError>}
+        {fieldErrors.customer_phone && <CkError id="checkout-phone-error">{fieldErrors.customer_phone}</CkError>}
         </>)}
         <div className="mt-2">
           <CkFields error={!!fieldErrors.customer_email}>
@@ -2730,10 +2731,11 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
           dark={false}
           required
           error={!!fieldErrors.delivery_address}
+          describedBy={fieldErrors.delivery_address ? 'checkout-address-error' : undefined}
           near={restaurant.latitude != null && restaurant.longitude != null ? { lat: restaurant.latitude, lng: restaurant.longitude } : null}
           country={restaurant.country_code ?? null}
         />
-        {fieldErrors.delivery_address && <CkError>{fieldErrors.delivery_address}</CkError>}
+        {fieldErrors.delivery_address && <CkError id="checkout-address-error">{fieldErrors.delivery_address}</CkError>}
         {addressNeedsPick() && (
           <p className="mt-2.5 px-3 py-2.5 rounded-xl bg-[#fff6e0] text-[#7a4d00] text-[13.5px] leading-snug">{t.deliveryPickFromList}</p>
         )}
@@ -2830,12 +2832,14 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
               value={promoCode}
               onChange={(e) => { setPromoCode(e.target.value); setPromoError(''); setPromoResult(null); }}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); validatePromo(); } }}
+              aria-invalid={!!promoError || undefined}
+              aria-describedby={promoError ? 'checkout-promo-error' : undefined}
               placeholder={t.promoCodePlaceholder}
               className={cn(fieldInputCls, 'uppercase placeholder:normal-case')}
             />
           </label>
         </CkFields>
-        {promoError && <CkError>{promoError}</CkError>}
+        {promoError && <CkError id="checkout-promo-error">{promoError}</CkError>}
         {promoResult?.valid && (
           <div className="mt-2.5 flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-brand-soft text-brand-text text-[13.5px] font-medium">
             <span>{t.discount}: -{fmtPrice(promoResult.discount)}{promoResult.description && ` — ${promoResult.description}`}</span>

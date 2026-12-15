@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from "framer-motion";
 import { useSheetBackdropOpacity } from "./useSheetBackdropOpacity";
+import { useModalFocus } from "@/hooks/use-modal-focus";
 import { useCartStore } from "@/store/cartStore";
 import { useFavoritesStore } from "@/store/favoritesStore";
 import { formatPrice, cn } from "@/lib/utils";
@@ -1207,7 +1208,11 @@ export function MenuShell({
       // The input still has focus: without this the iOS keyboard stays up over
       // the product sheet (before, unmounting the overlay dismissed it).
       const active = document.activeElement;
-      if (active instanceof HTMLElement) active.blur();
+      // Solo el campo (el teclado del teléfono). Si el foco está en el
+      // resultado (teclado físico, lector de pantalla), se deja ahí: la ficha
+      // lo recuerda y al cerrarla el foco vuelve a ese resultado, en vez de
+      // perderse (auditoría de accesibilidad 2026-12-15).
+      if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) active.blur();
       setSearchBehindSheet(true);
       handleProductSelect(product);
     },
@@ -1387,6 +1392,11 @@ export function MenuShell({
       target?.focus({ preventScroll: true });
     };
   }, [isOpen, isTabletUp]);
+  // Teléfono: lo mismo para el lector de pantalla (VoiceOver) y un teclado
+  // conectado — el foco entra al carrito (panel sin contorno), Tab no se va al
+  // menú de atrás y al cerrar vuelve al botón que lo abrió solo si ese botón
+  // tenía el foco (con el dedo en iPhone no lo tiene: nada se mueve ni se ve).
+  useModalFocus(isOpen && !isTabletUp, cartPanelRef);
 
   const handleViewCartFromCustomization = useCallback(() => {
     cancelQueueTimer();
@@ -2418,6 +2428,10 @@ export function MenuShell({
     [categories, locale, defaultLocale],
   );
   const mobileSearchInputRef = useRef<HTMLInputElement | null>(null);
+  // Buscador del teléfono (pantalla completa): Tab no se escapa al menú de
+  // atrás y al cerrar el foco vuelve a la lupa. Ver useModalFocus.
+  const mobileSearchPanelRef = useRef<HTMLDivElement | null>(null);
+  useModalFocus(showSearch, mobileSearchPanelRef);
 
   // Desktop: searching from far down the page left the results (and their
   // count) above the fold, with the footer on screen. When results appear,
@@ -3265,6 +3279,7 @@ export function MenuShell({
               {isDemo && (
                 <a
                   href="/demo"
+                  aria-label={t.goBack}
                   className="hidden lg:flex absolute top-3 left-3 z-10 items-center justify-center w-9 h-9 rounded-full bg-orange-500/80 backdrop-blur-xs hover:bg-orange-500 transition-colors shadow-lg"
                 >
                   <svg
@@ -3277,6 +3292,7 @@ export function MenuShell({
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
+                    aria-hidden="true"
                   >
                     <path d="m15 18-6-6 6-6" />
                   </svg>
@@ -5133,6 +5149,11 @@ export function MenuShell({
         <AnimatePresence>
           {showSearch && (
             <motion.div
+              ref={mobileSearchPanelRef}
+              role="dialog"
+              // Con la ficha o el carrito encima, el modal es esa hoja, no el buscador.
+              aria-modal={customization || searchBehindSheet || isOpen ? undefined : true}
+              aria-label={t.searchProducts}
               className={cn(
                 "fixed inset-0 bg-white flex flex-col lg:hidden",
                 // z-45: under the product sheet and the cart sheet (z-50, e.g.

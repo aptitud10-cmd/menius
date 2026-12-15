@@ -25,6 +25,8 @@ interface AddressAutocompleteProps {
   near?: { lat: number; lng: number } | null;
   /** ISO 3166-1 alfa-2 (p. ej. 'us', 'co'): restringe a ese país. */
   country?: string | null;
+  /** id del mensaje de error, para que el lector de pantalla lo lea con el campo. */
+  describedBy?: string;
 }
 
 interface Suggestion {
@@ -55,6 +57,7 @@ export function AddressAutocomplete({
   error = false,
   near,
   country,
+  describedBy,
 }: AddressAutocompleteProps) {
   const [localValue, setLocalValue] = useState(value);
   const [loaded, setLoaded] = useState(false);
@@ -67,6 +70,9 @@ export function AddressAutocomplete({
   const tokenRef = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
   const reqRef = useRef(0);
   const listId = useId();
+  // La etiqueta visible queda unida al campo (antes era un <label> suelto: el
+  // lector de pantalla anunciaba un cuadro de texto sin nombre).
+  const inputId = useId();
 
   useEffect(() => {
     setLocalValue(value);
@@ -207,7 +213,7 @@ export function AddressAutocomplete({
   return (
     <div>
       {label && (
-        <label className={labelClass}>
+        <label htmlFor={inputId} className={labelClass}>
           {label}
           {required && <span className="text-red-500 ml-0.5">*</span>}
         </label>
@@ -218,12 +224,16 @@ export function AddressAutocomplete({
         )}
         <input
           ref={inputRef}
+          id={inputId}
           type="text"
           role="combobox"
           aria-expanded={showList}
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
+          aria-required={required || undefined}
+          aria-invalid={error || undefined}
+          aria-describedby={describedBy}
           value={localValue}
           onChange={(e) => { ++reqRef.current; setLocalValue(e.target.value); onChange(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}

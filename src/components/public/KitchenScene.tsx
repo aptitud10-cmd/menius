@@ -177,8 +177,11 @@ export function KitchenScene(props: KitchenSceneProps) {
   const cls = [s.view, boot ? s.boot : '', enter ? s.enter : '', rideNow !== 'park' ? s.go : '', calm ? s.calm : '', anton.variable, marker.variable].filter(Boolean).join(' ');
   return (
     // key = escena: un estado nuevo monta el dibujo de nuevo, así las animaciones de llegada arrancan desde cero.
-    <div key={scene} className={cls} data-scene={scene} data-flow={delivery ? 'delivery' : 'pickup'} role="img" aria-label={aria}>
-      <div className={s.passIn}>
+    // role="img" va en el dibujo, no en la caja entera: el mapa en vivo (con sus
+    // controles enfocables) es hermano del dibujo, y dentro de un role="img" el
+    // lector de pantalla no lo ve aunque el teclado sí llegue (axe nested-interactive).
+    <div key={scene} className={cls} data-scene={scene} data-flow={delivery ? 'delivery' : 'pickup'}>
+      <div className={s.passIn} role="img" aria-label={aria}>
         {kitchenFamily && <div className={s.housing}><i className={s.strip} /></div>}
         <svg className={s.scene} viewBox="0 0 716 472" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false" dangerouslySetInnerHTML={{ __html: svg }} />
         {kitchenFamily && (
