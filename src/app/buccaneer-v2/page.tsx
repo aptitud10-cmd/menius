@@ -13,6 +13,7 @@ import {
 } from './AppMobile';
 import AppBehavior from './AppBehavior';
 import Behavior from './Behavior';
+import LiveClock from './LiveClock';
 import Photo, { hasPhoto } from './Photo';
 import { getCounts } from './counts';
 import { getFavoritePrices } from './favorites';
@@ -509,10 +510,12 @@ export default async function BuccaneerV2Page() {
         <section className="b2-end" id="close" data-pal="day" aria-labelledby="b2-end-t">
           <div className="b2-end__obj b2-reveal">
             <Photo slot="S10" sizes="(max-width: 719px) 220px, (max-width: 1279px) 360px, 430px" />
+            <LiveClock variant="wall" />
           </div>
           {/* Desktop: the whole wall, windows and all (hidden below 1280; lazy, so it is not fetched there) */}
           <div className="b2-end__wall b2-reveal">
             <Photo slot="S10w" sizes="100vw" rawWide />
+            <LiveClock variant="room" />
           </div>
           <h2 className="b2-end__line" id="b2-end-t">
             Whatever time it is on Astoria Boulevard, we’re&nbsp;open.

@@ -126,10 +126,11 @@ export const PHOTO_SLOTS: Record<
   S11: { src: '/buccaneer/v2/jukebox.webp', label: 'S11 · Tabletop jukebox, booth', alt: 'A tabletop jukebox in a booth' },
   // Real photo (2026-12-14) on its cream wall; the light was evened top to bottom so the wall
   // melts into the section background (--b2-wall).
-  S10: { src: '/buccaneer/v2/reloj-pared-b.webp', label: 'S10 · Dining room wheel clock on its wall', alt: 'The ship’s-wheel clock with an anchor on the cream dining room wall' },
+  S10: { src: '/buccaneer/v2/reloj-pared-vivo.webp', label: 'S10 · Dining room wheel clock on its wall', alt: 'The ship’s-wheel clock with an anchor on the cream dining room wall' },
+  // S10 and S10w have the photographed hands removed: LiveClock draws them, on Astoria time.
   // S10w (desktop only, 2026-12-15): the same photo uncropped between the two Christmas wreaths —
   // windows, pendant lamps and clock as Pedro shot them, no light correction.
-  S10w: { src: '/buccaneer/v2/salon-reloj-ventanas.webp', label: 'S10w · Dining room wall with the wheel clock between the windows', alt: 'The ship’s-wheel clock with an anchor on the dining room wall, between two windows onto Astoria Boulevard' },
+  S10w: { src: '/buccaneer/v2/salon-reloj-vivo.webp', label: 'S10w · Dining room wall with the wheel clock between the windows', alt: 'The ship’s-wheel clock with an anchor on the dining room wall, between two windows onto Astoria Boulevard' },
 };
 
 // ---------------------------------------------------------------------------

@@ -5015,7 +5015,7 @@
    =========================================================================== */
 .b2-root .b2-end {
   --end-h: 300px; /* height of the photo; the clock fills ~3/4 of it */
-  --b2-wall: #eee2cf; /* the dining room wall in reloj-pared-b.webp */
+  --b2-wall: #eee2cf; /* the dining room wall in reloj-pared-vivo.webp */
   position: relative;
   display: flex;
   flex-direction: column;
@@ -5037,6 +5037,28 @@
   object-fit: cover;
   -webkit-mask-image: radial-gradient(50% 50% at 50% 50%, #000 72%, transparent 100%);
   mask-image: radial-gradient(50% 50% at 50% 50%, #000 72%, transparent 100%);
+}
+/* The clock runs (LiveClock): its hands over the photo, which shares the box and the crop. */
+.b2-root .b2-clock {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0; /* until it knows the time: never shows a wrong one */
+}
+.b2-root .b2-clock[data-on] {
+  opacity: 1;
+}
+/* the second hand ticks, settling with the small bounce of a quartz movement */
+.b2-root .b2-clock__s {
+  transition: transform 0.16s cubic-bezier(0.3, 1.9, 0.55, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .b2-root .b2-clock__s {
+    transition: none;
+  }
 }
 /* the whole wall (S10w) is desktop only */
 .b2-root .b2-end__wall {
@@ -5214,7 +5236,7 @@
   }
   .b2-root .b2-end__wall .b2-photo {
     object-fit: cover;
-    object-position: 50% 45%;
+    object-position: 50% 50%; /* = the clock's preserveAspectRatio (xMidYMid slice) */
     -webkit-mask-image: linear-gradient(#000 80%, transparent);
     mask-image: linear-gradient(#000 80%, transparent);
   }
