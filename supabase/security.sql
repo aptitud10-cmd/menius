@@ -1,7 +1,9 @@
 -- MENIUS — RLS real de produccion (menius-prod)
 -- Generado desde pg_policies / pg_class via MCP de Supabase el 2026-08-07;
 -- regenerado completo desde prod el 2026-12-13 (texto de cada policy tal como
--- lo devuelve pg_policies).
+-- lo devuelve pg_policies). 2026-12-15: regeneradas desde prod las 12 tablas de
+-- la migración 20261215b (políticas permisivas duplicadas unidas en una por
+-- acción y rol; vuelta atrás en supabase/rollback/).
 -- FUENTE DE VERDAD de la seguridad a nivel de fila. NO editar a mano: regenerar desde prod.
 --
 -- Por que existe este archivo:
@@ -12,7 +14,7 @@
 --   del codigo afirmaba una proteccion que la DB no tenia. Si vas a razonar
 --   sobre quien puede leer o escribir una tabla, leelo aca, no en el codigo.
 --
--- Estado al 2026-12-13: 71 tablas en public, 65 policies sobre 44 tablas.
+-- Estado al 2026-12-15: 71 tablas en public, 86 policies sobre 44 tablas.
 -- Las 27 tablas restantes tienen RLS activo y NINGUNA policy: eso NIEGA todo
 -- acceso salvo service_role (verificado con `set local role anon` — 0 filas).
 -- Los respaldos _bk_* (49) viven en el schema `archive`, que la API no expone
@@ -135,10 +137,15 @@ CREATE POLICY campaigns_owner ON public.campaigns FOR ALL TO public
   WHERE (restaurants.owner_user_id = ( SELECT auth.uid() AS uid)))));
 
 -- ── categories ─────────────────────────────────────────────────────────
-CREATE POLICY owners_manage_categories ON public.categories FOR ALL TO public
+CREATE POLICY owners_delete_categories ON public.categories FOR DELETE TO public
   USING (user_owns_restaurant(restaurant_id));
-CREATE POLICY public_read_active_categories ON public.categories FOR SELECT TO public
-  USING ((is_active = true));
+CREATE POLICY owners_insert_categories ON public.categories FOR INSERT TO public
+  WITH CHECK (user_owns_restaurant(restaurant_id));
+CREATE POLICY owners_update_categories ON public.categories FOR UPDATE TO public
+  USING (user_owns_restaurant(restaurant_id))
+  WITH CHECK (user_owns_restaurant(restaurant_id));
+CREATE POLICY read_categories ON public.categories FOR SELECT TO public
+  USING (((is_active = true) OR user_owns_restaurant(restaurant_id)));
 
 -- ── cfdi_requests ──────────────────────────────────────────────────────
 CREATE POLICY cfdi_requests_owner_read ON public.cfdi_requests FOR SELECT TO public
@@ -195,12 +202,25 @@ CREATE POLICY "Users can view own restaurant notifications" ON public.dashboard_
   WHERE (profiles.user_id = ( SELECT auth.uid() AS uid)))));
 
 -- ── drivers ────────────────────────────────────────────────────────────
-CREATE POLICY driver_read_own_row ON public.drivers FOR SELECT TO public
-  USING ((auth_user_id = ( SELECT auth.uid() AS uid)));
-CREATE POLICY drivers_restaurant_owner ON public.drivers FOR ALL TO public
-  USING ((restaurant_id IN ( SELECT restaurants.id
-   FROM restaurants
-  WHERE (restaurants.owner_user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY owners_delete_drivers ON public.drivers FOR DELETE TO public
+  USING ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY owners_insert_drivers ON public.drivers FOR INSERT TO public
+  WITH CHECK ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY owners_update_drivers ON public.drivers FOR UPDATE TO public
+  USING ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))))
+  WITH CHECK ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY read_drivers ON public.drivers FOR SELECT TO public
+  USING (((auth_user_id = ( SELECT auth.uid() AS uid)) OR (restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid))))));
 
 -- ── kds_stations ───────────────────────────────────────────────────────
 CREATE POLICY kds_stations_owner ON public.kds_stations FOR ALL TO public
@@ -229,24 +249,49 @@ CREATE POLICY "Anyone can read master style anchors" ON public.master_style_anch
   USING (true);
 
 -- ── modifier_groups / modifier_options ─────────────────────────────────
-CREATE POLICY owners_manage_modifier_groups ON public.modifier_groups FOR ALL TO public
+CREATE POLICY owners_delete_modifier_groups ON public.modifier_groups FOR DELETE TO public
   USING ((EXISTS ( SELECT 1
    FROM products p
   WHERE ((p.id = modifier_groups.product_id) AND user_owns_restaurant(p.restaurant_id)))));
-CREATE POLICY public_read_modifier_groups ON public.modifier_groups FOR SELECT TO public
+CREATE POLICY owners_insert_modifier_groups ON public.modifier_groups FOR INSERT TO public
+  WITH CHECK ((EXISTS ( SELECT 1
+   FROM products p
+  WHERE ((p.id = modifier_groups.product_id) AND user_owns_restaurant(p.restaurant_id)))));
+CREATE POLICY owners_update_modifier_groups ON public.modifier_groups FOR UPDATE TO public
   USING ((EXISTS ( SELECT 1
    FROM products p
-  WHERE ((p.id = modifier_groups.product_id) AND (p.is_active = true)))));
-CREATE POLICY owners_manage_modifier_options ON public.modifier_options FOR ALL TO public
+  WHERE ((p.id = modifier_groups.product_id) AND user_owns_restaurant(p.restaurant_id)))))
+  WITH CHECK ((EXISTS ( SELECT 1
+   FROM products p
+  WHERE ((p.id = modifier_groups.product_id) AND user_owns_restaurant(p.restaurant_id)))));
+CREATE POLICY read_modifier_groups ON public.modifier_groups FOR SELECT TO public
+  USING ((EXISTS ( SELECT 1
+   FROM products p
+  WHERE ((p.id = modifier_groups.product_id) AND ((p.is_active = true) OR user_owns_restaurant(p.restaurant_id))))));
+CREATE POLICY owners_delete_modifier_options ON public.modifier_options FOR DELETE TO public
   USING ((EXISTS ( SELECT 1
    FROM (modifier_groups mg
      JOIN products p ON ((p.id = mg.product_id)))
   WHERE ((mg.id = modifier_options.group_id) AND user_owns_restaurant(p.restaurant_id)))));
-CREATE POLICY public_read_modifier_options ON public.modifier_options FOR SELECT TO public
+CREATE POLICY owners_insert_modifier_options ON public.modifier_options FOR INSERT TO public
+  WITH CHECK ((EXISTS ( SELECT 1
+   FROM (modifier_groups mg
+     JOIN products p ON ((p.id = mg.product_id)))
+  WHERE ((mg.id = modifier_options.group_id) AND user_owns_restaurant(p.restaurant_id)))));
+CREATE POLICY owners_update_modifier_options ON public.modifier_options FOR UPDATE TO public
   USING ((EXISTS ( SELECT 1
    FROM (modifier_groups mg
      JOIN products p ON ((p.id = mg.product_id)))
-  WHERE ((mg.id = modifier_options.group_id) AND (p.is_active = true)))));
+  WHERE ((mg.id = modifier_options.group_id) AND user_owns_restaurant(p.restaurant_id)))))
+  WITH CHECK ((EXISTS ( SELECT 1
+   FROM (modifier_groups mg
+     JOIN products p ON ((p.id = mg.product_id)))
+  WHERE ((mg.id = modifier_options.group_id) AND user_owns_restaurant(p.restaurant_id)))));
+CREATE POLICY read_modifier_options ON public.modifier_options FOR SELECT TO public
+  USING ((EXISTS ( SELECT 1
+   FROM (modifier_groups mg
+     JOIN products p ON ((p.id = mg.product_id)))
+  WHERE ((mg.id = modifier_options.group_id) AND ((p.is_active = true) OR user_owns_restaurant(p.restaurant_id))))));
 
 -- ── order_items y sus hijos ────────────────────────────────────────────
 -- Sin INSERT para anon ni authenticated: las policies public_insert_* se borraron
@@ -288,23 +333,23 @@ CREATE POLICY order_status_history_owner_read ON public.order_status_history FOR
   WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))));
 
 -- ── orders ─────────────────────────────────────────────────────────────
--- public_read_own_order pretende dejar a un anonimo leer su orden mandando el
--- UUID en el header x-order-id. Hoy NO funciona y NO es explotable: para
--- resolver el SELECT, Postgres evalua tambien owners_manage_orders, que llama a
--- user_owns_restaurant() y toca `restaurants`, tabla sobre la que anon no tiene
--- grant de SELECT — asi que la lectura anonima falla con o sin header
--- (verificado en prod). Ademas ningun codigo manda ese header: la unica mencion
--- en el repo es un comentario en public/repeat-order/route.ts explicando que no
--- se usa. Es superficie muerta; el tracking real va por /api/order-track con
--- customer_token. Candidata a eliminar, no a arreglar.
-CREATE POLICY driver_read_assigned_orders ON public.orders FOR SELECT TO public
-  USING ((driver_id IN ( SELECT drivers.id
-   FROM drivers
-  WHERE (drivers.auth_user_id = ( SELECT auth.uid() AS uid)))));
-CREATE POLICY owners_manage_orders ON public.orders FOR ALL TO public
+-- Lectura solo para authenticated: dueño del restaurante o repartidor asignado.
+-- anon no tiene ninguna policy de SELECT en orders (0 filas). La vieja
+-- public_read_own_order (anon por header x-order-id) se borró en 20261215b: nunca
+-- funcionó (fallaba con 42501) y al unir las políticas habría abierto el pedido
+-- entero a quien tuviera su UUID. El seguimiento real va por /api/order-track
+-- con customer_token.
+CREATE POLICY owners_delete_orders ON public.orders FOR DELETE TO public
   USING (user_owns_restaurant(restaurant_id));
-CREATE POLICY public_read_own_order ON public.orders FOR SELECT TO anon
-  USING (((id)::text = ((( SELECT current_setting('request.headers'::text, true) AS current_setting))::json ->> 'x-order-id'::text)));
+CREATE POLICY owners_insert_orders ON public.orders FOR INSERT TO public
+  WITH CHECK (user_owns_restaurant(restaurant_id));
+CREATE POLICY owners_update_orders ON public.orders FOR UPDATE TO public
+  USING (user_owns_restaurant(restaurant_id))
+  WITH CHECK (user_owns_restaurant(restaurant_id));
+CREATE POLICY read_orders_staff ON public.orders FOR SELECT TO authenticated
+  USING ((user_owns_restaurant(restaurant_id) OR (driver_id IN ( SELECT d.id
+   FROM drivers d
+  WHERE (d.auth_user_id = ( SELECT auth.uid() AS uid))))));
 
 -- ── printers / print_jobs (CloudPRNT, 2026-11-14) ──────────────────────
 -- Solo lectura para el dueño (la tablet vinculada es su usuario). Sin policies
@@ -322,35 +367,70 @@ CREATE POLICY service_role_only ON public.processed_webhook_events FOR ALL TO pu
   USING (false);
 
 -- ── products y satelites ───────────────────────────────────────────────
-CREATE POLICY owners_manage_extras ON public.product_extras FOR ALL TO public
+CREATE POLICY owners_delete_extras ON public.product_extras FOR DELETE TO public
   USING ((EXISTS ( SELECT 1
    FROM products p
   WHERE ((p.id = product_extras.product_id) AND user_owns_restaurant(p.restaurant_id)))));
-CREATE POLICY public_read_extras ON public.product_extras FOR SELECT TO public
+CREATE POLICY owners_insert_extras ON public.product_extras FOR INSERT TO public
+  WITH CHECK ((EXISTS ( SELECT 1
+   FROM products p
+  WHERE ((p.id = product_extras.product_id) AND user_owns_restaurant(p.restaurant_id)))));
+CREATE POLICY owners_update_extras ON public.product_extras FOR UPDATE TO public
   USING ((EXISTS ( SELECT 1
    FROM products p
-  WHERE ((p.id = product_extras.product_id) AND (p.is_active = true)))));
-CREATE POLICY owners_manage_pairings ON public.product_pairings FOR ALL TO public
-  USING ((restaurant_id IN ( SELECT restaurants.id
-   FROM restaurants
-  WHERE (restaurants.owner_user_id = ( SELECT auth.uid() AS uid)))))
-  WITH CHECK ((restaurant_id IN ( SELECT restaurants.id
-   FROM restaurants
-  WHERE (restaurants.owner_user_id = ( SELECT auth.uid() AS uid)))));
+  WHERE ((p.id = product_extras.product_id) AND user_owns_restaurant(p.restaurant_id)))))
+  WITH CHECK ((EXISTS ( SELECT 1
+   FROM products p
+  WHERE ((p.id = product_extras.product_id) AND user_owns_restaurant(p.restaurant_id)))));
+CREATE POLICY read_extras ON public.product_extras FOR SELECT TO public
+  USING ((EXISTS ( SELECT 1
+   FROM products p
+  WHERE ((p.id = product_extras.product_id) AND ((p.is_active = true) OR user_owns_restaurant(p.restaurant_id))))));
+CREATE POLICY owners_delete_pairings ON public.product_pairings FOR DELETE TO public
+  USING ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY owners_insert_pairings ON public.product_pairings FOR INSERT TO public
+  WITH CHECK ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY owners_update_pairings ON public.product_pairings FOR UPDATE TO public
+  USING ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))))
+  WITH CHECK ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))));
 CREATE POLICY public_read_pairings ON public.product_pairings FOR SELECT TO public
   USING (true);
-CREATE POLICY owners_manage_variants ON public.product_variants FOR ALL TO public
+CREATE POLICY owners_delete_variants ON public.product_variants FOR DELETE TO public
   USING ((EXISTS ( SELECT 1
    FROM products p
   WHERE ((p.id = product_variants.product_id) AND user_owns_restaurant(p.restaurant_id)))));
-CREATE POLICY public_read_variants ON public.product_variants FOR SELECT TO public
+CREATE POLICY owners_insert_variants ON public.product_variants FOR INSERT TO public
+  WITH CHECK ((EXISTS ( SELECT 1
+   FROM products p
+  WHERE ((p.id = product_variants.product_id) AND user_owns_restaurant(p.restaurant_id)))));
+CREATE POLICY owners_update_variants ON public.product_variants FOR UPDATE TO public
   USING ((EXISTS ( SELECT 1
    FROM products p
-  WHERE ((p.id = product_variants.product_id) AND (p.is_active = true)))));
-CREATE POLICY owners_manage_products ON public.products FOR ALL TO public
+  WHERE ((p.id = product_variants.product_id) AND user_owns_restaurant(p.restaurant_id)))))
+  WITH CHECK ((EXISTS ( SELECT 1
+   FROM products p
+  WHERE ((p.id = product_variants.product_id) AND user_owns_restaurant(p.restaurant_id)))));
+CREATE POLICY read_variants ON public.product_variants FOR SELECT TO public
+  USING ((EXISTS ( SELECT 1
+   FROM products p
+  WHERE ((p.id = product_variants.product_id) AND ((p.is_active = true) OR user_owns_restaurant(p.restaurant_id))))));
+CREATE POLICY owners_delete_products ON public.products FOR DELETE TO public
   USING (user_owns_restaurant(restaurant_id));
-CREATE POLICY public_read_active_products ON public.products FOR SELECT TO public
-  USING ((is_active = true));
+CREATE POLICY owners_insert_products ON public.products FOR INSERT TO public
+  WITH CHECK (user_owns_restaurant(restaurant_id));
+CREATE POLICY owners_update_products ON public.products FOR UPDATE TO public
+  USING (user_owns_restaurant(restaurant_id))
+  WITH CHECK (user_owns_restaurant(restaurant_id));
+CREATE POLICY read_products ON public.products FOR SELECT TO public
+  USING (((is_active = true) OR user_owns_restaurant(restaurant_id)));
 
 -- ── profiles ───────────────────────────────────────────────────────────
 -- El WITH CHECK de users_update_own_profile es el fix del B1 (2026-08-07,
@@ -390,7 +470,7 @@ CREATE POLICY owners_manage_reservations ON public.reservations FOR ALL TO publi
 -- columna), asi que el menu publico se arma desde el servidor de Next.
 CREATE POLICY owners_insert_restaurants ON public.restaurants FOR INSERT TO public
   WITH CHECK ((owner_user_id = ( SELECT auth.uid() AS uid)));
-CREATE POLICY owners_read_own_restaurants ON public.restaurants FOR SELECT TO public
+CREATE POLICY owners_read_own_restaurants ON public.restaurants FOR SELECT TO authenticated
   USING ((owner_user_id = ( SELECT auth.uid() AS uid)));
 CREATE POLICY owners_update_own_restaurants ON public.restaurants FOR UPDATE TO public
   USING ((owner_user_id = ( SELECT auth.uid() AS uid)));
@@ -398,12 +478,25 @@ CREATE POLICY public_read_restaurant_by_slug ON public.restaurants FOR SELECT TO
   USING (true);
 
 -- ── reviews ────────────────────────────────────────────────────────────
-CREATE POLICY anyone_read_visible_reviews ON public.reviews FOR SELECT TO public
-  USING ((is_visible = true));
-CREATE POLICY owners_manage_reviews ON public.reviews FOR ALL TO public
-  USING ((restaurant_id IN ( SELECT restaurants.id
-   FROM restaurants
-  WHERE (restaurants.owner_user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY owners_delete_reviews ON public.reviews FOR DELETE TO public
+  USING ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY owners_insert_reviews ON public.reviews FOR INSERT TO public
+  WITH CHECK ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY owners_update_reviews ON public.reviews FOR UPDATE TO public
+  USING ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))))
+  WITH CHECK ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY read_reviews ON public.reviews FOR SELECT TO public
+  USING (((is_visible = true) OR (restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid))))));
 
 -- ── shifts ─────────────────────────────────────────────────────────────
 CREATE POLICY shifts_owner ON public.shifts FOR ALL TO public
@@ -415,12 +508,25 @@ CREATE POLICY shifts_owner ON public.shifts FOR ALL TO public
 -- ── staff_members ──────────────────────────────────────────────────────
 -- W5 de AUDIT_R2: la tabla esta vacia y getTenant() ni la consulta, asi que un
 -- staff invitado hoy no puede entrar. Las policies existen, el flujo no.
-CREATE POLICY owners_manage_staff ON public.staff_members FOR ALL TO public
-  USING ((restaurant_id IN ( SELECT restaurants.id
-   FROM restaurants
-  WHERE (restaurants.owner_user_id = ( SELECT auth.uid() AS uid)))));
-CREATE POLICY staff_read_own ON public.staff_members FOR SELECT TO public
-  USING ((user_id = ( SELECT auth.uid() AS uid)));
+CREATE POLICY owners_delete_staff ON public.staff_members FOR DELETE TO public
+  USING ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY owners_insert_staff ON public.staff_members FOR INSERT TO public
+  WITH CHECK ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY owners_update_staff ON public.staff_members FOR UPDATE TO public
+  USING ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))))
+  WITH CHECK ((restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY read_staff ON public.staff_members FOR SELECT TO public
+  USING (((user_id = ( SELECT auth.uid() AS uid)) OR (restaurant_id IN ( SELECT r.id
+   FROM restaurants r
+  WHERE (r.owner_user_id = ( SELECT auth.uid() AS uid))))));
 
 -- ── store_traffic_daily / product_views_daily (2026-11-25) ─────────────
 -- Analítica del dueño ("Tu tienda online"), migración 20261126_store_traffic.
@@ -434,7 +540,7 @@ CREATE POLICY owners_read_store_traffic ON public.store_traffic_daily FOR SELECT
 
 -- ── kds_set_station_done (2026-11-25) ──────────────────────────────────
 -- LISTO por estación en el KDS, migración 20261127_kds_stations_done.
--- SECURITY INVOKER: la RLS de orders (owners_manage_orders) decide. EXECUTE
+-- SECURITY INVOKER: la RLS de orders (owners_update_orders) decide. EXECUTE
 -- solo authenticated; anon y public sin permiso (verificado 2026-11-25).
 
 -- ── Tablet y plata (2026-11-26, migración 20261128_tablet_money_guard) ────
