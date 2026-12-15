@@ -502,11 +502,17 @@ export default async function BuccaneerV2Page() {
 
         {/* -------------------------------------------------------- The end
             One farewell, not three (Pedro 2026-12-01; critics + research: at most 3 blocks and one
-            brand object). The ship's-wheel clock, cut from the wall, is the brand object; then the
-            line and one last way to order. The footer below is a single thin strip. */}
-        <section className="b2-end" id="close" data-pal="sign" aria-labelledby="b2-end-t">
+            brand object). The ship's-wheel clock is the brand object; then the line and one last way
+            to order. The footer below is a single thin strip. Pedro 2026-12-15: the cut-out looked
+            fake and Visit, the end and the footer were three blue bands in a row, so the clock is
+            the real photo on its own cream wall and the section takes that wall's color. */}
+        <section className="b2-end" id="close" data-pal="day" aria-labelledby="b2-end-t">
           <div className="b2-end__obj b2-reveal">
-            <Photo slot="S10" sizes="(max-width: 719px) 200px, (max-width: 1279px) 260px, 320px" />
+            <Photo slot="S10" sizes="(max-width: 719px) 220px, (max-width: 1279px) 360px, 430px" />
+          </div>
+          {/* Desktop: the whole wall, windows and all (hidden below 1280; lazy, so it is not fetched there) */}
+          <div className="b2-end__wall b2-reveal">
+            <Photo slot="S10w" sizes="100vw" rawWide />
           </div>
           <h2 className="b2-end__line" id="b2-end-t">
             Whatever time it is on Astoria Boulevard, we’re&nbsp;open.

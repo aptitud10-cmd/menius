@@ -78,7 +78,7 @@ export const FAVORITES = [
 // ---------------------------------------------------------------------------
 export type SlotId =
   | 'D01' | 'D04' | 'D06' | 'S01' | 'S02' | 'D02' | 'S05a' | 'D05' | 'D09'
-  | 'S06' | 'S03' | 'S04' | 'S05b' | 'S11' | 'S10' | 'D04s' | 'D06s' | 'D07s';
+  | 'S06' | 'S03' | 'S04' | 'S05b' | 'S11' | 'S10' | 'S10w' | 'D04s' | 'D06s' | 'D07s';
 
 /** `position`: CSS object-position when the subject isn't centred (default `center`). */
 // PROVISIONAL (2026-11-21, for the owner demo; the page is noindex): the `ia-*`
@@ -124,7 +124,12 @@ export const PHOTO_SLOTS: Record<
   S04: { src: '/buccaneer/v2/salon.webp', label: 'S04 · Dining room, wide', alt: 'The counter stools and orange booths of the dining room' },
   S05b: { src: '/buccaneer/v2/barra-cubierto.webp', position: '50% 60%', label: 'S05b · Counter detail', alt: 'A place set at the granite counter, the red stools alongside' },
   S11: { src: '/buccaneer/v2/jukebox.webp', label: 'S11 · Tabletop jukebox, booth', alt: 'A tabletop jukebox in a booth' },
-  S10: { src: '/buccaneer/v2/reloj-recorte.webp', label: 'S10 · Dining room wheel clock, cut out', alt: 'The ship’s-wheel clock with an anchor from the dining room wall' },
+  // Real photo (2026-12-14) on its cream wall; the light was evened top to bottom so the wall
+  // melts into the section background (--b2-wall).
+  S10: { src: '/buccaneer/v2/reloj-pared-b.webp', label: 'S10 · Dining room wheel clock on its wall', alt: 'The ship’s-wheel clock with an anchor on the cream dining room wall' },
+  // S10w (desktop only, 2026-12-15): the same photo uncropped between the two Christmas wreaths —
+  // windows, pendant lamps and clock as Pedro shot them, no light correction.
+  S10w: { src: '/buccaneer/v2/salon-reloj-ventanas.webp', label: 'S10w · Dining room wall with the wheel clock between the windows', alt: 'The ship’s-wheel clock with an anchor on the dining room wall, between two windows onto Astoria Boulevard' },
 };
 
 // ---------------------------------------------------------------------------
