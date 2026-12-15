@@ -166,21 +166,12 @@ export function V3Story({ c }: { c: LandingV3Copy }) {
           </li>
 
           <li className="step">
-            <div className="pair">
-              <div>
-                <h3>{s.driver.h3}</h3>
-                <p style={{ color: 'var(--night-ink-2)', marginTop: 12 }}>{s.driver.p}</p>
-                <div className="stage phones">
-                  <Phone t="1:04" sb="#F2F1F8"><Shot c={c} name="seguimiento-en-camino" w={780} h={1688} alt={s.driver.alt} sizes={PHONE_SIZES} /></Phone>
-                </div>
-              </div>
-              <div>
-                <h3>{s.delivered.h3}</h3>
-                <p style={{ color: 'var(--night-ink-2)', marginTop: 12 }}>{s.delivered.p}</p>
-                <div className="stage phones">
-                  <Phone t="1:07" sb="#F2F1F8"><Shot c={c} name="seguimiento-entregado" w={780} h={1688} alt={s.delivered.alt} sizes={PHONE_SIZES} /></Phone>
-                </div>
-              </div>
+            <div className="step-h">
+              <h3>{s.driver.h3}</h3>
+              <p>{s.driver.p}</p>
+            </div>
+            <div className="stage phones">
+              <Phone t="1:04" sb="#F2F1F8"><Shot c={c} name="seguimiento-en-camino" w={780} h={1688} alt={s.driver.alt} sizes={PHONE_SIZES} /></Phone>
             </div>
           </li>
         </ol>
@@ -219,48 +210,6 @@ export function V3More({ c }: { c: LandingV3Copy }) {
             <p>{m.soldOut.p}</p>
           </div>
         </div>
-        <div className="feat">
-          <figure className="screen"><Shot c={c} name="tablet-pausa" w={1600} h={1000} alt={m.pace.alt} sizes={TABLET_SIZES} /></figure>
-          <div className="feat-copy">
-            <h4>{m.pace.h4}</h4>
-            <p>{m.pace.p}</p>
-            <ul className="ticks">
-              {m.pace.ticks.map((t) => (
-                <li key={t.b}><span><b>{t.b}</b> {t.t}</span></li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        <h3 className="more-label">{m.labels.panel}</h3>
-        <div className="feat wide">
-          <div className="panel-shot">
-            <figure className="screen"><Shot c={c} name="panel-analitica" w={1920} h={1200} alt={m.panel.alt} sizes="(max-width: 1100px) 100vw, 720px" /></figure>
-          </div>
-          <div className="feat-copy">
-            <h4>{m.panel.h4}</h4>
-            <p>{m.panel.p1}</p>
-            <p className="fine"><ExTag c={c} />{m.panel.fine}</p>
-          </div>
-        </div>
-
-        <h3 className="more-label">{m.labels.street}</h3>
-        <div className="feat flip">
-          <div className="phones solo">
-            <Phone t="12:59" sb="#F2F3F2"><Shot c={c} name="repartidor" w={780} h={1688} alt={m.driver.alt} sizes={PHONE_SIZES} /></Phone>
-          </div>
-          <div className="feat-copy">
-            <h4>{m.driver.h4}</h4>
-            <p>{m.driver.p}</p>
-            <ul className="ticks">
-              {m.driver.ticks.map((t) => (
-                <li key={t.b}><span><b>{t.b}</b> {t.t}</span></li>
-              ))}
-            </ul>
-            <p className="fine">{m.driver.fine}</p>
-          </div>
-        </div>
-
         <h3 className="more-label">{m.labels.also}</h3>
         <ul className="extras">
           {m.extras.map((e) => (
@@ -344,40 +293,15 @@ export function V3Vs({ c }: { c: LandingV3Copy }) {
   );
 }
 
-/* ── 7 + 8 · Tu inversión + lo configuramos por ti ── */
+/* ── 7 · Lo configuramos por ti ──
+ * La tabla "What it costs" salió el 2026-12-14 (recorte de la landing): repetía
+ * el recibo del 0% (plan, instalación por tamaño de menú, equipo). */
 export function V3Invest({ c }: { c: LandingV3Copy }) {
-  const v = c.invest;
   const s = c.setup;
   return (
     <section className="invest" id="empezar">
       <div className="wrap">
-        <div className="invest-grid">
-          <div>
-            <h2>{v.h2}</h2>
-            <p className="lead">{v.lead}</p>
-            <Link className="btn" style={{ marginTop: 28 }} href="/signup">{v.cta}</Link>
-          </div>
-          <div>
-            <table className="itbl">
-              <thead>
-                <tr>
-                  <th scope="col"><span className="sr">—</span></th>
-                  <th scope="col">{v.monthly}<small>{v.firstMonth}</small></th>
-                  <th scope="col">{v.yearly}<small>{v.fullYear}</small></th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr><th scope="row">{v.planPro}</th><td>{v.values.pro[0]}</td><td>{v.values.pro[1]}</td></tr>
-                <tr><th scope="row">{v.setup}</th><td className={v.values.setup === v.free ? 'keep' : undefined}>{v.values.setup}</td><td className="keep">{v.free}</td></tr>
-                <tr><th scope="row">{v.equipment}</th><td>{v.values.equipment}</td><td>{v.values.equipment}</td></tr>
-                <tr className="tot"><th scope="row">{v.total}</th><td>{v.values.total[0]}</td><td>{v.values.total[1]}</td></tr>
-              </tbody>
-            </table>
-            <p className="fine">{v.fine}</p>
-          </div>
-        </div>
-
-        <div className="setup">
+        <div className="setup" style={{ marginTop: 0 }}>
           <h2>{s.h2}</h2>
           <ol className="flow">
             {s.flow.map((f) => (
