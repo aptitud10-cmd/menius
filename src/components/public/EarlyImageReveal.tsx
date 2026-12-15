@@ -15,6 +15,12 @@ export const EARLY_REVEAL_ATTR = 'data-early-reveal';
 
 const SCRIPT = `(function(){try{document.addEventListener('load',function(e){var t=e.target;if(t&&t.tagName==='IMG'&&t.hasAttribute('${EARLY_REVEAL_ATTR}')&&t.naturalWidth)t.style.opacity='1'},true)}catch(e){}})();`;
 
+// PRUEBA TEMPORAL (2026-12-15, parpadeo de fotos al deslizar en iPhone; el
+// emulador no lo reproduce). Sin ?prueba= no hace nada. Quitar al terminar.
+//   ?prueba=fotos  → las fotos se decodifican antes de pintarse (decoding=sync)
+//   ?prueba=barra  → la barra fija de categorías sin will-change:transform
+const PROBE = `(function(){try{var q=new URLSearchParams(location.search).get('prueba');if(q==='fotos'){var f=function(r){if(r.tagName==='IMG')r.decoding='sync';var l=r.querySelectorAll?r.querySelectorAll('img'):[];for(var i=0;i<l.length;i++)l[i].decoding='sync'};new MutationObserver(function(ms){for(var a=0;a<ms.length;a++){var n=ms[a].addedNodes;for(var b=0;b<n.length;b++)if(n[b].nodeType===1)f(n[b])}}).observe(document.documentElement,{childList:true,subtree:true});f(document)}else if(q==='barra'){var s=document.createElement('style');s.textContent='.sticky.z-40{will-change:auto!important}';document.head.appendChild(s)}}catch(e){}})();`;
+
 export function EarlyImageReveal() {
-  return <script dangerouslySetInnerHTML={{ __html: SCRIPT }} />;
+  return <script dangerouslySetInnerHTML={{ __html: SCRIPT + PROBE }} />;
 }
