@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useMotionValue } from 'framer-motion';
+import { useSheetBackdropOpacity } from './useSheetBackdropOpacity';
 import { CalendarDays, Clock, ExternalLink, Globe, MapPin, Phone, X } from 'lucide-react';
 import { hoursRangeLabel } from '@/lib/option-hours';
 import { inTimeZone, localDateKey } from '@/lib/orders/business-hours';
@@ -23,6 +24,9 @@ export interface RestaurantInfo {
   /** Feriados: YYYY-MM-DD → día. Se muestran los de las próximas 3 semanas. */
   special_hours?: Record<string, DayHours | null> | null;
 }
+
+/** Mismo resorte que la ficha del plato y el carrito (CustomizationSheet). */
+const SHEET_SPRING = { type: 'spring' as const, bounce: 0, visualDuration: 0.3 };
 
 const DAY_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
@@ -71,6 +75,15 @@ export function RestaurantInfoSheet({
 }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  // Teléfono: la hoja entra entera desde abajo, opaca, como la ficha del plato.
+  // Antes entraba con fundido (opacity 0→1) y 40 px de recorrido: durante la
+  // subida se veía el menú a través de la hoja (fotos y texto encimados) y en
+  // iPhone parpadeaba (Pedro 2026-12-15). El fondo oscuro va atado a la hoja.
+  const y = useMotionValue<number | string>('100%');
+  const backdropOpacity = useSheetBackdropOpacity(y, panelRef);
+  // Solo se lee con la hoja abierta (cerrada no se dibuja nada): sin desajuste al hidratar.
+  const isPhone = typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches;
 
   useEffect(() => {
     if (!open) return;
@@ -121,25 +134,48 @@ export function RestaurantInfoSheet({
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-80 flex items-end md:items-center justify-center">
+          {isPhone ? (
+            <motion.div
+              className="absolute inset-0 bg-black/45"
+              style={{ opacity: backdropOpacity }}
+              onClick={onClose}
+              aria-hidden="true"
+            />
+          ) : (
+            <motion.div
+              className="absolute inset-0 bg-black/45"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={onClose}
+              aria-hidden="true"
+            />
+          )}
           <motion.div
-            className="absolute inset-0 bg-black/45"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            aria-hidden="true"
-          />
-          <motion.div
+            ref={panelRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
             className="relative w-full md:max-w-md max-h-[88dvh] overflow-y-auto bg-white rounded-t-3xl md:rounded-3xl shadow-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))]"
-            initial={{ y: 40, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 40, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 38 }}
+            {...(isPhone
+              ? {
+                  style: { y, willChange: 'transform' },
+                  initial: { y: '100%' },
+                  animate: { y: 0 },
+                  // En px: la salida a "100%" desde un número no siempre anima en framer.
+                  exit: { y: window.innerHeight },
+                  transition: SHEET_SPRING,
+                }
+              : {
+                  initial: { y: 40, opacity: 0 },
+                  animate: { y: 0, opacity: 1 },
+                  exit: { y: 40, opacity: 0 },
+                  transition: { type: 'spring' as const, stiffness: 420, damping: 38 },
+                })}
           >
-            <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-xs flex items-start justify-between gap-3 pl-5 pr-2 pt-4 pb-2">
+            {/* Fondo blanco liso: el desenfoque (backdrop-blur) dentro de una hoja que se
+                mueve es una fuente conocida de parpadeo en Safari de iPhone. */}
+            <div className="sticky top-0 z-10 bg-white flex items-start justify-between gap-3 pl-5 pr-2 pt-4 pb-2">
               <h2 id={titleId} className="font-menu text-[30px] leading-tight text-gray-900 pt-1">
                 {restaurant.name}
               </h2>
