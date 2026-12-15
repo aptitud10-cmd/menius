@@ -97,7 +97,7 @@ import { MenuErrorBoundary } from "./MenuErrorBoundary";
 import { ReservationWidget } from "./ReservationWidget";
 import { MenuUpdateBanner } from "./MenuUpdateBanner";
 import { CartFlyParticles } from "./CartFlyParticles";
-import { MenuSheet, type MenuSheetEntry } from "./MenuSheet";
+import { CategorySheet, type CategorySheetEntry } from "./CategorySheet";
 import { TodaySheet, todayItemCount, type SoupSize } from "./TodaySheet";
 import { hasHours, isOptionAvailableAt, optionHoursLabel, hoursRangeLabel, clockLabel } from "@/lib/option-hours";
 import { hasSchedule, inTimeZone, isOpenAt, localDateKey, nextOpening, type OperatingHours, type SpecialHours } from "@/lib/orders/business-hours";
@@ -1451,12 +1451,10 @@ export function MenuShell({
     setShowSearch(false);
     setSearchQuery("");
   }, []);
-  const closeCatSheet = useCallback(() => setShowCatSheet(false), []);
-  const closeSubcatSheet = useCallback(() => setShowSubcatSheet(false), []);
   useBackToClose(isOpen, closeCart);
   useBackToClose(showSearch && !isDesktopView, closeSearch);
-  useBackToClose(showCatSheet && !isDesktopView, closeCatSheet);
-  useBackToClose(showSubcatSheet && !isXlView, closeSubcatSheet);
+  // The ☰ category list (CategorySheet) has no history entry on purpose:
+  // see the note in CategorySheet.tsx (iPhone photo flashing, 2026-12-15).
   useBackToClose(showInfo, closeInfo);
   useBackToClose(showReviews, closeReviews);
   useBackToClose(customization !== null, handleCloseCustomization);
@@ -2871,8 +2869,8 @@ export function MenuShell({
   // ── "Menu" sheet: Popular first, every group with its dish count, and the
   // sections of groups that have 3 or more (the same threshold as the
   // floating "Sections" button).
-  const menuSheetEntries = useMemo<MenuSheetEntry[]>(() => {
-    const entries: MenuSheetEntry[] = [];
+  const menuSheetEntries = useMemo<CategorySheetEntry[]>(() => {
+    const entries: CategorySheetEntry[] = [];
     if (hasToday) {
       entries.push({ id: TODAY_ID, label: todayLabel, count: todayCount, sections: [] });
     }
@@ -2889,7 +2887,7 @@ export function MenuShell({
       });
     }
     for (const cat of visibleCats) {
-      let sections: MenuSheetEntry["sections"] = [];
+      let sections: CategorySheetEntry["sections"] = [];
       if (isGroupId(cat.id)) {
         const grp = groupNameFromId(cat.id);
         sections = categories
@@ -5401,7 +5399,7 @@ export function MenuShell({
 
         {/* ── "Menu" sheet: ☰ opens it folded, the floating "Sections" button
             opens it with the active group unfolded. ── */}
-        <MenuSheet
+        <CategorySheet
           open={showCatSheet || showSubcatSheet}
           onClose={closeMenuSheet}
           title={t.menuSheetTitle}
