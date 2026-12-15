@@ -4761,7 +4761,7 @@ export function MenuShell({
                       <span className="flex items-center justify-center w-4 h-4 rounded-[4px] bg-gray-400 text-white text-[9px] font-black select-none">
                         M
                       </span>
-                      <span className="text-[12px] text-gray-500 font-normal">
+                      <span className="text-[12px] text-[#697181] font-normal">
                         {t.poweredBy}
                       </span>
                       <span className="text-[12px] text-gray-600 font-semibold">

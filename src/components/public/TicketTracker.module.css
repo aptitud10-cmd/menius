@@ -16,6 +16,9 @@
      son del mismo color y "atraviesan" el papel. */
   --tk-surface: #e0dbd1;
   --tk-surface-2: #ebe6dc;
+  /* Contraste AA (4.5) sobre el acero: el gris tenue y el verde de los enlaces. */
+  --tk-faint: #606068;
+  --tk-green-deep: #046e5b;
 }
 .mono {
   font-family: var(--tk-jbmono), ui-monospace, monospace;
@@ -28,6 +31,8 @@
   border-radius: 14px;
   background: var(--tk-tink);
   color: #fff;
+  /* Sobre la franja oscura el gris tenue va más claro (contraste AA 4.5). */
+  --tk-faint: #7e7e85;
   display: grid;
   gap: 4px;
 }
