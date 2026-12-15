@@ -5016,12 +5016,18 @@
 .b2-root .b2-end {
   --end-h: 300px; /* height of the photo; the clock fills ~3/4 of it */
   --b2-wall: #eee2cf; /* the dining room wall in reloj-pared-vivo.webp */
+  /* The wall's ribbed paint, taken from the same photo (Pedro 2026-12-15): a 896 px patch of the
+     original, made seamless, averaging exactly --b2-wall. Drawn at the photo's own scale (the
+     clock photo is 1741 original px tall at --end-h), so the ribs run on past its faded edge.
+     Ribs at 3× the photo's flat-lit wall (they show that strongly only inside the wheel, in its
+     shadow); both clock photos had the ribs on the wall alone raised to match. */
+  --wall-tile: calc(var(--end-h) * 896 / 1741);
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   padding: 56px var(--gr) 64px var(--gl);
-  background: var(--b2-wall);
+  background: var(--b2-wall) url('/buccaneer/v2/pared-textura.webp') 50% 0 / var(--wall-tile) auto repeat;
   color: var(--b2-bou);
   text-align: center;
   content-visibility: auto;
@@ -5221,6 +5227,7 @@
    into the wall color, so the line and the button sit on the same wall. */
 @media (min-width: 1280px) {
   .b2-root .b2-end {
+    --wall-tile: calc(100% * 896 / 4304); /* the wall photo spans the width: 4304 original px */
     padding-top: 0;
   }
   .b2-root .b2-end__obj {
