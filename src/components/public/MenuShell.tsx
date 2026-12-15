@@ -142,10 +142,6 @@ interface MenuShellProps {
   isFreePlan?: boolean;
   /** Hoja del día (sopas y especiales puestos desde el Counter). */
   today?: { day: string; soupSizes: SoupSize[] | null } | null;
-  /** Logotipo de la tienda (StoreWordmark, armado en el servidor) en lugar
-   *  del nombre escrito: en la portada y en la barra de arriba al bajar. */
-  heroWordmark?: React.ReactNode;
-  barWordmark?: React.ReactNode;
 }
 
 interface CustomizationTarget {
@@ -203,8 +199,6 @@ export function MenuShell({
   recentReviews,
   limitedMode,
   today = null,
-  heroWordmark,
-  barWordmark,
 }: MenuShellProps) {
   const router = useRouter();
   const products = useMemo(
@@ -3105,7 +3099,7 @@ export function MenuShell({
                 mainRef.current?.scrollTo({ top: 0, behavior: "smooth" })
               }
               style={{ touchAction: "manipulation" }}
-              className="shrink-0 inline-flex items-center gap-1 px-3 py-[7px] rounded-lg text-[15px] font-semibold whitespace-nowrap bg-brand-500 text-brand-ink shadow-xs active:bg-brand-600"
+              className="shrink-0 inline-flex items-center gap-1 px-3 py-[7px] rounded-lg text-[15px] font-semibold whitespace-nowrap bg-brand-500 text-[#04241E] shadow-xs active:bg-brand-600"
               aria-label={t.backToTop}
             >
               <ArrowUp className="w-3.5 h-3.5" strokeWidth={2.5} />
@@ -3143,7 +3137,7 @@ export function MenuShell({
             className={cn(
               "shrink-0 inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full text-[14px] font-medium whitespace-nowrap border transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500",
               isActive
-                ? "bg-brand-select border-brand-select text-brand-select-ink font-semibold"
+                ? "bg-brand-500 border-brand-500 text-[#04241E] font-semibold"
                 : "bg-white border-gray-200 text-gray-800 hover:bg-gray-50 active:bg-gray-100",
             )}
           >
@@ -3179,7 +3173,6 @@ export function MenuShell({
         >
           <MenuHeader
             restaurant={restaurant}
-            barWordmark={barWordmark}
             tableName={tableName}
             searchQuery={searchQuery}
             showSearch={showSearch}
@@ -3290,21 +3283,12 @@ export function MenuShell({
               <div className="lg:hidden absolute bottom-0 left-0 right-0 px-4 pb-4">
                 {/* font-menu = Instrument Serif. Sin font-black: la fuente solo
                     tiene peso 400 y el navegador la sintetizaría en falso bold. */}
-                {heroWordmark ? (
-                  // El logotipo de la tienda dice el nombre; el texto queda
-                  // para lectores de pantalla y buscadores.
-                  <h1 className="mb-1.5">
-                    <span className="sr-only">{restaurant.name}</span>
-                    {heroWordmark}
-                  </h1>
-                ) : (
-                  <h1
-                    className="font-menu text-[2.6rem] text-white leading-[1.02] tracking-[-0.015em]"
-                    style={{ textShadow: "0 2px 18px rgba(0,0,0,0.55)" }}
-                  >
-                    {restaurant.name}
-                  </h1>
-                )}
+                <h1
+                  className="font-menu text-[2.6rem] text-white leading-[1.02] tracking-[-0.015em]"
+                  style={{ textShadow: "0 2px 18px rgba(0,0,0,0.55)" }}
+                >
+                  {restaurant.name}
+                </h1>
                 {restaurant.description && (
                   <p className="text-sm text-white/85 mt-0.5 line-clamp-1 drop-shadow-xs">
                     {restaurant.description}
@@ -3335,26 +3319,20 @@ export function MenuShell({
                   {/* Gemelo desktop del <h1> mobile de arriba: CSS oculta uno,
                       pero AMBOS quedan en el DOM y los crawlers leían el nombre
                       del restaurante duplicado. Solo el primero es <h1>. */}
-                  {heroWordmark ? (
-                    <div role="presentation" className="mb-2">
-                      {heroWordmark}
-                    </div>
-                  ) : (
-                    <div
-                      role="presentation"
-                      className="font-menu text-[3.4rem] text-white leading-[1.02] tracking-[-0.015em] truncate"
-                      style={{ textShadow: "0 2px 20px rgba(0,0,0,0.5)" }}
-                    >
-                      {restaurant.name}
-                    </div>
-                  )}
+                  <div
+                    role="presentation"
+                    className="font-menu text-[3.4rem] text-white leading-[1.02] tracking-[-0.015em] truncate"
+                    style={{ textShadow: "0 2px 20px rgba(0,0,0,0.5)" }}
+                  >
+                    {restaurant.name}
+                  </div>
                   {restaurant.description && (
                     <p className="text-sm text-white/75 mt-1 max-w-lg line-clamp-1">
                       {restaurant.description}
                     </p>
                   )}
                   {(restaurant.address || restaurant.operating_hours) && (
-                    // White on the photo: the dark teal (var(--color-brand-text)) used here
+                    // White on the photo: the dark teal (#047a65) used here
                     // vanished on a dark cover — "Open 24 hours" was unreadable.
                     <button
                       type="button"
@@ -3456,7 +3434,7 @@ export function MenuShell({
                   className="lg:hidden w-full flex items-center gap-2 px-4 min-h-[44px] bg-white border-b border-gray-100 text-left text-[14px] text-gray-700 active:bg-gray-50 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
                 >
                   <Clock
-                    className="w-4 h-4 text-open shrink-0"
+                    className="w-4 h-4 text-[#047a65] shrink-0"
                     aria-hidden="true"
                   />
                   <span className="min-w-0 truncate">
@@ -3466,7 +3444,7 @@ export function MenuShell({
                     {today && street && " · "}
                     {street}
                   </span>
-                  <span className="ml-auto flex items-center shrink-0 font-semibold text-brand-text">
+                  <span className="ml-auto flex items-center shrink-0 font-semibold text-[#047a65]">
                     {t.infoShort}
                     <ChevronRight className="w-4 h-4" aria-hidden="true" />
                   </span>
@@ -3596,18 +3574,18 @@ export function MenuShell({
 
                 {/* Reorder banner — shown when customer has a previous order here */}
                 {showReorderBanner && !hasActiveOrder && (
-                  <div className="mx-4 lg:mx-8 mt-3 lg:mt-5 flex items-center gap-3 px-4 py-3 rounded-2xl bg-brand-soft border border-brand-line">
-                    <div className="w-9 h-9 rounded-xl bg-brand-tint flex items-center justify-center shrink-0">
+                  <div className="mx-4 lg:mx-8 mt-3 lg:mt-5 flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#e6faf7] border border-[#b3efe6]">
+                    <div className="w-9 h-9 rounded-xl bg-[#d0f7f1] flex items-center justify-center shrink-0">
                       <RotateCcw
-                        className="w-4 h-4 text-brand-text"
+                        className="w-4 h-4 text-[#047a65]"
                         strokeWidth={2.5}
                       />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-brand-text">
+                      <p className="text-sm font-semibold text-[#047a65]">
                         {t.reorderLastOrder}
                       </p>
-                      <p className="text-xs text-brand-text truncate mt-0.5">
+                      <p className="text-xs text-[#047a65] truncate mt-0.5">
                         {lastOrder!.items
                           .map((i) => `${i.qty}× ${i.productName}`)
                           .join(" · ")}
@@ -3617,13 +3595,13 @@ export function MenuShell({
                       onClick={handleReorder}
                       disabled={reorderLoading}
                       aria-busy={reorderLoading || undefined}
-                      className="shrink-0 px-3.5 py-2 rounded-xl bg-brand-500 text-brand-ink text-xs font-bold active:scale-95 transition-transform disabled:opacity-60"
+                      className="shrink-0 px-3.5 py-2 rounded-xl bg-brand-500 text-[#04241E] text-xs font-bold active:scale-95 transition-transform disabled:opacity-60"
                     >
                       {t.addToCart}
                     </button>
                     <button
                       onClick={dismissReorder}
-                      className="shrink-0 -mr-2 w-10 h-10 flex items-center justify-center rounded-full text-brand-text hover:bg-brand-tint transition-colors"
+                      className="shrink-0 -mr-2 w-10 h-10 flex items-center justify-center rounded-full text-[#047a65] hover:bg-[#d0f7f1] transition-colors"
                       aria-label={t.cancel}
                     >
                       <X className="w-4 h-4" />
@@ -3633,16 +3611,16 @@ export function MenuShell({
 
                 {/* Table context banner — shown when customer arrives via table QR */}
                 {hasMounted && activeTableName && !tableBannerDismissed && (
-                  <div className="mx-4 lg:mx-8 mt-3 lg:mt-5 flex items-center gap-3 pl-4 pr-1 py-1.5 rounded-2xl bg-brand-soft border border-brand-line">
-                    <div className="w-9 h-9 rounded-xl bg-brand-tint flex items-center justify-center shrink-0">
+                  <div className="mx-4 lg:mx-8 mt-3 lg:mt-5 flex items-center gap-3 pl-4 pr-1 py-1.5 rounded-2xl bg-[#e6faf7] border border-[#b3efe6]">
+                    <div className="w-9 h-9 rounded-xl bg-[#d0f7f1] flex items-center justify-center shrink-0">
                       <UtensilsCrossed
-                        className="w-4 h-4 text-brand-text"
+                        className="w-4 h-4 text-[#047a65]"
                         strokeWidth={2.25}
                         aria-hidden="true"
                       />
                     </div>
                     {/* The QR carries the bare table ("12"): say what it is. */}
-                    <p className="flex-1 min-w-0 text-sm font-semibold text-brand-text truncate">
+                    <p className="flex-1 min-w-0 text-sm font-semibold text-[#047a65] truncate">
                       {/^\d+$/.test(activeTableName.trim())
                         ? `${t.tableWord} ${activeTableName.trim()}`
                         : activeTableName}
@@ -3651,7 +3629,7 @@ export function MenuShell({
                     </p>
                     <button
                       onClick={() => setTableBannerDismissed(true)}
-                      className="shrink-0 w-11 h-11 flex items-center justify-center rounded-xl text-brand-text hover:bg-brand-tint transition-colors"
+                      className="shrink-0 w-11 h-11 flex items-center justify-center rounded-xl text-[#047a65] hover:bg-[#d0f7f1] transition-colors"
                       aria-label={t.dismiss}
                     >
                       <X className="w-4 h-4" aria-hidden="true" />
@@ -3720,7 +3698,7 @@ export function MenuShell({
                                 dh.open === "00:00" && dh.close === "23:59";
                               return (
                                 <span
-                                  className={`inline-flex items-center gap-1.5 ${is24h ? "text-open font-medium" : ""}`}
+                                  className={`inline-flex items-center gap-1.5 ${is24h ? "text-[#047a65] font-medium" : ""}`}
                                 >
                                   <Clock className="w-3.5 h-3.5 shrink-0" />
                                   {is24h
@@ -3959,7 +3937,7 @@ export function MenuShell({
                       <p className="text-[16px] font-semibold text-gray-900">{t.noDietMatch}</p>
                       <button
                         onClick={() => setActiveDiet(null)}
-                        className="mt-1 text-sm text-brand-text font-semibold hover:text-brand-text transition-colors"
+                        className="mt-1 text-sm text-[#047a65] font-semibold hover:text-[#047a65] transition-colors"
                       >
                         {t.viewFullMenu}
                       </button>
@@ -3970,7 +3948,7 @@ export function MenuShell({
                     // "N results" instead of a near-empty menu scattered over categories.
                     <div>
                       <div className="flex items-center gap-2 mb-4 py-1">
-                        <DietIcon tag={activeDiet} className="w-5 h-5 text-brand-text" />
+                        <DietIcon tag={activeDiet} className="w-5 h-5 text-[#047a65]" />
                         <h2 className="text-lg font-bold text-gray-900">
                           {locale === "en"
                             ? getTagConfig(activeDiet)?.labelEn
@@ -3981,7 +3959,7 @@ export function MenuShell({
                         </span>
                         <button
                           onClick={() => setActiveDiet(null)}
-                          className="ml-auto text-sm text-brand-text font-semibold hover:text-brand-text transition-colors"
+                          className="ml-auto text-sm text-[#047a65] font-semibold hover:text-[#047a65] transition-colors"
                         >
                           {t.viewFullMenu}
                         </button>
@@ -4123,11 +4101,11 @@ export function MenuShell({
                                   <span className="block text-sm font-semibold text-gray-900 truncate">
                                     {item.name}
                                   </span>
-                                  <span className="text-sm font-bold text-brand-text tabular-nums">
+                                  <span className="text-sm font-bold text-[#047a65] tabular-nums">
                                     {fmtPrice(item.price)}
                                   </span>
                                 </div>
-                                <span className="shrink-0 rounded-full bg-brand-500/10 px-3 py-1.5 text-xs font-bold text-brand-text">
+                                <span className="shrink-0 rounded-full bg-brand-500/10 px-3 py-1.5 text-xs font-bold text-[#047a65]">
                                   {t.orderReorder}
                                 </span>
                               </button>
@@ -4479,7 +4457,7 @@ export function MenuShell({
                           type="button"
                           onClick={() => setShowReviews(true)}
                           aria-haspopup="dialog"
-                          className="ml-auto h-9 px-2 text-sm font-semibold text-brand-text hover:underline"
+                          className="ml-auto h-9 px-2 text-sm font-semibold text-[#047a65] hover:underline"
                         >
                           {t.seeAll}
                         </button>
@@ -4516,7 +4494,7 @@ export function MenuShell({
                               className="shrink-0 w-[260px] snap-start bg-white rounded-xl border border-gray-100 p-4 shadow-xs"
                             >
                               <div className="flex items-center gap-2 mb-2">
-                                <div className="w-8 h-8 rounded-full bg-brand-tint flex items-center justify-center text-xs font-bold text-brand-text shrink-0">
+                                <div className="w-8 h-8 rounded-full bg-[#d0f7f1] flex items-center justify-center text-xs font-bold text-[#047a65] shrink-0">
                                   {review.customer_name.charAt(0).toUpperCase()}
                                 </div>
                                 <div className="flex-1 min-w-0">
@@ -4581,8 +4559,8 @@ export function MenuShell({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                         {restaurant.address && (
                           <div className="flex items-start gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-brand-soft flex items-center justify-center shrink-0">
-                              <MapPin className="w-4 h-4 text-brand-text" />
+                            <div className="w-9 h-9 rounded-xl bg-[#e6faf7] flex items-center justify-center shrink-0">
+                              <MapPin className="w-4 h-4 text-[#047a65]" />
                             </div>
                             <div>
                               <p className="text-sm font-semibold text-gray-900">
@@ -4599,7 +4577,7 @@ export function MenuShell({
                                 }
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-brand-text hover:text-brand-text mt-1.5 transition-colors"
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#047a65] hover:text-[#047a65] mt-1.5 transition-colors"
                               >
                                 {t.getDirections}
                                 <svg
@@ -4661,8 +4639,8 @@ export function MenuShell({
                             );
                             return (
                               <div className="flex items-start gap-3">
-                                <div className="w-9 h-9 rounded-xl bg-brand-soft flex items-center justify-center shrink-0">
-                                  <Clock className="w-4 h-4 text-brand-text" />
+                                <div className="w-9 h-9 rounded-xl bg-[#e6faf7] flex items-center justify-center shrink-0">
+                                  <Clock className="w-4 h-4 text-[#047a65]" />
                                 </div>
                                 <div>
                                   <p className="text-sm font-semibold text-gray-900">
@@ -4673,7 +4651,7 @@ export function MenuShell({
                                       {dayNames[todayIdx]}:
                                     </span>{" "}
                                     {todayText === t.open24h ? (
-                                      <span className="text-open font-medium">
+                                      <span className="text-[#047a65] font-medium">
                                         {t.open24h}
                                       </span>
                                     ) : (
@@ -4687,9 +4665,9 @@ export function MenuShell({
 
                         {restaurant.phone && (
                           <div className="flex items-start gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-brand-soft flex items-center justify-center shrink-0">
+                            <div className="w-9 h-9 rounded-xl bg-[#e6faf7] flex items-center justify-center shrink-0">
                               <svg
-                                className="w-4 h-4 text-brand-text"
+                                className="w-4 h-4 text-[#047a65]"
                                 fill="none"
                                 viewBox="0 0 24 24"
                                 stroke="currentColor"
@@ -4708,7 +4686,7 @@ export function MenuShell({
                               </p>
                               <a
                                 href={telHref(restaurant.phone)}
-                                className="text-sm text-brand-text font-medium hover:text-brand-text transition-colors mt-0.5 block"
+                                className="text-sm text-[#047a65] font-medium hover:text-[#047a65] transition-colors mt-0.5 block"
                               >
                                 {prettyPhone(restaurant.phone)}
                               </a>
@@ -4718,8 +4696,8 @@ export function MenuShell({
 
                         {restaurant.google_business_url && (
                           <div className="flex items-start gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-brand-soft flex items-center justify-center shrink-0">
-                              <ExternalLink className="w-4 h-4 text-brand-text" aria-hidden="true" />
+                            <div className="w-9 h-9 rounded-xl bg-[#e6faf7] flex items-center justify-center shrink-0">
+                              <ExternalLink className="w-4 h-4 text-[#047a65]" aria-hidden="true" />
                             </div>
                             <div>
                               <p className="text-sm font-semibold text-gray-900">
@@ -4729,7 +4707,7 @@ export function MenuShell({
                                 href={restaurant.google_business_url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-sm text-brand-text font-medium hover:underline mt-0.5 block"
+                                className="text-sm text-[#047a65] font-medium hover:underline mt-0.5 block"
                               >
                                 {t.seeOnGoogleMaps}
                               </a>
@@ -4837,7 +4815,7 @@ export function MenuShell({
                 <div className="max-w-lg mx-auto pointer-events-auto">
                   <button
                     onClick={() => setOpen(true)}
-                    className="w-full flex items-center justify-between px-6 py-4 rounded-2xl bg-brand-500 text-brand-ink shadow-[0_8px_30px_color-mix(in_srgb,var(--color-brand-500)_40%,transparent)] active:scale-[0.98] transition-transform"
+                    className="w-full flex items-center justify-between px-6 py-4 rounded-2xl bg-brand-500 text-[#04241E] shadow-[0_8px_30px_rgba(5,200,167,0.4)] active:scale-[0.98] transition-transform"
                   >
                     <div className="flex items-center gap-3">
                       <div className="relative">
@@ -4851,7 +4829,7 @@ export function MenuShell({
                             stiffness: 400,
                             damping: 20,
                           }}
-                          className="absolute -top-2 -right-2 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-brand-ink text-white text-[10px] font-extrabold px-1"
+                          className="absolute -top-2 -right-2 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-[#04241E] text-white text-[10px] font-extrabold px-1"
                         >
                           {cartCount}
                         </motion.span>
@@ -5326,7 +5304,7 @@ export function MenuShell({
               <button
                 type="button"
                 onClick={undoQuickAdd}
-                className="shrink-0 h-10 px-3 rounded-xl text-brand-on-dark font-semibold hover:bg-white/10 active:bg-white/15 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
+                className="shrink-0 h-10 px-3 rounded-xl text-[#5BE3C9] font-semibold hover:bg-white/10 active:bg-white/15 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
               >
                 {t.cartUndo}
               </button>

@@ -41,8 +41,6 @@ export interface MenuHeaderProps {
   cartCount?: number;
   cartTotal?: number;
   onOpenCart?: () => void;
-  /** Logotipo de la tienda en lugar del nombre escrito (StoreWordmarkBar). */
-  barWordmark?: React.ReactNode;
 }
 
 /** Utility shared by both mobile and desktop sub-components */

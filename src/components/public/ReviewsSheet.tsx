@@ -130,7 +130,7 @@ export function ReviewsSheet({
               {reviews.map((r) => (
                 <li key={r.id} className="py-4">
                   <div className="flex items-center gap-2.5">
-                    <span className="w-9 h-9 rounded-full bg-brand-tint flex items-center justify-center text-[14px] font-bold text-brand-text shrink-0" aria-hidden="true">
+                    <span className="w-9 h-9 rounded-full bg-[#d0f7f1] flex items-center justify-center text-[14px] font-bold text-[#047a65] shrink-0" aria-hidden="true">
                       {r.customer_name.charAt(0).toUpperCase()}
                     </span>
                     <div className="min-w-0">

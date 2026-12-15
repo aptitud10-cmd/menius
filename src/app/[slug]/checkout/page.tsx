@@ -3,8 +3,6 @@ import { fetchCheckoutData } from '../menu-data';
 import { demoRestaurant } from '@/lib/demo-data';
 import { grillHouseRestaurant } from '@/lib/demo-data-en';
 import { CheckoutPageClient } from '@/components/public/CheckoutPageClient';
-import { StoreTheme } from '@/components/public/StoreTheme';
-import { getStoreOverrides } from '@/lib/store-overrides';
 import { generateOrderToken } from '@/lib/order-token';
 
 export const dynamic = 'force-dynamic';
@@ -37,11 +35,5 @@ export default async function CheckoutPage(props: PageProps) {
     if (c.min_notice_hours && c.min_notice_hours > 0) noticeByCategory[c.id] = c.min_notice_hours;
   }
 
-  return (
-    <>
-      {/* El mismo color (y títulos) que la tienda: pagar no cambia de marca. */}
-      <StoreTheme brandColor={data.restaurant.brand_color} brand={getStoreOverrides(params.slug).brand} />
-      <CheckoutPageClient restaurant={data.restaurant} locale={data.locale} slug={params.slug} orderToken={orderToken} noticeByCategory={noticeByCategory} />
-    </>
-  );
+  return <CheckoutPageClient restaurant={data.restaurant} locale={data.locale} slug={params.slug} orderToken={orderToken} noticeByCategory={noticeByCategory} />;
 }

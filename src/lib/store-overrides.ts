@@ -64,18 +64,6 @@ export interface StoreOverrides {
   noindex?: boolean;
 
   /**
-   * Identidad propia en la tienda, en vez de la de MENIUS (2026-12-14).
-   * - wordmark: el logotipo dibujado ocupa el lugar del nombre en la portada
-   *   y en la barra de arriba al bajar (components/public/StoreWordmark).
-   * - menuFont: la tipografía de los títulos de sección (font-menu), la misma
-   *   del sitio del restaurante. Sin esto: Instrument Serif.
-   * - stateColor: color de lo seleccionado y de los textos de acento, si el
-   *   de marca no sirve para eso (ver lib/store-theme).
-   * El color de las acciones sale de restaurants.brand_color (lib/store-theme).
-   */
-  brand?: { wordmark?: 'buccaneer'; menuFont?: 'besley'; stateColor?: string };
-
-  /**
    * Cabecera de los emails al cliente (pedido y marketing): imagen 2x/3x de
    * 440 px de ancho con el letrero del restaurante YA sobre su fondo. Si no
    * hay, el email usa el logo redondo + nombre.
@@ -330,10 +318,6 @@ const OVERRIDES: Record<string, StoreOverrides> = {
     /** Demo privada con el nombre de un negocio real que NO es cliente:
      *  no debe aparecer cuando alguien busca "Buccaneer Diner" en Google. */
     noindex: true,
-    /** El letrero del techo + Besley, como el sitio (buccaneer-v2). Rojo del
-     *  techo en los botones (brand_color); lo elegido en el azul de "Diner"
-     *  del letrero: en rojo se confundía con "falta elegir". */
-    brand: { wordmark: 'buccaneer', menuFont: 'besley', stateColor: '#17225A' },
     /** El letrero del techo de noche (wordmark del sitio, buccaneer-v2). */
     emailHeaderImageUrl: 'https://menius.app/email/buccaneer-header-v1.png',
     noteChips: BUCCANEER_NOTE_CHIPS,

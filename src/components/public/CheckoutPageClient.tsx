@@ -1425,7 +1425,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
           </div>
           <h2 className="text-lg font-bold text-gray-900 mb-1">{t.cartEmpty}</h2>
           <p className="text-sm text-gray-500 text-center mb-6">{t.cartEmptyDesc}</p>
-          <button onClick={goBack} className="px-6 py-3 rounded-xl bg-brand-500 text-brand-ink font-semibold text-sm active:scale-[0.98] transition-all">
+          <button onClick={goBack} className="px-6 py-3 rounded-xl bg-brand-500 text-[#04241E] font-semibold text-sm active:scale-[0.98] transition-all">
             {t.backToMenu}
           </button>
         </main>
@@ -1689,7 +1689,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
       <div className="h-dvh bg-white flex flex-col">
         <header className="sticky top-0 z-10 bg-white border-b border-gray-100 px-5 py-4 flex justify-between items-center">
           <span className="text-sm font-semibold text-gray-900">{restaurant.name}</span>
-          <button onClick={goBack} className="text-sm text-brand-text font-medium">{t.backToMenu}</button>
+          <button onClick={goBack} className="text-sm text-[#047a65] font-medium">{t.backToMenu}</button>
         </header>
         <motion.div
           ref={confirmRef}
@@ -1698,10 +1698,10 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: 'spring', damping: 25, stiffness: 300 }}
         >
-          <div className="w-20 h-20 rounded-full bg-brand-soft flex items-center justify-center mb-6">
+          <div className="w-20 h-20 rounded-full bg-[#e6faf7] flex items-center justify-center mb-6">
             {awaitingPayment
-              ? <Lock className="w-9 h-9 text-brand-text" />
-              : <CheckCircle className="w-10 h-10 text-brand-text" />}
+              ? <Lock className="w-9 h-9 text-[#047a65]" />
+              : <CheckCircle className="w-10 h-10 text-[#047a65]" />}
           </div>
           <h2 className="text-2xl font-bold text-gray-900 mb-1">{awaitingPayment ? t.completePaymentTitle : t.orderSent}</h2>
           <p className="text-sm text-gray-500 mb-3">{awaitingPayment ? t.completePaymentDesc : t.orderSentDesc}</p>
@@ -1762,7 +1762,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
                   'w-full py-3.5 rounded-xl font-semibold text-sm disabled:opacity-50 transition-colors flex items-center justify-center gap-2',
                   isColombianRestaurant
                     ? 'bg-[#FDDA24] text-[#002C76] hover:bg-[#f5d01e]'
-                    : 'bg-brand-500 text-brand-ink hover:bg-brand-press'
+                    : 'bg-brand-500 text-[#04241E] hover:bg-[#04b096]'
                 )}
               >
                 {payLoading ? (
@@ -1818,7 +1818,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
                 className={cn(
                   'relative w-full py-3.5 rounded-xl font-semibold text-sm transition-colors flex items-center justify-center gap-2 touch-manipulation no-underline',
                   paymentMethod === 'cash'
-                    ? 'bg-brand-500 text-brand-ink hover:bg-brand-press active:bg-brand-press'
+                    ? 'bg-brand-500 text-[#04241E] hover:bg-[#04b096] active:bg-[#04b096]'
                     : 'bg-gray-100 text-gray-700 hover:bg-gray-200 active:bg-gray-200'
                 )}
               >
@@ -1852,7 +1852,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
                     window.open(`https://wa.me/?text=${msg}`, '_blank');
                   }, 1500);
                 }}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-600 hover:border-brand-500 hover:text-brand-text transition-colors"
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-600 hover:border-brand-500 hover:text-[#047a65] transition-colors"
               >
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
@@ -2064,15 +2064,15 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
     <div className="grid gap-2 px-1 pt-1.5 text-sm text-[#4f4f57] tabular-nums">
       <div className="flex justify-between"><span>{t.subtotal}</span><span>{fmtPrice(shownSubtotal)}</span></div>
       {shownPromo > 0 && (
-        <div className="flex justify-between text-brand-text"><span>{t.discount}</span><span>-{fmtPrice(shownPromo)}</span></div>
+        <div className="flex justify-between text-[#047a65]"><span>{t.discount}</span><span>-{fmtPrice(shownPromo)}</span></div>
       )}
       {shownLoyalty > 0 && (
-        <div className="flex justify-between text-brand-text"><span>{t.pointsLabel}</span><span>-{fmtPrice(shownLoyalty)}</span></div>
+        <div className="flex justify-between text-[#047a65]"><span>{t.pointsLabel}</span><span>-{fmtPrice(shownLoyalty)}</span></div>
       )}
       {orderType === 'delivery' && (
         shownDeliveryFee > 0
           ? <div className="flex justify-between"><span>{t.deliveryLabel}</span><span>{fmtPrice(shownDeliveryFee)}</span></div>
-          : <div className="flex justify-between text-brand-text"><span>{t.deliveryLabel}</span><span>{t.freeLabel}</span></div>
+          : <div className="flex justify-between text-[#047a65]"><span>{t.deliveryLabel}</span><span>{t.freeLabel}</span></div>
       )}
       {shownTax > 0 && (
         <div className="flex justify-between">
@@ -2147,11 +2147,11 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
             onClick={opt.onSelect}
             className={cn(
               'grid content-center gap-px min-h-[52px] px-0.5 rounded-xl transition-[background-color,box-shadow,transform] duration-200 active:scale-[0.97] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1',
-              opt.active ? 'bg-brand-soft shadow-[inset_0_0_0_1.5px_var(--color-brand-select)]' : 'bg-[#f5f5f8]',
+              opt.active ? 'bg-[#e2f7f3] shadow-[inset_0_0_0_1.5px_#05c8a7]' : 'bg-[#f5f5f8]',
             )}
           >
             <span className="text-[15px] font-semibold tabular-nums leading-tight text-[#111114]">{opt.label}</span>
-            {opt.sub && <span className={cn('text-[12.5px] tabular-nums leading-tight', opt.active ? 'text-brand-text' : 'text-[#6b6b74]')}>{opt.sub}</span>}
+            {opt.sub && <span className={cn('text-[12.5px] tabular-nums leading-tight', opt.active ? 'text-[#047a65]' : 'text-[#6b6b74]')}>{opt.sub}</span>}
           </button>
         ))}
       </div>
@@ -2181,7 +2181,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
             placeholder={tipChoice.mode === '$' ? '0.00' : '18'}
             value={tipChoice.value}
             onChange={(e) => setTipChoice({ ...tipChoice, value: e.target.value.replace(/[^0-9.,]/g, '').slice(0, 6) })}
-            className="flex-1 min-w-0 h-[46px] rounded-xl bg-[#f5f5f8] px-3.5 text-base tabular-nums text-[#111114] outline-hidden focus:shadow-[inset_0_0_0_1.5px_var(--color-brand-500)]"
+            className="flex-1 min-w-0 h-[46px] rounded-xl bg-[#f5f5f8] px-3.5 text-base tabular-nums text-[#111114] outline-hidden focus:shadow-[inset_0_0_0_1.5px_#05c8a7]"
           />
           {tipChoice.mode === '%' && tipAmount > 0 && (
             <span className="text-sm font-semibold text-[#111114] tabular-nums shrink-0">= {fmtPrice(tipAmount)}</span>
@@ -2327,7 +2327,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
               onClick={() => setDetailsOpen((v) => !v)}
               aria-expanded={detailsOpen}
               aria-controls="ck-items"
-              className="min-[860px]:hidden mt-2 inline-flex items-center gap-2 py-1.5 text-[15px] font-medium text-brand-text focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 rounded-lg"
+              className="min-[860px]:hidden mt-2 inline-flex items-center gap-2 py-1.5 text-[15px] font-medium text-[#047a65] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 rounded-lg"
             >
               {thumbs.length > 0 && (
                 <span className="inline-flex" aria-hidden="true">
@@ -2443,7 +2443,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center min-h-[32px] font-medium text-brand-text underline underline-offset-2"
+                      className="inline-flex items-center min-h-[32px] font-medium text-[#047a65] underline underline-offset-2"
                     >
                       {t.getDirections}
                     </a>
@@ -2685,7 +2685,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
               type="checkbox"
               checked={marketingOptIn}
               onChange={(e) => setMarketingOptIn(e.target.checked)}
-              className="w-[22px] h-[22px] shrink-0 accent-brand-select"
+              className="w-[22px] h-[22px] shrink-0 accent-brand-500"
             />
             <span>{t.marketingOptInLabel.replace('{name}', restaurant.name)}</span>
           </label>
@@ -2695,11 +2695,11 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
             type="checkbox"
             checked={rememberMe}
             onChange={(e) => setRememberMe(e.target.checked)}
-            className="w-[22px] h-[22px] shrink-0 accent-brand-select"
+            className="w-[22px] h-[22px] shrink-0 accent-brand-500"
           />
           <span>
             {t.rememberMeLabel}{' · '}
-            <a href={`/${slug}/legal/privacy?from=checkout`} target="_blank" rel="noopener noreferrer" className="inline-block py-3 -my-3 px-1 -mx-1 text-brand-text font-medium underline underline-offset-2">{t.ckPrivacy}</a>
+            <a href={`/${slug}/legal/privacy?from=checkout`} target="_blank" rel="noopener noreferrer" className="inline-block py-3 -my-3 px-1 -mx-1 text-[#047a65] font-medium underline underline-offset-2">{t.ckPrivacy}</a>
           </span>
         </label>
         <button
@@ -2837,7 +2837,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
         </CkFields>
         {promoError && <CkError>{promoError}</CkError>}
         {promoResult?.valid && (
-          <div className="mt-2.5 flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-brand-soft text-brand-text text-[13.5px] font-medium">
+          <div className="mt-2.5 flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-[#e2f7f3] text-[#047a65] text-[13.5px] font-medium">
             <span>{t.discount}: -{fmtPrice(promoResult.discount)}{promoResult.description && ` — ${promoResult.description}`}</span>
             <button
               type="button"

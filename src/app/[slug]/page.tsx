@@ -15,8 +15,6 @@ import { JsonLdScript } from "@/components/public/JsonLdScript";
 import { MenuNoscript, isLargeCatalog } from "@/components/public/MenuNoscript";
 import { compactMenuProducts } from "@/lib/menu-product-wire";
 import { getStoreOverrides } from "@/lib/store-overrides"; // Nuevo import
-import { StoreTheme } from "@/components/public/StoreTheme";
-import { StoreWordmarkBar, StoreWordmarkHero } from "@/components/public/StoreWordmark";
 import { Product } from "@/types";
 
 export const revalidate = 300;
@@ -622,7 +620,6 @@ export default async function SlugMenuPage(props: PageProps) {
             products={slimProducts}
           />
         )}
-      <StoreTheme brandColor={data.restaurant.brand_color} brand={storeOverrides.brand} />
       <DeepLinkGuard />
       <EarlyImageReveal />
       <MenuShell
@@ -637,8 +634,6 @@ export default async function SlugMenuPage(props: PageProps) {
         limitedMode={data.limitedMode ?? null}
         isFreePlan={data.isFreePlan ?? true}
         today={data.today}
-        heroWordmark={storeOverrides.brand?.wordmark ? <StoreWordmarkHero wordmark={storeOverrides.brand.wordmark} /> : undefined}
-        barWordmark={storeOverrides.brand?.wordmark ? <StoreWordmarkBar wordmark={storeOverrides.brand.wordmark} /> : undefined}
       />
     </>
   );

@@ -60,7 +60,7 @@ export function LanguageMenu({
         className={cn(
           'h-10 min-w-[44px] px-2.5 inline-flex items-center justify-center gap-1 rounded-full text-[13px] font-semibold uppercase transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500',
           tone === 'overlay'
-            ? 'bg-white text-gray-900 shadow-[0_1px_4px_rgba(0,0,0,0.18)] active:bg-gray-100'
+            ? 'bg-black/30 backdrop-blur-xs text-white active:bg-black/50'
             : 'text-gray-700 hover:bg-gray-100 active:bg-gray-200',
         )}
       >
@@ -87,7 +87,7 @@ export function LanguageMenu({
                   }}
                   className={cn(
                     'w-full h-11 px-4 flex items-center justify-between gap-3 text-left text-[15px] transition-colors',
-                    active ? 'font-semibold text-brand-text' : 'text-gray-800 hover:bg-gray-50',
+                    active ? 'font-semibold text-[#047a65]' : 'text-gray-800 hover:bg-gray-50',
                   )}
                 >
                   {name}

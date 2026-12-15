@@ -16,11 +16,6 @@ import { HeaderCartButton } from './HeaderCartButton';
 import type { MenuHeaderProps } from './MenuHeader';
 import { isRestaurantOpen } from './MenuHeader';
 
-// Botones sobre la foto de portada: círculo blanco sólido con sombra corta,
-// como las apps nativas de pedidos. El negro al 30 % con desenfoque tomaba el
-// color de la foto (sobre la pasta de Buccaneer se veía oliva turbio).
-const OVER_PHOTO_BTN = 'bg-white shadow-[0_1px_4px_rgba(0,0,0,0.18)] active:bg-gray-100';
-
 let _sessionCache: Promise<boolean> | null = null;
 function checkIsLoggedIn(): Promise<boolean> {
   if (!_sessionCache) {
@@ -48,7 +43,6 @@ export const MenuHeaderMobile = memo(function MenuHeaderMobile({
   cartCount = 0,
   cartTotal = 0,
   onOpenCart,
-  barWordmark,
 }: MenuHeaderProps) {
   const [isOwner, setIsOwner] = useState(false);
   useEffect(() => {
@@ -89,11 +83,11 @@ export const MenuHeaderMobile = memo(function MenuHeaderMobile({
               href={backUrl}
               className={cn(
                 'w-10 h-10 flex items-center justify-center rounded-full transition-colors',
-                isTransparent ? OVER_PHOTO_BTN : 'active:bg-gray-100'
+                isTransparent ? 'bg-black/30 backdrop-blur-xs active:bg-black/50' : 'active:bg-gray-100'
               )}
               aria-label={t.goBack}
             >
-              <ArrowLeft className={cn('w-5 h-5', isTransparent ? 'text-gray-900' : 'text-gray-600')} />
+              <ArrowLeft className={cn('w-5 h-5', isTransparent ? 'text-white' : 'text-gray-600')} />
             </Link>
           )}
         </div>
@@ -106,14 +100,7 @@ export const MenuHeaderMobile = memo(function MenuHeaderMobile({
           !showName && 'invisible',
           isTransparent ? 'text-white drop-shadow-sm' : 'text-gray-900'
         )}>
-          {barWordmark ? (
-            <>
-              <span className="sr-only">{restaurant.name}</span>
-              {barWordmark}
-            </>
-          ) : (
-            restaurant.name
-          )}
+          {restaurant.name}
           {closed && (
             <span className="ml-2 align-[2px] text-[13px] font-semibold tracking-normal text-[#b42318]">
               {closedLabel}
@@ -122,11 +109,11 @@ export const MenuHeaderMobile = memo(function MenuHeaderMobile({
         </span>
 
         {/* Right: Loyalty badge + Dashboard + Search */}
-        <div className={cn('ml-auto flex items-center shrink-0', isTransparent && 'gap-2 pr-1')}>
+        <div className="ml-auto flex items-center shrink-0">
           {loyaltyPoints != null && loyaltyPoints > 0 && (
             <span className={cn(
               'inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold mr-1',
-              isTransparent ? 'bg-white text-gray-900 shadow-[0_1px_4px_rgba(0,0,0,0.18)]' : 'bg-amber-50 text-amber-600 border border-amber-200'
+              isTransparent ? 'bg-black/30 text-white' : 'bg-amber-50 text-amber-600 border border-amber-200'
             )}>
               ⭐ {loyaltyPoints}
             </span>
@@ -136,11 +123,11 @@ export const MenuHeaderMobile = memo(function MenuHeaderMobile({
               href="/app"
               className={cn(
                 'w-10 h-10 flex items-center justify-center rounded-full transition-colors',
-                isTransparent ? OVER_PHOTO_BTN : 'active:bg-gray-100'
+                isTransparent ? 'bg-black/30 backdrop-blur-xs active:bg-black/50' : 'active:bg-gray-100'
               )}
               aria-label="Dashboard"
             >
-              <LayoutDashboard className={cn('w-4 h-4', isTransparent ? 'text-gray-900' : 'text-gray-500')} />
+              <LayoutDashboard className={cn('w-4 h-4', isTransparent ? 'text-white' : 'text-gray-500')} />
             </Link>
           )}
           {languages && languages.length > 1 && onLocaleChange && (
@@ -158,21 +145,21 @@ export const MenuHeaderMobile = memo(function MenuHeaderMobile({
             href={`/${restaurant.slug}/mis-pedidos`}
             className={cn(
               'w-10 h-10 flex items-center justify-center rounded-full transition-colors',
-              isTransparent ? OVER_PHOTO_BTN : 'active:bg-gray-100'
+              isTransparent ? 'bg-black/30 backdrop-blur-xs active:bg-black/50' : 'active:bg-gray-100'
             )}
             aria-label={t.myOrders}
           >
-            <ReceiptText className={cn('w-5 h-5', isTransparent ? 'text-gray-900' : 'text-gray-700')} />
+            <ReceiptText className={cn('w-5 h-5', isTransparent ? 'text-white' : 'text-gray-700')} />
           </Link>
           <button
             onClick={onToggleSearch}
             className={cn(
               'w-10 h-10 flex items-center justify-center rounded-full transition-colors',
-              isTransparent ? OVER_PHOTO_BTN : 'active:bg-gray-100'
+              isTransparent ? 'bg-black/30 backdrop-blur-xs active:bg-black/50' : 'active:bg-gray-100'
             )}
             aria-label={t.searchProducts}
           >
-            <Search className={cn('w-5 h-5', isTransparent ? 'text-gray-900' : 'text-gray-700')} />
+            <Search className={cn('w-5 h-5', isTransparent ? 'text-white' : 'text-gray-700')} />
           </button>
           {/* Tablet only (md–lg): phones keep the bottom cart bar. */}
           {onOpenCart && (

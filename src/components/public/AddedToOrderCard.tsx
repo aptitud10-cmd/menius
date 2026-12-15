@@ -127,14 +127,14 @@ export function AddedToOrderCard({ uid, extraUids, takeFocus = false, onClose, o
       className="hidden md:block fixed z-45 w-[360px] rounded-2xl bg-white border border-gray-100 shadow-[0_18px_48px_rgba(0,0,0,0.16)] p-3.5"
     >
       <div className="flex items-center gap-2 mb-3">
-        <span className="w-[22px] h-[22px] rounded-full bg-brand-select grid place-items-center shrink-0" aria-hidden="true">
-          <Check className="w-3.5 h-3.5 text-brand-select-ink" strokeWidth={3.2} />
+        <span className="w-[22px] h-[22px] rounded-full bg-brand-500 grid place-items-center shrink-0" aria-hidden="true">
+          <Check className="w-3.5 h-3.5 text-[#04241E]" strokeWidth={3.2} />
         </span>
         <p className="flex-1 text-[15px] font-semibold text-gray-900">{t.addedToYourOrder}</p>
         <button
           type="button"
           onClick={undo}
-          className="h-8 px-2 rounded-lg text-[13px] font-semibold text-brand-text hover:bg-brand-soft focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
+          className="h-8 px-2 rounded-lg text-[13px] font-semibold text-[#047a65] hover:bg-[#e6faf7] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
         >
           {t.cartUndo}
         </button>
@@ -178,7 +178,7 @@ export function AddedToOrderCard({ uid, extraUids, takeFocus = false, onClose, o
         <button
           type="button"
           onClick={onCheckout}
-          className="flex-[1.3] h-11 rounded-xl bg-brand-500 text-[14px] font-bold text-brand-ink hover:bg-brand-press focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500"
+          className="flex-[1.3] h-11 rounded-xl bg-brand-500 text-[14px] font-bold text-[#04241E] hover:bg-[#04b096] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500"
         >
           {t.placeOrder} · <span className="tabular-nums">{fmtPrice(cartTotal)}</span>
         </button>

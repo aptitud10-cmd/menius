@@ -114,9 +114,9 @@ const DISMISS_VELOCITY = 700;
 
 /** "Done" al pie de lo abierto (Ingredients y filas de Add-ons): relleno verde oscuro con
  *  letra blanca (Pedro, 2026-12-12: "sin cambio de color no se entera"). Oscuro y no menta
- *  para que no se confunda con "Add", que es el menta de la marca. Blanco/var(--color-brand-text) = 5.4:1. */
+ *  para que no se confunda con "Add", que es el menta de la marca. Blanco/#047a63 = 5.4:1. */
 const POS_DONE_CLASS =
-  "w-full h-12 inline-flex items-center justify-center gap-2 rounded-xl bg-brand-text text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(4,36,30,0.22)] active:bg-[#03634f] transition-colors";
+  "w-full h-12 inline-flex items-center justify-center gap-2 rounded-xl bg-[#047a63] text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(4,36,30,0.22)] active:bg-[#03634f] transition-colors";
 
 export function CustomizationSheet({
   product,
@@ -1441,7 +1441,7 @@ export function CustomizationSheet({
             ? "flex w-full min-w-0 min-h-[48px] px-3 py-2 rounded-xl"
             : "inline-flex min-h-[44px] px-4 py-2 rounded-full",
           isSelected
-            ? "bg-brand-select border-brand-select text-brand-select-ink"
+            ? "bg-brand-500 border-brand-500 text-[#04241E]"
             : isDisabled
               ? "bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed"
               : isOffHours
@@ -1468,12 +1468,12 @@ export function CustomizationSheet({
           <span className="min-w-0 flex-1">
             <StableWeightLabel text={tName(opt, locale, defaultLocale)} bold={isSelected} block />
             {price !== 0 && (
-              <span className={cn("block text-[13px] font-medium tabular-nums", isSelected ? "text-brand-select-ink/80" : "text-gray-600")}>
+              <span className={cn("block text-[13px] font-medium tabular-nums", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
                 {priceLabel(price)}
               </span>
             )}
             {hours && (
-              <span className={cn("block text-[13px] font-medium", isSelected ? "text-brand-select-ink/80" : "text-gray-600")}>
+              <span className={cn("block text-[13px] font-medium", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
                 {hours}
               </span>
             )}
@@ -1482,12 +1482,12 @@ export function CustomizationSheet({
           <>
             <StableWeightLabel text={tName(opt, locale, defaultLocale)} bold={isSelected} />
             {price !== 0 && (
-              <span className={cn("text-[13px] font-medium tabular-nums", isSelected ? "text-brand-select-ink/80" : "text-gray-600")}>
+              <span className={cn("text-[13px] font-medium tabular-nums", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
                 {priceLabel(price)}
               </span>
             )}
             {hours && (
-              <span className={cn("text-[13px] font-medium", isSelected ? "text-brand-select-ink/80" : "text-gray-600")}>
+              <span className={cn("text-[13px] font-medium", isSelected ? "text-[#04241E]/80" : "text-gray-600")}>
                 {hours}
               </span>
             )}
@@ -1534,7 +1534,7 @@ export function CustomizationSheet({
                 className={cn(
                   "min-h-[44px] px-3 inline-flex items-center justify-center gap-1.5 rounded-full text-[15px] leading-tight transition-colors duration-150",
                   isSelected
-                    ? "bg-brand-select text-brand-select-ink font-semibold shadow-xs"
+                    ? "bg-brand-500 text-[#04241E] font-semibold shadow-xs"
                     : isOffHours
                       ? "text-gray-500"
                       : "text-gray-800 font-medium hover:bg-white/70 active:bg-white",
@@ -1547,7 +1547,7 @@ export function CustomizationSheet({
                   <span
                     className={cn(
                       "text-[13px] font-medium tabular-nums shrink-0",
-                      isSelected ? "text-brand-select-ink/80" : "text-gray-600",
+                      isSelected ? "text-[#04241E]/80" : "text-gray-600",
                     )}
                   >
                     {priceLabel(price)}
@@ -1595,14 +1595,14 @@ export function CustomizationSheet({
           className={cn(
             "w-[22px] h-[22px] flex items-center justify-center shrink-0 transition-colors",
             single ? "rounded-full" : "rounded-md",
-            isSelected ? "bg-brand-select" : "border-2 border-gray-300 bg-white",
+            isSelected ? "bg-brand-500" : "border-2 border-gray-300 bg-white",
           )}
         >
           {isSelected &&
             (single ? (
-              <span className="w-2 h-2 rounded-full bg-brand-select-ink" />
+              <span className="w-2 h-2 rounded-full bg-[#04241E]" />
             ) : (
-              <Check className="w-3.5 h-3.5 text-brand-select-ink" strokeWidth={3} />
+              <Check className="w-3.5 h-3.5 text-[#04241E]" strokeWidth={3} />
             ))}
         </span>
         <span className="flex-1 min-w-0 text-[15px] leading-snug">
@@ -1865,8 +1865,8 @@ export function CustomizationSheet({
                       accent instead of a "Done" chip: a checklist, not six pills. */}
                   {isSatisfied ? (
                     <span className="inline-flex items-center gap-1.5 text-[13px] text-gray-600">
-                      <span className="flex items-center justify-center w-[18px] h-[18px] rounded-full bg-brand-select">
-                        <Check className="w-3 h-3 text-brand-select-ink" strokeWidth={3} aria-hidden="true" />
+                      <span className="flex items-center justify-center w-[18px] h-[18px] rounded-full bg-brand-500">
+                        <Check className="w-3 h-3 text-[#04241E]" strokeWidth={3} aria-hidden="true" />
                       </span>
                       <span className="sr-only">{t.groupDone}:</span>
                       {getRuleLabel(group)}
@@ -1944,7 +1944,7 @@ export function CustomizationSheet({
                         className={cn(
                           "relative flex flex-col items-center justify-center px-3 py-3.5 rounded-2xl transition-colors duration-150 text-center border gap-0.5",
                           isSelected
-                            ? "bg-brand-select text-brand-select-ink border-brand-select shadow-xs"
+                            ? "bg-brand-500 text-[#04241E] border-brand-500 shadow-xs"
                             : isDisabled
                               ? "bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed"
                               : isOffHours
@@ -1953,7 +1953,7 @@ export function CustomizationSheet({
                         )}
                       >
                         {isSelected && (
-                          <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-brand-ink text-white grid place-items-center" aria-hidden="true">
+                          <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#04241E] text-white grid place-items-center" aria-hidden="true">
                             <Check className="w-3 h-3" strokeWidth={3} />
                           </span>
                         )}
@@ -1969,21 +1969,21 @@ export function CustomizationSheet({
                           <span
                             className={cn(
                               "text-[13px] font-medium",
-                              isSelected ? "text-brand-select-ink/80" : "text-gray-600",
+                              isSelected ? "text-[#04241E]/80" : "text-gray-600",
                             )}
                           >
                             {hours}
                           </span>
                         )}
-                        {/* Secondary text on the selected teal (var(--color-brand-500)) uses the
-                            dark ink at 80% (~5.1:1). The old var(--color-brand-tint) / gray-300
+                        {/* Secondary text on the selected teal (#05c8a7) uses the
+                            dark ink at 80% (~5.1:1). The old #d0f7f1 / gray-300
                             sat at ~1.4:1 — the price vanished exactly when the
                             diner had just picked it. */}
                         {Number(opt.price_delta) !== 0 && (
                           <span
                             className={cn(
                               "text-[13px] font-medium",
-                              isSelected ? "text-brand-select-ink/80" : "text-gray-600",
+                              isSelected ? "text-[#04241E]/80" : "text-gray-600",
                             )}
                           >
                             {Number(opt.price_delta) > 0 ? "+" : ""}
@@ -2127,7 +2127,7 @@ export function CustomizationSheet({
             isPointedHere && "ring-2 ring-brand-500 ring-offset-4",
           )}
         >
-          <div className="flex items-center rounded-2xl bg-brand-wash ring-1 ring-inset ring-brand-line">
+          <div className="flex items-center rounded-2xl bg-[#F0FBF8] ring-1 ring-inset ring-[#C4EDE2]">
           <button
             type="button"
             data-pos-fold=""
@@ -2141,12 +2141,12 @@ export function CustomizationSheet({
           >
             <span
               aria-hidden="true"
-              className="w-6 h-6 shrink-0 grid place-items-center rounded-full bg-brand-select"
+              className="w-6 h-6 shrink-0 grid place-items-center rounded-full bg-brand-500"
             >
-              <Check className="w-3.5 h-3.5 text-brand-select-ink" strokeWidth={3} />
+              <Check className="w-3.5 h-3.5 text-[#04241E]" strokeWidth={3} />
             </span>
             <span className="flex-1 min-w-0 pl-0.5">
-              <span className="block text-[12px] leading-snug font-semibold uppercase tracking-[0.06em] text-brand-text">
+              <span className="block text-[12px] leading-snug font-semibold uppercase tracking-[0.06em] text-[#047a63]">
                 {question}
               </span>
               <span className="block mt-0.5 text-[16px] leading-snug font-bold text-gray-900 [overflow-wrap:anywhere]">
@@ -2162,7 +2162,7 @@ export function CustomizationSheet({
             {!deluxe && (
               <span
                 aria-hidden="true"
-                className="shrink-0 inline-flex items-center h-9 px-3.5 rounded-full bg-white ring-1 ring-inset ring-brand-line text-[13px] font-semibold text-brand-text"
+                className="shrink-0 inline-flex items-center h-9 px-3.5 rounded-full bg-white ring-1 ring-inset ring-[#A7E3D4] text-[13px] font-semibold text-[#047a65]"
               >
                 {t.posChange}
               </span>
@@ -2173,7 +2173,7 @@ export function CustomizationSheet({
               type="button"
               onClick={() => toggleOption(group, deluxe)}
               aria-label={t.posMakeDeluxeLabel(priceLabel(Number(deluxe.price_delta)))}
-              className="shrink-0 mr-3 inline-flex items-center h-9 px-3.5 rounded-full bg-brand-500 text-[13px] font-semibold text-brand-ink whitespace-nowrap active:bg-brand-600"
+              className="shrink-0 mr-3 inline-flex items-center h-9 px-3.5 rounded-full bg-brand-500 text-[13px] font-semibold text-[#04241E] whitespace-nowrap active:bg-brand-600"
             >
               {t.posMakeDeluxe}
             </button>
@@ -2236,10 +2236,10 @@ export function CustomizationSheet({
         aria-hidden="true"
         className={cn(
           "w-[22px] h-[22px] shrink-0 grid place-items-center rounded-[7px]",
-          picked.length > 0 ? "bg-brand-select" : "border-2 border-gray-400 bg-white",
+          picked.length > 0 ? "bg-brand-500" : "border-2 border-gray-400 bg-white",
         )}
       >
-        {picked.length > 0 && <Check className="w-3.5 h-3.5 text-brand-select-ink" strokeWidth={3} />}
+        {picked.length > 0 && <Check className="w-3.5 h-3.5 text-[#04241E]" strokeWidth={3} />}
       </span>
     );
     const text = (
@@ -2248,7 +2248,7 @@ export function CustomizationSheet({
           {rowTitle}
         </span>
         {!lone && picked.length > 0 && (
-          <span className="block text-[13px] leading-snug font-medium text-brand-text">{summary}</span>
+          <span className="block text-[13px] leading-snug font-medium text-[#047a65]">{summary}</span>
         )}
         {loneState?.hours && (
           <span className="block text-[13px] leading-snug font-medium text-gray-600">{loneState.hours}</span>
@@ -2285,7 +2285,7 @@ export function CustomizationSheet({
             // clip, no hidden: hidden la vuelve contenedor de scroll y el "Done" pegajoso no se pega.
             "rounded-[14px] overflow-clip transition-[background-color,box-shadow] duration-300",
             picked.length > 0
-              ? "bg-brand-wash ring-[1.5px] ring-inset ring-brand-text"
+              ? "bg-[#F0FBF8] ring-[1.5px] ring-inset ring-[#047a63]"
               : "bg-white ring-1 ring-inset ring-gray-200",
             isHighlighted && "ring-2 ring-inset ring-red-400",
             !isHighlighted && isPointed && "ring-2 ring-inset ring-brand-500",
@@ -2327,7 +2327,7 @@ export function CustomizationSheet({
                 <span
                   className={cn(
                     "text-[14px] tabular-nums shrink-0",
-                    picked.length > 0 ? "font-bold text-brand-text" : "text-gray-700",
+                    picked.length > 0 ? "font-bold text-[#047a65]" : "text-gray-700",
                   )}
                 >
                   {price}
@@ -2358,7 +2358,7 @@ export function CustomizationSheet({
                   la fila se ve, con contador: blanco sobre el verde claro no se veía y
                   con 7 opciones quedaba tapado por "Add" (Pedro, 2026-12-12). */}
               {picked.length > 0 && (
-                <div className="sticky bottom-0 z-10 -mx-4 px-4 pt-3 pb-1 bg-gradient-to-t from-brand-wash from-70% to-brand-wash/0">
+                <div className="sticky bottom-0 z-10 -mx-4 px-4 pt-3 pb-1 bg-gradient-to-t from-[#F0FBF8] from-70% to-[#F0FBF8]/0">
                   <button
                     type="button"
                     data-pos-done=""
@@ -2416,7 +2416,7 @@ export function CustomizationSheet({
     return (
       <>
         {posPlan.basics.length > 0 && (
-          <h4 className="px-5 pt-4 pb-1 text-[12px] leading-snug font-bold uppercase tracking-[0.1em] text-brand-text">
+          <h4 className="px-5 pt-4 pb-1 text-[12px] leading-snug font-bold uppercase tracking-[0.1em] text-[#047a63]">
             {t.posIncludedTitle}
           </h4>
         )}
@@ -2458,7 +2458,7 @@ export function CustomizationSheet({
                 <p className="mt-1.5 text-[13px] text-gray-600">{t.posAddonsSub}</p>
               </div>
               {addonsTotal > 0 && (
-                <span className="shrink-0 rounded-full bg-brand-soft px-2.5 py-1 text-[13px] font-bold text-brand-text tabular-nums">
+                <span className="shrink-0 rounded-full bg-[#E3F8F2] px-2.5 py-1 text-[13px] font-bold text-[#047a65] tabular-nums">
                   {priceLabel(addonsTotal)}
                 </span>
               )}
@@ -2610,7 +2610,7 @@ export function CustomizationSheet({
                         ? "flex w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl"
                         : "inline-flex min-h-[40px] px-3.5 rounded-full",
                       on
-                        ? "border-brand-select bg-brand-soft text-brand-deep font-semibold"
+                        ? "border-brand-500 bg-[#e6faf7] text-[#04241E] font-semibold"
                         : "border-gray-400 bg-white text-gray-700 font-medium hover:bg-gray-50 active:bg-gray-100",
                     )}
                   >
@@ -2697,16 +2697,16 @@ export function CustomizationSheet({
                           the image corner. Deliberately lighter weight than the CTA.
                           Solid ✓ once added; "Next" while it waits for this dish. */}
                       {isQueued ? (
-                        <span className="absolute bottom-2 right-2 h-7 px-2.5 rounded-full bg-brand-select text-brand-select-ink text-[12px] font-bold flex items-center shadow-xs">
+                        <span className="absolute bottom-2 right-2 h-7 px-2.5 rounded-full bg-brand-500 text-[#04241E] text-[12px] font-bold flex items-center shadow-xs">
                           {locale === "es" ? "Después" : "Next"}
                         </span>
                       ) : isPaired ? (
-                        <span className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-brand-select flex items-center justify-center shadow-xs">
-                          <Check className="w-4 h-4 text-brand-select-ink" strokeWidth={3} />
+                        <span className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-brand-500 flex items-center justify-center shadow-xs">
+                          <Check className="w-4 h-4 text-[#04241E]" strokeWidth={3} />
                         </span>
                       ) : (
                         <span className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-white border-[1.5px] border-brand-500 flex items-center justify-center shadow-xs group-hover/card:bg-brand-500 transition-colors">
-                          <Plus className="w-4 h-4 text-brand-text group-hover/card:text-white transition-colors" />
+                          <Plus className="w-4 h-4 text-[#047a65] group-hover/card:text-white transition-colors" />
                         </span>
                       )}
                     </div>
@@ -2764,7 +2764,7 @@ export function CustomizationSheet({
             shown, already says the first one with its Remove; the rest are here,
             each with its own Remove, whether or not this dish has suggestions. */}
         {!isEditing && !added && queueRest.length > 0 && (
-          <div role="status" className="mx-5 mb-6 rounded-2xl bg-brand-soft px-4 py-1.5 text-[14px] leading-snug text-brand-deep">
+          <div role="status" className="mx-5 mb-6 rounded-2xl bg-[#e6faf7] px-4 py-1.5 text-[14px] leading-snug text-[#04241E]">
             {queueRest.map((q, i) => {
               const name = tName(q, locale, defaultLocale);
               const first = !showSearch && i === 0;
@@ -2776,7 +2776,7 @@ export function CustomizationSheet({
                       type="button"
                       onClick={() => onUnqueueNext(q)}
                       aria-label={t.addonSearchRemove(name)}
-                      className="shrink-0 min-h-[40px] px-2 text-[13px] font-semibold text-brand-text underline underline-offset-2"
+                      className="shrink-0 min-h-[40px] px-2 text-[13px] font-semibold text-[#047a65] underline underline-offset-2"
                     >
                       {t.addonSearchUnqueue}
                     </button>
@@ -2810,7 +2810,7 @@ export function CustomizationSheet({
   );
 
   const previewBadge = (
-    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-tint text-brand-text text-[11px] font-bold uppercase tracking-wider">
+    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#d0f7f1] text-[#047a65] text-[11px] font-bold uppercase tracking-wider">
       {locale === "es" ? "Vista previa" : "Preview"}
     </span>
   );
@@ -2941,7 +2941,7 @@ export function CustomizationSheet({
             <div className="flex flex-1 gap-2">
               <button
                 onClick={onViewCart ?? onClose}
-                className="flex-1 h-[52px] rounded-2xl font-bold text-[15px] bg-brand-500 text-brand-ink transition-all duration-200 active:scale-[0.98]"
+                className="flex-1 h-[52px] rounded-2xl font-bold text-[15px] bg-brand-500 text-[#04241E] transition-all duration-200 active:scale-[0.98]"
               >
                 ✓ {locale === "es" ? "Ver carrito" : "View cart"}
               </button>
@@ -2965,7 +2965,7 @@ export function CustomizationSheet({
               // "Choose 2 more · $12.50" whole; 16px would cut the count. On a
               // 360px phone it's 180px: 13px and less padding keep it whole too.
               className={cn(
-                "flex-1 min-w-0 h-[52px] px-3 max-[374px]:px-2 flex items-center justify-center gap-1.5 max-[374px]:gap-1 rounded-2xl font-bold whitespace-nowrap bg-brand-500 text-brand-ink transition-all duration-200 active:scale-[0.98] shadow-xs hover:bg-brand-press",
+                "flex-1 min-w-0 h-[52px] px-3 max-[374px]:px-2 flex items-center justify-center gap-1.5 max-[374px]:gap-1 rounded-2xl font-bold whitespace-nowrap bg-brand-500 text-[#04241E] transition-all duration-200 active:scale-[0.98] shadow-xs hover:bg-[#04b096]",
                 isValid && !optionsPending ? "text-[16px]" : "text-[14px] max-[374px]:text-[13px]",
                 optionsPending && modifiersLoading && "opacity-70",
               )}

@@ -157,7 +157,7 @@ export const ProductCardDesktop = memo(function ProductCardDesktop({
               key={cartQty}
               initial={{ scale: 0.7, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="absolute bottom-3 left-3 min-w-[24px] h-6 px-2 rounded-full bg-brand-500 text-brand-ink text-xs font-extrabold flex items-center justify-center shadow-md tabular-nums leading-none"
+              className="absolute bottom-3 left-3 min-w-[24px] h-6 px-2 rounded-full bg-brand-500 text-[#04241E] text-xs font-extrabold flex items-center justify-center shadow-md tabular-nums leading-none"
             >
               {cartQty}
             </motion.span>
@@ -196,7 +196,7 @@ export const ProductCardDesktop = memo(function ProductCardDesktop({
               key={cartQty}
               initial={{ scale: 0.7, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="absolute bottom-3 left-3 min-w-[24px] h-6 px-2 rounded-full bg-brand-500 text-brand-ink text-xs font-extrabold flex items-center justify-center shadow-md tabular-nums leading-none"
+              className="absolute bottom-3 left-3 min-w-[24px] h-6 px-2 rounded-full bg-brand-500 text-[#04241E] text-xs font-extrabold flex items-center justify-center shadow-md tabular-nums leading-none"
             >
               {cartQty}
             </motion.span>
@@ -259,8 +259,8 @@ export const ProductCardDesktop = memo(function ProductCardDesktop({
               className={cn(
                 'relative z-10 flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors duration-300 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-brand-500',
                 justAdded
-                  ? 'bg-brand-press text-white shadow-lg shadow-brand-500/25 scale-105'
-                  : 'bg-brand-500 text-brand-ink hover:bg-brand-press hover:shadow-md'
+                  ? 'bg-[#04b096] text-white shadow-lg shadow-brand-500/25 scale-105'
+                  : 'bg-brand-500 text-[#04241E] hover:bg-[#04b096] hover:shadow-md'
               )}
             >
               {justAdded ? (

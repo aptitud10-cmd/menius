@@ -144,7 +144,7 @@ function CartSuggestionRow({
                 <ProductGlyph name={p.name} className="w-full h-full" iconClassName="w-6 h-6" />
               )}
               <span className="absolute bottom-1.5 right-1.5 w-7 h-7 rounded-full bg-white border-[1.5px] border-brand-500 flex items-center justify-center shadow-xs" aria-hidden>
-                <Plus className="w-4 h-4 text-brand-text" />
+                <Plus className="w-4 h-4 text-[#047a65]" />
               </span>
             </div>
             <div className="px-2 py-1.5">
@@ -286,7 +286,7 @@ export function CartPanel({
           <button
             type="button"
             onClick={handleUndo}
-            className="shrink-0 min-h-[44px] px-3 rounded-lg text-sm font-bold text-brand-on-dark active:bg-white/10 transition-colors"
+            className="shrink-0 min-h-[44px] px-3 rounded-lg text-sm font-bold text-brand-500 active:bg-white/10 transition-colors"
           >
             {t.cartUndo}
           </button>
@@ -448,14 +448,14 @@ export function CartPanel({
               onClick={onReorder}
               disabled={reorderLoading}
               aria-busy={reorderLoading || undefined}
-              className="mt-6 w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-brand-soft border border-brand-line active:bg-brand-tint transition-colors disabled:opacity-60"
+              className="mt-6 w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#e6faf7] border border-[#b3efe6] active:bg-[#d0f7f1] transition-colors disabled:opacity-60"
             >
-              <RotateCcw className="w-4 h-4 text-brand-text shrink-0" />
+              <RotateCcw className="w-4 h-4 text-[#047a65] shrink-0" />
               <div className="flex-1 min-w-0 text-left">
-                <p className="text-xs font-semibold text-brand-text">
+                <p className="text-xs font-semibold text-[#047a65]">
                   {t.reorderLastOrder}
                 </p>
-                <p className="text-[10px] text-brand-text truncate mt-0.5">
+                <p className="text-[10px] text-[#047a65] truncate mt-0.5">
                   {lastOrder.items.slice(0, 3).map((i) => `${i.qty}× ${i.productName}`).join(' · ')}
                 </p>
               </div>
@@ -490,7 +490,7 @@ export function CartPanel({
                     <p className="text-[13px] text-gray-700 tabular-nums mt-0.5">{fmtPrice(Number(p.price))}</p>
                   </div>
                   <div className="w-7 h-7 rounded-full bg-brand-500 flex items-center justify-center shrink-0">
-                    <Plus className="w-4 h-4 text-brand-ink" />
+                    <Plus className="w-4 h-4 text-[#04241E]" />
                   </div>
                 </button>
               ))}
@@ -650,7 +650,7 @@ export function CartPanel({
                       {(item.variant || (item.modifierSelections ?? []).length > 0 || item.extras.length > 0) && (
                         <div className="flex flex-wrap gap-x-1 gap-y-0.5 mt-1">
                           {item.variant && (
-                            <span className="px-1.5 py-0.5 rounded-sm bg-brand-soft text-[10px] font-semibold text-brand-text">
+                            <span className="px-1.5 py-0.5 rounded-sm bg-[#e6faf7] text-[10px] font-semibold text-[#047a65]">
                               {item.variant.name}
                             </span>
                           )}
@@ -798,7 +798,7 @@ export function CartPanel({
             {deliveryFee === 0 && (
               <div className="flex justify-between items-baseline mb-1">
                 <span className="text-xs text-gray-500">{t.delivery}</span>
-                <span className="text-xs font-semibold text-brand-text">{t.freeDelivery}</span>
+                <span className="text-xs font-semibold text-[#047a65]">{t.freeDelivery}</span>
               </div>
             )}
             <div className="flex justify-between items-baseline">
@@ -858,7 +858,7 @@ export function CartPanel({
           onClick={onCheckout}
           whileHover={{ scale: 1.015 }}
           whileTap={{ scale: 0.97 }}
-          className="w-full py-4 rounded-2xl bg-brand-500 text-brand-ink font-extrabold text-sm hover:bg-brand-press transition-colors duration-150 shadow-[0_4px_16px_color-mix(in_srgb,var(--color-brand-500)_35%,transparent)] flex items-center justify-between px-5"
+          className="w-full py-4 rounded-2xl bg-brand-500 text-[#04241E] font-extrabold text-sm hover:bg-[#04b096] transition-colors duration-150 shadow-[0_4px_16px_rgba(5,200,167,0.35)] flex items-center justify-between px-5"
         >
           <span>{t.placeOrder}</span>
           <AnimatePresence mode="wait">

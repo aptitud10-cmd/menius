@@ -62,7 +62,7 @@ export function CkRow({ icon, label, value, sub, need, muted, onClick, trailing,
         <span
           className={cn(
             'block text-base font-medium tracking-[-0.01em] truncate',
-            need && 'text-brand-text before:content-[""] before:inline-block before:w-[7px] before:h-[7px] before:rounded-full before:bg-brand-500 before:mr-[7px] before:align-[2px]',
+            need && 'text-[#047a65] before:content-[""] before:inline-block before:w-[7px] before:h-[7px] before:rounded-full before:bg-brand-500 before:mr-[7px] before:align-[2px]',
             muted && 'text-[#6b6b74] font-normal',
             !need && !muted && 'text-[#111114]',
           )}
@@ -150,10 +150,10 @@ export function CkCheckMark({ checked }: { checked: boolean }) {
       aria-hidden="true"
       className={cn(
         'w-6 h-6 rounded-[7px] grid place-items-center transition-[background-color,box-shadow] duration-150',
-        checked ? 'bg-brand-select' : 'bg-white shadow-[inset_0_0_0_2px_rgba(17,17,20,.22)]',
+        checked ? 'bg-brand-500' : 'bg-white shadow-[inset_0_0_0_2px_rgba(17,17,20,.22)]',
       )}
     >
-      <svg viewBox="0 0 24 24" className={cn('w-3.5 h-3.5 transition-opacity duration-150', checked ? 'opacity-100' : 'opacity-0')} fill="none" stroke="var(--color-brand-select-ink)" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 24 24" className={cn('w-3.5 h-3.5 transition-opacity duration-150', checked ? 'opacity-100' : 'opacity-0')} fill="none" stroke="#04241e" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M20 6 9 17l-5-5" />
       </svg>
     </span>
@@ -163,7 +163,7 @@ export function CkCheckMark({ checked }: { checked: boolean }) {
 /** Botón principal: verde de la marca, 56px. */
 export function ckCtaClass(disabled?: boolean) {
   return cn(
-    'w-full h-14 rounded-2xl bg-brand-500 text-brand-ink text-[17px] font-semibold tracking-[-0.01em] flex items-center justify-center gap-2 transition-[transform,filter,opacity] duration-150 active:scale-[0.985] [@media(hover:hover)]:hover:brightness-[1.04] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-text focus-visible:ring-offset-2',
+    'w-full h-14 rounded-2xl bg-brand-500 text-[#04241e] text-[17px] font-semibold tracking-[-0.01em] flex items-center justify-center gap-2 transition-[transform,filter,opacity] duration-150 active:scale-[0.985] [@media(hover:hover)]:hover:brightness-[1.04] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#047a65] focus-visible:ring-offset-2',
     disabled && 'opacity-50 pointer-events-none',
   );
 }
@@ -368,7 +368,7 @@ export function CkChoice({ title, sub, selected, onClick, disabled }: { title: s
       onClick={onClick}
       className={cn(
         'w-full grid grid-cols-[1fr_auto] items-center gap-3 p-3.5 text-left rounded-xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-50',
-        selected ? 'bg-brand-soft shadow-[inset_0_0_0_1.5px_var(--color-brand-select)]' : 'bg-[#f5f5f8]',
+        selected ? 'bg-[#e2f7f3] shadow-[inset_0_0_0_1.5px_#05c8a7]' : 'bg-[#f5f5f8]',
       )}
     >
       <span>
@@ -378,7 +378,7 @@ export function CkChoice({ title, sub, selected, onClick, disabled }: { title: s
       <span
         aria-hidden="true"
         className="w-[22px] h-[22px] rounded-full transition-shadow"
-        style={{ boxShadow: selected ? 'inset 0 0 0 7px var(--color-brand-select)' : 'inset 0 0 0 2px rgba(17,17,20,.12)' }}
+        style={{ boxShadow: selected ? 'inset 0 0 0 7px #05c8a7' : 'inset 0 0 0 2px rgba(17,17,20,.12)' }}
       />
     </button>
   );

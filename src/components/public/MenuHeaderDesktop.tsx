@@ -148,9 +148,9 @@ export const MenuHeaderDesktop = memo(function MenuHeaderDesktop({
 
           <span className={cn(
             'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[13px] font-semibold',
-            open ? 'bg-open-soft text-open' : 'bg-red-50 text-red-600'
+            open ? 'bg-[#e6faf7] text-[#047a65]' : 'bg-red-50 text-red-600'
           )}>
-            <span className={cn('w-1.5 h-1.5 rounded-full', open ? 'bg-open-dot' : 'bg-red-500')} />
+            <span className={cn('w-1.5 h-1.5 rounded-full', open ? 'bg-brand-500' : 'bg-red-500')} />
             {open ? openLabel : closedLabel}
           </span>
 
