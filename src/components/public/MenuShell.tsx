@@ -171,6 +171,8 @@ const RAW_ALERT = "\u0001";
 // A remembered menu position older than this is a different visit, not a
 // "back from checkout" — land on the default view instead.
 const MENU_POS_TTL_MS = 30 * 60 * 1000;
+/** "Goes well with" waits this long after a sheet opens (its rise is ~300 ms). */
+const SUGGESTIONS_AFTER_OPEN_MS = 500;
 
 /** Shows the menu DeepLinkGuard hid while a ?category= / ?item= link lands. */
 function revealDeepLink() {
@@ -503,10 +505,14 @@ export function MenuShell({
   // overlay (z-70) stays mounted underneath — closing the product returns to
   // the results — so it must drop below the product sheet (z-50) meanwhile.
   const [searchBehindSheet, setSearchBehindSheet] = useState(false);
-  // Ordered list of product IDs from data-driven suggestions (pairings + co-occurrence)
-  const [dataBasedSuggestionIds, setDataBasedSuggestionIds] = useState<
-    string[]
-  >([]);
+  // Ordered list of product IDs from data-driven suggestions (pairings + co-occurrence),
+  // tagged with the dish they belong to: no reset on close (another full render
+  // of the menu during the sheet's exit), stale ids of another dish are ignored.
+  const [dataSuggestions, setDataSuggestions] = useState<{
+    productId: string;
+    ids: string[];
+  } | null>(null);
+  const suggestionsCacheRef = useRef(new Map<string, string[]>());
   const [toastName, setToastName] = useState<string | null>(null);
   const [stockOutAlert, setStockOutAlert] = useState<string | null>(null);
   // Realtime in_stock overrides: updated live without page reload
@@ -812,13 +818,36 @@ export function MenuShell({
   }, [products.length]);
 
   // Fetch data-driven suggestions (manual pairings first, then co-occurrence)
+  // Applied only once the sheet has risen: the answer used to land ~300 ms after
+  // the tap and re-render the whole menu mid-animation, so the sheet froze and
+  // then jumped (Pedro 2026-12-15, "Ficha de un plato"). The carousel sits at
+  // the bottom of the sheet, so the wait is never seen. Cached per dish.
   useEffect(() => {
     const productId = customization?.product?.id;
-    if (!productId) {
-      setDataBasedSuggestionIds([]);
-      return;
-    }
+    if (!productId) return;
     let cancelled = false;
+    let applyTimer: ReturnType<typeof setTimeout> | undefined;
+    const applyAt = performance.now() + SUGGESTIONS_AFTER_OPEN_MS;
+    const apply = (ids: string[]) => {
+      if (cancelled) return;
+      applyTimer = setTimeout(
+        // Same dish reopened with the cached list: same state, no menu re-render.
+        () =>
+          setDataSuggestions((prev) =>
+            prev?.productId === productId && prev.ids === ids ? prev : { productId, ids },
+          ),
+        Math.max(0, applyAt - performance.now()),
+      );
+    };
+
+    const cached = suggestionsCacheRef.current.get(productId);
+    if (cached) {
+      apply(cached);
+      return () => {
+        cancelled = true;
+        clearTimeout(applyTimer);
+      };
+    }
 
     async function fetchSuggestions() {
       try {
@@ -845,9 +874,9 @@ export function MenuShell({
           .map((r: { product_id: string }) => r.product_id)
           .filter((id: string) => !pairingSet.has(id));
 
-        if (!cancelled) {
-          setDataBasedSuggestionIds([...pairingIds, ...coIds]);
-        }
+        const ids = [...pairingIds, ...coIds];
+        suggestionsCacheRef.current.set(productId!, ids);
+        apply(ids);
       } catch {
         // Non-critical — regex fallback will still be used
       }
@@ -856,6 +885,7 @@ export function MenuShell({
     fetchSuggestions();
     return () => {
       cancelled = true;
+      clearTimeout(applyTimer);
     };
   }, [customization?.product?.id, restaurant.id]);
 
@@ -1852,7 +1882,9 @@ export function MenuShell({
     const MAX_SUGGESTIONS = 12;
 
     // 1. Data-driven: pairings first, then co-occurrence
-    const dataProducts: Product[] = dataBasedSuggestionIds
+    const dataIds =
+      dataSuggestions?.productId === mainProduct.id ? dataSuggestions.ids : [];
+    const dataProducts: Product[] = dataIds
       .map((id) => productMap.get(id))
       .filter(
         (p): p is Product =>
@@ -1915,7 +1947,7 @@ export function MenuShell({
     liveProducts,
     categories,
     cartProductIds,
-    dataBasedSuggestionIds,
+    dataSuggestions,
     classifyProduct,
   ]);
 
