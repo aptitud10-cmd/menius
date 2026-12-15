@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useModalFocus } from '@/hooks/use-modal-focus';
+import { afterOverlayHistorySettles } from '@/hooks/use-back-to-close';
 
 export interface MenuSheetSection {
   id: string;
@@ -87,6 +88,22 @@ export function MenuSheet({
     return () => cancelAnimationFrame(id);
   }, [open, expandOnOpen]);
 
+  // A choice made in the sheet waits until the sheet is completely gone. On
+  // the iPhone, jumping the menu while the sheet was still sliding down (and
+  // its history entry being popped, and focus coming back) left the dish
+  // photos flashing white on every later scroll (2026-12-15). Closing alone
+  // and jumping alone never did it, so the two now run one after the other.
+  const pendingRef = useRef<(() => void) | null>(null);
+  const choose = (action: () => void) => {
+    pendingRef.current = action;
+    onClose();
+  };
+  const runPending = () => {
+    const action = pendingRef.current;
+    pendingRef.current = null;
+    if (action) afterOverlayHistorySettles(action);
+  };
+
   const toggle = (id: string) =>
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -96,7 +113,7 @@ export function MenuSheet({
     });
 
   return (
-    <AnimatePresence>
+    <AnimatePresence onExitComplete={runPending}>
       {open && (
         <>
           <motion.div
@@ -116,7 +133,8 @@ export function MenuSheet({
             style={{ maxHeight: '85dvh' }}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
-            exit={{ y: '100%' }}
+            // Short exit: the menu only moves once it is over.
+            exit={{ y: '100%', transition: { duration: 0.22, ease: [0.32, 0.72, 0, 1] } }}
             transition={{ type: 'spring', damping: 30, stiffness: 320 }}
             role="dialog"
             aria-modal="true"
@@ -170,7 +188,7 @@ export function MenuSheet({
                       )}
                       <button
                         type="button"
-                        onClick={() => onSelect(entry.id)}
+                        onClick={() => choose(() => onSelect(entry.id))}
                         aria-current={isActive ? 'true' : undefined}
                         className={cn(
                           'flex-1 min-w-0 min-h-[44px] flex items-center gap-3 pl-5 text-left text-[16px] transition-colors active:bg-gray-50',
@@ -204,7 +222,7 @@ export function MenuSheet({
                           <button
                             key={section.id}
                             type="button"
-                            onClick={() => onSelectSection(entry.id, section.id)}
+                            onClick={() => choose(() => onSelectSection(entry.id, section.id))}
                             className="w-full min-h-[44px] flex items-center gap-3 pl-9 pr-5 text-left text-[15px] text-gray-700 active:bg-gray-50 transition-colors"
                           >
                             <span className="flex-1 truncate">{section.label}</span>

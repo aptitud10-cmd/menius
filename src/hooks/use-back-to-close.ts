@@ -176,6 +176,16 @@ export function unwindOverlayHistory(): Promise<void> {
   return new Promise((resolve) => idleWaiters.push(resolve));
 }
 
+/** Runs `fn` once no history traversal of ours is in flight (right away if
+ *  none is). */
+export function afterOverlayHistorySettles(fn: () => void): void {
+  if (typeof window === 'undefined' || pendingPops === 0) {
+    fn();
+    return;
+  }
+  idleWaiters.push(fn);
+}
+
 /**
  * While `open` is true the overlay owns one history entry; system back calls
  * `onClose`. When `open` turns false through the UI, the entry is removed.
