@@ -771,7 +771,13 @@ export function CustomizationSheet({
   useEffect(() => {
     previouslyFocused.current = document.activeElement as HTMLElement;
     return () => {
-      previouslyFocused.current?.focus();
+      // Solo si el foco se perdió (quedó en la ficha que se va o en ningún lado):
+      // si otra hoja ya lo tomó (p. ej. "Ver carrito" abre el carrito mientras la
+      // ficha termina de salir), se respeta. preventScroll: en Android el botón
+      // tocado sí tiene foco y devolvérselo desplazaba la lista del buscador.
+      const now = document.activeElement;
+      const lost = !now || now === document.body || !!dialogRef.current?.contains(now);
+      if (lost) previouslyFocused.current?.focus({ preventScroll: true });
     };
   }, []);
 
@@ -797,10 +803,10 @@ export function CustomizationSheet({
     getFocusable()[0]?.focus();
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        // Sin esto el mismo Escape llegaba también al atajo global del menú
-        // (MenuShell), que cerraba la ficha otra vez y con ella el buscador de
-        // atrás: la ficha abierta desde el buscador perdía los resultados y el
-        // foco quedaba en ninguna parte (auditoría de accesibilidad 2026-12-15).
+        // El Escape de la ficha es solo de la ficha: que no lo procese también el
+        // atajo global del menú (MenuShell), que con la ficha abierta desde el
+        // buscador terminaba cerrando el buscador (visto en la prueba de teclado
+        // de la auditoría de accesibilidad 2026-12-15).
         e.stopPropagation();
         onCloseRef.current();
         return;
