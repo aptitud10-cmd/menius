@@ -212,7 +212,7 @@ export function CustomizationSheet({
 
   const groups =
     lazyModifiers?.modifier_groups ?? product.modifier_groups ?? [];
-  const { noteChips: noteChipRules, extrasVisibleProductIds, extrasVisibleCategoryIds, chipsGrid: chipsGridStore, sidesTab, posSheetProductIds, posSheetAll } = useStoreConfig();
+  const { noteChips: noteChipRules, extrasVisibleProductIds, extrasVisibleCategoryIds, chipsGrid: chipsGridStore, sidesTab, posSheetProductIds, posSheetAll, photoBackdrop } = useStoreConfig();
   /** Ficha como el POS (lo básico arriba, lo opcional con precio en Add-ons). */
   const pos = !!posSheetAll || !!posSheetProductIds?.includes(product.id);
   // Botón "Sides": solo en los platos de una regla, nunca al editar una línea del carrito
@@ -1665,11 +1665,15 @@ export function CustomizationSheet({
               "relative w-full bg-gray-100 overflow-hidden",
               desktop ? "aspect-4/3" : "aspect-square max-h-[50dvh]",
             )}
+            style={photoBackdrop ? { backgroundColor: photoBackdrop } : undefined}
           >
             {/* Gris quieto, sin animate-pulse: el pulso seguía corriendo debajo
                 de la foto todo el rato que la ficha estaba abierta y en WebKit
-                bajaba la pantalla a ~8 cuadros/s (medido 2026-12-14). */}
-            <div className="absolute inset-0 bg-linear-to-br from-gray-100 to-gray-200" />
+                bajaba la pantalla a ~8 cuadros/s (medido 2026-12-14). Con
+                photoBackdrop, la espera es del color del fondo de las fotos. */}
+            {!photoBackdrop && (
+              <div className="absolute inset-0 bg-linear-to-br from-gray-100 to-gray-200" />
+            )}
             {/* La versión chica (640 px) es la que ya bajó la tarjeta del menú:
                 sale de la caché en el mismo cuadro en que abre la ficha, y la
                 grande la reemplaza al llegar (~1,2 s en prod medido). Antes
@@ -1702,8 +1706,8 @@ export function CustomizationSheet({
                 // fundido: es la misma foto más nítida, y el blur tapaba la
                 // chica (gris → foto → borrosa → foto = destello). Sin chica,
                 // sigue el difuminado + fundido corto sobre el gris.
-                placeholder={!hasSmallHero && getBlurUrl(product.image_url) ? "blur" : undefined}
-                blurDataURL={hasSmallHero ? undefined : getBlurUrl(product.image_url)}
+                placeholder={!hasSmallHero && !photoBackdrop && getBlurUrl(product.image_url) ? "blur" : undefined}
+                blurDataURL={hasSmallHero || photoBackdrop ? undefined : getBlurUrl(product.image_url)}
                 className={cn(
                   "object-cover opacity-0",
                   !hasSmallHero && "transition-opacity duration-150",
@@ -2702,7 +2706,10 @@ export function CustomizationSheet({
                       (isQueued || isPaired) && "ring-2 ring-brand-500",
                     )}
                   >
-                    <div className="relative w-full aspect-square bg-gray-100">
+                    <div
+                      className="relative w-full aspect-square bg-gray-100"
+                      style={photoBackdrop && !showsAsRow(p) && p.image_url ? { backgroundColor: photoBackdrop } : undefined}
+                    >
                       {!showsAsRow(p) && p.image_url ? (
                         <Image
                           src={p.image_url}

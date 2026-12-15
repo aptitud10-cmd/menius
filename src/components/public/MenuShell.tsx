@@ -3226,6 +3226,9 @@ export function MenuShell({
             <div
               ref={bannerRef}
               className="relative w-full h-48 sm:h-56 lg:h-56 lg:[@media(max-height:820px)]:h-44 bg-gray-100 overflow-hidden"
+              // Mientras baja la foto: su color promedio, no gris clarito (el
+              // nombre en blanco quedaba invisible y la foto entraba de golpe).
+              style={storeConfig.coverBackdrop ? { backgroundColor: storeConfig.coverBackdrop } : undefined}
             >
               {isDemo && (
                 <a

@@ -14,6 +14,7 @@ import { useCartStore } from '@/store/cartStore';
 import { tName, tDesc } from '@/lib/i18n';
 import { getBlurUrl, supabaseLoader } from '@/lib/image-loader';
 import { getTranslations } from '@/lib/translations';
+import { useStoreConfig } from '@/lib/store-config-context';
 import type { ProductCardProps } from './ProductCard';
 
 export const ProductCardMobile = memo(function ProductCardMobile({
@@ -47,6 +48,9 @@ export const ProductCardMobile = memo(function ProductCardMobile({
   const isDineIn = tableName != null || selectedOrderType === 'dine_in';
   const showDineInOnly = product.dine_in_only === true && !isDineIn;
 
+  // Tienda con fotos de fondo oscuro: la espera es de ese color, sin esqueleto
+  // claro ni difuminado gris (ver photoBackdrop en lib/store-overrides).
+  const { photoBackdrop } = useStoreConfig();
   const [imgError, setImgError] = useState(false);
   // Foto ya vista en esta pestaña (o ya en la caché al montar): sin esqueleto
   // ni fundido. Al rearmarse la lista cada foto volvía a fundirse = destello.
@@ -118,13 +122,16 @@ export const ProductCardMobile = memo(function ProductCardMobile({
     >
 
       {/* Image */}
-      <div className={cn('relative w-full bg-ink-100 shrink-0 overflow-hidden', wide ? 'aspect-video md:aspect-square' : 'aspect-square')}>
+      <div
+        className={cn('relative w-full bg-ink-100 shrink-0 overflow-hidden', wide ? 'aspect-video md:aspect-square' : 'aspect-square')}
+        style={showImage && photoBackdrop ? { backgroundColor: photoBackdrop } : undefined}
+      >
 
         {showImage ? (
           <>
             {/* Priority (above-the-fold) images paint as soon as the browser has
                 them: hiding them until React's onLoad ties the LCP to hydration. */}
-            {!imgLoaded && !priority && <div className="absolute inset-0 skeleton" />}
+            {!imgLoaded && !priority && !photoBackdrop && <div className="absolute inset-0 skeleton" />}
             <Image
               src={product.image_url}
               alt={imgAlt}
@@ -133,8 +140,8 @@ export const ProductCardMobile = memo(function ProductCardMobile({
               priority={priority}
               loading={priority ? undefined : 'lazy'}
               loader={!skipTransform && product.image_url.includes('.supabase.co/storage/') ? supabaseLoader : undefined}
-              placeholder={getBlurUrl(product.image_url) ? 'blur' : undefined}
-              blurDataURL={getBlurUrl(product.image_url)}
+              placeholder={!photoBackdrop && getBlurUrl(product.image_url) ? 'blur' : undefined}
+              blurDataURL={photoBackdrop ? undefined : getBlurUrl(product.image_url)}
               className={cn('object-cover transition-opacity duration-150', imgLoaded || priority ? 'opacity-100' : 'opacity-0', outOfStock && 'grayscale')}
               data-early-reveal=""
               ref={imgRef}

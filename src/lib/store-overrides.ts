@@ -107,6 +107,14 @@ export interface StoreOverrides {
   posSheetProductIds?: string[];
   /** La ficha POS en todos los platos de la tienda (Pedro, 2026-12-06). */
   posSheetAll?: boolean;
+
+  /** Color detrás de las fotos de los platos mientras cargan (tarjetas, filas,
+   *  ficha, carrito): el del fondo de las fotos de la tienda. Con fotos oscuras
+   *  y la espera en gris clarito, cada foto que llegaba parpadeaba de blanco a
+   *  oscuro (Pedro 2026-12-15, iPhone). Sin esto: el gris clarito de siempre. */
+  photoBackdrop?: string;
+  /** Lo mismo para la portada: su color promedio. */
+  coverBackdrop?: string;
 }
 
 const BURGERS = ['c1000001-0000-0000-0000-000000000014', 'c1000001-0000-0000-0000-000000000015'];
@@ -371,6 +379,10 @@ const OVERRIDES: Record<string, StoreOverrides> = {
     },
     /** Ficha como el POS: piloto en 10 platos (Pedro 2026-12-05), en todo el menú desde 2026-12-06. */
     posSheetAll: true,
+    /** Pizarra de las fotos (mediana medida en 10 fotos, 2026-12-15) y el
+     *  mármol de la portada (color promedio). */
+    photoBackdrop: '#161d20',
+    coverBackdrop: '#cbb199',
     extrasVisibleCategoryIds: [
       ...SANDWICHES,
       /** Pedro 2026-12-11: en las burgers también, para que lo que repite otra burger

@@ -9,6 +9,7 @@ import { useCartStore } from '@/store/cartStore';
 import { tName, tDesc } from '@/lib/i18n';
 import { getBlurUrl, supabaseLoader } from '@/lib/image-loader';
 import { getTranslations } from '@/lib/translations';
+import { useStoreConfig } from '@/lib/store-config-context';
 import type { ProductCardProps } from './ProductCard';
 
 /**
@@ -55,6 +56,8 @@ export const ProductListItem = memo(function ProductListItem({
   const [justAdded, setJustAdded] = useState(false);
   const [imgError, setImgError] = useState(false);
   const [skipTransform, setSkipTransform] = useState(false);
+  // Espera del color del fondo de las fotos (ver photoBackdrop en lib/store-overrides).
+  const { photoBackdrop } = useStoreConfig();
 
   const displayName = tName(product, locale, defaultLocale);
   const displayDesc = tDesc(product, locale, defaultLocale);
@@ -104,8 +107,10 @@ export const ProductListItem = memo(function ProductListItem({
       onClick={open}
       onKeyDown={handleKey}
       className={cn(
-        'flex items-start gap-3 px-4 py-3.5 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-900',
-        outOfStock ? 'opacity-60' : 'cursor-pointer active:bg-ink-50'
+        'flex items-start gap-3 px-4 py-3.5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-900',
+        // Sin active:bg: se prendía al apoyar el dedo para deslizar y las filas
+        // parpadeaban durante el scroll en el iPhone (como tarjetas y ProductRow).
+        outOfStock ? 'opacity-60' : 'cursor-pointer'
       )}
     >
       <div className="flex-1 min-w-0">
@@ -164,7 +169,10 @@ export const ProductListItem = memo(function ProductListItem({
 
       {showImage && (
         <div className="relative flex-none w-[108px] h-[108px]">
-          <div className="absolute inset-0 rounded-xl overflow-hidden bg-ink-100">
+          <div
+            className="absolute inset-0 rounded-xl overflow-hidden bg-ink-100"
+            style={photoBackdrop ? { backgroundColor: photoBackdrop } : undefined}
+          >
             <Image
               src={product.image_url!}
               alt=""
@@ -173,8 +181,8 @@ export const ProductListItem = memo(function ProductListItem({
               priority={priority}
               loading={priority ? undefined : 'lazy'}
               loader={!skipTransform && product.image_url!.includes('.supabase.co/storage/') ? supabaseLoader : undefined}
-              placeholder={getBlurUrl(product.image_url!) ? 'blur' : undefined}
-              blurDataURL={getBlurUrl(product.image_url!)}
+              placeholder={!photoBackdrop && getBlurUrl(product.image_url!) ? 'blur' : undefined}
+              blurDataURL={photoBackdrop ? undefined : getBlurUrl(product.image_url!)}
               className={cn('object-cover', outOfStock && 'grayscale')}
               onError={() => (skipTransform ? setImgError(true) : setSkipTransform(true))}
             />

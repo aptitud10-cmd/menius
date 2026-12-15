@@ -12,6 +12,7 @@ import { ProductGlyph } from './ProductGlyph';
 import { useScrollEdges } from '@/hooks/use-scroll-edges';
 import { cartItemImage } from '@/lib/product-display';
 import { cartModLines, withTitle } from '@/lib/modifier-lines';
+import { useStoreConfig } from '@/lib/store-config-context';
 import type { Translations } from '@/lib/translations';
 import type { Product, CartItem, OrderType } from '@/types';
 
@@ -115,6 +116,7 @@ function CartSuggestionRow({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const edges = useScrollEdges(ref, [products.length]);
+  const { photoBackdrop } = useStoreConfig();
   const scroll = (dir: -1 | 1) => ref.current?.scrollBy({ left: dir * 244, behavior: 'smooth' });
   // Only where there is somewhere to go: 3 cards that fit used to get two dead arrows.
   const arrow =
@@ -137,7 +139,10 @@ function CartSuggestionRow({
             aria-label={`${t.addToOrder} ${p.name}`}
             className="shrink-0 flex flex-col w-[112px] text-left rounded-xl border border-gray-100 bg-white shadow-xs overflow-hidden active:scale-[0.97] transition-transform focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
           >
-            <div className="relative w-full aspect-square bg-gray-100">
+            <div
+              className="relative w-full aspect-square bg-gray-100"
+              style={photoBackdrop && !showsAsRow(p) && p.image_url ? { backgroundColor: photoBackdrop } : undefined}
+            >
               {!showsAsRow(p) && p.image_url ? (
                 <Image src={p.image_url} alt="" fill sizes="112px" className="object-cover" />
               ) : (
@@ -192,6 +197,7 @@ export function CartPanel({
   cashOnly = false,
 }: CartPanelProps) {
   const items = useCartStore((s) => s.items);
+  const { photoBackdrop } = useStoreConfig();
   const updateQty = useCartStore((s) => s.updateQty);
   const removeItem = useCartStore((s) => s.removeItem);
   const clearCart = useCartStore((s) => s.clearCart);
@@ -470,7 +476,10 @@ export function CartPanel({
                   className="flex items-center gap-3 rounded-xl border border-gray-100 bg-white shadow-xs p-2.5 active:scale-[0.98] transition-transform text-left"
                 >
                   {!showsAsRow(p) && p.image_url ? (
-                    <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-gray-100 shrink-0">
+                    <div
+                      className="relative w-12 h-12 rounded-lg overflow-hidden bg-gray-100 shrink-0"
+                      style={photoBackdrop ? { backgroundColor: photoBackdrop } : undefined}
+                    >
                       <Image src={p.image_url} alt={p.name} fill sizes="48px" className="object-cover" />
                     </div>
                   ) : (
@@ -609,7 +618,10 @@ export function CartPanel({
                     {/* Thumbnail. Without a photo, a tinted tile with an icon:
                         text alone made a cart of rolls and coffees look empty. */}
                     {thumb ? (
-                      <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-gray-200 shrink-0">
+                      <div
+                        className="relative w-14 h-14 rounded-xl overflow-hidden bg-gray-200 shrink-0"
+                        style={photoBackdrop ? { backgroundColor: photoBackdrop } : undefined}
+                      >
                         <Image
                           src={thumb.src}
                           alt={item.product.name}
