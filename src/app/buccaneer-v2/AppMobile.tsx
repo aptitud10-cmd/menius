@@ -256,11 +256,11 @@ export function AppSheets({ counts }: { counts: Counts }) {
             rel="noopener noreferrer"
             aria-label="Open 93-01 Astoria Boulevard in Google Maps"
           >
-            {/* High-contrast copy of the site map (streets at 0.85/1 opacity); static SVG, nothing to optimize. */}
+            {/* High-contrast copy of the site map (streets at 0.85/1 opacity); rasterized to WebP (the 1,475-path SVG stalled scrolling on Android); source SVG kept next to it. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               className="b2-map__img"
-              src="/buccaneer/v2/app-mapa-astoria-hc.svg"
+              src="/buccaneer/v2/app-mapa-astoria-hc.webp"
               alt=""
               width={1000}
               height={1000}
@@ -739,10 +739,10 @@ export function AppVisit() {
           rel="noopener noreferrer"
           aria-label={`Open ${ADDRESS_1} in Google Maps`}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element -- static SVG, nothing to optimize */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- static WebP, already sized */}
           <img
             className="b2-map__img"
-            src="/buccaneer/v2/app-mapa-astoria-hc.svg"
+            src="/buccaneer/v2/app-mapa-astoria-hc.webp"
             alt=""
             width={1000}
             height={1000}

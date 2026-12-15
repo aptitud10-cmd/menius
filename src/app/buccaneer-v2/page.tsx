@@ -12,6 +12,7 @@ import {
   AppVisit,
 } from './AppMobile';
 import AppBehavior from './AppBehavior';
+import DiagHud from './DiagHud';
 import Behavior from './Behavior';
 import LiveClock from './LiveClock';
 import Photo, { hasPhoto } from './Photo';
@@ -155,6 +156,7 @@ export default async function BuccaneerV2Page() {
       />
       <Behavior />
       <AppBehavior />
+      <DiagHud />
       <WordmarkBSymbol />
 
       {/* ------------------------------------------------------------ header */}
@@ -468,8 +470,8 @@ export default async function BuccaneerV2Page() {
           <div className="b2-visit__map">
             <a className="b2-map" href={DIRECTIONS_URL} target="_blank" rel="noopener noreferrer" aria-label="Open 93-01 Astoria Boulevard in Google Maps">
               {/* Own static map from OpenStreetMap data (AD 7.5): scripts/.product-output/mapa-osm.mjs. */}
-              {/* eslint-disable-next-line @next/next/no-img-element -- static SVG, nothing to optimize */}
-              <img className="b2-map__img" src="/buccaneer/v2/mapa-astoria.svg" alt="" width={1000} height={1000} loading="lazy" decoding="async" />
+              {/* eslint-disable-next-line @next/next/no-img-element -- static WebP rasterized from mapa-astoria.svg (1,475 paths were too slow to paint on Android) */}
+              <img className="b2-map__img" src="/buccaneer/v2/mapa-astoria.webp" alt="" width={1000} height={1000} loading="lazy" decoding="async" />
               <MapPin />
             </a>
             <p className="b2-map__src">

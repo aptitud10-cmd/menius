@@ -4814,15 +4814,11 @@
   }
 }
 
-/* Performance (Lighthouse mobile 2026-11-25: layout ~1.2s at 4x CPU, the page's own long task
-   ~450ms). Sections below the hero are skipped by style/layout/paint until they come near the
-   viewport; `auto` remembers each one's real height after its first render, so the scrollbar
-   does not jump. Observers and anchors keep working (the box keeps its size). */
-.b2-root .b2-as,
-.b2-root .b2-ch {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 900px;
-}
+/* No content-visibility on the sections (removed 2026-12-15). It skipped them until they came
+   near the screen, so each one was laid out mid-scroll: 35-75ms frames on an emulated mid-range
+   Android, and the page grew 8,100 -> 9,600px while scrolling down (the 900px guesses were far
+   off). Rendering everything up front removed those frames and cost nothing measurable at load
+   (805 DOM nodes). Do not bring it back without measuring scrolling on a phone. */
 
 /* Short portrait phones (SE size, or Safari with its bars): the two buttons fit above the dock. */
 @media (max-width: 719px) and (min-height: 501px) and (max-height: 760px) {
@@ -5030,8 +5026,6 @@
   background: var(--b2-wall) url('/buccaneer/v2/pared-textura.webp') 50% 0 / var(--wall-tile) auto repeat;
   color: var(--b2-bou);
   text-align: center;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 760px;
 }
 .b2-root .b2-end__obj {
   position: relative;
@@ -5124,8 +5118,6 @@
   color: var(--b2-paper);
   text-align: center;
   border-top: 1px solid color-mix(in srgb, var(--b2-fog) 24%, transparent);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 200px;
 }
 .b2-root .b2-foot .b2-wm--b {
   width: 148px;
