@@ -14,15 +14,15 @@ const MAIN_DOMAIN = process.env.NEXT_PUBLIC_APP_DOMAIN || '';
 export async function proxy(request: NextRequest) {
   if (!isStrictCspPath(request.nextUrl.pathname)) return handle(request);
 
-  // CSP estricta del panel en Report-Only (src/lib/csp/dashboard-csp.ts). Va
-  // en el REQUEST para que Next.js tome el nonce al renderizar, y en la
-  // respuesta para que el navegador la evalúe y reporte.
+  // CSP estricta del panel, OBLIGATORIA desde 2026-12-15 (src/lib/csp/dashboard-csp.ts).
+  // Va en el REQUEST para que Next.js tome el nonce al renderizar, y en la
+  // respuesta para que el navegador la aplique (bloquea) y reporte a Sentry.
   const nonce = newCspNonce();
   const csp = dashboardCsp(nonce);
-  request.headers.set('content-security-policy-report-only', csp);
+  request.headers.set('content-security-policy', csp);
   request.headers.set('x-nonce', nonce);
   const res = await handle(request);
-  res.headers.set('Content-Security-Policy-Report-Only', csp);
+  res.headers.set('Content-Security-Policy', csp);
   return res;
 }
 
