@@ -209,8 +209,6 @@ export function CartPanel({
     restaurant: { ...etaRestaurant, estimated_delivery_minutes: estimatedMinutes ?? etaRestaurant?.estimated_delivery_minutes ?? null },
   });
 
-  // Use a ref (not state) so image-load events don't trigger re-renders of the whole panel.
-  const loadedImagesRef = useRef<Set<string>>(new Set());
   // idx of item awaiting remove confirmation (qty=1 then tap -)
   const [confirmRemoveIdx, setConfirmRemoveIdx] = useState<number | null>(null);
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -323,13 +321,6 @@ export function CartPanel({
     }
   }, [clearStep, clearCart]);
 
-  // Mark image as loaded directly on the <img> element — zero re-renders.
-  const markImageLoaded = useCallback((key: string, el: HTMLImageElement | null) => {
-    if (!el || loadedImagesRef.current.has(key)) return;
-    loadedImagesRef.current.add(key);
-    el.classList.remove('opacity-0');
-    el.classList.add('opacity-100');
-  }, []);
 
   // ── Empty state ────────────────────────────────────────────────────────────
   // What "Reorder last order" could not put back as it was. Shown with an empty
@@ -589,7 +580,6 @@ export function CartPanel({
       >
         <AnimatePresence initial={false}>
         {items.map((item, idx) => {
-          const imgKey = `${item.product.id}-${idx}`;
           const thumb = cartItemImage(item);
           const isPendingRemove = confirmRemoveIdx === idx;
           // "Cheeseburger" + Deluxe → "Cheeseburger Deluxe", como en el Counter y el ticket.
@@ -626,8 +616,10 @@ export function CartPanel({
                           fill
                           sizes="56px"
                           unoptimized={thumb.option}
-                          className="object-cover transition-opacity duration-150 opacity-0"
-                          onLoad={(e) => markImageLoaded(imgKey, e.currentTarget)}
+                          // Sin fundido: el carrito se monta de nuevo en cada
+                          // apertura y todas las miniaturas (ya en caché)
+                          // parpadeaban 0 → 1 cada vez (Pedro 2026-12-14).
+                          className="object-cover"
                         />
                       </div>
                     ) : (

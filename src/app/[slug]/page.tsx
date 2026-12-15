@@ -599,14 +599,6 @@ export default async function SlugMenuPage(props: PageProps) {
 
   return (
     <>
-      {/* Server component, but its output IS the page HTML — feed it the same
-          slimmed products so private columns don't reach the document twice. */}
-      <JsonLdScript
-        restaurant={data.restaurant}
-        slug={params.slug}
-        categories={data.categories}
-        products={slimProducts}
-      />
       {/* Catálogo grande: el menú abre en "Popular". Para quien lee sin
           JavaScript va la carta entera en texto. Solo si la tienda está en
           Google: en noindex sería peso sin nadie que lo lea. */}
@@ -635,6 +627,21 @@ export default async function SlugMenuPage(props: PageProps) {
         isFreePlan={data.isFreePlan ?? true}
         today={data.today}
       />
+      {/* JSON-LD AL FINAL, después del menú (2026-12-14). Iba primero: ~87 KB
+          de texto entre <body> y el menú, y el teléfono pintaba el body vacío
+          (pantalla blanca) mientras lo leía — el destello al llegar desde el
+          sitio. Google lo lee igual en cualquier parte del body. Las tiendas
+          fuera de Google (noindex) no lo llevan: peso sin nadie que lo lea.
+          Server component, but its output IS the page HTML — feed it the same
+          slimmed products so private columns don't reach the document twice. */}
+      {!storeOverrides.noindex && (
+        <JsonLdScript
+          restaurant={data.restaurant}
+          slug={params.slug}
+          categories={data.categories}
+          products={slimProducts}
+        />
+      )}
     </>
   );
 }

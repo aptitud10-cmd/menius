@@ -1,6 +1,7 @@
 'use client';
 
-import { memo, useState, useCallback } from 'react';
+import { memo, useState, useCallback, useLayoutEffect, useRef } from 'react';
+import { wasImageSeen, markImageSeen } from '@/lib/seen-images';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { Plus, Check, UtensilsCrossed, Heart, Ban } from 'lucide-react';
@@ -47,7 +48,17 @@ export const ProductCardMobile = memo(function ProductCardMobile({
   const showDineInOnly = product.dine_in_only === true && !isDineIn;
 
   const [imgError, setImgError] = useState(false);
-  const [imgLoaded, setImgLoaded] = useState(false);
+  // Foto ya vista en esta pestaña (o ya en la caché al montar): sin esqueleto
+  // ni fundido. Al rearmarse la lista cada foto volvía a fundirse = destello.
+  const [imgLoaded, setImgLoaded] = useState(() => wasImageSeen(product.image_url));
+  const imgRef = useRef<HTMLImageElement>(null);
+  useLayoutEffect(() => {
+    const img = imgRef.current;
+    if (!imgLoaded && img?.complete && img.naturalWidth > 0) {
+      markImageSeen(product.image_url);
+      setImgLoaded(true);
+    }
+  }, [imgLoaded, product.image_url]);
   const [justAdded, setJustAdded] = useState(false);
   // Si el transform de Supabase falla, servimos el original sin transformar antes
   // de rendirnos y mostrar el ícono: una foto pesada es mejor que ninguna foto.
@@ -94,13 +105,15 @@ export const ProductCardMobile = memo(function ProductCardMobile({
       className={cn(
         // h-full: fills the grid cell so every card in a row ends at the same
         // line and the price/+ row (mt-auto below) lines up across the row.
-        'relative h-full flex flex-col bg-white rounded-2xl overflow-hidden transition-all duration-150',
+        'relative h-full flex flex-col bg-white rounded-2xl overflow-hidden',
         // El badge (⭐ #1 / 🔥 Top 3) ya comunica la popularidad. Repetirla en el
         // borde de CADA card de la sección hacía que el ámbar compitiera con la
         // foto —que es lo que vende— y perdiera valor de señal. Solo el #1
         // conserva una marca, y sutil.
         'border border-ink-100 shadow-[0_2px_12px_rgba(20,15,10,0.07)]',
-        outOfStock ? 'opacity-60' : 'cursor-pointer active:opacity-80'
+        // Sin active:opacity: se prendía al apoyar el dedo para deslizar y las
+        // tarjetas parpadeaban durante el scroll en el iPhone (2026-12-14).
+        outOfStock ? 'opacity-60' : 'cursor-pointer'
       )}
     >
 
@@ -124,7 +137,11 @@ export const ProductCardMobile = memo(function ProductCardMobile({
               blurDataURL={getBlurUrl(product.image_url)}
               className={cn('object-cover transition-opacity duration-150', imgLoaded || priority ? 'opacity-100' : 'opacity-0', outOfStock && 'grayscale')}
               data-early-reveal=""
-              onLoad={() => setImgLoaded(true)}
+              ref={imgRef}
+              onLoad={() => {
+                markImageSeen(product.image_url);
+                setImgLoaded(true);
+              }}
               onError={() => (skipTransform ? setImgError(true) : setSkipTransform(true))}
             />
           </>

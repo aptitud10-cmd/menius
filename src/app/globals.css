@@ -268,6 +268,7 @@ label {
   position: relative;
   overflow: hidden;
   background-color: #ebebeb;
+  border-radius: 8px; /* venía de una segunda regla .skeleton, ya quitada */
 }
 .skeleton::after {
   content: '';
@@ -279,8 +280,9 @@ label {
     rgba(255, 255, 255, 0.55) 50%,
     transparent 100%
   );
-  animation: shimmer 1.5s ease-in-out infinite;
-  will-change: transform;
+  /* 4 pasadas (6 s) y queda gris quieto: las fotos de abajo (carga diferida)
+     dejaban decenas de brillos corriendo para siempre fuera de pantalla. */
+  animation: shimmer 1.5s ease-in-out 4 forwards; /* forwards: el brillo termina afuera */
 }
 @media (prefers-reduced-motion: reduce) {
   .skeleton::after { animation: none; }
@@ -306,28 +308,13 @@ label {
 /* Alias used by InstallBanner.tsx (was referenced but never defined → no-op bug) */
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
 
-/* ── View Transitions (page navigation: sitio → menú, etc.) ──
-   La página vieja queda quieta y la nueva aparece encima. Antes las dos se
-   desvanecían a la vez (ease-out + ease-in): a mitad de camino sumaban ~60 %
-   de opacidad y se veía el blanco de atrás = un destello en cada cambio de página. */
-@view-transition {
-  navigation: auto;
-}
-::view-transition-old(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-::view-transition-new(root) {
-  animation: vt-fade-in 220ms ease-out;
-  mix-blend-mode: normal;
-}
-@keyframes vt-fade-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  @view-transition { navigation: none; }
-}
+/* ── Sin fundido entre páginas (sitio ↔ menú) ──
+   Hasta 2026-12-14 había @view-transition { navigation: auto } con la página
+   nueva fundiéndose encima de la vieja en 220 ms. En el iPhone eso era el
+   destello: la nueva llega casi blanca (esqueleto) y se fundía sobre el sitio
+   oscuro, y con "atrás" se veían las dos a la vez (doble imagen). Sin la regla,
+   el navegador deja la página vieja quieta hasta que la nueva pinta (paint
+   holding) y cambia en un solo cuadro, como cualquier sitio. */
 
 /* Toast animation */
 @keyframes toastIn {
@@ -424,18 +411,6 @@ a, button, [role="button"] {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-/* Category filter fade-in — triggered by key change on activeCatFilter */
-@keyframes menuCatFadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.menu-cat-fade {
-  animation: menuCatFadeIn 200ms ease-out both;
-  will-change: opacity, transform;
-}
-@media (prefers-reduced-motion: reduce) {
-  .menu-cat-fade { animation: none; }
-}
 @keyframes slideUp {
   from { transform: translateY(100%); }
   to { transform: translateY(0); }
@@ -448,7 +423,10 @@ a, button, [role="button"] {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-10px); }
 }
-@keyframes shimmer {
+/* Antes se llamaba "shimmer" igual que la de arriba y, por ir después, le
+   ganaba: el .skeleton terminaba animando background-position (repinta cada
+   cuadro) en vez del translateX barato (2026-12-14). */
+@keyframes shimmer-bg {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
 }
@@ -532,13 +510,6 @@ a, button, [role="button"] {
   }
 }
 
-/* Skeleton loading */
-.skeleton {
-  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s ease-in-out infinite;
-  border-radius: 8px;
-}
 
 /* FAQ accordion */
 details summary { cursor: pointer; list-style: none; }
@@ -623,7 +594,7 @@ details[open] .faq-answer { animation: fadeIn 0.3s ease-out; }
 .img-placeholder {
   background: linear-gradient(135deg, #f5f5f5 0%, #ebebeb 50%, #f5f5f5 100%);
   background-size: 200% 200%;
-  animation: shimmer 1.5s ease-in-out infinite;
+  animation: shimmer-bg 1.5s ease-in-out infinite;
 }
 
 /* Custom scrollbar for sidebar */

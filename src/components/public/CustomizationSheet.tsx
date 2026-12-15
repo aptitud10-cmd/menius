@@ -47,6 +47,7 @@ import {
 import { AddonSearch, type PendingSide } from "./AddonSearch";
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { useStoreConfig } from "@/lib/store-config-context";
+import { useSheetBackdropOpacity, sheetOffsetPx } from "./useSheetBackdropOpacity";
 import { pickNoteChips, noteHasChip, toggleNoteChip } from "@/lib/note-chips";
 
 /** Height of the compact header that replaces the floating X on scroll. */
@@ -892,6 +893,8 @@ export function CustomizationSheet({
   // Posición vertical de la hoja del teléfono: la misma que mueven la animación
   // de entrada/salida, el arrastre de la cabecera y el tirón desde el contenido.
   const sheetY = useMotionValue<number | string>(0);
+  const mobileSheetRef = useRef<HTMLDivElement>(null);
+  const backdropOpacity = useSheetBackdropOpacity(sheetY, mobileSheetRef);
 
   // Cierre por arrastre: PRIMERO la hoja baja hasta salir (en px, con la
   // velocidad del dedo) y RECIÉN AHÍ se avisa al menú. Cerrar de entrada
@@ -947,6 +950,11 @@ export function CustomizationSheet({
   // y con scrollTop en 0. Cualquier otro gesto sigue siendo scroll nativo, y el
   // carrusel horizontal de sugerencias no se toca. onClose se lee de onCloseRef
   // (arriba) para no reenganchar los listeners cada vez que cambia.
+  //
+  // Se decide en el PRIMER touchmove, sin zona muerta: Safari solo deja cancelar
+  // el scroll en ese primero. Con la zona muerta de 6 px el rebote nativo ya
+  // había arrancado y después la hoja bajaba con el contenido rebotando adentro
+  // → temblaba (Pedro 2026-12-14, destellos).
   useEffect(() => {
     if (isDesktop) return;
     const el = bodyScrollRef.current;
@@ -959,7 +967,7 @@ export function CustomizationSheet({
     let velocity = 0;
 
     const onStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) {
+      if (e.touches.length !== 1 || dismissingRef.current) {
         mode = "native";
         return;
       }
@@ -977,12 +985,15 @@ export function CustomizationSheet({
       if (mode === "idle") {
         const dx = t.clientX - startX;
         const dy = t.clientY - startY;
-        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
-        const pull = dy > 0 && Math.abs(dy) > Math.abs(dx) && el.scrollTop <= 0;
+        const pull =
+          e.cancelable && dy > 0 && dy >= Math.abs(dx) && el.scrollTop <= 0;
         mode = pull ? "pull" : "native";
         if (!pull) return;
-        // Desde acá, sin el salto de los primeros píxeles.
-        startY = t.clientY;
+        // Si la hoja venía volviendo arriba, se la toma donde está (sin saltar
+        // a 0) y se frena esa animación: set() solo no la detiene.
+        sheetY.stop();
+        const h = mobileSheetRef.current?.offsetHeight || window.innerHeight;
+        startY -= Math.max(0, sheetOffsetPx(sheetY.get(), h));
       }
       e.preventDefault();
       const dt = e.timeStamp - lastT;
@@ -991,11 +1002,14 @@ export function CustomizationSheet({
       lastT = e.timeStamp;
       sheetY.set(Math.max(0, t.clientY - startY));
     };
-    const onEnd = () => {
+    const onEnd = (e: TouchEvent) => {
       const wasPull = mode === "pull";
       mode = "idle";
       if (!wasPull) return;
-      const offset = Number(sheetY.get()) || 0;
+      // Dedo quieto antes de soltar = sin impulso. Si no, quedaba la velocidad
+      // del último movimiento y la hoja se cerraba sola al soltarla parada.
+      if (e.timeStamp - lastT > 100) velocity = 0;
+      const offset = sheetOffsetPx(sheetY.get(), mobileSheetRef.current?.offsetHeight || window.innerHeight);
       if (offset > DISMISS_OFFSET_PX || velocity > DISMISS_VELOCITY) dismissByDrag(velocity);
       else animate(sheetY, 0, SHEET_SPRING);
     };
@@ -1403,6 +1417,8 @@ export function CustomizationSheet({
   };
 
   const hasHero = !showsAsRow(product) && !!product.image_url;
+  // Hay versión chica (640 px, ya en caché por la tarjeta del menú) debajo de la grande.
+  const hasSmallHero = hasHero && OPTIMIZED_LG.test(product.image_url ?? "");
 
   // Shared state of one option button, whatever its shape.
   const optionState = (group: ModifierGroup, opt: ModifierOption) => {
@@ -1650,19 +1666,24 @@ export function CustomizationSheet({
               desktop ? "aspect-4/3" : "aspect-square max-h-[50dvh]",
             )}
           >
-            <div className="absolute inset-0 bg-linear-to-br from-gray-100 to-gray-200 animate-pulse" />
+            {/* Gris quieto, sin animate-pulse: el pulso seguía corriendo debajo
+                de la foto todo el rato que la ficha estaba abierta y en WebKit
+                bajaba la pantalla a ~8 cuadros/s (medido 2026-12-14). */}
+            <div className="absolute inset-0 bg-linear-to-br from-gray-100 to-gray-200" />
             {/* La versión chica (640 px) es la que ya bajó la tarjeta del menú:
                 sale de la caché en el mismo cuadro en que abre la ficha, y la
-                grande se funde encima al llegar (~1,2 s en prod medido). Antes
+                grande la reemplaza al llegar (~1,2 s en prod medido). Antes
                 eran ese segundo de gris pulsante. Solo fotos optimizadas: las
-                demás no tienen una versión chica con URL fija que reusar. */}
-            {OPTIMIZED_LG.test(product.image_url) && (
+                demás no tienen una versión chica con URL fija que reusar.
+                decoding="sync": ya está en caché y es chica; con "async" la
+                ficha podía pintar un cuadro gris antes de la foto. */}
+            {hasSmallHero && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={smallVariant(product.image_url)}
                 alt=""
                 aria-hidden="true"
-                decoding="async"
+                decoding="sync"
                 className="absolute inset-0 h-full w-full object-cover"
               />
             )}
@@ -1677,9 +1698,16 @@ export function CustomizationSheet({
                     ? supabaseLoader
                     : undefined
                 }
-                placeholder={getBlurUrl(product.image_url) ? "blur" : undefined}
-                blurDataURL={getBlurUrl(product.image_url)}
-                className="object-cover opacity-0 transition-opacity duration-150"
+                // Con la chica debajo, la grande entra sin difuminado ni
+                // fundido: es la misma foto más nítida, y el blur tapaba la
+                // chica (gris → foto → borrosa → foto = destello). Sin chica,
+                // sigue el difuminado + fundido corto sobre el gris.
+                placeholder={!hasSmallHero && getBlurUrl(product.image_url) ? "blur" : undefined}
+                blurDataURL={hasSmallHero ? undefined : getBlurUrl(product.image_url)}
+                className={cn(
+                  "object-cover opacity-0",
+                  !hasSmallHero && "transition-opacity duration-150",
+                )}
                 onLoad={(e) =>
                   e.currentTarget.classList.replace("opacity-0", "opacity-100")
                 }
@@ -3030,14 +3058,24 @@ export function CustomizationSheet({
 
   return (
     <div ref={dialogRef} className="fixed inset-0 z-50">
-      <motion.div
-        className="absolute inset-0 bg-black/40"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.12 }}
-        onClick={onClose}
-      />
+      {isDesktop ? (
+        <motion.div
+          className="absolute inset-0 bg-black/40"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.12 }}
+          onClick={onClose}
+        />
+      ) : (
+        // Teléfono: el fondo se aclara a medida que baja la hoja (abrir,
+        // arrastrar, cerrar), sin fundido propio. Ver useSheetBackdropOpacity.
+        <motion.div
+          className="absolute inset-0 bg-black/40"
+          style={{ opacity: backdropOpacity }}
+          onClick={onClose}
+        />
+      )}
 
       {/* Desktop: centred two-column modal */}
       {isDesktop && (
@@ -3065,6 +3103,7 @@ export function CustomizationSheet({
       {/* Mobile: full-screen sheet from bottom with drag-to-dismiss */}
       {!isDesktop && (
         <motion.div
+          ref={mobileSheetRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="customization-dialog-title"

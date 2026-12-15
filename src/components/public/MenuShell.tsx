@@ -23,6 +23,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { motion, AnimatePresence, useDragControls, useMotionValue, animate } from "framer-motion";
+import { useSheetBackdropOpacity } from "./useSheetBackdropOpacity";
 import { useCartStore } from "@/store/cartStore";
 import { useFavoritesStore } from "@/store/favoritesStore";
 import { formatPrice, cn } from "@/lib/utils";
@@ -175,12 +176,10 @@ const MENU_POS_TTL_MS = 30 * 60 * 1000;
 function revealDeepLink() {
   const root = document.documentElement;
   if (!root.hasAttribute(DEEP_LINK_ATTR)) return;
+  // Sin fundido (quitado 2026-12-14): toda la página pasaba por opacidad 0
+  // sobre blanco al llegar desde el sitio con ?category= — el destello que
+  // Pedro veía entre el sitio y el menú. Cambia en un solo cuadro.
   root.removeAttribute(DEEP_LINK_ATTR);
-  // Fade the menu in over the placeholder cards instead of snapping into view.
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  document
-    .getElementById("main-content")
-    ?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
 }
 
 /** The header cart button that is on screen (tablet and desktop headers both render one). */
@@ -479,16 +478,10 @@ export function MenuShell({
   const storeConfig = getStoreOverrides(restaurant.slug);
   const showScrollTopPill = Boolean(storeConfig.showScrollTop);
   const [activeCatFilter, setActiveCatFilter] = useState<string | null>(null);
-  // menu-cat-fade is for switching categories. On the first mount it made the
-  // dishes fade in under an already-painted header — a second flash on every
-  // arrival at the menu (e.g. from the restaurant's site). So it only turns on
-  // once the filter has actually changed (React's "previous render" pattern).
-  const [prevCatFilter, setPrevCatFilter] = useState(activeCatFilter);
-  const [catFadeOn, setCatFadeOn] = useState(false);
-  if (prevCatFilter !== activeCatFilter) {
-    setPrevCatFilter(activeCatFilter);
-    setCatFadeOn(true);
-  }
+  // Cambiar de categoría ya no funde la lista (menu-cat-fade, quitado
+  // 2026-12-14): la lista entera aparecía desde opacidad 0 sobre blanco, un
+  // destello en cada toque, y su will-change dejaba los ~400 platos como una
+  // sola capa gigante en el iPhone. El cambio es instantáneo, como en las apps.
   const [showFavs, setShowFavs] = useState(false);
   const favIds = useFavoritesStore((s) => s.getIds(restaurant.id));
   const [activeDiet, setActiveDiet] = useState<DietaryTag | null>(null);
@@ -1005,7 +998,6 @@ export function MenuShell({
   // the start of its list instead of wherever the previous one was scrolled to.
   const catListRef = useRef<HTMLDivElement>(null);
   const mobilePillsBarRef = useRef<HTMLDivElement>(null);
-  const mobileDietBarRef = useRef<HTMLDivElement>(null);
   const [mobilePillsH, setMobilePillsH] = useState(56);
   useEffect(() => {
     const el = mobilePillsBarRef.current;
@@ -1034,12 +1026,11 @@ export function MenuShell({
     };
     const covered = Math.max(
       pinnedBottom(mobilePillsBarRef.current),
-      pinnedBottom(mobileDietBarRef.current),
       pinnedBottom(desktopPillsRef.current),
     );
-    // The list mounts with the menu-cat-fade animation (translateY 10px → 0);
-    // getBoundingClientRect includes that transform, so remove it to measure
-    // the resting position.
+    // If the list is ever mid-transform (it used to mount with a translateY
+    // fade), getBoundingClientRect includes it: remove it to measure the
+    // resting position.
     let animOffset = 0;
     const transform = window.getComputedStyle(list).transform;
     if (transform && transform !== "none") {
@@ -1331,6 +1322,8 @@ export function MenuShell({
   // in when it opens, Tab stays inside, and closing returns focus to where it
   // was (or the header cart button). The phone sheet is left as it was.
   const cartPanelRef = useRef<HTMLDivElement>(null);
+  // Fondo oscuro del carrito del teléfono atado a su posición (sin fundido propio).
+  const cartBackdropOpacity = useSheetBackdropOpacity(cartY, cartPanelRef);
   useEffect(() => {
     if (!isOpen || !isTabletUp) return;
     const returnTo = document.activeElement as HTMLElement | null;
@@ -3476,19 +3469,11 @@ export function MenuShell({
           {/* Mobile pills — sticky debajo del header */}
           {mobileCategoryPills}
 
-          {/* Dietary filter pills — mobile, below category pills */}
+          {/* Dietary filter pills — mobile, below category pills. In the flow,
+              not sticky: pinned they ate a second row of the phone screen on
+              every scroll, for a filter used once per visit. */}
           {availableDietTags.length > 0 && (
-            <div
-              ref={mobileDietBarRef}
-              className="lg:hidden sticky z-30 bg-[#f5f5f3] border-b border-gray-100"
-              style={{
-                // Con cover suma header+category pills+notch; sin cover solo las
-                // category pills (40px) — el header en flujo ya consumió el notch.
-                top: hasCover
-                  ? `calc(${HEADER_HEIGHT + mobilePillsH}px + env(safe-area-inset-top))`
-                  : `${mobilePillsH}px`,
-              }}
-            >
+            <div className="lg:hidden bg-[#f5f5f3]">
               {dietaryPills}
             </div>
           )}
@@ -4023,10 +4008,7 @@ export function MenuShell({
                       <div
                         key={activeCatFilter ?? "all"}
                         ref={catListRef}
-                        className={cn(
-                          "space-y-8",
-                          catFadeOn && "menu-cat-fade",
-                        )}
+                        className="space-y-8"
                       >
                         {/* Hoja del día: primero en la portada, antes de "Pedir de
                             nuevo" y de Popular. Es lo único del menú que cambia cada día. */}
@@ -4861,14 +4843,24 @@ export function MenuShell({
               aria-modal="true"
               aria-labelledby="cart-sheet-title"
             >
-              <motion.div
-                className="absolute inset-0 bg-black/40"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18 }}
-                onClick={() => setOpen(false)}
-              />
+              {isTabletUp ? (
+                <motion.div
+                  className="absolute inset-0 bg-black/40"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  onClick={() => setOpen(false)}
+                />
+              ) : (
+                // Teléfono: se aclara a medida que baja el carrito, sin
+                // fundido propio (antes destellaba al cerrar).
+                <motion.div
+                  className="absolute inset-0 bg-black/40"
+                  style={{ opacity: cartBackdropOpacity }}
+                  onClick={() => setOpen(false)}
+                />
+              )}
               <motion.div
                 ref={cartPanelRef}
                 tabIndex={-1}

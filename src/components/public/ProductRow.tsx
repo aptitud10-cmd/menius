@@ -95,8 +95,11 @@ export const ProductRow = memo(function ProductRow({
         // The list container draws the top rule; each row draws its own bottom one.
         // (A `first:border-t` would only reach the first row in the DOM, which in
         // the desktop multi-column layout is not the top of the second column.)
-        'flex items-center gap-3 py-2.5 pl-1 pr-1 border-b border-ink-100 transition-colors break-inside-avoid',
-        outOfStock ? 'opacity-60' : 'cursor-pointer active:bg-ink-50'
+        // Sin active:bg al tocar: en el iPhone el :active se prende al apoyar el
+        // dedo para deslizar y las filas parpadeaban al hacer scroll (2026-12-14).
+        // Tocar abre la ficha al instante, que ya es la respuesta.
+        'flex items-center gap-3 py-2.5 pl-1 pr-1 border-b border-ink-100 break-inside-avoid',
+        outOfStock ? 'opacity-60' : 'cursor-pointer'
       )}
     >
       <div className="flex-1 min-w-0">
