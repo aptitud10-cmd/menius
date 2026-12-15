@@ -103,6 +103,61 @@ interface CustomizationSheetProps {
 /** Empty default for sheets opened outside the menu (product editor preview). */
 const NO_QUEUE: Product[] = [];
 
+/**
+ * Flechas (desktop) y degradé derecho del carrusel "Goes well with". Con su propio
+ * estado: medir los bordes al abrir (y en cada scroll) redibujaba la ficha entera
+ * en plena subida; ahora solo se redibuja esto (Pedro 2026-12-15).
+ */
+function SuggestionEdges({
+  scrollRef,
+  count,
+  onScroll,
+  locale,
+}: {
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  count: number;
+  onScroll: (dir: "left" | "right") => void;
+  locale: string;
+}) {
+  const edges = useScrollEdges(scrollRef, [count]);
+  return (
+    <>
+      {/* Desktop arrows — only toward where there is more to see (3 cards
+          that fit used to get two arrows that did nothing). Phones swipe. */}
+      {edges.left && (
+        <button
+          type="button"
+          onClick={() => onScroll("left")}
+          aria-label={locale === "es" ? "Ver anteriores" : "Scroll left"}
+          className="hidden lg:flex absolute left-1.5 top-[78px] -translate-y-1/2 w-9 h-9 rounded-full bg-white shadow-md border border-gray-100 items-center justify-center text-gray-600 hover:text-gray-900 hover:scale-105 transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+      )}
+      {edges.right && (
+        <button
+          type="button"
+          onClick={() => onScroll("right")}
+          aria-label={locale === "es" ? "Ver más" : "Scroll right"}
+          className="hidden lg:flex absolute right-1.5 top-[78px] -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white shadow-md border border-gray-100 items-center justify-center text-gray-600 hover:text-gray-900 hover:scale-105 transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
+      )}
+
+      {/* Right-edge fade — signals more content past the peek. */}
+      {edges.right && (
+        <div
+          className="pointer-events-none absolute top-0 right-0 h-full w-12"
+          style={{
+            background: "linear-gradient(to right, transparent, white)",
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 // Hoja del teléfono: resorte de verdad, sin rebote (como la hoja de iOS).
 // Un tween ignora la velocidad del dedo: al soltar un arrastre rápido la hoja
 // frenaba y arrancaba de nuevo con sus 180 ms fijos. El resorte hereda esa
@@ -172,7 +227,9 @@ export function CustomizationSheet({
   const [lazyModifiers, setLazyModifiers] = useState<ProductModifiers | null>(
     () => (needsLazyLoad ? peekProductModifiers(product.id) ?? null : null),
   );
-  const [modifiersLoading, setModifiersLoading] = useState(false);
+  // Arranca en "cargando" si hay que pedirlas: ponerlo desde el efecto de abajo
+  // era un segundo dibujo de toda la ficha en plena subida (Pedro 2026-12-15).
+  const [modifiersLoading, setModifiersLoading] = useState(() => needsLazyLoad && !lazyModifiers);
   const [modifiersError, setModifiersError] = useState(false);
 
   const loadModifiers = useCallback(() => {
@@ -182,6 +239,13 @@ export function CustomizationSheet({
     // Un 500/429 es el estado de error con reintento, nunca "sin opciones".
     fetchProductModifiers(product.id)
       .then((data) => {
+        // Opciones y sus defaults en el mismo dibujo: un efecto aparte los ponía
+        // en un segundo dibujo de toda la ficha (Pedro 2026-12-15).
+        if (!isEditing) {
+          const sel: Record<string, ModifierOption[]> = {};
+          for (const g of data.modifier_groups) sel[g.id] = defaultsOf(g);
+          setSelections(sel);
+        }
         setLazyModifiers(data);
         setModifiersLoading(false);
       })
@@ -189,7 +253,9 @@ export function CustomizationSheet({
         setModifiersLoading(false);
         setModifiersError(true);
       });
-  }, [product.id]);
+    // defaultsOf solo lee la zona horaria del restaurante y la hora del momento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product.id, isEditing]);
 
   useEffect(() => {
     if (!needsLazyLoad || lazyModifiers) return;
@@ -198,16 +264,6 @@ export function CustomizationSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needsLazyLoad, loadModifiers]);
 
-  // Re-apply defaults once lazy data is available (non-edit case only)
-  useEffect(() => {
-    if (!lazyModifiers || isEditing) return;
-    const sel: Record<string, ModifierOption[]> = {};
-    for (const g of lazyModifiers.modifier_groups) {
-      sel[g.id] = defaultsOf(g);
-    }
-    setSelections(sel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lazyModifiers]);
   // ─────────────────────────────────────────────────────────────────────────────
 
   const groups =
@@ -836,7 +892,6 @@ export function CustomizationSheet({
   const shownSuggestions = (frozenSuggestions ?? suggestedProducts ?? [])
     .filter((p) => !sideIds?.has(p.id))
     .slice(0, 12);
-  const suggestionEdges = useScrollEdges(suggestionsScrollRef, [shownSuggestions.length]);
   const pickSuggestion = (p: Product) => {
     const configurable = (p.variants?.length ?? 0) > 0 || (p.extras?.length ?? 0) > 0 || !!p.has_modifiers;
     if (!configurable) setFrozenSuggestions((f) => f ?? shownSuggestions);
@@ -2758,38 +2813,12 @@ export function CustomizationSheet({
                 })}
               </div>
 
-              {/* Desktop arrows — only toward where there is more to see (3 cards
-                  that fit used to get two arrows that did nothing). Phones swipe. */}
-              {suggestionEdges.left && (
-                <button
-                  type="button"
-                  onClick={() => scrollSuggestions("left")}
-                  aria-label={locale === "es" ? "Ver anteriores" : "Scroll left"}
-                  className="hidden lg:flex absolute left-1.5 top-[78px] -translate-y-1/2 w-9 h-9 rounded-full bg-white shadow-md border border-gray-100 items-center justify-center text-gray-600 hover:text-gray-900 hover:scale-105 transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
-              )}
-              {suggestionEdges.right && (
-                <button
-                  type="button"
-                  onClick={() => scrollSuggestions("right")}
-                  aria-label={locale === "es" ? "Ver más" : "Scroll right"}
-                  className="hidden lg:flex absolute right-1.5 top-[78px] -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white shadow-md border border-gray-100 items-center justify-center text-gray-600 hover:text-gray-900 hover:scale-105 transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500"
-                >
-                  <ChevronRight className="w-5 h-5" />
-                </button>
-              )}
-
-              {/* Right-edge fade — signals more content past the peek. */}
-              {suggestionEdges.right && (
-                <div
-                  className="pointer-events-none absolute top-0 right-0 h-full w-12"
-                  style={{
-                    background: "linear-gradient(to right, transparent, white)",
-                  }}
-                />
-              )}
+              <SuggestionEdges
+                scrollRef={suggestionsScrollRef}
+                count={shownSuggestions.length}
+                onScroll={scrollSuggestions}
+                locale={locale}
+              />
             </div>
           </div>
         )}
