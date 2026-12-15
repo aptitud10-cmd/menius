@@ -506,16 +506,13 @@ export default async function BuccaneerV2Page() {
             brand object). The ship's-wheel clock is the brand object; then the line and one last way
             to order. The footer below is a single thin strip. Pedro 2026-12-15: the cut-out looked
             fake and Visit, the end and the footer were three blue bands in a row, so the clock is
-            the real photo on its own cream wall and the section takes that wall's color. */}
+            the real photo on its own cream wall and the section takes that wall's color. On
+            computers the clock hangs beside the line (CSS); the wide dining-room photo is gone:
+            it cut the clock under the nav and its windows (cars, neon) fought the line. */}
         <section className="b2-end" id="close" data-pal="day" aria-labelledby="b2-end-t">
           <div className="b2-end__obj b2-reveal">
-            <Photo slot="S10" sizes="(max-width: 719px) 220px, (max-width: 1279px) 360px, 430px" />
+            <Photo slot="S10" sizes="(max-width: 719px) 220px, (max-width: 1279px) 360px, 490px" />
             <LiveClock variant="wall" />
-          </div>
-          {/* Desktop: the whole wall, windows and all (hidden below 1280; lazy, so it is not fetched there) */}
-          <div className="b2-end__wall b2-reveal">
-            <Photo slot="S10w" sizes="100vw" rawWide />
-            <LiveClock variant="room" />
           </div>
           <h2 className="b2-end__line" id="b2-end-t">
             Whatever time it is on Astoria Boulevard, we’re&nbsp;open.

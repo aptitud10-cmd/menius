@@ -5066,10 +5066,6 @@
     transition: none;
   }
 }
-/* the whole wall (S10w) is desktop only */
-.b2-root .b2-end__wall {
-  display: none;
-}
 .b2-root .b2-end__line {
   max-width: 15ch;
   margin: 16px 0 0;
@@ -5223,35 +5219,39 @@
     width: 168px;
   }
 }
-/* Desktop: the photo as Pedro shot it, windows and lamps included, edge to edge; its foot fades
-   into the wall color, so the line and the button sit on the same wall. */
-@media (min-width: 1280px) {
+/* Computers and landscape tablets: the clock hangs beside the line, not above it. Stacked, the
+   clock + three lines + button + footer were taller than a laptop screen, so at the end of the
+   page the clock was cut under the nav (Pedro 2026-12-15: "perfecto en todos los tamaños de PC").
+   The clock takes the height left by the nav (72px) and the footer strip (102px), so the last
+   screen always shows the whole wall: clock, line, button and footer. Landscape only below
+   1280px: the 12.9" iPad standing up keeps the stacked clock, like the other portrait tablets. */
+@media (min-width: 1024px) and (min-height: 501px) and (orientation: landscape), (min-width: 1280px) {
   .b2-root .b2-end {
-    --wall-tile: calc(100% * 896 / 4304); /* the wall photo spans the width: 4304 original px */
-    padding-top: 0;
+    --end-pad: clamp(48px, 6svh, 96px);
+    --end-h: clamp(340px, calc(100svh - 174px - 2 * var(--end-pad)), min(680px, 36vw));
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-rows: 1fr auto auto 1fr;
+    grid-template-areas: 'obj .' 'obj line' 'obj cta' 'obj .';
+    justify-content: center;
+    column-gap: clamp(56px, 6vw, 160px);
+    padding-top: var(--end-pad);
+    padding-bottom: var(--end-pad);
+    text-align: left;
   }
   .b2-root .b2-end__obj {
-    display: none;
-  }
-  .b2-root .b2-end__wall {
-    display: block;
-    position: relative;
-    align-self: stretch;
-    margin: 0 calc(-1 * var(--gr)) 0 calc(-1 * var(--gl));
-    aspect-ratio: 2400 / 1324;
-    max-height: 78svh;
-  }
-  .b2-root .b2-end__wall .b2-photo {
-    object-fit: cover;
-    object-position: 50% 50%; /* = the clock's preserveAspectRatio (xMidYMid slice) */
-    -webkit-mask-image: linear-gradient(#000 80%, transparent);
-    mask-image: linear-gradient(#000 80%, transparent);
+    grid-area: obj;
   }
   .b2-root .b2-end__line {
-    margin-top: 8px;
+    grid-area: line;
+    margin: 0;
+  }
+  .b2-root .b2-end__cta {
+    grid-area: cta;
+    align-items: flex-start;
+    width: auto;
   }
 }
-
 /* Dessert: the cheesecake plate is a cut-out (Pedro 2026-12-01, until a photo of the cake case):
    drawn whole on Boulevard, like the favorites, with the shadow of a plate on a table. */
 .b2-root .b2-scene--cut .b2-photo {
@@ -5275,9 +5275,6 @@
   .b2-root .b2-scene--l .b2-scene__ph,
   .b2-root .b2-scene--r .b2-scene__ph {
     max-width: none;
-  }
-  .b2-root .b2-end {
-    --end-h: clamp(420px, 54svh, 600px);
   }
   .b2-root .b2-end__line {
     font-size: clamp(48px, 3.4vw, 76px);
