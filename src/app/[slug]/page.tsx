@@ -15,6 +15,7 @@ import { JsonLdScript } from "@/components/public/JsonLdScript";
 import { MenuNoscript, isLargeCatalog } from "@/components/public/MenuNoscript";
 import { compactMenuProducts } from "@/lib/menu-product-wire";
 import { getStoreOverrides } from "@/lib/store-overrides"; // Nuevo import
+import { StoreTheme } from "@/components/public/StoreTheme";
 import { Product } from "@/types";
 
 export const revalidate = 300;
@@ -612,6 +613,7 @@ export default async function SlugMenuPage(props: PageProps) {
             products={slimProducts}
           />
         )}
+      <StoreTheme palette={data.restaurant.store_palette} />
       <DeepLinkGuard />
       <EarlyImageReveal />
       <MenuShell

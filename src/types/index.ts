@@ -57,6 +57,9 @@ export interface Restaurant {
   config_overrides?: Record<string, unknown> | null;
   /** Derived in menu-data (not a DB column): paid plan + owner chose to hide the footer. */
   hide_menius_branding?: boolean;
+  /** Derived in menu-data (not a DB column): store color the owner picked
+   *  (config_overrides.store_palette, lib/store-theme STORE_PALETTES). */
+  store_palette?: string;
   is_active?: boolean;
   created_at: string;
   // CFDI / fiscal data (Mexico)

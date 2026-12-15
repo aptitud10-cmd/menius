@@ -8,6 +8,7 @@ import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
 import { revalidatePublicMenuForRestaurant } from '@/lib/revalidate-public-menu';
 import { normalizeBrandColor } from '@/lib/tracker-brand';
+import { isStorePaletteId } from '@/lib/store-theme';
 import { removeDomainFromProject } from '@/lib/vercel-domains';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getDeviceSession } from '@/lib/auth/device-session';
@@ -97,8 +98,19 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    // "Powered by MENIUS" en la tienda: Pro puede ocultarlo. Se guarda dentro de
-    // config_overrides (jsonb) sin pisar las otras claves que haya.
+    // Claves de config_overrides (jsonb) que cambia esta petición; se mezclan
+    // con las guardadas más abajo, sin pisar las otras.
+    const overridePatch: Record<string, unknown> = {};
+
+    // Color de la tienda: un id de la paleta cerrada (lib/store-theme).
+    if (body.store_palette !== undefined) {
+      if (!isStorePaletteId(body.store_palette)) {
+        return NextResponse.json({ error: 'STORE_PALETTE_INVALID' }, { status: 400 });
+      }
+      overridePatch.store_palette = body.store_palette;
+    }
+
+    // "Powered by MENIUS" en la tienda: Pro puede ocultarlo.
     if (body.hide_menius_branding !== undefined) {
       if (typeof body.hide_menius_branding !== 'boolean') {
         return NextResponse.json({ error: 'INVALID_VALUE' }, { status: 400 });
@@ -109,6 +121,10 @@ export async function PATCH(request: NextRequest) {
       if ((await getDeviceSession(supabase)).isTablet) {
         return NextResponse.json({ error: 'OWNER_ONLY', fields: ['hide_menius_branding'] }, { status: 403 });
       }
+      overridePatch.hide_menius_branding = body.hide_menius_branding;
+    }
+
+    if (Object.keys(overridePatch).length > 0) {
       const { data: current, error: readError } = await supabase
         .from('restaurants')
         .select('config_overrides')
@@ -118,7 +134,7 @@ export async function PATCH(request: NextRequest) {
       const prev = current?.config_overrides;
       const base =
         prev && typeof prev === 'object' && !Array.isArray(prev) ? (prev as Record<string, unknown>) : {};
-      serverUpdates.config_overrides = { ...base, hide_menius_branding: body.hide_menius_branding };
+      serverUpdates.config_overrides = { ...base, ...overridePatch };
     }
 
     // Propinas (tip_settings, jsonb): son plata del equipo, así que la tablet

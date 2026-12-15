@@ -419,7 +419,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
         if (driverCoords && deliveryCoords) faceBike(driverEl, deliveryCoords.lng < driverCoords.lng);
       } else if (driverImageUrl) {
         // Foto del plato: "tu burger viene en camino". Sin flecha, así que no gira.
-        driverEl.style.cssText = 'width:46px;height:46px;border-radius:50%;background:#fff;padding:3px;box-shadow:0 0 0 6px rgba(5,200,167,.28),0 4px 14px rgba(0,0,0,.45);transition:opacity 0.3s ease;';
+        driverEl.style.cssText = 'width:46px;height:46px;border-radius:50%;background:#fff;padding:3px;box-shadow:0 0 0 6px color-mix(in srgb, var(--color-brand-500) 28%, transparent),0 4px 14px rgba(0,0,0,.45);transition:opacity 0.3s ease;';
         const img = document.createElement('img');
         img.src = driverImageUrl;
         img.alt = '';

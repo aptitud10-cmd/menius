@@ -4,6 +4,7 @@ import { createLogger } from '@/lib/logger';
 import { REVIEWS_MIN_FOR_RATING, hasRealPopularity } from '@/lib/social-proof';
 import { businessDay } from '@/lib/daily-menu';
 import { onlinePaymentsAllowedByPlan } from '@/lib/payments/online-ready';
+import { storePaletteFromOverrides } from '@/lib/store-theme';
 import type { Restaurant, Category, Product } from '@/types';
 
 const logger = createLogger('menu-data');
@@ -488,6 +489,7 @@ function toPublicRestaurant(
     stripe_account_id: (stripeAccountId as string | null) ?? null,
     online_payments_allowed: onlinePaymentsAllowed,
     hide_menius_branding: hideMeniusBranding,
+    store_palette: storePaletteFromOverrides(overrides),
   };
   return {
     restaurant: publicRestaurant as unknown as Restaurant,

@@ -155,13 +155,13 @@ export default function RepeatOrderButton({ restaurantId, locale, suppressed = f
           It used to float mid-screen over the product cards with no way to get
           rid of it — hence the explicit dismiss control. */}
       <div
-        className="fixed left-1/2 -translate-x-1/2 z-40 flex items-center rounded-full bg-brand-500 text-[#04241E] shadow-lg shadow-black/15"
+        className="fixed left-1/2 -translate-x-1/2 z-40 flex items-center rounded-full bg-brand-500 text-brand-ink shadow-lg shadow-black/15"
         style={{ bottom: 'calc(6rem + env(safe-area-inset-bottom))' }}
       >
         <button
           type="button"
           onClick={() => setShowSheet(true)}
-          className="flex items-center gap-2 pl-5 pr-3 py-3 rounded-l-full hover:bg-[#04b096] transition-colors active:scale-95"
+          className="flex items-center gap-2 pl-5 pr-3 py-3 rounded-l-full hover:bg-brand-press transition-colors active:scale-95"
           data-testid="repeat-order-btn"
         >
           <RotateCcw className="w-4 h-4 shrink-0" />
@@ -171,13 +171,13 @@ export default function RepeatOrderButton({ restaurantId, locale, suppressed = f
             {t.repeatLastOrder}
           </span>
         </button>
-        <span className="w-px self-stretch my-2 bg-[#04241E]/20" aria-hidden />
+        <span className="w-px self-stretch my-2 bg-brand-ink/20" aria-hidden />
         <button
           type="button"
           onClick={dismissForever}
           aria-label={t.repeatDismiss}
           title={t.repeatDismiss}
-          className="flex items-center justify-center w-11 h-11 rounded-r-full hover:bg-[#04b096] transition-colors active:scale-95"
+          className="flex items-center justify-center w-11 h-11 rounded-r-full hover:bg-brand-press transition-colors active:scale-95"
           data-testid="repeat-order-dismiss-btn"
         >
           <X className="w-4 h-4" />
@@ -245,7 +245,7 @@ export default function RepeatOrderButton({ restaurantId, locale, suppressed = f
                       </p>
                     )}
                     {item.requires_customization && (
-                      <p className="text-xs text-[#047a65] font-medium">
+                      <p className="text-xs text-brand-text font-medium">
                         {t.repeatNeedsCustomization}
                       </p>
                     )}
@@ -270,7 +270,7 @@ export default function RepeatOrderButton({ restaurantId, locale, suppressed = f
                   <button
                     type="button"
                     onClick={() => setShowSheet(false)}
-                    className="w-full py-3.5 rounded-xl bg-brand-500 text-[#04241E] font-bold text-base hover:bg-[#04b096] transition-colors"
+                    className="w-full py-3.5 rounded-xl bg-brand-500 text-brand-ink font-bold text-base hover:bg-brand-press transition-colors"
                     data-testid="repeat-order-browse-btn"
                   >
                     {t.repeatBrowseMenu}
@@ -283,7 +283,7 @@ export default function RepeatOrderButton({ restaurantId, locale, suppressed = f
                   type="button"
                   onClick={handleRepeatAll}
                   disabled={loading}
-                  className="w-full py-3.5 rounded-xl bg-brand-500 text-[#04241E] font-bold text-base hover:bg-[#04b096] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                  className="w-full py-3.5 rounded-xl bg-brand-500 text-brand-ink font-bold text-base hover:bg-brand-press transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                   data-testid="repeat-order-confirm-btn"
                 >
                   {loading ? (

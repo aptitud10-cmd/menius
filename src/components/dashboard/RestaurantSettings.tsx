@@ -17,6 +17,7 @@ import { PhoneField } from '@/components/ui/PhoneField';
 import { AddressAutocomplete } from '@/components/ui/AddressAutocomplete';
 import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 import { normalizeBrandColor, trackerBrand } from '@/lib/tracker-brand';
+import { STORE_PALETTES, storePaletteFromOverrides, storePaletteHex, storeThemeVars, type StorePaletteId } from '@/lib/store-theme';
 import { SUPPORT_CONTACT, supportEmail, supportWhatsAppUrl } from '@/lib/support-contact';
 import { TipSettingsSection } from './TipSettingsSection';
 
@@ -149,6 +150,30 @@ export function RestaurantSettings({
     } catch {
       setHideBranding(!next);
       setBrandingSaving('error');
+    }
+  };
+
+  // Color de la tienda (paleta cerrada, lib/store-theme). Se guarda al tocar.
+  const [storePalette, setStorePalette] = useState<StorePaletteId>(
+    storePaletteFromOverrides(initialData.config_overrides),
+  );
+  const [paletteSaving, setPaletteSaving] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const pickPalette = async (next: StorePaletteId) => {
+    if (next === storePalette) return;
+    const prev = storePalette;
+    setStorePalette(next);
+    setPaletteSaving('saving');
+    try {
+      const res = await fetch('/api/tenant/restaurant', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ store_palette: next }),
+      });
+      if (!res.ok) setStorePalette(prev);
+      setPaletteSaving(res.ok ? 'saved' : 'error');
+    } catch {
+      setStorePalette(prev);
+      setPaletteSaving('error');
     }
   };
 
@@ -684,6 +709,67 @@ export function RestaurantSettings({
         </div>
       </div>
 
+      {/* Color de la tienda (menú, ficha, carrito y checkout) */}
+      <div id="store-color" className="bg-white rounded-2xl border border-gray-200 p-5 scroll-mt-20">
+        <h2 className="font-semibold text-sm text-gray-900 mb-1">
+          {locale === 'en' ? 'Store color' : 'Color de tu tienda'}
+        </h2>
+        <p className="text-xs text-gray-500 mb-4">
+          {locale === 'en'
+            ? 'Buttons and selected options on your menu and checkout.'
+            : 'Los botones y las opciones elegidas en tu menú y al pagar.'}
+        </p>
+        <div role="radiogroup" aria-label={locale === 'en' ? 'Store color' : 'Color de tu tienda'} className="grid grid-cols-7 gap-2 max-w-sm">
+          {STORE_PALETTES.map((p) => {
+            const selected = p.id === storePalette;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={locale === 'en' ? p.en : p.es}
+                title={locale === 'en' ? p.en : p.es}
+                disabled={paletteSaving === 'saving'}
+                onClick={() => pickPalette(p.id)}
+                className={cn(
+                  'w-full aspect-square rounded-full flex items-center justify-center transition-shadow',
+                  selected ? 'ring-2 ring-offset-2 ring-gray-900' : 'ring-1 ring-black/10',
+                )}
+                style={{ background: p.hex ?? '#05c8a7' }}
+              >
+                {selected && (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={storeThemeVars(p.hex ?? '#05c8a7')?.['--color-brand-ink'] ?? '#fff'} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {(() => {
+          // Vista previa con los mismos tokens que la tienda.
+          const v = storeThemeVars(storePaletteHex(storePalette) ?? '#05c8a7')!;
+          const name = STORE_PALETTES.find((p) => p.id === storePalette)!;
+          return (
+            <div className="mt-4 rounded-xl border border-gray-100 bg-gray-50 p-4 flex flex-wrap items-center gap-3">
+              <span className="text-[13px] font-semibold text-gray-900 basis-full">{locale === 'en' ? name.en : name.es}</span>
+              <span className="inline-flex items-center h-9 px-3 rounded-full text-[13px] font-semibold border" style={{ background: v['--color-brand-select'], color: v['--color-brand-select-ink'], borderColor: v['--color-brand-select'] }}>
+                {locale === 'en' ? 'Medium' : 'Término medio'}
+              </span>
+              <span className="text-sm font-semibold" style={{ color: v['--color-brand-text'] }}>$12.50</span>
+              <span className="inline-flex items-center h-10 px-4 rounded-xl text-sm font-bold" style={{ background: v['--color-brand-500'], color: v['--color-brand-ink'] }}>
+                {locale === 'en' ? 'Add to order' : 'Agregar al pedido'}
+              </span>
+            </div>
+          );
+        })()}
+        <p className="text-xs mt-2 min-h-4" role="status">
+          {paletteSaving === 'saving' ? <span className="text-gray-500">{locale === 'en' ? 'Saving…' : 'Guardando…'}</span>
+            : paletteSaving === 'saved' ? <span className="text-gray-500">{locale === 'en' ? 'Saved' : 'Guardado'}</span>
+            : paletteSaving === 'error' ? <span className="text-red-600">{locale === 'en' ? "Couldn't save. Try again." : 'No se pudo guardar. Intenta de nuevo.'}</span>
+            : null}
+        </p>
+      </div>
+
       {/* Color del restaurante (seguimiento del pedido) */}
       <div id="brand-color" className="bg-white rounded-2xl border border-gray-200 p-5 scroll-mt-20">
         <h2 className="font-semibold text-sm text-gray-900 mb-1">
@@ -691,8 +777,8 @@ export function RestaurantSettings({
         </h2>
         <p className="text-xs text-gray-500 mb-4">
           {locale === 'en'
-            ? 'Used on the order tracking page your customers see (progress, map, pickup code). Buttons stay MENIUS green.'
-            : 'Se usa en la página de seguimiento que ve tu cliente (avance del pedido, mapa, código para recoger). Los botones siguen en verde MENIUS.'}
+            ? 'Used on the order tracking page your customers see (progress, map, pickup code) and in your emails.'
+            : 'Se usa en la página de seguimiento que ve tu cliente (avance del pedido, mapa, código para recoger) y en tus correos.'}
         </p>
         {(() => {
           const preview = trackerBrand(brandColor || null);
