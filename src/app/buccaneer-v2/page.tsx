@@ -12,7 +12,6 @@ import {
   AppVisit,
 } from './AppMobile';
 import AppBehavior from './AppBehavior';
-import DiagHud from './DiagHud';
 import Behavior from './Behavior';
 import LiveClock from './LiveClock';
 import Photo, { hasPhoto } from './Photo';
@@ -156,7 +155,6 @@ export default async function BuccaneerV2Page() {
       />
       <Behavior />
       <AppBehavior />
-      <DiagHud />
       <WordmarkBSymbol />
 
       {/* ------------------------------------------------------------ header */}
