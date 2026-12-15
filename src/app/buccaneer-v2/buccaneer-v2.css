@@ -5170,6 +5170,17 @@
   .b2-root .b2-end__cta {
     display: none;
   }
+  /* The last screen shows the whole clock, the line and the footer between the header and the
+     dock (Pedro 2026-12-15, once the page stopped running on behind Chrome's toolbar: at the end
+     the clock was cut under the header). Tighter padding, and the clock gives up height on short
+     screens: 300px from ~840px of visible height down, never under 240px. The line keeps its four
+     lines (balanced three-line breaks came out uneven). Below ~750px visible (Chrome on a 6.1"
+     iPhone, small Androids, the SE) the top of the clock still goes under the header. */
+  .b2-root .b2-end {
+    --end-h: clamp(240px, calc(100svh - 541px), 300px);
+    padding-top: 16px;
+    padding-bottom: 32px;
+  }
   .b2-root .b2-foot {
     padding-bottom: calc(24px + var(--dock-h, 0px));
   }
