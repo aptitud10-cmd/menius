@@ -78,13 +78,6 @@ export function V3Calc({ c }: { c: LandingV3Copy }) {
   );
 }
 
-/** Altura (en % del ticket) de cada anotación: cambia con el idioma porque el ticket en español es más alto. */
-const TICKET_ANN_Y: Record<LandingV3Locale, number[]> = {
-  en: [11.2, 17.9, 31.9, 46.5, 83.4],
-  es: [13.6, 19.9, 33.5, 47.9, 83.5],
-};
-const TICKET_H: Record<LandingV3Locale, number> = { en: 2582, es: 2648 };
-
 /* ── 4 · Un pedido, de principio a fin ── */
 export function V3Story({ c }: { c: LandingV3Copy }) {
   const s = c.story;
@@ -115,35 +108,7 @@ export function V3Story({ c }: { c: LandingV3Copy }) {
             </div>
           </li>
 
-          <li className="step">
-            <div className="step-h">
-              <h3>{s.print.h3}</h3>
-              <p>{s.print.p}</p>
-            </div>
-            <div className="stage tk-grid">
-              <div className="ticket-wrap">
-                <div className="ticket">
-                  <Shot c={c} name="ticket" w={864} h={TICKET_H[c.lang]} alt={s.print.ticketAlt} sizes="320px" />
-                </div>
-                <ul className="anns" aria-hidden="true">
-                  {s.print.anns.map((a, i) => (
-                    <li key={a.b} className="ann" style={{ '--y': `${TICKET_ANN_Y[c.lang][i]}%` } as CSSProperties}>
-                      <span><b>{a.b}</b><span>{a.t}</span></span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className="tk-mobile">
-                <p className="tk-intro"><V3Rich text={s.print.tkIntro} /></p>
-                <ol className="tk-list">
-                  {s.print.tkList.map((a) => (
-                    <li key={a.b}><span><b>{a.b}</b> {a.t}</span></li>
-                  ))}
-                </ol>
-              </div>
-            </div>
-          </li>
-
+          {/* El paso del ticket impreso salió el 2026-12-14: el hero ya muestra la impresora y el ticket. */}
           <li className="step">
             <div className="step-h">
               <h3>{s.kitchen.h3}<span className="opt">{s.kitchen.optional}</span></h3>
@@ -157,7 +122,7 @@ export function V3Story({ c }: { c: LandingV3Copy }) {
                   <img {...kdsDesktop} />
                 </picture>
               </div>
-              <ol className="legend four plain">
+              <ol className="legend two plain">
                 {s.kitchen.legend.map((l) => (
                   <li key={l.b}><span><b>{l.b}</b> {l.t}</span></li>
                 ))}
@@ -200,7 +165,6 @@ export function V3More({ c }: { c: LandingV3Copy }) {
           <div className="feat-copy">
             <h4>{m.today.h4}</h4>
             <p>{m.today.p}</p>
-            <p className="fine">{m.today.fine}</p>
           </div>
         </div>
         <div className="feat flip">

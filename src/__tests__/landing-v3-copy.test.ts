@@ -79,7 +79,7 @@ describe('landing v3 — diccionario', () => {
   it('EN, es-US y es-intl tienen exactamente las mismas claves y ninguna vacía', () => {
     // Los textos con marcas (Rich) se comparan como un todo: en EN las fuentes
     // llevan links a sitios de EE. UU. y en es-intl no, así que su estructura interna difiere.
-    const RICH = /^(hero\.h1Em|hero\.lead|zero\.p|calc\.assume|calc\.sources|story\.print\.tkIntro|vs\.sources|vs\.also\[\d+\])\[.*$/;
+    const RICH = /^(hero\.h1Em|hero\.lead|zero\.p|calc\.assume|calc\.sources|vs\.sources|vs\.also\[\d+\])\[.*$/;
     const keys = (c: LandingV3Copy) => [...new Set(leaves(c).map(([k]) => k.replace(RICH, '$1')))].sort();
     for (const c of spanish) expect(keys(c), c.variant + c.region).toEqual(keys(en));
     for (const c of [en, ...spanish]) for (const [k, v] of leaves(c)) expect(v.trim(), `${c.region}:${k}`).not.toBe('');
@@ -95,8 +95,8 @@ describe('landing v3 — diccionario', () => {
       expect(`${c.closing.h2} ${c.closing.h2Em}`).toBe('Tus clientes de siempre, pidiéndote directo.');
     }
     for (const c of [en, ...spanish]) {
-      expect(c.faq.items).toHaveLength(8);
-      expect(c.more.extras).toHaveLength(12);
+      expect(c.faq.items).toHaveLength(9);
+      expect(c.more.extras).toHaveLength(8);
       expect(c.vs.rows).toHaveLength(3);
     }
   });
@@ -111,6 +111,7 @@ describe('landing v3 — diccionario', () => {
       '¿Hay contrato?',
       '¿Cuándo recibo el dinero?',
       '¿Y si se cae internet?',
+      '¿Y si nadie acepta un pedido?',
       '¿De quién es la lista de clientes?',
     ]);
     expect(text(esUS)).toMatch(/Stripe/);
@@ -265,9 +266,11 @@ describe('landing v3 — números desde pricing.ts', () => {
     for (const c of [en, ...spanish]) expect(text(c)).not.toMatch(/bluetooth/i);
     // El cron corre cada 10 min: se cancela entre los 15 y los 25. "Si nadie lo
     // acepta en 15 minutos" es cierto; "a los 15 minutos" no.
-    expect(en.story.print.p).toContain(`within ${NOT_ACCEPTED_MINS} minutes`);
-    for (const c of spanish) expect(c.story.print.p).toContain(`en ${NOT_ACCEPTED_MINS} minutos`);
-    for (const c of [en, ...spanish]) expect(c.story.print.p).not.toMatch(/after \d+ minutes|a los \d+ minutos/);
+    // Desde 2026-12-14 la regla vive en las preguntas, no en la historia.
+    const cancelA = (c: LandingV3Copy) => c.faq.items.find((q) => /accepts an order|acepta un pedido/.test(q.q))?.a ?? '';
+    expect(cancelA(en)).toContain(`within ${NOT_ACCEPTED_MINS} minutes`);
+    for (const c of spanish) expect(cancelA(c)).toContain(`en ${NOT_ACCEPTED_MINS} minutos`);
+    for (const c of [en, ...spanish]) expect(cancelA(c)).not.toMatch(/after \d+ minutes|a los \d+ minutos/);
   });
 
   // Todo monto en dólares del copy tiene que salir de pricing.ts. Los únicos

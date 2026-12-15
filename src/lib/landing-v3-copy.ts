@@ -221,14 +221,6 @@ export interface LandingV3Copy {
     h2: string;
     lead: string;
     order: { h3: string; p: string; menuAlt: string; dishAlt: string };
-    print: {
-      h3: string;
-      p: string;
-      ticketAlt: string;
-      anns: BT[];
-      tkIntro: Rich;
-      tkList: BT[];
-    };
     kitchen: { h3: string; optional: string; p: string; alt: string; legend: BT[] };
     driver: { h3: string; p: string; alt: string };
     delivered: { h3: string; p: string; alt: string };
@@ -238,7 +230,7 @@ export interface LandingV3Copy {
     h2: string;
     lead: string;
     labels: { tablet: string; panel: string; street: string; also: string };
-    today: { alt: string; h4: string; p: string; fine: string };
+    today: { alt: string; h4: string; p: string };
     soldOut: { alt: string; h4: string; p: string };
     pace: { alt: string; h4: string; p: string; ticks: BT[] };
     panel: { alt: string; h4: string; p1: string; fine: string };
@@ -367,28 +359,27 @@ const en: LandingV3Copy = {
     h1: 'Sell direct.',
     h1Em: ['Zero commission.'],
     lead: [
-      'Guests order on your own page. The order rings at the counter, prints for the kitchen and goes out with your driver, tracked live on a map. ',
+      'Your own ordering page, connected to your counter, kitchen and drivers. ',
       { nb: `${pro} a month` },
-      ', flat, with 0% commission per order.',
+      ', flat.',
     ],
     cta: `Try Pro free for ${TRIAL_DAYS} days`,
     demo: 'See the live demo',
-    fine: `${TRIAL_DAYS}-day free trial. No credit card or hardware required.`,
+    fine: `Free for ${TRIAL_DAYS} days. No card, no hardware.`,
     photoAlt: 'A tablet on a stand at a restaurant counter showing a new delivery order in the MENIUS Counter, next to a receipt printer printing order 042.',
-    caption: 'MENIUS Counter on a tablet and the printed order ticket. Illustrative photo; the screen and the ticket are real MENIUS.',
+    caption: 'Illustrative photo. The screen and the ticket are real MENIUS.',
   },
   zero: {
     h2: 'commission on every order. Delivery, pickup or dine-in.',
     p: [
-      'You pay MENIUS ',
       { nb: `${pro} a month` },
-      ', flat, month-to-month. Your guests pay no service fee: only delivery and tax if you charge them, and an optional tip.',
+      ', month-to-month. No service fee for your guests.',
     ],
     planLabel: 'Plan',
     monthly: 'Monthly',
     yearly: 'Yearly',
-    planNote: `Or ${proYear} a year, paid upfront: ${monthsEn(FREE_MONTHS)} free and setup included.`,
-    freeLine: `Dine-in only? The Free plan takes table orders for menus of up to ${FREE_PLAN_MAX_DISHES} dishes, cash only.`,
+    planNote: `Or ${proYear} a year: ${monthsEn(FREE_MONTHS)} free, setup included.`,
+    freeLine: `Dine-in only? Table ordering is free for menus up to ${FREE_PLAN_MAX_DISHES} dishes, cash only.`,
     slip: {
       caption: 'What MENIUS Pro costs, each month and once',
       planName: 'Plan Pro',
@@ -416,7 +407,7 @@ const en: LandingV3Copy = {
       setupIncluded: 'Included',
       equipment: 'Tablet + printer, yours',
       equipmentValue: `≈ ${equipment}`,
-      fine: `You buy the tablet and printer from any seller; the trial doesn’t need them. Setup is billed once, when you subscribe, never during the ${TRIAL_DAYS}-day trial. Prices are plus sales tax where applicable.`,
+      fine: 'Tablet and printer from any seller; the trial doesn’t need them. Setup is billed once, when you subscribe. Plus sales tax.',
     },
   },
   calc: {
@@ -428,10 +419,10 @@ const en: LandingV3Copy = {
     sliderLabel: 'Your monthly sales through delivery apps',
     shareQ: 'What share of those orders could move to your own page?',
     shares: ['1 in 5', '1 in 3', '1 in 2'],
-    hint: 'Repeat guests move first. Put your ordering link on bags, receipts, your Google Business Profile and social media.',
+    hint: 'Regulars switch first. Put your link on bags, receipts and Google.',
     assume: [
       { b: 'Assumptions:' },
-      ` a ${avgOrder} average order, every direct order paid by card (cash orders carry no processing fee). Driver costs and one-time setup are not included.`,
+      ` ${avgOrder} average order, all paid by card. Drivers and setup not included.`,
     ],
     sources: [
       `Delivery apps charge ${appRange} per delivery order, depending on the app and the plan (`,
@@ -469,51 +460,26 @@ const en: LandingV3Copy = {
   },
   story: {
     h2: 'One system, from order to doorstep.',
-    lead: 'Your ordering page, counter, kitchen display and drivers run on the same menu and the same orders. No integrations to maintain.',
+    lead: 'Ordering page, counter, kitchen and drivers on the same orders. Nothing to integrate.',
     order: {
-      h3: 'Branded online ordering.',
-      p: 'Your menu, photos and prices, with every modifier. Pickup, delivery and dine-in by table QR, paid by card or cash. Guests order in the browser, with no app download and no account.',
+      h3: 'Your menu, your page.',
+      p: 'Pickup, delivery and table QR. Guests order without an app or an account.',
       menuAlt: 'The Grill House ordering page: dishes with photos and prices',
       dishAlt: 'The Classic Burger open, with Single or Double and Add $19.49',
     },
-    print: {
-      h3: 'Order management at the counter.',
-      p: `New orders keep alerting until a staff member accepts them, and the ticket prints on acceptance. If no one accepts an order within ${NOT_ACCEPTED_MINS} minutes, it is cancelled and any card payment is refunded in full.`,
-      ticketAlt: 'Printed ticket for order 042: delivery, ready by 12:59 PM, Jordan Ellis, sesame allergy, driver QR, three items and collect cash $49.14',
-      anns: [
-        { b: 'Order number and guest name, large.', t: 'Fewer mix-ups at handoff.' },
-        { b: 'Allergies flagged first.', t: 'In a black band at the top.' },
-        { b: 'Driver QR code.', t: 'Opens the delivery on any phone.' },
-        { b: 'Modifiers under each item.', t: 'Size, sides and notes.' },
-        { b: 'Cash due and change.', t: 'On cash-on-delivery orders.' },
-      ],
-      tkIntro: [
-        { b: 'Kitchen-ready tickets.' },
-        ' On Star CloudPRNT thermal printers or straight from the browser. Readable across the pass.',
-      ],
-      tkList: [
-        { b: 'Order number and guest name, large.', t: 'Fewer mix-ups at handoff.' },
-        { b: 'Allergies flagged first.', t: 'In a black band at the top.' },
-        { b: 'Driver QR code.', t: 'Opens the delivery on any phone.' },
-        { b: 'Modifiers under each item.', t: 'Size, sides and notes.' },
-        { b: 'Cash due and change.', t: 'On cash-on-delivery orders.' },
-      ],
-    },
     kitchen: {
-      h3: 'Kitchen display system.',
+      h3: 'Kitchen display.',
       optional: 'Optional',
-      p: 'Runs on any tablet or TV with a browser, on one screen or across stations. Large type, no prices, ticket timers and one-tap bump. Routing is set by menu category: drinks and desserts can stay at the front, where the ticket still prints.',
+      p: 'Every order rings at the counter and prints. Add a kitchen screen on any tablet or TV.',
       alt: 'Kitchen display with three orders. Order 042, delivery for Jordan E., one minute in, allergy band, The Classic Burger and Buffalo Wings, and an All Day column',
       legend: [
-        { b: 'Ticket timers', t: 'and promised time.' },
-        { b: 'Allergy alerts', t: 'at the top of each order.' },
-        { b: 'Routing by category:', t: 'desserts stay at the front.' },
-        { b: 'All Day counts:', t: 'what’s left to fire, per dish.' },
+        { b: 'Allergies', t: 'flagged on top.' },
+        { b: 'All Day', t: 'counts per dish.' },
       ],
     },
     driver: {
-      h3: 'In-house delivery, tracked.',
-      p: 'Your drivers use the MENIUS Driver app, or open the delivery from the ticket’s QR on any phone: address, route and amount to collect. The guest follows the delivery live on a map.',
+      h3: 'Your drivers, live on a map.',
+      p: 'Guests track their delivery without downloading anything.',
       alt: 'Live tracking: on the way, about 2 minutes, with a map',
     },
     delivered: {
@@ -525,18 +491,17 @@ const en: LandingV3Copy = {
   more: {
     kicker: 'Included in Pro',
     h2: `Everything else, in the same ${pro}.`,
-    lead: 'Front-of-house controls, reporting and delivery tools, all in one plan.',
+    lead: 'One plan, every feature.',
     labels: { tablet: 'Front of house', panel: 'Reporting', street: 'Delivery', also: 'Also included' },
     today: {
       alt: 'The Today tab on the Counter: specials and soups of the day, with Sold out and Put back',
-      h4: 'Daily specials and soups.',
-      p: 'Publish or pull today’s specials from the counter tablet and mark them sold out as they run. The list resets every morning, and guests see it under “Today” on your page.',
-      fine: 'We load your specials and soups during setup.',
+      h4: 'Today’s specials.',
+      p: 'Post them from the counter. They reset every morning.',
     },
     soldOut: {
       alt: 'The Counter menu: NY Strip Steak sold out until 5 AM, with Put back',
-      h4: 'Real-time 86 list.',
-      p: '86 an item until tomorrow or until you restock. It comes off your page instantly and returns on its own. Price changes from the tablet require the owner’s PIN.',
+      h4: '86 it in one tap.',
+      p: 'It’s off your page in seconds and comes back on its own.',
     },
     pace: {
       alt: 'Store status on the Counter: busy +10 to +30 minutes, and pause orders for 30 minutes, 1 hour, 2 hours or until tomorrow',
@@ -564,39 +529,34 @@ const en: LandingV3Copy = {
       fine: 'From the QR, without the app, live GPS runs while the page is open on the driver’s phone.',
     },
     extras: [
-      { b: 'AI menu import', t: 'Upload a photo of your menu; AI drafts the categories, items and prices for your review.' },
-      { b: 'AI food photography', t: 'Photos for items without one, up to 30 a day.' },
-      { b: 'Automated win-back emails', t: 'Reorder reminders and lapsed-guest emails, sent only to guests who opted in.' },
-      { b: 'Promo codes and loyalty', t: 'Codes with minimums, usage limits and expiration dates, plus points redeemable at checkout.' },
-      { b: 'Guest CRM', t: 'Order frequency and spend per guest, with VIP and lapsed-guest segments for campaigns. Export anytime.' },
-      { b: 'Scheduled orders', t: 'Guests pick the day and time; the order fires when it should.' },
-      { b: 'One-tap reorder', t: 'Repeats the last order and flags any price change.' },
-      { b: 'Checkout upsells', t: 'Suggests drinks, sides and desserts that pair with the cart.' },
-      { b: 'Reviews', t: 'Ratings and comments from your guests, with AI-drafted replies.' },
-      { b: 'Table QR ordering', t: 'A QR code per table; guests order from their seat.' },
-      { b: 'English and Spanish', t: 'Ordering page, checkout and guest emails in either language; the guest chooses.' },
-      { b: 'Reports and alerts', t: 'A weekly email summary, a morning report, an alert if the tablet goes offline during service, and an AI assistant in your dashboard.' },
+      { b: 'AI menu import', t: 'From a photo of your menu.' },
+      { b: 'AI food photos', t: 'For dishes without one.' },
+      { b: 'Win-back emails', t: 'To guests who stopped ordering.' },
+      { b: 'Promo codes and loyalty', t: 'Codes and points at checkout.' },
+      { b: 'Guest list', t: 'Every guest, their orders and spend.' },
+      { b: 'Checkout upsells', t: 'Drinks and sides that fit the cart.' },
+      { b: 'Sales reports', t: 'Best sellers, peak hours, weekly email.' },
+      { b: 'English and Spanish', t: 'Your guests choose.' },
     ],
   },
   site: {
-    h2: 'Your own restaurant website, with ordering built in.',
-    lead: 'Not a listing next to your competitors: your brand, your photos and an Order button that goes straight to your ordering page.',
+    h2: 'Your own website, with ordering built in.',
+    lead: 'Your brand, not a listing next to your competitors.',
     price: site,
     priceNote: 'one-time, optional',
     items: [
-      'A one-page site designed for your restaurant, not a template, on your domain',
-      'Your photos, logo and colors',
-      'Your menu by section, hours, map and phone',
+      'Designed for your restaurant, on your domain',
+      'Menu, hours, map and phone',
       'Two rounds of revisions',
     ],
-    hosting: 'Hosting is included while you’re a customer. If you leave, the site is yours and we hand it over.',
+    hosting: 'Hosting included. If you leave, the site is yours.',
     domain: 'yourrestaurant.com',
     desktopAlt: 'Example website for The Grill House on a computer',
     phoneAlt: 'The same website on a phone',
   },
   vs: {
     h2: 'Your own ordering channel, alongside the apps.',
-    p: 'Keep the apps for discovery. For your direct channel, here’s how MENIUS compares with other online ordering platforms.',
+    p: 'Keep the apps for new guests. Bring your regulars to your own page.',
     caption: 'MENIUS Pro compared with Owner.com and ChowNow',
     head: ['MENIUS Pro', 'Owner.com', 'ChowNow'],
     rows: [
@@ -618,13 +578,13 @@ const en: LandingV3Copy = {
     also: [
       [
         { b: 'Kitchen display included.' },
-        ` On Square’s Plus and Premium plans, the kitchen display app is ${squareKds} a month per screen (`,
+        ` Square charges ${squareKds} a month per screen (`,
         { a: 'Square', href: V3_SOURCES.square },
         ').',
       ],
       [
         { b: 'Live tracking with your own drivers.' },
-        ' Your guest follows the driver on a map without downloading an app. Owner.com’s help center says its guests can’t track self-delivery orders (',
+        ' Owner.com says its guests can’t track self-delivery orders (',
         { a: 'Owner.com', href: V3_SOURCES.owner },
         ').',
       ],
@@ -649,12 +609,12 @@ const en: LandingV3Copy = {
   setup: {
     h2: 'We set it up for you. Live in 3 to 14 days.',
     flow: [
-      { b: 'We build your menu and photos.', t: 'Every dish, modifier and price, reviewed with you.' },
-      { b: 'We configure your tablet and printer.', t: 'You own them. We tell you which models work.' },
-      { b: 'We train your staff.', t: 'By video call, in English or Spanish.' },
-      { b: 'You go live.', t: 'Your link goes on bags, receipts and your Google Business Profile.' },
+      { b: 'We build your menu.', t: 'Reviewed with you.' },
+      { b: 'We set up your tablet and printer.', t: 'We tell you which models to buy.' },
+      { b: 'We train your staff.', t: 'By video call, English or Spanish.' },
+      { b: 'You go live.', t: 'Your link on bags, receipts and Google.' },
     ],
-    fine: 'Timing depends on menu size: about 3 days for a short menu, up to 14 for a large one, starting when you subscribe.',
+    fine: 'About 3 days for a short menu, up to 14 for a large one.',
   },
   faq: {
     h2: 'Questions owners ask.',
@@ -663,18 +623,19 @@ const en: LandingV3Copy = {
     items: [
       { q: `How does the ${TRIAL_DAYS}-day trial work?`, a: 'Create your account and build your menu in the dashboard, or import it from a photo. Run it on the phone, tablet or computer you already have, with no printer. If you subscribe, we handle setup with you.' },
       { q: 'Do I have to leave Uber Eats or DoorDash?', a: 'No. Keep them for discovery. MENIUS is your direct channel for guests who already know you: your link goes on bags, receipts and your Google Business Profile.' },
-      { q: 'Who pays card processing?', a: `You pay Stripe’s standard rate, ${cardFee} per card payment, as with any card terminal. MENIUS takes 0%, and your guest pays no service fee.` },
+      { q: 'Who pays card processing?', a: `You pay Stripe’s standard rate, ${cardFee} per card payment, as with any card terminal. MENIUS takes 0%, and your guest pays no service fee, only an optional tip.` },
       { q: 'What tablet and printer do I need?', a: `None for the trial. For service, any tablet with a browser at the counter, and a Star CloudPRNT thermal printer, or print from the browser. About ${equipment} for both if you buy new. We tell you which models work.` },
       { q: 'Is there a contract?', a: 'No. Pro is month-to-month and you can cancel anytime. The yearly plan is optional and includes setup.' },
       { q: 'When do I get paid?', a: 'Card payments go to your own Stripe account. Stripe pays out to your bank, usually within 2 business days.' },
       { q: 'What if the internet goes down?', a: 'Your ordering page runs in the cloud and keeps taking orders. The tablet catches up when it reconnects, and we email you if it goes offline during service hours.' },
+      { q: 'What if no one accepts an order?', a: `It keeps ringing until someone does. If no one accepts it within ${NOT_ACCEPTED_MINS} minutes, it is cancelled and any card payment is refunded in full.` },
       { q: 'Who owns the guest list?', a: 'You do. Export it whenever you want.' },
     ],
   },
   closing: {
     h2: 'Your regulars,',
     h2Em: 'ordering direct.',
-    p: `${TRIAL_DAYS} days free, no card. Start with the phone, tablet or computer you already have.`,
+    p: `${TRIAL_DAYS} days free, no card. Start on the devices you already have.`,
     cta: `Try Pro free for ${TRIAL_DAYS} days`,
     whatsapp: 'Message us on WhatsApp',
   },
@@ -721,35 +682,26 @@ const ES_COMMON = {
     kicker: 'Pedidos online para restaurantes independientes',
     h1: 'Vende directo.',
     h1Em: ['Cero comisión.'] as Rich,
-    leadPre: 'Tus clientes piden en tu propia página. El pedido suena en el mostrador, sale impreso para la cocina y lo lleva tu repartidor, con seguimiento en vivo en el mapa. ',
+    leadPre: 'Tu propia página de pedidos, conectada al mostrador, la cocina y tus repartidores. ',
     cta: `Prueba Pro gratis ${TRIAL_DAYS} días`,
     demo: 'Ver la demo en vivo',
-    fine: `Prueba gratis de ${TRIAL_DAYS} días. Sin tarjeta de crédito ni equipos.`,
+    fine: `Gratis ${TRIAL_DAYS} días. Sin tarjeta ni equipos.`,
     photoAlt: 'Una tablet en su soporte sobre el mostrador de un restaurante, con un pedido a domicilio nuevo en el Counter de MENIUS, junto a una impresora de la que sale el ticket del pedido 042.',
-    caption: 'El Counter de MENIUS en una tablet y el ticket impreso del pedido. Foto ilustrativa; la pantalla y el ticket son reales de MENIUS.',
+    caption: 'Foto ilustrativa. La pantalla y el ticket son reales de MENIUS.',
   },
-  ticketList: [
-    { b: 'Número de pedido y nombre, en grande.', t: 'Menos confusiones al entregar.' },
-    { b: 'Alergias primero.', t: 'En una franja negra arriba.' },
-    { b: 'QR para el repartidor.', t: 'Abre la entrega en cualquier teléfono.' },
-    { b: 'Opciones debajo de cada plato.', t: 'Tamaño, acompañamientos y notas.' },
-    { b: 'Monto a cobrar y cambio.', t: 'En pedidos que se pagan al entregar.' },
-  ] as BT[],
   kitchen: {
-    h3: 'Pantalla de cocina (KDS).',
+    h3: 'Pantalla de cocina.',
     optional: 'Opcional',
-    p: 'Funciona en cualquier tablet o TV con navegador, en una sola pantalla o repartida por estaciones. Letra grande, sin precios, tiempo por pedido y un toque para marcarlo listo. Lo que va a cocina se define por categoría del menú: bebidas y postres pueden quedarse en el mostrador, donde igual se imprime el ticket.',
+    p: 'Cada pedido suena en el mostrador y se imprime. Suma una pantalla de cocina en cualquier tablet o TV.',
     alt: 'Pantalla de cocina con tres pedidos. El 042, a domicilio para Jordan E., con un minuto en cocina, franja de alergia, The Classic Burger y Buffalo Wings, y una columna All Day',
     legend: [
-      { b: 'Tiempo en cocina', t: 'y hora prometida.' },
-      { b: 'Alertas de alergia', t: 'arriba de cada pedido.' },
-      { b: 'Ruteo por categoría:', t: 'los postres se quedan en el mostrador.' },
-      { b: 'All Day:', t: 'cuánto falta por sacar de cada plato.' },
+      { b: 'Alergias', t: 'marcadas arriba.' },
+      { b: 'All Day', t: 'cuánto falta de cada plato.' },
     ],
   },
   driver: {
-    h3: 'Delivery propio, con seguimiento.',
-    p: 'Tus repartidores usan la app MENIUS Driver, o abren la entrega desde el QR del ticket en cualquier teléfono: dirección, ruta y cuánto cobrar. El cliente sigue la entrega en vivo en el mapa.',
+    h3: 'Tus repartidores, en vivo en el mapa.',
+    p: 'El cliente sigue su pedido sin descargar nada.',
     alt: 'Seguimiento en vivo: va en camino, unos 2 minutos, con el mapa',
   },
   delivered: {
@@ -759,18 +711,17 @@ const ES_COMMON = {
   },
   moreBody: {
     kicker: 'Incluido en Pro',
-    lead: 'Control del servicio, reportes y herramientas de delivery, en el mismo plan.',
+    lead: 'Un solo plan, con todo.',
     labels: { tablet: 'Durante el servicio', panel: 'Reportes', street: 'Delivery', also: 'También incluido' },
     today: {
       alt: 'La pestaña Hoy del Counter: especiales y sopas del día, con Se acabó y Volver a poner',
-      h4: 'Especiales y sopas del día.',
-      p: 'Publica o retira los especiales del día desde la tablet del mostrador y márcalos agotados cuando se terminen. La lista se reinicia cada mañana y el cliente la ve en la pestaña «Hoy» de tu página.',
-      fine: 'Cargamos tus especiales y sopas durante la configuración.',
+      h4: 'Los especiales del día.',
+      p: 'Publícalos desde el mostrador. Se reinician cada mañana.',
     },
     soldOut: {
       alt: 'El menú del Counter: NY Strip Steak agotado hasta las 5:00 a. m., con Volver a poner',
-      h4: 'Agotados en tiempo real.',
-      p: 'Marca un plato agotado hasta mañana o hasta que lo repongas. Sale de tu página al instante y vuelve solo. Los cambios de precio desde la tablet piden el PIN del dueño.',
+      h4: 'Agotado, en un toque.',
+      p: 'Sale de tu página al instante y vuelve solo.',
     },
     pace: {
       alt: 'Estado de la tienda en el Counter: ocupado +10 a +30 minutos, y pausar pedidos 30 minutos, 1 hora, 2 horas o hasta mañana',
@@ -798,31 +749,26 @@ const ES_COMMON = {
       fine: 'Desde el QR, sin la app, el GPS en vivo funciona mientras el repartidor tiene la página abierta en su teléfono.',
     },
     extras: [
-      { b: 'Menú desde una foto, con IA', t: 'Sube una foto de tu menú y la IA prepara categorías, platos y precios para que los revises.' },
-      { b: 'Fotos de platos con IA', t: 'Para los platos sin foto, hasta 30 al día.' },
-      { b: 'Correos de reactivación', t: 'Recordatorios para volver a pedir y correos a clientes inactivos, solo a quienes aceptaron recibirlos.' },
-      { b: 'Cupones y fidelización', t: 'Códigos con mínimo, límite de usos y vencimiento, y puntos que el cliente canjea en su pedido.' },
-      { b: 'Base de clientes (CRM)', t: 'Frecuencia y gasto de cada cliente, con segmentos de VIP e inactivos para tus campañas. Expórtala cuando quieras.' },
-      { b: 'Pedidos programados', t: 'El cliente elige día y hora; el pedido entra a cocina cuando corresponde.' },
-      { b: 'Repetir pedido en un toque', t: 'Repite el último pedido y avisa si cambió algún precio.' },
-      { b: 'Venta sugerida en el carrito', t: 'Sugiere bebidas, acompañamientos y postres que van con el pedido.' },
-      { b: 'Reseñas', t: 'Calificaciones y comentarios de tus clientes, con respuestas sugeridas por IA.' },
-      { b: 'Pedidos en mesa con QR', t: 'Un QR por mesa; el cliente pide desde su sitio.' },
-      { b: 'Español e inglés', t: 'Página de pedidos y correos al cliente en los dos idiomas; el cliente elige.' },
-      { b: 'Reportes y alertas', t: 'Resumen semanal y reporte de la mañana por correo, aviso si la tablet se desconecta durante el servicio y un asistente con IA en tu panel.' },
+      { b: 'Menú desde una foto, con IA', t: 'Sube tu menú y queda cargado.' },
+      { b: 'Fotos de platos con IA', t: 'Para los platos sin foto.' },
+      { b: 'Correos de reactivación', t: 'A clientes que dejaron de pedir.' },
+      { b: 'Cupones y fidelización', t: 'Códigos y puntos en el pedido.' },
+      { b: 'Lista de clientes', t: 'Cada cliente, sus pedidos y su gasto.' },
+      { b: 'Venta sugerida', t: 'Bebidas y acompañamientos en el carrito.' },
+      { b: 'Reportes de ventas', t: 'Lo más vendido, horas pico, resumen semanal.' },
+      { b: 'Español e inglés', t: 'Tu cliente elige.' },
     ],
   },
   siteBody: {
     h2: 'Tu propio sitio web, con pedidos integrados.',
-    lead: 'No una ficha junto a tu competencia: tu marca, tus fotos y un botón de pedir que lleva directo a tu página de pedidos.',
+    lead: 'Tu marca, no una ficha junto a tu competencia.',
     priceNote: 'pago único, opcional',
     items: [
-      'Un sitio de una página diseñado para tu restaurante, no una plantilla, en tu dominio',
-      'Con tus fotos, tu logo y tus colores',
-      'Tu menú por secciones, horario, mapa y teléfono',
+      'Diseñado para tu restaurante, en tu dominio',
+      'Menú, horario, mapa y teléfono',
       'Dos rondas de cambios',
     ],
-    hosting: 'El hosting está incluido mientras seas cliente. Si te vas, el sitio es tuyo y te lo entregamos.',
+    hosting: 'Hosting incluido. Si te vas, el sitio es tuyo.',
     domain: 'turestaurante.com',
     desktopAlt: 'Sitio web de ejemplo de The Grill House en una pantalla de escritorio',
     phoneAlt: 'El mismo sitio en un teléfono',
@@ -831,7 +777,7 @@ const ES_COMMON = {
   closing: {
     h2: 'Tus clientes de siempre,',
     h2Em: 'pidiéndote directo.',
-    p: `${TRIAL_DAYS} días gratis, sin tarjeta. Empieza con el teléfono, la tablet o cualquier dispositivo que ya tengas.`,
+    p: `${TRIAL_DAYS} días gratis, sin tarjeta. Empieza con los equipos que ya tienes.`,
     cta: `Prueba Pro gratis ${TRIAL_DAYS} días`,
     whatsapp: 'Escríbenos por WhatsApp',
   },
@@ -856,31 +802,16 @@ const ES_COMMON = {
   },
 } as const;
 
-/** Pedidos a domicilio, para llevar y en mesa: la historia del pedido, con o sin tarjeta. */
-function esStory(withCard: boolean): LandingV3Copy['story'] {
+/** Pedidos a domicilio, para llevar y en mesa: la historia del pedido (igual en es-US y es-intl). */
+function esStory(): LandingV3Copy['story'] {
   return {
     h2: 'Un solo sistema, del pedido a la puerta.',
-    lead: 'Tu página de pedidos, el mostrador, la pantalla de cocina y tus repartidores trabajan con el mismo menú y los mismos pedidos. Sin integraciones que mantener.',
+    lead: 'Página de pedidos, mostrador, cocina y repartidores con los mismos pedidos. Nada que integrar.',
     order: {
-      h3: 'Pedidos online con tu marca.',
-      p: withCard
-        ? 'Tu menú, tus fotos y tus precios, con todas las opciones de cada plato. Para llevar, a domicilio y en mesa con QR, con pago con tarjeta o en efectivo. El cliente pide desde el navegador, sin descargar ninguna app ni crear una cuenta.'
-        : 'Tu menú, tus fotos y tus precios, con todas las opciones de cada plato. Para llevar, a domicilio y en mesa con QR. El cliente pide desde el navegador, sin descargar ninguna app ni crear una cuenta.',
+      h3: 'Tu menú, tu página.',
+      p: 'Para llevar, a domicilio y en mesa con QR. Tus clientes piden sin app y sin cuenta.',
       menuAlt: 'La página de pedidos de The Grill House: platos con foto y precio',
       dishAlt: 'The Classic Burger abierta, con Single o Double y Agregar $19.49',
-    },
-    print: {
-      h3: 'Gestión de pedidos en el mostrador.',
-      p: withCard
-        ? `Cada pedido nuevo suena hasta que alguien de tu equipo lo acepta, y el ticket se imprime al aceptarlo. Si nadie lo acepta en ${NOT_ACCEPTED_MINS} minutos, el pedido se cancela y, si se pagó con tarjeta, se reembolsa completo.`
-        : `Cada pedido nuevo suena hasta que alguien de tu equipo lo acepta, y el ticket se imprime al aceptarlo. Si nadie lo acepta en ${NOT_ACCEPTED_MINS} minutos, el pedido se cancela solo.`,
-      ticketAlt: 'Ticket impreso del pedido 042: a domicilio, listo a las 12:59 p. m., Jordan Ellis, alergia al ajonjolí, QR del repartidor, tres productos y cobrar en efectivo $49.14',
-      anns: [...ES_COMMON.ticketList],
-      tkIntro: [
-        { b: 'Tickets pensados para la cocina.' },
-        ' En impresoras térmicas Star con CloudPRNT o directo desde el navegador. Se leen de un vistazo.',
-      ],
-      tkList: [...ES_COMMON.ticketList],
     },
     kitchen: { ...ES_COMMON.kitchen, legend: [...ES_COMMON.kitchen.legend] },
     driver: { ...ES_COMMON.driver },
@@ -930,19 +861,18 @@ const esUS: LandingV3Copy = {
   waMessage: ES_WA_MESSAGE,
   example: 'Ejemplo',
   nav: { ...ES_COMMON.nav },
-  hero: esHero([{ nb: `${proEs} al mes` }, ', precio fijo y 0% de comisión por pedido.']),
+  hero: esHero([{ nb: `${proEs} al mes` }, ', precio fijo.']),
   zero: {
     h2: 'de comisión en cada pedido. A domicilio, para llevar o en mesa.',
     p: [
-      'A MENIUS le pagas ',
       { nb: `${proEs} al mes` },
-      ', precio fijo, mes a mes. Tus clientes no pagan ningún cargo de servicio: solo el envío y los impuestos, si los cobras, y una propina opcional.',
+      ', mes a mes. Sin cargo de servicio para tus clientes.',
     ],
     planLabel: 'Plan',
     monthly: 'Mensual',
     yearly: 'Anual',
-    planNote: `O ${proYearEs} al año, por adelantado: ${monthsEs(FREE_MONTHS)} gratis y la configuración incluida.`,
-    freeLine: `¿Solo trabajas en mesa? El plan Free recibe pedidos en mesa para menús de hasta ${FREE_PLAN_MAX_DISHES} platos, solo en efectivo.`,
+    planNote: `O ${proYearEs} al año: ${monthsEs(FREE_MONTHS)} gratis y la configuración incluida.`,
+    freeLine: `¿Solo en mesa? Los pedidos en mesa son gratis para menús de hasta ${FREE_PLAN_MAX_DISHES} platos, solo en efectivo.`,
     slip: {
       caption: 'Lo que cuesta MENIUS Pro, cada mes y una sola vez',
       planName: 'Plan Pro',
@@ -970,7 +900,7 @@ const esUS: LandingV3Copy = {
       setupIncluded: 'Incluida',
       equipment: 'Tablet e impresora, tuyas',
       equipmentValue: `≈ ${usEs(EQUIPMENT_ESTIMATE)}`,
-      fine: `La tablet y la impresora las compras tú, a cualquier vendedor; para la prueba no hacen falta. La configuración se cobra una sola vez, al activar la suscripción, nunca durante los ${TRIAL_DAYS} días de prueba. Precios más impuestos donde corresponda.`,
+      fine: 'La tablet y la impresora, de cualquier vendedor; para la prueba no hacen falta. La configuración se cobra una sola vez, al suscribirte. Más impuestos.',
     },
   },
   calc: {
@@ -982,10 +912,10 @@ const esUS: LandingV3Copy = {
     sliderLabel: 'Tus ventas mensuales por apps de delivery',
     shareQ: '¿Qué parte de esos pedidos podría pasar a tu propia página?',
     shares: ['1 de 5', '1 de 3', '1 de 2'],
-    hint: 'Los clientes habituales son los primeros en pasarse. Pon tu enlace de pedidos en las bolsas, los recibos, tu perfil de Google y tus redes sociales.',
+    hint: 'Los clientes habituales se pasan primero. Pon tu enlace en las bolsas, los recibos y Google.',
     assume: [
       { b: 'Supuestos:' },
-      ` pedido promedio de ${usEs(CALC_AVG_ORDER)} y todos los pedidos directos pagados con tarjeta (los pedidos en efectivo no pagan procesamiento). No incluye el costo de tus repartidores ni la configuración inicial.`,
+      ` pedido promedio de ${usEs(CALC_AVG_ORDER)}, todo pagado con tarjeta. Sin repartidores ni configuración.`,
     ],
     sources: [
       `Las apps de delivery cobran ${appRange} por pedido a domicilio, según la app y el plan (`,
@@ -1021,12 +951,12 @@ const esUS: LandingV3Copy = {
       diff: 'Diferencia por pedido',
     },
   },
-  story: esStory(true),
+  story: esStory(),
   more: esMore(`Todo lo demás, en los mismos ${proEs}.`),
   site: esSite(usEs(WEBSITE_ADDON)),
   vs: {
     h2: 'Tu propio canal de pedidos, junto a las apps.',
-    p: 'Sigue en las apps para llegar a clientes nuevos. Para tu canal directo, así se compara MENIUS con otras plataformas de pedidos online.',
+    p: 'Sigue en las apps para clientes nuevos. Lleva a tus clientes habituales a tu propia página.',
     caption: 'MENIUS Pro comparado con Owner.com y ChowNow',
     head: ['MENIUS Pro', 'Owner.com', 'ChowNow'],
     rows: [
@@ -1048,13 +978,13 @@ const esUS: LandingV3Copy = {
     also: [
       [
         { b: 'Pantalla de cocina incluida.' },
-        ` En los planes Plus y Premium de Square, la app de pantalla de cocina cuesta ${usEs(SQUARE_KDS_MONTHLY[0])}–${SQUARE_KDS_MONTHLY[1]} al mes por pantalla (`,
+        ` Square cobra ${usEs(SQUARE_KDS_MONTHLY[0])}–${SQUARE_KDS_MONTHLY[1]} al mes por pantalla (`,
         { a: 'Square', href: V3_SOURCES.square },
         ').',
       ],
       [
         { b: 'Seguimiento en vivo con tus propios repartidores.' },
-        ' Tu cliente sigue al repartidor en el mapa sin descargar ninguna app. El centro de ayuda de Owner.com dice que sus clientes no pueden seguir los pedidos que reparte el propio restaurante (',
+        ' Owner.com dice que sus clientes no pueden seguir los pedidos que reparte el propio restaurante (',
         { a: 'Owner.com', href: V3_SOURCES.owner },
         ').',
       ],
@@ -1084,12 +1014,12 @@ const esUS: LandingV3Copy = {
   setup: {
     h2: 'Lo configuramos por ti. Listo en 3 a 14 días.',
     flow: [
-      { b: 'Cargamos tu menú y tus fotos.', t: 'Cada plato, opción y precio, revisado contigo.' },
-      { b: 'Configuramos tu tablet y tu impresora.', t: 'Son tuyas. Te decimos qué modelos funcionan.' },
-      { b: 'Capacitamos a tu equipo.', t: 'Por videollamada, en español o en inglés.' },
-      { b: 'Empiezas a vender.', t: 'Tu enlace va en las bolsas, en los recibos y en tu perfil de Google.' },
+      { b: 'Cargamos tu menú.', t: 'Revisado contigo.' },
+      { b: 'Configuramos tu tablet e impresora.', t: 'Te decimos qué modelos comprar.' },
+      { b: 'Capacitamos a tu equipo.', t: 'Por videollamada, en español o inglés.' },
+      { b: 'Empiezas a vender.', t: 'Tu enlace en bolsas, recibos y Google.' },
     ],
-    fine: 'El plazo depende del tamaño de tu menú: unos 3 días si es corto y hasta 14 si es extenso, desde que activas la suscripción.',
+    fine: 'Unos 3 días si tu menú es corto, hasta 14 si es extenso.',
   },
   faq: {
     h2: 'Lo que preguntan los dueños.',
@@ -1098,11 +1028,12 @@ const esUS: LandingV3Copy = {
     items: [
       { q: `¿Cómo funciona la prueba de ${TRIAL_DAYS} días?`, a: 'Creas tu cuenta y armas tu menú en el panel, o lo importas desde una foto. Lo pruebas con el teléfono, la tablet o cualquier dispositivo con navegador que ya tengas, sin impresora. Si te suscribes, hacemos la configuración contigo.' },
       { q: '¿Tengo que dejar Uber Eats o DoorDash?', a: 'No. Sigue en ellas para llegar a clientes nuevos. MENIUS es tu canal directo para quienes ya te conocen: tu enlace va en las bolsas, en los recibos y en tu perfil de Google.' },
-      { q: '¿Quién paga el procesamiento de tarjeta?', a: `Tú pagas la tarifa estándar de Stripe, ${cardFee} por pago con tarjeta, como con cualquier terminal. MENIUS cobra 0% y tu cliente no paga ningún cargo de servicio.` },
+      { q: '¿Quién paga el procesamiento de tarjeta?', a: `Tú pagas la tarifa estándar de Stripe, ${cardFee} por pago con tarjeta, como con cualquier terminal. MENIUS cobra 0% y tu cliente no paga ningún cargo de servicio, solo una propina opcional.` },
       { q: '¿Qué tablet e impresora necesito?', a: `Para la prueba, ninguna. Para el servicio, cualquier tablet con navegador en el mostrador y una impresora térmica Star con CloudPRNT, o imprimes desde el navegador. Unos ${usEs(EQUIPMENT_ESTIMATE)} por las dos si las compras nuevas. Te decimos qué modelos funcionan.` },
       { q: '¿Hay contrato?', a: 'No. Pro es mes a mes y cancelas cuando quieras. El plan anual es opcional e incluye la configuración.' },
       { q: '¿Cuándo recibo el dinero?', a: 'Los pagos con tarjeta llegan a tu propia cuenta de Stripe. Stripe los deposita en tu banco, normalmente en 2 días hábiles.' },
       { ...ES_COMMON.internetQA },
+      { q: '¿Y si nadie acepta un pedido?', a: `Sigue sonando hasta que alguien lo acepte. Si nadie lo acepta en ${NOT_ACCEPTED_MINS} minutos, se cancela y, si se pagó con tarjeta, se reembolsa completo.` },
       { q: '¿De quién es la lista de clientes?', a: 'Tuya. Expórtala cuando quieras.' },
     ],
   },
@@ -1150,19 +1081,18 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
     waMessage: ES_WA_MESSAGE,
     example: 'Ejemplo',
     nav: { ...ES_COMMON.nav },
-    hero: esHero([{ nb: `${m} al mes` }, `${tax}, precio fijo y 0% de comisión por pedido.`]),
+    hero: esHero([{ nb: `${m} al mes` }, `${tax}, precio fijo.`]),
     zero: {
       h2: 'de comisión en cada pedido. A domicilio, para llevar o en mesa.',
       p: [
-        'A MENIUS le pagas ',
         { nb: `${m} al mes` },
-        `${tax}, precio fijo, mes a mes y sin plazo forzoso. Tus clientes no pagan ningún cargo de servicio: solo el envío y los impuestos, si los cobras.`,
+        `${tax}, mes a mes, sin plazo forzoso. Sin cargo de servicio para tus clientes.`,
       ],
       planLabel: 'Plan',
       monthly: 'Mensual',
       yearly: 'Anual',
-      planNote: `O ${y} al año${tax}, por adelantado: ${free} gratis.`,
-      freeLine: `¿Solo trabajas en mesa? El plan Free recibe pedidos en mesa para menús de hasta ${FREE_PLAN_MAX_DISHES} platos, sin costo.`,
+      planNote: `O ${y} al año${tax}: ${free} gratis.`,
+      freeLine: `¿Solo en mesa? Los pedidos en mesa son gratis para menús de hasta ${FREE_PLAN_MAX_DISHES} platos.`,
       slip: {
         caption: 'Lo que cuesta MENIUS Pro, cada mes y una sola vez',
         planName: 'Plan Pro',
@@ -1190,7 +1120,7 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
         setupIncluded: included,
         equipment: 'Tablet e impresora',
         equipmentValue: 'Opcional',
-        fine: `${pricesIn} La tablet y la impresora las eliges y compras tú; para la prueba no hacen falta. La configuración por videollamada está incluida, sin costo.`,
+        fine: `${pricesIn} La tablet y la impresora son opcionales; para la prueba no hacen falta.`,
       },
     },
     // La calculadora no se muestra en es-intl (showCalc: false); el texto queda por si vuelve.
@@ -1234,12 +1164,12 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
         diff: 'Diferencia por pedido',
       },
     },
-    story: esStory(false),
+    story: esStory(),
     more: esMore('Todo lo demás, incluido en Pro.'),
     site: esSite(siteEs),
     vs: {
       h2: 'Tu propio canal de pedidos, junto a las apps.',
-      p: 'Sigue en las apps para llegar a clientes nuevos. Para tu canal directo, así se compara MENIUS con las alternativas habituales.',
+      p: 'Sigue en las apps para clientes nuevos. Lleva a tus clientes habituales a tu propia página.',
       caption: 'MENIUS Pro comparado con las apps de delivery y con los pedidos por teléfono o WhatsApp',
       head: ['MENIUS Pro', 'Apps de delivery', 'Teléfono o WhatsApp'],
       rows: [
@@ -1251,11 +1181,11 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
       also: [
         [
           { b: 'Pantalla de cocina incluida.' },
-          ' Sin licencias por pantalla: usa una o varias estaciones con cualquier tablet o TV con navegador.',
+          ' Sin licencias por pantalla, en cualquier tablet o TV.',
         ],
         [
           { b: 'Seguimiento en vivo con tus propios repartidores.' },
-          ' Tu cliente sigue al repartidor en el mapa sin descargar ninguna app.',
+          ' Tu cliente sigue al repartidor en el mapa, sin app.',
         ],
       ],
     },
@@ -1278,12 +1208,12 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
     setup: {
       h2: 'Lo configuramos por ti. Listo en 3 a 14 días.',
       flow: [
-        { b: 'Cargamos tu menú y tus fotos.', t: 'Cada plato, opción y precio, revisado contigo.' },
-        { b: 'Configuramos tu tablet y tu impresora.', t: 'A distancia. Te decimos qué modelos funcionan.' },
+        { b: 'Cargamos tu menú.', t: 'Revisado contigo.' },
+        { b: 'Configuramos tu tablet e impresora.', t: 'A distancia. Te decimos qué modelos comprar.' },
         { b: 'Capacitamos a tu equipo.', t: 'Por videollamada, en español.' },
-        { b: 'Empiezas a vender.', t: 'Tu enlace va en las bolsas, en los tickets y en tu perfil de Google.' },
+        { b: 'Empiezas a vender.', t: 'Tu enlace en bolsas, tickets y Google.' },
       ],
-      fine: 'El plazo depende del tamaño de tu menú: unos 3 días si es corto y hasta 14 si es extenso, desde que activas la suscripción.',
+      fine: 'Unos 3 días si tu menú es corto, hasta 14 si es extenso.',
     },
     faq: {
       h2: 'Lo que preguntan los dueños.',
@@ -1297,6 +1227,7 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
         { q: '¿Tengo que firmar por un plazo?', a: `No. Pro es mes a mes y cancelas cuando quieras. El plan anual es opcional y equivale a ${free} gratis.` },
         { q: '¿Funciona en mi país?', a: 'Sí, en toda Latinoamérica y en España: tu menú y tus precios en tu moneda, el impuesto que configures y direcciones con mapa en tu país. Tu página, tu panel y los tickets están en español y en inglés.' },
         { ...ES_COMMON.internetQA },
+        { q: '¿Y si nadie acepta un pedido?', a: `Sigue sonando hasta que alguien lo acepte. Si nadie lo acepta en ${NOT_ACCEPTED_MINS} minutos, se cancela solo.` },
         { q: '¿Tengo que cambiar mi sistema de facturación?', a: 'No. MENIUS gestiona los pedidos online, el mostrador, la cocina y el delivery, y convive con el sistema que ya usas para facturar.' },
       ],
     },
