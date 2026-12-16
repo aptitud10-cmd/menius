@@ -1,7 +1,8 @@
 import { after } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createDashboardNotification } from './dashboard-notifications';
-import { sendEmail, buildOwnerNewOrderEmail, type OrderEmailItem } from './email';
+import { sendEmail, type OrderEmailItem } from './email';
+import { buildOwnerOrderEmail, ownerChargeLines } from './owner-order-email';
 import {
   buildReceiptEmail, buildEtaEmail, buildReadyEmail, buildOnTheWayEmail, buildCancelledEmail,
   deliveryTravelMinutes, customerEmailKind, arrivalWindow, type CustomerEmailKind,
@@ -164,11 +165,14 @@ export async function notifyNewOrder(payload: OrderNotificationPayload) {
       : await fetchRichItems(orderId, currency);
 
     const emailJobs: Promise<boolean>[] = [];
+    // Una sola lectura para el recibo del cliente y el desglose del dueño.
+    let loaded: ReturnType<typeof loadCustomerEmailOrder> | null = null;
+    const loadOrder = () => (loaded ??= loadCustomerEmailOrder(orderId));
 
     // Recibo al cliente (email 1 de 3), con el desglose leído de la base.
     if (notificationsOn && customerEmail && orderId) {
       emailJobs.push((async () => {
-        const order = await loadCustomerEmailOrder(orderId);
+        const order = await loadOrder();
         if (!order?.customerEmail) return false;
         const ok = await sendCustomerEmail(order, buildReceiptEmail(order.ctx));
         await logNotification(orderId, restaurantId, 'email_receipt', { channel: 'email', success: ok });
@@ -178,37 +182,41 @@ export async function notifyNewOrder(payload: OrderNotificationPayload) {
 
     // New order alert to restaurant owner
     if (notificationsOn && restaurant.notification_email) {
-      const ownerHtml = buildOwnerNewOrderEmail({
-        orderNumber,
-        restaurantName: restaurant.name,
-        customerName,
-        customerPhone,
-        customerEmail,
-        orderType: orderType ?? 'dine_in',
-        deliveryAddress,
-        total: totalFormatted,
-        items: richItems,
-        dashboardUrl: `${appUrl}/app/orders`,
-        notes,
-        tableNumber,
-        scheduledFor,
-        locale,
-        timezone: restaurant.timezone ?? undefined,
-      });
-
-      emailJobs.push(sendEmail({
-        to: restaurant.notification_email,
-        subject: en
-          ? `🔔 New order #${orderNumber} — ${customerName} — ${totalFormatted}`
-          : `🔔 Nuevo pedido #${orderNumber} — ${customerName} — ${totalFormatted}`,
-        html: ownerHtml,
-      }));
+      // Estos pedidos los cobra el restaurante (efectivo / al recoger / en la mesa):
+      // los online avisan al pagarse, en sendPaymentConfirmedNotifications.
+      const to = restaurant.notification_email;
+      emailJobs.push((async () => {
+        const full = orderId ? await loadOrder().catch(() => null) : null;
+        const owner = buildOwnerOrderEmail({
+          orderNumber,
+          restaurantName: restaurant.name,
+          customerName,
+          customerPhone,
+          customerEmail,
+          orderType: orderType ?? 'dine_in',
+          deliveryAddress,
+          total: totalFormatted,
+          items: richItems,
+          charges: full ? ownerChargeLines(full.ctx, en) : undefined,
+          dashboardUrl: `${appUrl}/app/orders`,
+          notes,
+          tableNumber,
+          scheduledFor,
+          paid: false,
+          locale,
+          timezone: restaurant.timezone ?? undefined,
+        });
+        return sendEmail({ to, subject: owner.subject, html: owner.html });
+      })());
     }
 
     if (emailJobs.length > 0) {
-      await Promise.all(emailJobs).catch((err) => {
-        logger.error('Failed to send new order emails', { error: err instanceof Error ? err.message : String(err), restaurantId, orderNumber });
-      });
+      // allSettled: si falla el recibo, el aviso al dueño igual termina de salir.
+      for (const r of await Promise.allSettled(emailJobs)) {
+        if (r.status === 'rejected') {
+          logger.error('Failed to send new order emails', { error: r.reason instanceof Error ? r.reason.message : String(r.reason), restaurantId, orderNumber });
+        }
+      }
     }
 
     // In-app dashboard notification (fire-and-forget)
@@ -558,11 +566,14 @@ export async function sendPaymentConfirmedNotifications(orderId: string) {
   const emailItems: OrderEmailItem[] = await fetchRichItems(orderId, currency);
 
   const jobs: Promise<boolean>[] = [];
+  // Una sola lectura para el recibo del cliente y el desglose del dueño.
+  let loaded: ReturnType<typeof loadCustomerEmailOrder> | null = null;
+  const loadOrder = () => (loaded ??= loadCustomerEmailOrder(orderId));
 
   // Recibo pagado al cliente (email 1 de 3 de los pedidos online).
   if (order.customer_email) {
     jobs.push((async () => {
-      const full = await loadCustomerEmailOrder(orderId);
+      const full = await loadOrder();
       if (!full?.customerEmail) return false;
       const ok = await sendCustomerEmail(full, buildReceiptEmail({ ...full.ctx, paid: true }));
       await logNotification(orderId, full.restaurantId, 'email_receipt', { channel: 'email', success: ok });
@@ -572,37 +583,38 @@ export async function sendPaymentConfirmedNotifications(orderId: string) {
 
   // Notification to restaurant owner
   if (restaurant.notification_email) {
-    const ownerHtml = buildOwnerNewOrderEmail({
-      orderNumber: order.order_number,
-      restaurantName: restaurant.name,
-      customerName: order.customer_name,
-      customerPhone: typedOrder.customer_phone ?? undefined,
-      customerEmail: order.customer_email ?? undefined,
-      orderType: typedOrder.order_type ?? 'dine_in',
-      deliveryAddress: typedOrder.delivery_address ?? undefined,
-      notes: typedOrder.notes?.trim() || null,
-      tableNumber: typedOrder.table_name ?? null,
-      scheduledFor: typedOrder.scheduled_for ?? null,
-      total: totalFormatted,
-      items: emailItems,
-      dashboardUrl: `${appUrl}/app/orders`,
-      locale: restaurantLocale, // owner email always in restaurant's language
-      timezone: restaurant.timezone ?? undefined,
-    });
-    const ownerEn = restaurantLocale === 'en';
-    jobs.push(sendEmail({
-      to: restaurant.notification_email,
-      subject: ownerEn
-        ? `💳 Payment confirmed — Order #${order.order_number} — ${totalFormatted}`
-        : `💳 Pago confirmado — Pedido #${order.order_number} — ${totalFormatted}`,
-      html: ownerHtml,
-    }));
+    const to = restaurant.notification_email;
+    jobs.push((async () => {
+      const full = await loadOrder().catch(() => null);
+      const owner = buildOwnerOrderEmail({
+        orderNumber: order.order_number,
+        restaurantName: restaurant.name,
+        customerName: order.customer_name,
+        customerPhone: typedOrder.customer_phone ?? undefined,
+        customerEmail: order.customer_email ?? undefined,
+        orderType: typedOrder.order_type ?? 'dine_in',
+        deliveryAddress: typedOrder.delivery_address ?? undefined,
+        notes: typedOrder.notes?.trim() || null,
+        tableNumber: typedOrder.table_name ?? null,
+        scheduledFor: typedOrder.scheduled_for ?? null,
+        total: totalFormatted,
+        items: emailItems,
+        charges: full ? ownerChargeLines(full.ctx, restaurantLocale === 'en') : undefined,
+        dashboardUrl: `${appUrl}/app/orders`,
+        paid: true,
+        locale: restaurantLocale, // owner email always in restaurant's language
+        timezone: restaurant.timezone ?? undefined,
+      });
+      return sendEmail({ to, subject: owner.subject, html: owner.html });
+    })());
   }
 
   if (jobs.length > 0) {
-    await Promise.all(jobs).catch((err) => {
-      logger.error('Failed to send payment confirmed emails', { error: err instanceof Error ? err.message : String(err), orderId });
-    });
+    for (const r of await Promise.allSettled(jobs)) {
+      if (r.status === 'rejected') {
+        logger.error('Failed to send payment confirmed emails', { error: r.reason instanceof Error ? r.reason.message : String(r.reason), orderId });
+      }
+    }
   }
 }
 
