@@ -1453,8 +1453,13 @@ export function MenuShell({
   }, []);
   useBackToClose(isOpen, closeCart);
   useBackToClose(showSearch && !isDesktopView, closeSearch);
-  // The ☰ category list (CategorySheet) has no history entry on purpose:
-  // see the note in CategorySheet.tsx (iPhone photo flashing, 2026-12-15).
+  // ☰ category list: history entry restored first (2026-12-15 bisect of the
+  // iPhone photo flashing — CategorySheet.tsx has the note). If the flashing
+  // comes back with only this, the history entry is the cause.
+  const closeCatSheet = useCallback(() => setShowCatSheet(false), []);
+  const closeSubcatSheet = useCallback(() => setShowSubcatSheet(false), []);
+  useBackToClose(showCatSheet && !isDesktopView, closeCatSheet);
+  useBackToClose(showSubcatSheet && !isXlView, closeSubcatSheet);
   useBackToClose(showInfo, closeInfo);
   useBackToClose(showReviews, closeReviews);
   useBackToClose(customization !== null, handleCloseCustomization);

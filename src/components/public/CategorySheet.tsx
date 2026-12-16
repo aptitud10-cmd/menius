@@ -39,8 +39,11 @@ interface CategorySheetProps {
  * The ☰ "Menu" list, rebuilt from zero on 2026-12-15. The previous sheet made
  * the dish photos flash white on the iPhone after choosing a category from it
  * (Android fine, Uber/DoorDash fine on the same phone). This one is plain on
- * purpose: no slide animation, no animated backdrop, no browser-history entry
- * and no focus handling — just a fixed panel that is there or not.
+ * purpose: no slide animation, no animated backdrop and no focus handling —
+ * just a fixed panel that is there or not. The plain version stopped the
+ * flashing; the old pieces come back one at a time, each tested on the iPhone.
+ * Back so far: the browser-history entry (system back closes it), wired in
+ * MenuShell with useBackToClose.
  */
 export function CategorySheet({
   open,
