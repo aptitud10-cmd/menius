@@ -1,13 +1,13 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Printer, MoreHorizontal, X, Phone, Send, Pencil, Bike, History, Ban, LifeBuoy, AlertTriangle } from 'lucide-react';
+import { Printer, MoreHorizontal, X, Phone, Send, Pencil, Bike, History, Ban, LifeBuoy, AlertTriangle, Undo2 } from 'lucide-react';
 import { prettyPhone } from '@/lib/phone-format';
 import type { Order, OrderItem } from '@/types';
 import { parseUnavailable, UNAVAILABLE_EDITABLE } from '@/lib/orders/item-unavailable';
 import {
   C, RAISED, type CounterText, PREP_CHOICES, money, parseItems, isAllergyText, stripNoteLabel,
-  minsSince, minsLeft, isClosed,
+  minsSince, minsLeft, isClosed, payLabel,
 } from './ui';
 import { KindTag, NewCustomerTag, ReturningTag } from './KindTag';
 import { DriverMapBox, driverPosition, type Coords } from './DriverMap';
@@ -23,6 +23,8 @@ export interface SheetMoreActions {
   onHelp?: () => void;
   /** Pickup en curso sin "I'm here": el cliente llegó al mostrador o llamó desde afuera. */
   onCancel?: () => void;
+  /** Reembolso total o parcial sin cancelar (pagado online con Stripe, también entregado). */
+  onRefund?: () => void;
 }
 
 export function OrderSheet({
@@ -54,10 +56,12 @@ export function OrderSheet({
   const items = rows.map((r) => r.it);
   const canUnavail = !!onUnavailable && (UNAVAILABLE_EDITABLE as readonly string[]).includes(order.status);
   const removed = parseUnavailable((order as { unavailable_items?: unknown }).unavailable_items);
-  const refunded = Number((order as { refunded_amount?: number | null }).refunded_amount ?? 0);
   const action = primaryAction(order, T, mins);
   const shortNum = shortOrderNumber(order.order_number);
-  const paidOnline = (order as { payment_status?: string }).payment_status === 'paid';
+  const cancelled = order.status === 'cancelled';
+  const cancelReason = (order as { cancellation_reason?: string | null }).cancellation_reason?.trim();
+  // Motivos del sistema (no aceptado a tiempo, cierre automático) no se muestran como texto del dueño.
+  const shownReason = cancelReason && !['not_accepted', 'auto_closed'].includes(cancelReason) ? cancelReason : '';
   const isPrep = ['confirmed', 'preparing', 'almost_ready'].includes(order.status);
   const left = minsLeft(order);
   const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
@@ -78,6 +82,7 @@ export function OrderSheet({
   if (more.onEditItems) moreItems.push({ label: T.editItems, icon: <Pencil className="w-5 h-5" />, onClick: more.onEditItems });
   if (more.onAssignDriver) moreItems.push({ label: T.assignDriver, icon: <Bike className="w-5 h-5" />, onClick: more.onAssignDriver });
   if (historySlot) moreItems.push({ label: T.statusHistory, icon: <History className="w-5 h-5" />, onClick: () => setShowHistory((v) => !v) });
+  if (more.onRefund) moreItems.push({ label: T.refund, icon: <Undo2 className="w-5 h-5" />, onClick: more.onRefund });
   if (more.onHelp) moreItems.push({ label: T.orderHelp, icon: <LifeBuoy className="w-5 h-5" />, onClick: more.onHelp });
   if (more.onCancel) moreItems.push({ label: order.status === 'pending' ? T.rejectOrder : T.cancelOrder, icon: <Ban className="w-5 h-5" />, onClick: more.onCancel, danger: true });
 
@@ -100,6 +105,13 @@ export function OrderSheet({
               #{shortNum} · {T.minAgo(minsSince(order.created_at))}
               {order.scheduled_for && ` · ${T.scheduledFor(new Date(order.scheduled_for).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}`}
             </p>
+            {/* Antes un pedido cancelado no lo decía en ningún lado. */}
+            {cancelled && (
+              <p className="mt-0.5 flex items-center gap-1.5 text-[16px] font-semibold" style={{ color: C.red }}>
+                <Ban className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />
+                <span className="min-w-0 line-clamp-2">{shownReason ? T.payCancelledReason(shownReason) : T.payCancelled}</span>
+              </p>
+            )}
           </div>
           <button type="button" onClick={onPrint} aria-label={T.print} className="h-12 w-12 sm:w-auto sm:px-4 flex-none rounded-full inline-flex items-center justify-center gap-2 font-semibold text-[16px]" style={{ background: C.fill, color: C.ink }}>
             <Printer className="w-5 h-5" /> <span className="hidden sm:inline">{T.print}</span>
@@ -264,6 +276,14 @@ export function OrderSheet({
                         : order.driver_at_door_at ? ` · ${T.driverAtDoor}` : order.driver_picked_up_at ? ` · ${T.driverOnWay}` : ''}
                     </p>
                   )}
+                  {/* Antes solo estaba en "Más" y no se encontraba (prueba 7). */}
+                  {more.onAssignDriver && !order.driver_name && (
+                    <button type="button" onClick={more.onAssignDriver}
+                      className="mt-3 h-12 rounded-xl inline-flex items-center justify-center gap-2 font-semibold text-[16px]"
+                      style={{ background: C.fill, color: C.ink }}>
+                      <Bike className="w-[18px] h-[18px]" aria-hidden />{T.assignDriver}
+                    </button>
+                  )}
                   {drvIssue && (
                     <p role="status" className="mt-1.5 flex items-center gap-2 text-[15px] font-semibold" style={{ color: C.red }}>
                       <AlertTriangle className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />{drvIssue}
@@ -281,7 +301,7 @@ export function OrderSheet({
               )}
 
               <Box k={T.payment}>
-                <p className="text-[17px] font-semibold">{paidOnline ? T.paidOnline : T.cash}</p>
+                <p className="text-[17px] font-semibold">{payLabel(order, T, currency)}</p>
                 <dl className="mt-1 text-[15px] flex flex-col gap-0.5" style={{ color: C.sub }}>
                   {Math.abs(subtotal - Number(order.total)) > 0.009 && <Row k={T.subtotal} v={money(subtotal, currency)} />}
                   {(order.tax_amount ?? 0) > 0 && <Row k={taxLabel || T.tax} v={money(order.tax_amount!, currency)} />}
@@ -293,11 +313,12 @@ export function OrderSheet({
                   <span className="text-[15px] font-semibold">{T.total}</span>
                   <span className="text-[26px] font-bold tracking-[-0.02em] tabular-nums">{money(Number(order.total), currency)}</span>
                 </div>
-                {/* Ya descontado del total: es lo que volvió a la tarjeta por "No hay". */}
-                {refunded > 0 && (
-                  <p className="mt-1 flex justify-between gap-3 text-[15px]" style={{ color: C.sub }}>
-                    <span>{T.unavRefunded}</span><span className="tabular-nums">{money(refunded, currency)}</span>
-                  </p>
+                {more.onRefund && (
+                  <button type="button" onClick={more.onRefund}
+                    className="mt-3 h-12 rounded-xl inline-flex items-center justify-center gap-2 font-semibold text-[16px]"
+                    style={{ background: C.fill, color: C.ink }}>
+                    <Undo2 className="w-[18px] h-[18px]" aria-hidden />{T.refund}
+                  </button>
                 )}
               </Box>
             </aside>

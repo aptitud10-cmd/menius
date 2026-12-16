@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AlertOctagon, AlertTriangle, CheckCircle2, Clock, Minus, Navigation, Plus } from 'lucide-react';
+import { AlertOctagon, AlertTriangle, Ban, Banknote, CheckCircle2, Clock, Minus, Navigation, Plus, Undo2 } from 'lucide-react';
 import type { Order } from '@/types';
 import { cn } from '@/lib/utils';
 import { KindTag, NewCustomerTag, ReturningTag } from './KindTag';
@@ -11,7 +11,7 @@ import { shortOrderNumber } from '@/lib/orders/short-number';
 import {
   C, type CounterText, shortName, minsSince, minsLeft, itemCount,
   orderAllergies, money, stripNoteLabel, scheduledWhen, waitingSince,
-  PICKUP_WAIT_WARN_MINS, parseItems, isAllergyText,
+  PICKUP_WAIT_WARN_MINS, parseItems, isAllergyText, payState, payLabel,
 } from './ui';
 
 export type PrimaryKind = 'accept' | 'ready' | 'serve' | 'dispatch' | 'deliver' | 'complete';
@@ -317,7 +317,7 @@ function OnTheWayCard({ order, T, currency, busy, onOpen, onPrimary, map, routeS
 }) {
   const action = primaryAction(order, T, 0);
   const info = driverInfo(order, T, routeStop);
-  const paid = (order as { payment_status?: string }).payment_status === 'paid';
+  const pay = payState(order);
   return (
     <div
       role="button"
@@ -346,7 +346,7 @@ function OnTheWayCard({ order, T, currency, busy, onOpen, onPrimary, map, routeS
       <DriverMiniMap order={order} T={T} restaurant={map.restaurant} dark={map.dark} miles={map.miles} routeStop={routeStop}
         aside={
           <span className="flex-none tabular-nums text-[16px] font-medium" style={{ color: C.sub }}>
-            {paid ? T.paidOnline : `${T.cash} ${money(Number(order.total), currency)}`}
+            {pay.kind === 'cash' ? `${T.cash} ${money(Number(order.total), currency)}` : payLabel(order, T, currency)}
           </span>
         } />
       {info?.issue && <DriverLine order={order} T={T} />}
@@ -362,6 +362,28 @@ function OnTheWayCard({ order, T, currency, busy, onOpen, onPrimary, map, routeS
         </button>
       )}
     </div>
+  );
+}
+
+/**
+ * Cómo se pagó, en vivo (cambia solo si llega un reembolso desde Stripe).
+ * Cancelado manda: va en rojo y antes que el pago. Pedro 2026-12-16: "el
+ * Counter debería mostrar todo: pagado en cash, pagado online, refund".
+ */
+export function PayChip({ order, T, currency }: { order: Order; T: CounterText; currency: string }) {
+  const p = payState(order);
+  const cancelled = order.status === 'cancelled';
+  const icon = cancelled ? <Ban className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />
+    : p.kind === 'refunded' || p.kind === 'partial' ? <Undo2 className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />
+    : p.kind === 'cash' ? <Banknote className="w-4 h-4 flex-none" strokeWidth={2.2} aria-hidden />
+    : <CheckCircle2 className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />;
+  const text = cancelled
+    ? [T.payCancelled, p.kind === 'refunded' ? payLabel(order, T, currency) : null].filter(Boolean).join(' · ')
+    : payLabel(order, T, currency);
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap font-semibold" style={{ color: cancelled ? C.red : C.sub }}>
+      {icon}{text}
+    </span>
   );
 }
 
@@ -382,7 +404,6 @@ export function OrderCard({
   const allergies = orderAllergies(order);
   const action = primaryAction(order, T, acceptMins);
   const shortNum = shortOrderNumber(order.order_number);
-  const paidOnline = (order as { payment_status?: string }).payment_status === 'paid';
   const stepper = !!onAdjustEta && hasEtaStepper(order);
   // Con − / +, el tiempo que falta va en el control; arriba, cuánto hace que entró.
   const time = stepper
@@ -422,11 +443,7 @@ export function OrderCard({
           <span className="inline-flex items-center gap-2 whitespace-nowrap"><span aria-hidden className="max-[479px]:hidden" style={{ color: C.faint }}>·</span>{T.items(itemCount(order))}</span>
           <NewCustomerTag order={order} T={T} />
           <ReturningTag order={order} T={T} />
-          {paidOnline && (
-            <span className="inline-flex items-center gap-1 whitespace-nowrap">
-              <CheckCircle2 className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />{T.paidOnline}
-            </span>
-          )}
+          <PayChip order={order} T={T} currency={currency} />
         </div>
         {isNew && (
           <span className="shrink-0 tabular-nums font-semibold whitespace-nowrap" style={{ color: C.ink }}>{money(Number(order.total), currency)}</span>

@@ -49,6 +49,7 @@ import { TodayView } from './counter/TodayView';
 import { MenuView } from './counter/MenuView';
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import { refundErrorText } from '@/lib/payments/payment-errors';
+import { parseUnavailable } from '@/lib/orders/item-unavailable';
 import {
   CounterTopBar, StoreStatusSheet, OrdersListView, CounterToast, DemoBanner,
   type CounterViewMode, type StoreState,
@@ -211,6 +212,27 @@ type Tab = 'new' | 'prep' | 'ready' | 'scheduled' | 'history';
 type Locale = 'es' | 'en';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Pagado con Stripe (pi_…) y no cancelado: se puede devolver todo o una parte sin cancelar. */
+function canRefundAmount(o: Order): boolean {
+  const x = o as { payment_status?: string | null; payment_intent_id?: string | null };
+  return x.payment_status === 'paid' && o.status !== 'cancelled' && String(x.payment_intent_id ?? '').startsWith('pi_');
+}
+
+/** "No hay" ya bajó el total y devolvió eso a la tarjeta. */
+function unavCardRefunds(o: Order): number {
+  return parseUnavailable((o as { unavailable_items?: unknown }).unavailable_items)
+    .filter((e) => e.refund === 'card').reduce((s, e) => s + e.amount, 0);
+}
+
+/**
+ * Lo que queda por devolver: lo cobrado (total + lo quitado por "No hay") menos
+ * lo ya devuelto. Solo para mostrar: el servidor lo vuelve a calcular con Stripe.
+ */
+function refundableLeft(o: Order): number {
+  const refunded = Number((o as { refunded_amount?: number | null }).refunded_amount ?? 0);
+  return Math.max(0, Math.round((Number(o.total) + unavCardRefunds(o) - refunded) * 100) / 100);
+}
 
 function fmt(amount: number, currency: string) {
   try {
@@ -502,6 +524,11 @@ export function CounterView({
 
   // ── Driver modal ──
   // outWith: el repartidor que ya salió con el pedido (pasárselo a otro le corta el QR).
+  // Reembolso sin cancelar (total o parcial), también de pedidos entregados.
+  const [refundFor, setRefundFor] = useState<Order | null>(null);
+  const [refundOther, setRefundOther] = useState(false);
+  const [refundAmt, setRefundAmt] = useState('');
+  const [refunding, setRefunding] = useState(false);
   const [driverModal, setDriverModal] = useState<{ orderId: string; address?: string; trackingToken?: string; outWith?: string | null } | null>(null);
   const [confirmReassign, setConfirmReassign] = useState(false);
   // QR del repartidor en pantalla (app Android); se borra al cambiar de pedido o de token.
@@ -1537,6 +1564,37 @@ export function CounterView({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cancelModal, cancelReason, t, currency, markSelf]);
 
+  const handleRefundAmount = async () => {
+    if (!refundFor || refunding) return;
+    const o = refundFor;
+    const max = refundableLeft(o);
+    const amt = refundOther ? Math.round(Number(refundAmt.replace(',', '.')) * 100) / 100 : max;
+    if (refundOther && (!(amt > 0) || amt > max + 0.001)) { showError(T.refundTooMuch(fmt(max, currency))); return; }
+    setRefunding(true);
+    try {
+      const res = await fetch('/api/payments/refund-amount', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(refundOther ? { order_id: o.id, amount: amt } : { order_id: o.id, all: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (typeof data.remaining === 'number') { showError(T.refundTooMuch(fmt(data.remaining, currency))); return; }
+        showError(refundErrorText(data.code, t.en ? 'en' : 'es') ?? (t.en ? "The refund didn't go through. Try again." : 'El reembolso no se completó. Inténtalo de nuevo.'));
+        return;
+      }
+      // La hoja y la tarjeta se actualizan solas por tiempo real; esto es para no esperar.
+      updateOrderLocally(o.id, {
+        refunded_amount: data.refunded_amount,
+        ...(data.full ? { payment_status: 'refunded' } : {}),
+      } as Partial<Order>);
+      setRefundFor(null);
+      showSuccess(T.refundDone(fmt(refundOther ? amt : max, currency)));
+    } catch {
+      showError(t.en ? 'Unexpected error' : 'Error inesperado');
+    } finally { setRefunding(false); }
+  };
+
   const handleAssignDriver = useCallback(async () => {
     if (!driverModal) return;
     // Ya salió con otro: el QR que tiene en la mano deja de funcionar y su
@@ -2065,6 +2123,10 @@ export function CounterView({
               setAppVersion(getCounterAppBridge()?.getAppVersion?.() ?? null);
               setHelp({ orderNumber: shortOrderNumber(sheetOrder.order_number) });
             },
+            // Pagado con Stripe y no cancelado: devolver todo o una parte sin cancelar.
+            onRefund: canRefundAmount(sheetOrder)
+              ? () => { setRefundFor(sheetOrder); setRefundOther(false); setRefundAmt(''); }
+              : undefined,
             // served no se puede cancelar (transición inválida): la mesa ya comió.
             onCancel: !['delivered', 'completed', 'cancelled', 'served'].includes(sheetOrder.status)
               ? () => { setCancelModal({ orderId: sheetOrder.id, type: sheetOrder.status === 'pending' ? 'reject' : 'cancel' }); setCancelReason(''); }
@@ -2817,6 +2879,50 @@ export function CounterView({
       )}
 
       {/* ══ DRIVER MODAL ══ */}
+      {refundFor && (() => {
+        const left = refundableLeft(refundFor);
+        const already = Number((refundFor as { refunded_amount?: number | null }).refunded_amount ?? 0);
+        const typed = Math.round(Number(refundAmt.replace(',', '.')) * 100) / 100;
+        const amount = refundOther ? typed : left;
+        const valid = amount > 0 && amount <= left + 0.001;
+        return (
+          <CounterModal label={T.refundTitle} onClose={() => setRefundFor(null)}>
+            <ModalHeader title={T.refundTitle}
+              subtitle={`#${shortOrderNumber(refundFor.order_number)} · ${refundFor.customer_name || '—'} · ${T.refundCharged(fmt(left + already - unavCardRefunds(refundFor), currency))}${already > 0 ? ` · ${T.refundAlready(fmt(already, currency))}` : ''}`}
+              onClose={() => setRefundFor(null)} closeLabel={t.en ? 'Close' : 'Cerrar'} />
+            <div className="px-6 flex flex-col gap-3">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl" role="radiogroup" aria-label={T.refundTitle} style={{ background: C.fill }}>
+                {[false, true].map((other) => {
+                  const on = refundOther === other;
+                  return (
+                    <button key={String(other)} type="button" role="radio" aria-checked={on} onClick={() => setRefundOther(other)}
+                      className="h-12 rounded-xl text-[17px]"
+                      style={on ? { background: C.thumb, color: C.ink, boxShadow: C.thumbShadow, fontWeight: 700 } : { color: C.ink, fontWeight: 500 }}>
+                      {other ? T.refundOther : T.refundAll(fmt(left, currency))}
+                    </button>
+                  );
+                })}
+              </div>
+              {refundOther && (
+                <input autoFocus inputMode="decimal" value={refundAmt} onChange={(e) => setRefundAmt(e.target.value)}
+                  placeholder="0.00" aria-label={T.refundOther}
+                  className={cn(MODAL_INPUT, NO_SPIN, 'tabular-nums')} style={MODAL_INPUT_STYLE} />
+              )}
+              {refundOther && refundAmt && !valid && (
+                <p role="alert" className="text-[15px] font-semibold" style={{ color: C.red }}>{T.refundTooMuch(fmt(left, currency))}</p>
+              )}
+              <p className="text-[15px] leading-snug" style={{ color: C.sub }}>{T.refundHint}</p>
+            </div>
+            <div className="px-6 pt-5 pb-6 flex gap-3">
+              <ModalButton tone="fill" className="flex-none min-w-[96px]" onClick={() => setRefundFor(null)}>{t.no}</ModalButton>
+              <ModalButton tone="accent" className="flex-1" onClick={handleRefundAmount} disabled={refunding || !valid}>
+                {refunding ? '…' : T.refundGo(fmt(valid ? amount : left, currency))}
+              </ModalButton>
+            </div>
+          </CounterModal>
+        );
+      })()}
+
       {driverModal && (
         <CounterModal label={t.assignDriver} onClose={() => setDriverModal(null)}>
           <ModalHeader title={t.assignDriver} onClose={() => setDriverModal(null)} closeLabel={t.en ? 'Close' : 'Cerrar'} />

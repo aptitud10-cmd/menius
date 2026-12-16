@@ -151,6 +151,22 @@ const ES = {
   late: (m: number) => `atrasado ${m} min`,
   waiting: (m: number) => `esperando ${m} min`,
   paidOnline: 'Pagado online',
+  // Estado del pago en vivo (pruebas de pagos 2026-12-16): tarjeta y hoja.
+  payRefunded: 'Reembolsado',
+  payPartRefunded: (amt: string) => `Pagado online · ${amt} devueltos`,
+  payCancelled: 'Cancelado',
+  payCancelledReason: (r: string) => `Cancelado · “${r}”`,
+  payNotCharged: 'No se cobró',
+  refund: 'Reembolsar',
+  refundTitle: 'Reembolsar al cliente',
+  refundCharged: (amt: string) => `Cobrado ${amt}`,
+  refundAlready: (amt: string) => `Ya devuelto ${amt}`,
+  refundAll: (amt: string) => `Todo · ${amt}`,
+  refundOther: 'Otro monto',
+  refundHint: 'El pedido no se cancela. El dinero vuelve a la tarjeta en 5 a 10 días hábiles y le avisamos al cliente por email. Stripe no devuelve su comisión.',
+  refundGo: (amt: string) => `Reembolsar ${amt}`,
+  refundDone: (amt: string) => `Reembolsado ${amt}`,
+  refundTooMuch: (amt: string) => `Máximo ${amt}`,
   // Como Uber (Pedro 2026-11-28): primer pedido del cliente en el restaurante.
   newCustomer: 'Cliente nuevo',
   // Vista nueva de Uber (2026-12-12): cliente que ya pidió antes, platos en la tarjeta,
@@ -424,6 +440,21 @@ const EN: Dict = {
   late: (m) => `${m} min late`,
   waiting: (m) => `waiting ${m} min`,
   paidOnline: 'Paid online',
+  payRefunded: 'Refunded',
+  payPartRefunded: (amt) => `Paid online · ${amt} refunded`,
+  payCancelled: 'Cancelled',
+  payCancelledReason: (r) => `Cancelled · “${r}”`,
+  payNotCharged: 'Not charged',
+  refund: 'Refund',
+  refundTitle: 'Refund the customer',
+  refundCharged: (amt) => `Charged ${amt}`,
+  refundAlready: (amt) => `Already refunded ${amt}`,
+  refundAll: (amt) => `All · ${amt}`,
+  refundOther: 'Other amount',
+  refundHint: "The order isn't cancelled. The money goes back to the card in 5–10 business days and we email the customer. Stripe doesn't return its fee.",
+  refundGo: (amt) => `Refund ${amt}`,
+  refundDone: (amt) => `Refunded ${amt}`,
+  refundTooMuch: (amt) => `Up to ${amt}`,
   newCustomer: 'New customer',
   returning: (n) => `Returning · ${n} orders`,
   moreItems: (n) => `+${n} more`,
@@ -804,3 +835,34 @@ export function scheduledWhen(iso: string, locale?: string) {
 export function isClosed(order: Order) {
   return ['delivered', 'completed', 'cancelled'].includes(order.status);
 }
+
+/**
+ * Estado del pago para el Counter (tarjeta, hoja, en camino). Antes solo había
+ * "Pagado online" o nada, y un pedido reembolsado decía "Efectivo".
+ */
+export type PayState =
+  | { kind: 'online' }
+  | { kind: 'partial'; refunded: number }
+  | { kind: 'refunded'; refunded: number }
+  | { kind: 'cash' }
+  | { kind: 'notCharged' };
+
+export function payState(order: Order): PayState {
+  const o = order as { payment_status?: string | null; payment_method?: string | null; refunded_amount?: number | string | null; total?: number | string | null };
+  const refunded = Number(o.refunded_amount ?? 0) || 0;
+  if (o.payment_status === 'refunded') return { kind: 'refunded', refunded: refunded > 0 ? refunded : Number(o.total ?? 0) };
+  if (o.payment_status === 'paid') return refunded > 0 ? { kind: 'partial', refunded } : { kind: 'online' };
+  // Pedido online cancelado antes de cobrarse (o sin cobro): no es efectivo.
+  if (o.payment_method && o.payment_method !== 'cash') return { kind: 'notCharged' };
+  return { kind: 'cash' };
+}
+
+export function payLabel(order: Order, T: CounterText, currency: string): string {
+  const p = payState(order);
+  if (p.kind === 'refunded') return `${T.payRefunded} ${money(p.refunded, currency)}`;
+  if (p.kind === 'partial') return T.payPartRefunded(money(p.refunded, currency));
+  if (p.kind === 'online') return T.paidOnline;
+  if (p.kind === 'notCharged') return T.payNotCharged;
+  return T.cash;
+}
+
