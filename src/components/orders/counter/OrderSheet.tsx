@@ -235,15 +235,17 @@ export function OrderSheet({
                   <p className="text-[22px] font-bold tabular-nums" style={{ color: left < 0 ? C.red : C.ink }}>
                     {left < 0 ? T.late(-left) : T.readyIn(left)}
                   </p>
-                  <div className="grid grid-cols-4 gap-1.5 mt-1.5">
-                    {[5, 10, 15, 20].map((add) => (
-                      <button key={add} type="button" disabled={busy}
+                  <div className="grid grid-cols-5 gap-1.5 mt-1.5">
+                    {/* −5: salió antes (pickups rápidos). Como el − de las tarjetas: no baja de 5 min. */}
+                    {[-5, 5, 10, 15, 20].map((add) => (
+                      <button key={add} type="button" disabled={busy || (add < 0 && left <= 5)}
+                        aria-label={add < 0 ? T.lessTime : undefined}
                         // Minutos desde la ACEPTACIÓN (como minsLeft, el email y el seguimiento):
                         // transcurrido + lo que faltaba (0 si ya estaba atrasado) + lo agregado.
                         // Antes sumaba también la espera en Nuevos (created_at).
                         onClick={() => onAdjustEta(order, (Number(order.estimated_ready_minutes ?? 0) - left) + Math.max(0, left) + add)}
                         className="h-12 rounded-xl font-semibold text-[16px] tabular-nums disabled:opacity-50" style={{ background: C.fill, color: C.ink }}>
-                        +{add}
+                        {add < 0 ? `−${-add}` : `+${add}`}
                       </button>
                     ))}
                   </div>

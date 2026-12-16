@@ -19,6 +19,7 @@
 export const dynamic = "force-dynamic";
 
 import { afterResponse } from "@/lib/server/after-response";
+import { broadcastOrderUpdate } from '@/lib/realtime/broadcast-order';
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createLogger } from "@/lib/logger";
@@ -202,6 +203,8 @@ export async function POST(req: NextRequest) {
       logger.info("MP: order already paid — skipping notifications", { orderId: order.id });
       return NextResponse.json({ received: true });
     }
+
+    await broadcastOrderUpdate(order.id, 'pending'); // el seguimiento recarga el pedido completo
 
     afterResponse(() => sendPaymentConfirmedNotifications(order.id).catch((err) => {
       logger.error("sendPaymentConfirmedNotifications failed", {

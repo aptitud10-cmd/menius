@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { afterResponse } from "@/lib/server/after-response";
+import { broadcastOrderUpdate } from '@/lib/realtime/broadcast-order';
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NextRequest, NextResponse } from "next/server";
 import { wompiEventChecksum, wompiChecksumMatches } from "@/lib/payments/wompi-checksum";
@@ -162,6 +163,8 @@ export async function POST(request: NextRequest) {
         });
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
+
+      await broadcastOrderUpdate(order.id, 'pending'); // el seguimiento recarga el pedido completo
 
       afterResponse(() => sendPaymentConfirmedNotifications(order.id).catch((err) => {
         logger.error("sendPaymentConfirmedNotifications failed", {

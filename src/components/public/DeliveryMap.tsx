@@ -44,6 +44,8 @@ export interface DeliveryMapProps {
   /** Seguimiento ticket: el repartidor es la e-bike de la escena en un círculo blanco
    *  (no gira; mira hacia donde avanza). Manda sobre driverImageUrl. */
   driverBike?: boolean;
+  /** Seguimiento en vivo: lo que ya recorrió el repartidor en verde y lo que falta en gris. */
+  trail?: boolean;
 }
 
 // ── Directions — proxied through backend to protect Mapbox quota + Redis cache ─
@@ -203,12 +205,15 @@ interface LiveMapProps {
   dark?: boolean;
   driverImageUrl?: string | null;
   driverBike?: boolean;
+  trail?: boolean;
 }
+
+const TRAIL_GREEN = '#05C8A7';
 
 /** Si el estilo no cargó en este tiempo, el mapa quedó negro: se pasa al de reserva. */
 const MAP_LOAD_TIMEOUT_MS = 12_000;
 
-function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoords, t, onEtaUpdate, onFail, dark, driverImageUrl, driverBike }: LiveMapProps) {
+function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoords, t, onEtaUpdate, onFail, dark, driverImageUrl, driverBike, trail }: LiveMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const driverMarkerRef = useRef<any>(null);
@@ -216,6 +221,9 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
   const currentDriverPos = useRef<Coords | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const lastRoutePosRef = useRef<Coords | null>(null);
+  // Recorrido del repartidor (verde): calles del local a su primera posición + cada GPS.
+  const trailRef = useRef<[number, number][] | null>(null);
+  const trailQueueRef = useRef<[number, number][]>([]);
   const [ready, setReady] = useState(false);
 
   // Smooth linear interpolation between two positions
@@ -299,7 +307,8 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
       if (deliveryCoords) points.push([deliveryCoords.lng, deliveryCoords.lat]);
       if (driverCoords) points.push([driverCoords.lng, driverCoords.lat]);
 
-      const routeColor = brandColorOf(containerRef.current);
+      // Con recorrido: lo que falta va en gris y lo recorrido en verde (encima).
+      const routeColor = trail ? (dark ? '#8a8f98' : '#9aa0a6') : brandColorOf(containerRef.current);
       // Antes, si Mapbox fallaba (llave, estilo, sin WebGL) el cliente veía un
       // recuadro negro sin aviso. Ahora cae al mapa de Google y queda en Sentry.
       let map: any;
@@ -410,6 +419,19 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
         });
       }
 
+      if (trail) {
+        map.on('load', () => {
+          map.addSource('trail', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [] } } });
+          map.addLayer({
+            id: 'trail',
+            type: 'line',
+            source: 'trail',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: { 'line-color': TRAIL_GREEN, 'line-width': 5, 'line-opacity': 0.95 },
+          });
+        });
+      }
+
       // Repartidor: círculo con flecha — always created, hidden if no coords yet
       const driverEl = document.createElement('div');
       if (driverBike) {
@@ -488,6 +510,37 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, driverCoords?.lat, driverCoords?.lng]);
 
+  // Recorrido en verde. La primera vez, el camino por calles del local hasta donde está el
+  // repartidor (una consulta de rutas); después, cada posición nueva se suma a la línea.
+  useEffect(() => {
+    if (!trail || !ready || !mapRef.current || !driverCoords) return;
+    const map = mapRef.current;
+    const pt: [number, number] = [driverCoords.lng, driverCoords.lat];
+    const draw = () => {
+      const src = map.getSource('trail');
+      if (src && trailRef.current) src.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: trailRef.current } });
+    };
+    const whenLoaded = (fn: () => void) => { if (map.getSource('trail')) fn(); else map.once('load', fn); };
+    if (trailRef.current) {
+      const last = trailRef.current[trailRef.current.length - 1];
+      if (!last || Math.abs(last[0] - pt[0]) > 0.00004 || Math.abs(last[1] - pt[1]) > 0.00004) trailRef.current.push(pt);
+      whenLoaded(draw);
+      return;
+    }
+    if (trailQueueRef.current.length > 0) { trailQueueRef.current.push(pt); return; }
+    trailQueueRef.current.push(pt);
+    const first = { lat: pt[1], lng: pt[0] };
+    fetchDirections(restaurantCoords, first).then(({ routeCoords }) => {
+      const start: [number, number][] = routeCoords && routeCoords.length > 1
+        ? routeCoords
+        : [[restaurantCoords.lng, restaurantCoords.lat]];
+      trailRef.current = [...start, ...trailQueueRef.current];
+      trailQueueRef.current = [];
+      if (mapRef.current === map) whenLoaded(draw);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trail, ready, driverCoords?.lat, driverCoords?.lng]);
+
   // Update route geometry from Mapbox Directions when driver moves >~50m.
   // Replaces the dashed placeholder with the real road path driver→destination.
   useEffect(() => {
@@ -533,7 +586,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
 
 // ── Main export ───────────────────────────────────────────────────────────────
 
-export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName, driverLat, driverLng, deliveryLat, deliveryLng, restaurantLat, restaurantLng, locale, onEtaUpdate, dark, driverImageUrl, driverBike }: DeliveryMapProps) {
+export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName, driverLat, driverLng, deliveryLat, deliveryLng, restaurantLat, restaurantLng, locale, onEtaUpdate, dark, driverImageUrl, driverBike, trail }: DeliveryMapProps) {
   const t = getTranslations(locale ?? 'es');
   const [restaurantCoords, setRestaurantCoords] = useState<Coords | null>(null);
   const [deliveryCoords, setDeliveryCoords] = useState<Coords | null>(null);
@@ -605,6 +658,7 @@ export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName
         dark={dark}
         driverImageUrl={driverImageUrl}
         driverBike={driverBike}
+        trail={trail}
       />
       <OpenInMapsLink address={deliveryAddress ?? restaurantAddress ?? ''} label={t.mapOpenInMaps} />
     </div>

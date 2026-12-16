@@ -59,6 +59,8 @@ function mock(state: string, type: string, order?: string) {
     almost: { status: 'almost_ready' },
     paid: { payment_method: 'online', payment_status: 'paid', tip_amount: 4, total: 28.5 },
     preparing: {},
+    // ?counter=: recién aceptado con 12 min, para probar el anillo y el −5 / +5 del Counter.
+    fresh: { created_at: ago(3), updated_at: ago(2), prepared_at: ago(2), estimated_ready_minutes: 12 },
     late: { prepared_at: ago(22) },
     ready: { status: 'ready', updated_at: ago(1) },
     // Pickup: pasó la franja prometida (15 min que cargó el Counter) y nadie tocó "Listo".
@@ -113,13 +115,32 @@ const SEQS: Record<string, Step[]> = {
   ],
 };
 
+// ?counter=pickup | delivery: el pedido avanza solo cuando tocas "Siguiente" (como el Counter)
+// y los botones −5 / +5 cambian la hora en vivo, igual que en la tablet.
+const MANUAL: Record<string, Step[]> = {
+  pickup: [
+    { s: 'fresh', ms: 0, es: 'En cocina · 12 min', en: 'Cooking · 12 min' },
+    { s: 'ready', ms: 0, es: 'El Counter toca Listo', en: 'Counter taps Ready' },
+    { s: 'picked_up', ms: 0, es: 'Recogido', en: 'Picked up' },
+  ],
+  delivery: [
+    { s: 'fresh', ms: 0, es: 'En cocina · 12 min', en: 'Cooking · 12 min' },
+    { s: 'ready', ms: 0, es: 'Listo · espera al repartidor', en: 'Ready · waiting for the driver' },
+    { s: 'on_the_way', ms: 0, es: 'En camino', en: 'On the way' },
+    { s: 'at_door', ms: 0, es: 'En la puerta', en: 'At the door' },
+    { s: 'delivered', ms: 0, es: 'Entregado', en: 'Delivered' },
+  ],
+};
+
 // Colores de prueba: el de la maqueta aprobada (rosa del menú real de Buccaneer) y casos borde.
 const BRANDS: Record<string, string | null> = { pink: '#B8336A', navy: '#1B2A4A', red: '#A3271C', light: '#F4D58D', none: null };
 
-export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang, brand = 'pink', slug, order: orderVariant, name, from, logo, seq: seqParam }: {
+export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang, brand = 'pink', slug, order: orderVariant, name, from, logo, seq: seqParam, counter }: {
   state: string; type: string; lang: 'es' | 'en'; brand?: string;
   /** ?seq=delivery | pickup: recorre la secuencia completa sola (ver SEQS). */
   seq?: string;
+  /** ?counter=pickup | delivery: avance a mano + botones −5 / +5 (ver MANUAL). */
+  counter?: string;
   /** ?slug=none: tienda SIN override (ticket encendido solo aquí, empaque por defecto = kraft con el nombre). */
   slug?: string;
   order?: string;
@@ -130,8 +151,9 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
   /** ?logo=broken: la bolsa imprime el logo (print 'logo') pero el logo no carga → se imprime el nombre. */
   logo?: string;
 }) {
-  const seq = seqParam && seqParam in SEQS ? SEQS[seqParam] : null;
-  const type = seq ? (seqParam as string) : typeParam;
+  const manual = counter && counter in MANUAL ? MANUAL[counter] : null;
+  const seq = manual ?? (seqParam && seqParam in SEQS ? SEQS[seqParam] : null);
+  const type = manual ? (counter as string) : seq ? (seqParam as string) : typeParam;
   const state = seq ? seq[0].s : stateParam;
   // Se instala ANTES de que los efectos del tracker corran (los efectos de los
   // hijos van primero): el sondeo recibe el mismo pedido de ejemplo.
@@ -148,7 +170,9 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
       }
       return orig(input, init);
     };
-    const w = window as unknown as { __previewGo?: () => void; __previewSet?: (st: string) => void };
+    const w = window as unknown as { __previewGo?: () => void; __previewSet?: (st: string) => void; __previewEta?: (d: number) => number };
+    // Minutos que puso el "Counter" con −5 / +5 (se conservan al pasar de estado).
+    let eta: number | null = null;
     // En secuencia, las horas son las del momento real de cada paso (si no, "Salió" quedaría antes que "Listo").
     const stamps: Record<string, string> = {};
     w.__previewSet = (st) => {
@@ -160,9 +184,19 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
         if (stamps.on_the_way) { m.driver_assigned_at = stamps.on_the_way; m.driver_picked_up_at = stamps.on_the_way; }
         if (stamps.at_door) m.driver_at_door_at = stamps.at_door;
         if (st === 'delivered') m.driver_delivered_at = now;
+        // Los estados siguientes conservan la aceptación de "fresh" (si no, la hora saltaría).
+        if (manual && st !== 'fresh') { m.created_at = current.created_at; m.prepared_at = current.prepared_at; }
       }
+      if (eta != null) m.estimated_ready_minutes = eta;
       current = m;
       document.dispatchEvent(new Event('visibilitychange'));
+    };
+    w.__previewEta = (d) => {
+      const base = Number(current.estimated_ready_minutes) || 12;
+      eta = Math.max(1, base + d);
+      current = { ...current, estimated_ready_minutes: eta };
+      document.dispatchEvent(new Event('visibilitychange'));
+      return eta;
     };
     w.__previewGo = () => { current = target; document.dispatchEvent(new Event('visibilitychange')); };
     return o;
@@ -211,10 +245,17 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
         <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 9999, display: 'flex', justifyContent: 'center', padding: '0 12px max(12px, env(safe-area-inset-bottom))', pointerEvents: 'none' }}>
           <div style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 10, maxWidth: 460, width: '100%', background: 'rgba(17,17,17,.92)', color: '#fff', borderRadius: 14, padding: '10px 12px', font: '500 13px/1.3 system-ui, sans-serif', boxShadow: '0 6px 24px rgba(0,0,0,.25)' }}>
             <span style={{ fontVariantNumeric: 'tabular-nums', opacity: .6 }}>{step + 1}/{seq.length}</span>
-            <span style={{ flex: 1 }}>{lang === 'en' ? seq[step].en : seq[step].es}</span>
+            <span style={{ flex: 1, minWidth: 0 }}>{lang === 'en' ? seq[step].en : seq[step].es}</span>
+            {manual && step === 0 && [-5, 5].map((d) => (
+              <button key={d} type="button" aria-label={d < 0 ? '−5 min' : '+5 min'}
+                onClick={() => (window as unknown as { __previewEta?: (d: number) => number }).__previewEta?.(d)}
+                style={{ background: d < 0 ? '#05C8A7' : 'rgba(255,255,255,.14)', color: d < 0 ? '#04241E' : '#fff', fontWeight: 700, borderRadius: 8, padding: '6px 10px' }}>
+                {d < 0 ? '−5' : '+5'}
+              </button>
+            ))}
             {step < seq.length - 1 && (
               <>
-                <button type="button" onClick={() => setPaused((p) => !p)} style={{ background: 'rgba(255,255,255,.14)', borderRadius: 8, padding: '6px 10px' }}>{paused ? '▶' : '❚❚'}</button>
+                {!manual && <button type="button" onClick={() => setPaused((p) => !p)} style={{ background: 'rgba(255,255,255,.14)', borderRadius: 8, padding: '6px 10px' }}>{paused ? '▶' : '❚❚'}</button>}
                 <button type="button" onClick={() => setStep((n) => Math.min(n + 1, seq.length - 1))} style={{ background: 'rgba(255,255,255,.14)', borderRadius: 8, padding: '6px 10px' }}>{lang === 'en' ? 'Next' : 'Siguiente'}</button>
               </>
             )}

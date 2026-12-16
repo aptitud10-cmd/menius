@@ -8,6 +8,7 @@ export const maxDuration = 30;
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createLogger } from '@/lib/logger';
+import { broadcastOrderUpdate } from '@/lib/realtime/broadcast-order';
 
 const logger = createLogger('activate-scheduled', { report: true });
 const CRON_SECRET = process.env.CRON_SECRET;
@@ -42,7 +43,11 @@ export async function GET(req: NextRequest) {
       .update({ scheduled_for: null, updated_at: new Date().toISOString() })
       .eq('id', order.id);
 
-    if (!updateErr) activated.push(order.order_number);
+    if (!updateErr) {
+      activated.push(order.order_number);
+      // El cliente que mira el seguimiento ve que su pedido entró a la cocina.
+      await broadcastOrderUpdate(order.id, 'pending');
+    }
     else logger.warn('Failed to activate order', { id: order.id, error: updateErr.message });
   }
 
