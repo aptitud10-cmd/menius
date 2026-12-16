@@ -209,7 +209,18 @@ export function useRoutes(legs: { id: string; from: Coords | null; to: Coords | 
 
 export function driverStatus(order: Order, route: Route | null | undefined, T: CounterText, miles: boolean, withDistance = true): { text: string; tone: 'blue' | 'warn'; eta: number | null } {
   if (order.driver_at_door_at) return { text: T.driverAtDoor, tone: 'blue', eta: null };
-  if (!driverPosition(order)) return { text: T.noGps, tone: 'warn', eta: null };
+  if (!driverPosition(order)) {
+    // Recogido con el link del repartidor: el GPS tarda en dar la primera posición
+    // (un pedido entregado 17 s después de recogerlo decía "no está usando la app").
+    // Si pasan los minutos sin ubicación, el aviso dice qué hacer, sin culpar a la app.
+    if (order.driver_picked_up_at) {
+      return minsSince(order.driver_picked_up_at) < STALE_GPS_MINS
+        ? { text: T.waitingGps, tone: 'blue', eta: null }
+        : { text: T.noDriverGps, tone: 'warn', eta: null };
+    }
+    // En camino marcado a mano desde el Counter: ahí sí no hay app del repartidor.
+    return { text: T.noGps, tone: 'warn', eta: null };
+  }
   const at = (order as DriverOrder).driver_updated_at;
   const age = at ? minsSince(at) : null;
   if (age != null && age >= STALE_GPS_MINS) return { text: T.gpsStale(age), tone: 'warn', eta: null };
