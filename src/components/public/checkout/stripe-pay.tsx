@@ -2,8 +2,12 @@
 
 // Pago dentro de la tienda (tanda 4, opción B). Un solo módulo para el checkout
 // y para la hoja de reintento del seguimiento:
-// - Apple Pay / Google Pay / Link: Express Checkout Element de Stripe. El botón
-//   lo dibujan Apple, Google y Stripe (el nuestro casero salía cortado).
+// - Apple Pay: la hoja de Apple Pay de stripe.paymentRequest (la que cobró en
+//   prod antes de la tanda 4) con el botón que dibuja el propio iPhone/Mac
+//   (-apple-pay-button de WebKit). Se decide al instante con canMakePayment():
+//   no espera a que el botón de Stripe aparezca (en Chrome del iPhone no aparecía).
+// - Google Pay / Link: Express Checkout Element de Stripe (el botón clásico de
+//   Stripe ya no existe en Stripe.js `endive`). El botón lo dibujan Google y Stripe.
 // - Tarjeta: Payment Element de Stripe con los colores de la tienda. La tarjeta
 //   va directo de un iframe de Stripe a Stripe; MENIUS nunca la ve.
 // - Intent diferido: los campos se muestran antes de que exista el cobro; al
@@ -11,12 +15,13 @@
 //   y stripe.confirmPayment lo confirma (3D Secure en una ventana de Stripe
 //   encima de la tienda).
 // Dos grupos de Elements (uno para cada cosa): así `elements.submit()` del
-// botón de Apple Pay no valida los campos de tarjeta vacíos, ni al revés.
+// botón de Google Pay no valida los campos de tarjeta vacíos, ni al revés.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   loadStripe,
   type Appearance,
+  type PaymentRequest,
   type Stripe,
   type StripeElements,
   type StripeElementsOptionsMode,
@@ -26,6 +31,7 @@ import {
 import { CreditCard, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { IN_STORE_PAYMENT_METHOD_TYPES } from '@/lib/payments/in-store';
+import styles from './stripe-pay.module.css';
 
 export type WalletKind = 'applePay' | 'googlePay' | 'link';
 export type PayChoice = 'wallet' | 'card';
@@ -135,6 +141,10 @@ export interface StripePay {
   walletRef: (node: HTMLElement | null) => void;
   /** Hay un botón de wallet probándose (montado e invisible) hasta que Stripe confirme que se dibuja. */
   walletMount: boolean;
+  /** Apple Pay va por la hoja de paymentRequest (botón dibujado por WebKit). */
+  walletSheet: boolean;
+  /** Abre la hoja de Apple Pay. Llamar directo desde el toque. */
+  openWalletSheet: () => void;
   /** Valida la tarjeta, arranca el cobro y lo confirma (3D Secure incluido). */
   payWithCard: (billing?: { name?: string; email?: string; phone?: string }) => Promise<CardPayResult>;
 }
@@ -145,6 +155,7 @@ export function useStripePay(o: StripePayOptions): StripePay {
   // Wallet que dice el navegador (paymentRequest) pero que el botón oficial
   // todavía no confirmó: se monta invisible y solo pasa a `wallet` si se dibuja.
   const [walletCandidate, setWalletCandidate] = useState<WalletKind | null>(null);
+  const [walletSheet, setWalletSheet] = useState(false);
   const [choice, setChoice] = useState<PayChoice>('card');
   const [cardReady, setCardReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -157,6 +168,22 @@ export function useStripePay(o: StripePayOptions): StripePay {
   const walletEls = useRef<StripeElements | null>(null);
   const pe = useRef<StripePaymentElement | null>(null);
   const ece = useRef<StripeExpressCheckoutElement | null>(null);
+  // Hoja de Apple Pay y el monto que muestra.
+  const prRef = useRef<PaymentRequest | null>(null);
+  // prCentsRef = el total que muestra la hoja; prTargetRef = el que debería
+  // mostrar. Solo se igualan cuando update() funciona (con la hoja abierta falla).
+  const prCentsRef = useRef(0);
+  const prTargetRef = useRef(0);
+  // Hay un cobro de Apple Pay en curso (desde que el cliente autorizó en la hoja).
+  const prChargingRef = useRef(false);
+  const syncSheet = useCallback(() => {
+    const sheet = prRef.current;
+    if (!sheet || prCentsRef.current === prTargetRef.current) return;
+    try {
+      sheet.update({ total: { label: cb.current.label, amount: prTargetRef.current } });
+      prCentsRef.current = prTargetRef.current;
+    } catch { /* hoja abierta: se reintenta al cerrar o al volver a abrir */ }
+  }, []);
 
   const cb = useRef(o);
   cb.current = o;
@@ -164,7 +191,7 @@ export function useStripePay(o: StripePayOptions): StripePay {
   const cents = Math.max(50, Math.round(o.amount * 100));
   const centsRef = useRef(cents);
   centsRef.current = cents;
-  // Monto que tiene ahora el botón de Apple/Google Pay (el que ve el cliente en la hoja).
+  // Monto que tiene ahora el botón de Google Pay/Link (el que ve el cliente en la hoja).
   const walletCentsRef = useRef(cents);
 
   const currency = (o.currency || 'usd').toLowerCase();
@@ -214,11 +241,17 @@ export function useStripePay(o: StripePayOptions): StripePay {
 
         // Un solo botón rápido: Apple Pay o Google Pay; si no hay ninguno, Link.
         let kind: WalletKind | null = null;
+        let pr: PaymentRequest | null = null;
+        // El total con que nace la hoja: el de la página puede cambiar mientras
+        // canMakePayment() espera (llega la cotización del servidor).
+        const sheetCents = centsRef.current;
         try {
-          const pr = s.paymentRequest({
+          pr = s.paymentRequest({
             country: (cb.current.country || 'US').toUpperCase(),
             currency,
-            total: { label: cb.current.label, amount: centsRef.current },
+            total: { label: cb.current.label, amount: sheetCents },
+            // Recibo y avisos: si el cliente no escribió su email, el de Apple Pay.
+            requestPayerEmail: true,
           });
           const r = await pr.canMakePayment();
           kind = r?.applePay ? 'applePay' : r?.googlePay ? 'googlePay' : r?.link ? 'link' : null;
@@ -227,47 +260,147 @@ export function useStripePay(o: StripePayOptions): StripePay {
         }
         if (off) return;
 
-        if (kind) {
+        // Apple Pay: la hoja de Apple Pay, el mismo flujo que cobró en prod antes
+        // de la tanda 4. Sale ya, sin pasar por el botón de Stripe.
+        if (kind === 'applePay' && pr) {
+          const sheet = pr;
+          prRef.current = sheet;
+          prCentsRef.current = sheetCents;
+          prTargetRef.current = centsRef.current;
+          syncSheet();
+          // Cerrar la hoja sin pagar no toca "ocupado": solo se marca cuando el
+          // cliente autoriza (paymentmethod). Así, si Apple corta la sesión sin
+          // avisar `cancel` (falla la validación, sin red), nada queda trabado.
+          // Si Apple la cierra a mitad de un cobro, el cobro sigue mandando.
+          sheet.on('cancel', () => {
+            if (off || prChargingRef.current) return;
+            syncSheet();
+          });
+          sheet.on('paymentmethod', async (ev) => {
+            if (off || prChargingRef.current) {
+              ev.complete('fail');
+              return;
+            }
+            prChargingRef.current = true;
+            setBusy(true);
+            const t = texts(cb.current.locale);
+            const fail = (msg: string) => {
+              setBusy(false);
+              cb.current.onWalletError(msg);
+            };
+            try {
+              const st = await cb.current.start(ev.payerEmail ?? null);
+              if (st.kind === 'paid') {
+                // Ya estaba cobrado: no se cobra otra vez.
+                ev.complete('success');
+                setBusy(false);
+                cb.current.onWalletPaid();
+                return;
+              }
+              if (st.kind === 'error') {
+                ev.complete('fail');
+                fail(st.message);
+                return;
+              }
+              if (st.kind === 'redirect') {
+                ev.complete('fail');
+                window.location.href = st.url;
+                return;
+              }
+              // Mismo criterio que el botón de Stripe: no se cobra un total
+              // distinto del que el cliente autorizó en la hoja.
+              if (st.amountCents && st.amountCents !== prCentsRef.current) {
+                ev.complete('fail');
+                prTargetRef.current = st.amountCents;
+                syncSheet();
+                fail(t.totalChanged(new Intl.NumberFormat(cb.current.locale === 'en' ? 'en-US' : 'es-MX', { style: 'currency', currency: currency.toUpperCase() }).format(st.amountCents / 100)));
+                return;
+              }
+              const { error, paymentIntent } = await s.confirmCardPayment(
+                st.clientSecret,
+                { payment_method: ev.paymentMethod.id },
+                { handleActions: false },
+              );
+              if (error) {
+                ev.complete('fail');
+                fail(error.message ?? t.failed);
+                return;
+              }
+              // La hoja se cierra antes de que pueda salir 3D Secure.
+              ev.complete('success');
+              if (paymentIntent?.status === 'requires_action') {
+                const { error: actionError } = await s.confirmCardPayment(st.clientSecret);
+                if (actionError) {
+                  fail(actionError.message ?? t.failed);
+                  return;
+                }
+              }
+              setBusy(false);
+              cb.current.onWalletPaid();
+            } catch {
+              try { ev.complete('fail'); } catch { /* la hoja ya cerró */ }
+              fail(t.network);
+            } finally {
+              prChargingRef.current = false;
+            }
+          });
+          setWallet('applePay');
+          setWalletSheet(true);
+          if (!cardTouched) setChoice('wallet');
+        }
+
+        if (kind === 'googlePay' || kind === 'link') {
           const walletGroup = s.elements(base);
           walletCentsRef.current = base.amount ?? centsRef.current;
           const fast = kind === 'link'
             ? { applePay: 'never' as const, googlePay: 'never' as const, link: 'auto' as const }
-            : { applePay: kind === 'applePay' ? ('auto' as const) : ('never' as const), googlePay: kind === 'googlePay' ? ('auto' as const) : ('never' as const), link: 'never' as const };
+            // 'always': el teléfono ya confirmó Google Pay (paymentRequest); con
+            // 'auto' Stripe hace su propio chequeo y a veces lo esconde.
+            : { applePay: 'never' as const, googlePay: 'always' as const, link: 'never' as const };
           const express = walletGroup.create('expressCheckout', {
             paymentMethods: { ...fast, amazonPay: 'never', paypal: 'never', klarna: 'never' },
-            buttonType: { applePay: 'plain', googlePay: 'plain' },
-            buttonTheme: { applePay: 'black', googlePay: 'black' },
+            buttonType: { googlePay: 'plain' },
+            buttonTheme: { googlePay: 'black' },
             buttonHeight: 52,
             layout: { maxColumns: 1, maxRows: 1, overflow: 'never' },
             // Recibo y avisos: si el cliente no escribió su email, el del wallet.
             emailRequired: true,
           });
-          // El navegador puede decir "hay Apple Pay" (Chrome en iPhone, incógnito)
-          // y el botón oficial no dibujarse: la opción solo aparece cuando el
-          // botón confirma que ESE wallet se muestra. Si no confirma en 8 s, tarjeta.
+          // La opción aparece cuando el botón confirma que ESE wallet se
+          // muestra; si no confirma (o no responde en 8 s), queda tarjeta.
           const confirmKind = kind;
           let settled = false;
+          const notShown = () => setWalletCandidate(null);
           const giveUp = window.setTimeout(() => {
             settled = true;
-            if (!off) setWalletCandidate(null);
+            if (!off) notShown();
           }, 8000);
           stopWalletTimer = () => window.clearTimeout(giveUp);
-          express.on('ready', (ev) => {
+          const shown = () => {
             if (off || settled) return;
             settled = true;
             window.clearTimeout(giveUp);
-            const avail = ev.availablePaymentMethods as Partial<Record<WalletKind, boolean>> | undefined;
             setWalletCandidate(null);
-            if (!avail?.[confirmKind]) return;
             setWallet(confirmKind);
-            // Apple Pay / Google Pay vienen elegidos; Link no (no todos lo tienen).
+            // Google Pay viene elegido; Link no (no todos lo tienen).
             if (!cardTouched && confirmKind !== 'link') setChoice('wallet');
+          };
+          // Stripe anuncia los botones un rato DESPUÉS de montarse: `ready`
+          // puede llegar sin el wallet y avisarlo luego este evento. Solo el
+          // plazo de 8 s (o un error de carga) lo da por perdido.
+          express.on('ready', (ev) => {
+            const avail = ev.availablePaymentMethods as Partial<Record<WalletKind, boolean>> | undefined;
+            if (avail?.[confirmKind]) shown();
+          });
+          express.on('availablepaymentmethodschange', (ev) => {
+            const pm = ev.paymentMethods as Partial<Record<WalletKind, { available: boolean }>> | undefined;
+            if (pm?.[confirmKind]?.available) shown();
           });
           express.on('loaderror', () => {
             if (off || settled) return;
             settled = true;
             window.clearTimeout(giveUp);
-            setWalletCandidate(null);
+            notShown();
           });
           express.on('click', (ev) => {
             // Tiene que responder en menos de 1 s: solo validación local.
@@ -294,7 +427,7 @@ export function useStripePay(o: StripePayOptions): StripePay {
               }
               const st = await cb.current.start(ev.billingDetails?.email ?? null);
               if (st.kind === 'paid') {
-                // Ya estaba cobrado: se cierra la hoja de Apple/Google Pay
+                // Ya estaba cobrado: se cierra la hoja de Google Pay/Link
                 // (sin cobrar otra vez) y la tienda sigue como pagado.
                 try { ev.paymentFailed({ reason: 'fail' }); } catch { /* la hoja ya cerró */ }
                 setBusy(false);
@@ -343,7 +476,7 @@ export function useStripePay(o: StripePayOptions): StripePay {
           ece.current = express;
         }
 
-        setWalletCandidate(kind);
+        setWalletCandidate(kind === 'googlePay' || kind === 'link' ? kind : null);
         setDetected(true);
         setGeneration((g) => g + 1);
       })
@@ -359,11 +492,19 @@ export function useStripePay(o: StripePayOptions): StripePay {
       ece.current = null;
       cardEls.current = null;
       walletEls.current = null;
+      try {
+        if (prRef.current?.isShowing()) prRef.current.abort();
+        prRef.current?.off('cancel');
+        prRef.current?.off('paymentmethod');
+      } catch { /* ya cerrada o sin listeners */ }
+      prRef.current = null;
+      prChargingRef.current = false;
       setCardReady(false);
       stopWalletTimer();
       setDetected(false);
       setWallet(null);
       setWalletCandidate(null);
+      setWalletSheet(false);
     };
     // El monto se actualiza aparte (elements.update), sin rearmar nada.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -399,7 +540,30 @@ export function useStripePay(o: StripePayOptions): StripePay {
       walletCentsRef.current = cents;
       void walletEls.current.update({ amount: cents }).catch(() => {});
     }
+    if (prRef.current) {
+      prTargetRef.current = cents;
+      syncSheet();
+    }
   }, [cents, generation]);
+
+  // Apple Pay: show() tiene que salir del mismo toque (gesto del usuario).
+  const openWalletSheet = useCallback(() => {
+    const sheet = prRef.current;
+    // Doble toque o cobro en curso: no se abre otra hoja.
+    if (!sheet || sheet.isShowing() || prChargingRef.current || !cb.current.canStartWallet()) return;
+    // La hoja tiene que abrir con el total que se va a cobrar.
+    syncSheet();
+    if (prCentsRef.current !== prTargetRef.current) {
+      cb.current.onWalletError(texts(cb.current.locale).failed);
+      return;
+    }
+    // Nada asíncrono antes de show(): Apple exige que salga del mismo toque.
+    try {
+      sheet.show();
+    } catch {
+      cb.current.onWalletError(texts(cb.current.locale).failed);
+    }
+  }, [syncSheet]);
 
   const payWithCard = useCallback(async (billing?: { name?: string; email?: string; phone?: string }): Promise<CardPayResult> => {
     const t = texts(cb.current.locale);
@@ -449,22 +613,18 @@ export function useStripePay(o: StripePayOptions): StripePay {
     cardRef: setCardNode,
     walletRef: setWalletNode,
     walletMount: walletCandidate !== null,
+    walletSheet,
+    openWalletSheet,
     payWithCard,
   };
 }
 
 const WALLET_NAME: Record<WalletKind, string> = { applePay: 'Apple Pay', googlePay: 'Google Pay', link: 'Link' };
 
-/** Marca de la fila del wallet. Apple: el logo es un carácter del sistema que
- *  solo existe en equipos Apple (y Apple Pay solo aparece en ellos). */
-function WalletMark({ kind }: { kind: WalletKind }) {
-  if (kind === 'applePay') {
-    return (
-      <span className="h-[26px] w-10 rounded-md bg-black text-white grid place-items-center text-[13px] font-semibold" style={{ fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }} aria-hidden="true">
-        {''}Pay
-      </span>
-    );
-  }
+/** Marca de la fila del wallet: el mismo ícono para los tres. El logo de cada
+ *  marca va solo en su botón oficial (el carácter del logo de Apple sale como
+ *  un cuadro en el iPhone: no se usa). */
+function WalletMark() {
   return (
     <span className="h-[26px] w-10 rounded-md bg-[#f5f5f8] text-[#4f4f57] grid place-items-center" aria-hidden="true">
       <Wallet className="w-4 h-4" />
@@ -522,7 +682,7 @@ export function PayMethodPicker({
         <>
           <p className="px-1 pt-1 pb-1 text-[12px] font-semibold uppercase tracking-[0.04em] text-[#6b6b74]">{en ? 'Pay with' : 'Pagar con'}</p>
           <div role="radiogroup" aria-label={en ? 'Pay with' : 'Pagar con'} className="divide-y divide-black/[0.07]">
-            {row('wallet', <WalletMark kind={pay.wallet!} />, WALLET_NAME[pay.wallet!])}
+            {row('wallet', <WalletMark />, WALLET_NAME[pay.wallet!])}
             {row(
               'card',
               <span className="h-[26px] w-10 rounded-md bg-[#f5f5f8] text-[#4f4f57] grid place-items-center" aria-hidden="true"><CreditCard className="w-4 h-4" /></span>,
@@ -552,8 +712,9 @@ export function PayMethodPicker({
 
 /**
  * Botón oficial de Apple Pay / Google Pay / Link con el total encima (el botón
- * de Apple no lleva monto). Queda montado aunque se elija tarjeta (invisible),
- * para que volver al wallet no lo haga parpadear.
+ * de Apple no lleva monto). El de Google Pay/Link queda montado aunque se
+ * elija tarjeta (invisible), para que volver al wallet no lo haga parpadear;
+ * el de Apple Pay es un botón nuestro con el estilo de WebKit y no lo necesita.
  */
 export function WalletPayButton({
   pay,
@@ -567,6 +728,20 @@ export function WalletPayButton({
   busy?: boolean;
 }) {
   if (!pay.wallet && !pay.walletMount) return null;
+  if (pay.walletSheet) {
+    if (!visible) return null;
+    // Botón oficial de Apple Pay dibujado por WebKit (Safari y Chrome en
+    // iPhone/Mac). Donde ese estilo no existiera, solo el texto "Apple Pay":
+    // nada de logos hechos por nosotros.
+    return (
+      <div className={cn(busy && 'opacity-60 pointer-events-none')}>
+        <div className="flex items-baseline justify-between px-0.5 pb-2 text-[15px] tabular-nums">{totalLabel}</div>
+        <button type="button" onClick={pay.openWalletSheet} disabled={busy} aria-label="Apple Pay" className={styles.applePay}>
+          <span aria-hidden="true">Apple Pay</span>
+        </button>
+      </div>
+    );
+  }
   return (
     <div className={cn('relative', !visible && 'h-0')}>
       <div

@@ -1,0 +1,30 @@
+/* Botón de Apple Pay (stripe-pay.tsx): lo dibuja WebKit con el estilo oficial
+   de Apple (Safari y Chrome en iPhone/Mac). Mismo alto y esquinas que el
+   botón de Google Pay de Stripe. */
+.applePay {
+  display: block;
+  width: 100%;
+  height: 52px;
+  border: 0;
+  border-radius: 12px;
+  background: #000;
+  color: #fff;
+  cursor: pointer;
+}
+
+/* Solo donde WebKit no tuviera el estilo oficial: el texto "Apple Pay", sin
+   logo (el carácter del logo de Apple sale como un cuadro en el iPhone). */
+.applePay > span {
+  font: 600 17px/1 -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+}
+
+@supports (-webkit-appearance: -apple-pay-button) {
+  .applePay {
+    -webkit-appearance: -apple-pay-button;
+    -apple-pay-button-type: plain;
+    -apple-pay-button-style: black;
+  }
+  .applePay > span {
+    display: none;
+  }
+}
