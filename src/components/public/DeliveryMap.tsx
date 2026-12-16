@@ -272,6 +272,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
   // Duración del próximo movimiento ≈ tiempo real entre las dos últimas posiciones GPS (1,5–6 s).
   const lastFixAtRef = useRef<number | null>(null);
   const moveMsRef = useRef(1500);
+  const avgGapRef = useRef<number | null>(null);
 
   // Movimiento suave entre dos posiciones, por las calles de la ruta cuando se puede.
   const animateMarkerTo = useCallback((target: Coords) => {
@@ -545,8 +546,13 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
 
     if (driverElRef.current) driverElRef.current.style.opacity = '1';
     const nowMs = performance.now();
-    // ×1,2: si la próxima posición llega un poco tarde, la moto sigue andando en vez de esperar quieta.
-    if (lastFixAtRef.current != null) moveMsRef.current = Math.min(6000, Math.max(1500, (nowMs - lastFixAtRef.current) * 1.2));
+    // Intervalo promediado ×1,35: si la próxima posición llega tarde (el GPS no es parejo), la moto
+    // sigue andando en vez de esperar quieta (con ×1,2 y el último intervalo solo, se paraba).
+    if (lastFixAtRef.current != null) {
+      const gap = nowMs - lastFixAtRef.current;
+      avgGapRef.current = avgGapRef.current == null ? gap : avgGapRef.current * 0.6 + gap * 0.4;
+      moveMsRef.current = Math.min(6000, Math.max(1500, Math.max(avgGapRef.current, gap) * 1.35));
+    }
     lastFixAtRef.current = nowMs;
     const moveMs = moveMsRef.current;
     animateMarkerTo(driverCoords);

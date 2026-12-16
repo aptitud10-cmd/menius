@@ -60,7 +60,7 @@
   background: #161513;
   color: #fff;
 }
-.etaMain { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.etaMain { flex: 1; min-width: 0; display: grid; gap: 3px; container-type: inline-size; }
 .etaLbl {
   font-size: 13px;
   font-weight: 500;
@@ -71,6 +71,8 @@
   font-family: var(--tk-archivo, system-ui), system-ui, sans-serif;
   font-weight: 800;
   font-size: clamp(26px, 8vw, 34px);
+  /* según el ancho de SU columna (acostado, 8vw daba 34 px y "10:50 – 11:05" se cortaba) */
+  font-size: clamp(20px, min(8vw, calc((100cqi - 46px) / 6.9)), 34px);
   line-height: 1.02;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -163,7 +165,8 @@
 }
 .num small:empty { display: none; }
 .roll { animation: roll 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
-@keyframes roll { from { transform: translateY(45%); opacity: 0; } to { transform: none; opacity: 1; } }
+/* entra desde un 35 % visible: al cambiar de estado la tarjeta no se queda un instante vacía */
+@keyframes roll { from { transform: translateY(30%); opacity: 0.35; } to { transform: none; opacity: 1; } }
 
 /* ── Barra verde por tramos ── */
 .barWrap { margin-top: 16px; }
@@ -280,6 +283,11 @@
   .stage > * { grid-column: 1; }
   .stage > .vis { grid-column: 2; grid-row: 1 / span 12; margin-top: 0; max-height: none; }
   .stage > .visEmpty { display: none; }
+  /* lo justo para que mesa (con "Llamar al mesero") quepa sin bajar */
+  .ring { width: 58px; height: 58px; }
+  .num b { font-size: 22px; }
+  .labels time { display: none; }
+  .foot { padding-top: 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

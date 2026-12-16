@@ -181,19 +181,20 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
       orig(`/api/public/directions?${q}`).then((r) => (r.ok ? r.json() : null)).then((j: { routeCoords?: [number, number][] } | null) => {
         const route = j?.routeCoords;
         if (!route || route.length < 2) return;
-        let i = 0;
+        // Exactamente 40 m por posición sobre la ruta (dobla en las esquinas), hasta la puerta.
+        const seg = route.slice(1).map((b, j) => Math.hypot((b[0] - route[j][0]) * 84500, (b[1] - route[j][1]) * 111320));
+        const total = seg.reduce((a, d) => a + d, 0);
+        let along = 0;
         simTimer = window.setInterval(() => {
           if (current.status !== 'out_for_delivery' || current.driver_at_door_at) { window.clearInterval(simTimer); return; }
-          // ~40 m por posición, siguiendo los puntos de la ruta (dobla en las esquinas).
-          let walked = 0;
-          while (i < route.length - 2 && walked < 40) {
-            const [a, b] = [route[i], route[i + 1]];
-            walked += Math.hypot((b[0] - a[0]) * 84500, (b[1] - a[1]) * 111320);
-            i++;
-          }
-          current = { ...current, driver_lat: route[i][1], driver_lng: route[i][0], driver_updated_at: new Date().toISOString() };
+          along = Math.min(total, along + 40);
+          let j = 0, acc = 0;
+          while (j < seg.length - 1 && acc + seg[j] < along) acc += seg[j++];
+          const f = seg[j] > 0 ? Math.min(1, (along - acc) / seg[j]) : 1;
+          const [a, b] = [route[j], route[j + 1]];
+          current = { ...current, driver_lat: a[1] + (b[1] - a[1]) * f, driver_lng: a[0] + (b[0] - a[0]) * f, driver_updated_at: new Date().toISOString() };
           document.dispatchEvent(new Event('visibilitychange'));
-          if (i >= route.length - 2) window.clearInterval(simTimer);
+          if (along >= total) window.clearInterval(simTimer);
         }, 3000);
       }).catch(() => {});
     };

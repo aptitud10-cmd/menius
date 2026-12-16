@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import s from './TrackerLive.module.css';
 
 /**
@@ -109,7 +109,13 @@ export function LiveBar({ segs, cur, labels, en }: { segs: LiveSeg[]; cur: numbe
 export function EtaRing({ start, target, en, lateTone }: { start: number; target: number; en: boolean; lateTone: 'green' | 'amber' }) {
   const [now, setNow] = useState<number | null>(null);
   const [visKey, setVisKey] = useState(0);
-  useEffect(() => {
+  // La hora del punto solo se mueve si la llegada cambia de verdad (>15 s): con GPS llega cada 3 s
+  // y reiniciar el punto en cada aviso lo hacía saltar.
+  const [orbitT, setOrbitT] = useState(target);
+  if (Math.abs(target - orbitT) > 15_000) setOrbitT(target);
+  // Layout effect: al cambiar la hora, el reloj se pone al día ANTES de pintar (si no, un cuadro
+  // salía con el reloj viejo y el número subía un minuto y volvía: 9→10→9).
+  useLayoutEffect(() => {
     let t: ReturnType<typeof setTimeout> | undefined;
     const tick = () => {
       const n = Date.now();
@@ -119,7 +125,7 @@ export function EtaRing({ start, target, en, lateTone }: { start: number; target
       // Despierta justo al cambiar el minuto (y cada 15 s para que el arco avance).
       t = setTimeout(tick, Math.min((rem % 60_000 || 60_000) + 40, 15_000));
     };
-    t = setTimeout(tick, 0);
+    tick(); // también al aparecer el anillo (p. ej. al pasar a "En camino"): sin un cuadro vacío
     const onVis = () => {
       if (document.visibilityState !== 'visible') return;
       if (t) clearTimeout(t);
@@ -142,7 +148,7 @@ export function EtaRing({ start, target, en, lateTone }: { start: number; target
         <circle className={s.track} cx="34" cy="34" r="30" />
         <circle className={s.arc} cx="34" cy="34" r="30" strokeDasharray={C} strokeDashoffset={(C * (1 - frac)).toFixed(2)} />
       </svg>
-      {now != null && !late && <Orbit key={`${target}:${visKey}`} target={target} />}
+      {now != null && !late && <Orbit key={`${orbitT}:${visKey}`} target={orbitT} />}
       <span className={s.num}>
         {late ? (
           <><b className={s.numWord}>{en ? 'soon' : 'ya'}</b><small>{en ? '' : 'casi'}</small></>

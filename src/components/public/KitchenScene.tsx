@@ -69,15 +69,31 @@ export function KitchenScene(props: KitchenSceneProps) {
   // 350 ms sobre la nueva: fundido, sin corte seco ni paso por oscuro. Con el mapa a la vista no:
   // la foto sería la bici estacionada, no el mapa que estaban mirando.
   const [ghost, setGhost] = useState<{ scene: KitchenSceneId; id: number } | null>(null);
+  // Del mapa a la puerta: el mapa (que ya no llega por props) se queda montado y se apaga con su
+  // propio fundido en vez de desaparecer de golpe. La caja conserva su key para no rearmarlo.
+  const lastMap = useRef<ReactNode>(null);
+  useEffect(() => { if (hasMap) lastMap.current = props.map; });
+  const [mapOut, setMapOut] = useState<{ node: ReactNode; id: number } | null>(null);
+  const [viewKey, setViewKey] = useState<string>(scene);
   if (shown.scene !== scene) {
     // Cambio de estado mientras lo miran: se ve la transición (la comida a la bolsa, la bici que sale).
     // En una pantalla, la cocina no tiene entrada (piezas que caen = parpadeo): ahí manda el bucle.
     const play = !prefersReducedMotion() && !(quiet && scene === 'kitchen');
-    const fade = quiet && !prefersReducedMotion() && !(shown.scene === 'curb' && ride === 'map');
+    const fromMap = shown.scene === 'curb' && ride === 'map';
+    const fade = quiet && !prefersReducedMotion() && !fromMap;
+    // eslint-disable-next-line react-hooks/refs -- solo se lee en el cambio de estado, para soltar el mapa con fundido
+    const keepMap = quiet && !prefersReducedMotion() && fromMap && !hasMap ? lastMap.current : null;
     setGhost(fade ? { scene: shown.scene, id: (ghost?.id ?? 0) + 1 } : null);
+    setMapOut(keepMap ? { node: keepMap, id: (mapOut?.id ?? 0) + 1 } : null);
+    setViewKey(keepMap ? viewKey : scene);
     setShown({ scene, enter: play, confetti: play && !quiet && !calm && scene === 'handed' });
     setRide(hasMap && !play ? 'map' : 'park');
   }
+  useEffect(() => {
+    if (!mapOut) return;
+    const t = setTimeout(() => setMapOut(null), 700);
+    return () => clearTimeout(t);
+  }, [mapOut]);
   const k = calm ? 0.45 : 1;
   const enteredAt = useRef(0);
   useEffect(() => { enteredAt.current = Date.now(); }, [scene]);
@@ -144,6 +160,26 @@ export function KitchenScene(props: KitchenSceneProps) {
     const t = setTimeout(() => setGhost(null), 450);
     return () => clearTimeout(t);
   }, [ghost]);
+  // Si la caja cambió de tamaño con el estado (p. ej. "Entregado": se va el recuadro negro y la escena
+  // crece), la copia vieja se apaga en SU caja de antes: sin eso la puerta "saltaba" al empezar el fundido.
+  const viewEl = useRef<HTMLDivElement | null>(null);
+  const ghostEl = useRef<HTMLDivElement | null>(null);
+  const lastBox = useRef<{ top: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const g = ghostEl.current, v = viewEl.current, old = lastBox.current;
+    if (!ghost || !g || !v || !old) return;
+    const r = v.getBoundingClientRect();
+    if (Math.abs(r.top - old.top) < 2 && Math.abs(r.height - old.height) < 2) return;
+    g.style.setProperty('top', `${(old.top - r.top).toFixed(1)}px`, 'important');
+    g.style.setProperty('bottom', 'auto', 'important');
+    g.style.setProperty('height', `${old.height.toFixed(1)}px`, 'important');
+  }, [ghost]);
+  useLayoutEffect(() => {
+    const v = viewEl.current;
+    if (!quiet || !v) return;
+    const r = v.getBoundingClientRect();
+    lastBox.current = { top: r.top, height: r.height };
+  });
 
   const n = items.reduce((a, it) => a + Math.max(1, Math.floor(Number(it.qty) || 1)), 0);
   const plan = useMemo(() => planScene(items), [itemsSig]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -204,7 +240,7 @@ export function KitchenScene(props: KitchenSceneProps) {
     // role="img" va en el dibujo, no en la caja entera: el mapa en vivo (con sus
     // controles enfocables) es hermano del dibujo, y dentro de un role="img" el
     // lector de pantalla no lo ve aunque el teclado sí llegue (axe nested-interactive).
-    <div key={scene} className={cls} data-scene={scene} data-flow={delivery ? 'delivery' : 'pickup'}>
+    <div key={viewKey} ref={viewEl} className={cls} data-scene={scene} data-flow={delivery ? 'delivery' : 'pickup'}>
       <div className={s.passIn} role="img" aria-label={aria}>
         {kitchenFamily && <div className={s.housing}><i className={s.strip} /></div>}
         <svg className={s.scene} viewBox="0 0 716 472" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false" dangerouslySetInnerHTML={{ __html: svg }} />
@@ -217,7 +253,8 @@ export function KitchenScene(props: KitchenSceneProps) {
         )}
       </div>
       {/* Montado desde el principio (carga mientras la bici sale), visible al terminar la salida. */}
-      {hasMap && <div className={s.map} data-on={rideNow === 'map' ? '' : undefined}>{props.map}</div>}
+      {hasMap ? <div className={s.map} data-on={rideNow === 'map' ? '' : undefined}>{props.map}</div>
+        : mapOut ? <div className={s.map} aria-hidden="true">{mapOut.node}</div> : null}
     </div>
   );
   if (!ghost) return view;
@@ -226,7 +263,7 @@ export function KitchenScene(props: KitchenSceneProps) {
     <>
       {view}
       {/* Mismo cuadro que la escena (el contenedor de una pantalla pone cada hijo encima, inset 0). */}
-      <div key={`ghost-${ghost.id}`} className={[s.view, s.still, s.ghost, calm ? s.calm : ''].filter(Boolean).join(' ')} data-scene={ghost.scene} data-flow={delivery ? 'delivery' : 'pickup'} aria-hidden="true">
+      <div key={`ghost-${ghost.id}`} ref={ghostEl} className={[s.view, s.still, s.ghost, calm ? s.calm : ''].filter(Boolean).join(' ')} data-scene={ghost.scene} data-flow={delivery ? 'delivery' : 'pickup'} aria-hidden="true">
         <div className={s.passIn}>
           {ghostKitchen && <div className={s.housing}><i className={s.strip} /></div>}
           <svg className={s.scene} viewBox="0 0 716 472" preserveAspectRatio="xMidYMid slice" focusable="false" dangerouslySetInnerHTML={{ __html: ghostSvg }} />
