@@ -145,6 +145,8 @@ export interface StripePay {
   walletSheet: boolean;
   /** Abre la hoja de Apple Pay. Llamar directo desde el toque. */
   openWalletSheet: () => void;
+  /** Líneas del panel ?diag=pay (vacío si no se pidió). */
+  diag: string[];
   /** Valida la tarjeta, arranca el cobro y lo confirma (3D Secure incluido). */
   payWithCard: (billing?: { name?: string; email?: string; phone?: string }) => Promise<CardPayResult>;
 }
@@ -162,6 +164,10 @@ export function useStripePay(o: StripePayOptions): StripePay {
   const [cardNode, setCardNode] = useState<HTMLElement | null>(null);
   const [walletNode, setWalletNode] = useState<HTMLElement | null>(null);
   const [generation, setGeneration] = useState(0);
+  // ?diag=pay: muestra en pantalla qué contestan el teléfono y Stripe sobre
+  // Apple Pay / Google Pay / Link (para revisarlo en un teléfono real). Solo
+  // sí/no y eventos: ningún dato del cliente.
+  const [diagLines, setDiagLines] = useState<string[]>([]);
 
   const stripeRef = useRef<Stripe | null>(null);
   const cardEls = useRef<StripeElements | null>(null);
@@ -205,6 +211,14 @@ export function useStripePay(o: StripePayOptions): StripePay {
     }
     let off = false;
     let stopWalletTimer = () => {};
+    const diagOn = new URLSearchParams(window.location.search).get('diag') === 'pay';
+    const t0 = performance.now();
+    const diag = (m: string) => {
+      if (!diagOn || off) return;
+      const line = `${((performance.now() - t0) / 1000).toFixed(1)}s ${m}`;
+      setDiagLines((l) => [...l, line]);
+    };
+    diag(navigator.userAgent);
     const setBusy = (b: boolean) => cb.current.onWalletBusy?.(b);
 
     promise
@@ -254,8 +268,10 @@ export function useStripePay(o: StripePayOptions): StripePay {
             requestPayerEmail: true,
           });
           const r = await pr.canMakePayment();
+          diag(`paymentRequest: ${JSON.stringify(r)}`);
           kind = r?.applePay ? 'applePay' : r?.googlePay ? 'googlePay' : r?.link ? 'link' : null;
-        } catch {
+        } catch (e) {
+          diag(`paymentRequest error: ${e instanceof Error ? e.message : String(e)}`);
           kind = null;
         }
         if (off) return;
@@ -349,14 +365,20 @@ export function useStripePay(o: StripePayOptions): StripePay {
           if (!cardTouched) setChoice('wallet');
         }
 
-        if (kind === 'googlePay' || kind === 'link') {
+        // Google Pay / Link: el botón oficial de Stripe (ECE). Fuera de Apple se
+        // prueba SIEMPRE Google Pay, aunque paymentRequest diga que no: en Chrome
+        // de Android ese detector viejo puede decir que no con una tarjeta en
+        // Google Wallet. El botón se monta invisible y solo sale si Stripe
+        // confirma que se dibuja (o se descarta a los 8 s).
+        const eceKind: WalletKind | null = kind === 'applePay' ? null : (kind ?? 'googlePay');
+        if (eceKind) {
           const walletGroup = s.elements(base);
           walletCentsRef.current = base.amount ?? centsRef.current;
-          const fast = kind === 'link'
+          const fast = eceKind === 'link'
             ? { applePay: 'never' as const, googlePay: 'never' as const, link: 'auto' as const }
-            // 'always': el teléfono ya confirmó Google Pay (paymentRequest); con
-            // 'auto' Stripe hace su propio chequeo y a veces lo esconde.
-            : { applePay: 'never' as const, googlePay: 'always' as const, link: 'never' as const };
+            // 'always' si el teléfono ya confirmó Google Pay (con 'auto' Stripe
+            // a veces lo esconde); si no, 'auto': que Stripe decida.
+            : { applePay: 'never' as const, googlePay: kind === 'googlePay' ? 'always' as const : 'auto' as const, link: 'never' as const };
           const express = walletGroup.create('expressCheckout', {
             paymentMethods: { ...fast, amazonPay: 'never', paypal: 'never', klarna: 'never' },
             buttonType: { googlePay: 'plain' },
@@ -368,11 +390,12 @@ export function useStripePay(o: StripePayOptions): StripePay {
           });
           // La opción aparece cuando el botón confirma que ESE wallet se
           // muestra; si no confirma (o no responde en 8 s), queda tarjeta.
-          const confirmKind = kind;
+          const confirmKind = eceKind;
           let settled = false;
           const notShown = () => setWalletCandidate(null);
           const giveUp = window.setTimeout(() => {
             settled = true;
+            diag('ece: 8 s sin confirmar → tarjeta');
             if (!off) notShown();
           }, 8000);
           stopWalletTimer = () => window.clearTimeout(giveUp);
@@ -380,6 +403,7 @@ export function useStripePay(o: StripePayOptions): StripePay {
             if (off || settled) return;
             settled = true;
             window.clearTimeout(giveUp);
+            diag(`ece: se muestra ${confirmKind}`);
             setWalletCandidate(null);
             setWallet(confirmKind);
             // Google Pay viene elegido; Link no (no todos lo tienen).
@@ -390,13 +414,16 @@ export function useStripePay(o: StripePayOptions): StripePay {
           // plazo de 8 s (o un error de carga) lo da por perdido.
           express.on('ready', (ev) => {
             const avail = ev.availablePaymentMethods as Partial<Record<WalletKind, boolean>> | undefined;
+            diag(`ece ready: ${JSON.stringify(avail ?? null)}`);
             if (avail?.[confirmKind]) shown();
           });
           express.on('availablepaymentmethodschange', (ev) => {
             const pm = ev.paymentMethods as Partial<Record<WalletKind, { available: boolean }>> | undefined;
+            diag(`ece change: ${JSON.stringify(pm ?? null)}`);
             if (pm?.[confirmKind]?.available) shown();
           });
-          express.on('loaderror', () => {
+          express.on('loaderror', (ev) => {
+            diag(`ece loaderror: ${ev.error?.type ?? ''} ${ev.error?.message ?? ''}`);
             if (off || settled) return;
             settled = true;
             window.clearTimeout(giveUp);
@@ -476,7 +503,7 @@ export function useStripePay(o: StripePayOptions): StripePay {
           ece.current = express;
         }
 
-        setWalletCandidate(kind === 'googlePay' || kind === 'link' ? kind : null);
+        setWalletCandidate(eceKind);
         setDetected(true);
         setGeneration((g) => g + 1);
       })
@@ -616,6 +643,7 @@ export function useStripePay(o: StripePayOptions): StripePay {
     walletSheet,
     openWalletSheet,
     payWithCard,
+    diag: diagLines,
   };
 }
 
@@ -706,6 +734,9 @@ export function PayMethodPicker({
         )}
         <div ref={pay.cardRef} className={cn(!pay.cardReady && 'h-0 overflow-hidden')} />
       </div>
+      {pay.diag.length > 0 && (
+        <pre className="mt-3 p-2.5 rounded-lg bg-[#f5f5f8] text-[11px] leading-snug whitespace-pre-wrap break-all text-[#4f4f57]">{pay.diag.join('\n')}</pre>
+      )}
     </div>
   );
 }
