@@ -198,6 +198,38 @@ describe('evidencia para el banco', () => {
     expect(text).toContain('https://menius.app/buccaneer/legal/refunds');
     expect(ev).not.toHaveProperty('shipping_address');
   });
+
+  // refunded_amount = TODO lo devuelto a la tarjeta; "No hay" además bajó el total.
+  const evidenceFor = async (order: { total: number; refunded_amount: number; unavailable_items?: unknown }) => {
+    const { buildDisputeEvidence } = await import('@/lib/payments/disputes');
+    return buildDisputeEvidence({
+      order: {
+        order_number: 'ORD-261215-004', created_at: '2026-12-15T14:05:00Z', order_type: 'delivery',
+        customer_name: 'Ana', customer_email: null, customer_phone: null,
+        delivery_address: null, customer_arrived_at: null, driver_picked_up_at: null, driver_delivered_at: null, delivery_photo_url: null,
+        ...order,
+      },
+      restaurant: { name: 'Test Kitchen', slug: 'tk', address: null, timezone: 'America/New_York' },
+      items: [], history: [], notifications: [], appUrl: 'https://menius.app',
+    }).product_description as string;
+  };
+  const soldOut = [{ name: 'Gyro', qty: 1, amount: 3, refund: 'card', at: '2026-12-15T14:10:00Z' }];
+
+  it('evidencia: solo "No hay" → cobrado = total + lo quitado', async () => {
+    const d = await evidenceFor({ total: 5.49, refunded_amount: 3, unavailable_items: soldOut });
+    expect(d).toContain('Total charged: $8.49; $3.00 was refunded for items that were sold out, so the final amount is $5.49.');
+  });
+
+  it('evidencia: reembolso desde el Counter o Stripe (sin "No hay") → no dice "sold out" ni suma al cobrado', async () => {
+    const d = await evidenceFor({ total: 8.49, refunded_amount: 8.49 });
+    expect(d).toContain('Total charged: $8.49. Refunded to the cardholder: $8.49, so the amount kept is $0.00.');
+    expect(d).not.toContain('sold out');
+  });
+
+  it('evidencia: "No hay" + otro reembolso → separa las dos partes', async () => {
+    const d = await evidenceFor({ total: 5.49, refunded_amount: 5, unavailable_items: soldOut });
+    expect(d).toContain('Total charged: $8.49. Refunded to the cardholder: $3.00 for items that were sold out and $2.00 as an additional refund, so the amount kept is $3.49.');
+  });
 });
 
 describe('aviso temprano de fraude', () => {

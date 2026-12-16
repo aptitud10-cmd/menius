@@ -181,9 +181,18 @@ async function refundPaymentForCancelledOrder(orderId: string, paymentIntentId: 
  * pasaba a 'refunded' solo si era total, refunded_amount quedaba en 0 y nadie
  * se enteraba (prueba 7, #004, 2026-12-16).
  */
+/** "$8.49" con la moneda del cobro (USD si no viene). */
+function moneyOf(amount: number, currency?: string | null): string {
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: (currency || 'usd').toUpperCase() }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${(currency ?? '').toUpperCase()}`.trim();
+  }
+}
+
 async function handleChargeRefunded(
   adminDb: ReturnType<typeof createAdminClient>,
-  p: { chargeId: string; paymentIntentId: string; account: string; refundedCents: number; full: boolean },
+  p: { chargeId: string; paymentIntentId: string; account: string; refundedCents: number; full: boolean; currency?: string | null },
 ) {
   const { data: order, error: readErr } = await adminDb
     .from('orders')
@@ -197,9 +206,30 @@ async function handleChargeRefunded(
     return;
   }
 
+  // Se lista ANTES de tocar el pedido: si Stripe falla, el error libera el
+  // evento y Stripe lo reintenta (antes el aviso se perdía para siempre).
+  const list = await getStripe().refunds.list({ charge: p.chargeId, limit: 100 }, { stripeAccount: p.account });
+  const live = list.data
+    .filter((r) => r.status === 'succeeded' || r.status === 'pending')
+    .sort((a, b) => a.created - b.created);
+  const isMenius = (r: { metadata?: Record<string, string> | null }) => r.metadata?.[REFUND_SOURCE_KEY] === REFUND_SOURCE_MENIUS;
+  // amount_refunded es acumulado: el reembolso de ESTE evento es el que lleva
+  // la suma (del más viejo al más nuevo) hasta ese número. Así dos parciales
+  // seguidos se avisan una vez cada uno, aunque los eventos lleguen tarde.
+  let sum = 0;
+  let mine: (typeof live)[number] | null = null;
+  for (const r of live) {
+    sum += r.amount;
+    if (sum > p.refundedCents) break;
+    mine = r;
+  }
+
+  // refunded_amount = todo lo devuelto a la tarjeta. Los reembolsos de MENIUS
+  // (Counter, "No hay", cron, duplicados) lo anotan ellos mismos: si el webhook
+  // también lo escribiera, "No hay" (que SUMA) lo dejaría doble.
   const prevCents = Math.round(Number(order.refunded_amount ?? 0) * 100);
   const update: Record<string, unknown> = {};
-  if (p.refundedCents > prevCents) update.refunded_amount = p.refundedCents / 100;
+  if (live.some((r) => !isMenius(r)) && p.refundedCents > prevCents) update.refunded_amount = p.refundedCents / 100;
   if (p.full && order.payment_status === 'paid') update.payment_status = 'refunded';
   if (!Object.keys(update).length) return; // reintento, o MENIUS ya lo anotó
   update.updated_at = new Date().toISOString();
@@ -207,30 +237,25 @@ async function handleChargeRefunded(
   const { error: upErr } = await adminDb.from('orders').update(update).eq('id', order.id);
   if (upErr) throw new Error(`charge.refunded: order update failed: ${upErr.message}`);
 
-  // ¿Quién lo hizo? El reembolso más nuevo de este cobro. Los de MENIUS
-  // (Counter, "No hay", cron, duplicados) ya avisaron por su cuenta.
-  let external: { amount: number } | null = null;
-  try {
-    const refunds = await getStripe().refunds.list({ charge: p.chargeId, limit: 10 }, { stripeAccount: p.account });
-    const newest = refunds.data.find((r) => r.status === 'succeeded' || r.status === 'pending');
-    if (newest && newest.metadata?.[REFUND_SOURCE_KEY] !== REFUND_SOURCE_MENIUS) external = { amount: newest.amount };
-  } catch (err) {
-    logger.warn('charge.refunded: could not list refunds — no notice sent', { chargeId: p.chargeId, error: err instanceof Error ? err.message : String(err) });
-  }
-  // Un pedido cancelado ya recibió el aviso de cancelado/reembolso.
+  // Los de MENIUS ya avisaron por su cuenta; un pedido cancelado ya recibió
+  // el aviso de cancelado/reembolso.
+  const external = mine && !isMenius(mine) ? { amount: mine.amount } : null;
   if (!external || order.status === 'cancelled') return;
 
   const amount = external.amount / 100;
   const fullNow = p.full;
   afterResponse(async () => {
-    let customerNotified = false;
+    // sent | noEmail | off | failed: el texto al dueño dice lo que pasó de verdad.
+    let customer: 'sent' | 'noEmail' | 'off' | 'failed' = 'failed';
     try {
       const { loadCustomerEmailOrder, sendCustomerEmail } = await import('@/lib/notifications/customer-email-data');
       const { buildRefundEmail } = await import('@/lib/notifications/customer-email');
       const data = await loadCustomerEmailOrder(order.id);
+      if (data && !data.customerEmail) customer = 'noEmail';
+      else if (data && !data.notificationsOn) customer = 'off';
       if (data?.customerEmail && data.notificationsOn) {
         const ok = await sendCustomerEmail(data, buildRefundEmail(data.ctx, { amount, full: fullNow }));
-        customerNotified = ok;
+        customer = ok ? 'sent' : 'failed';
         const { error } = await createAdminClient().from('order_notification_log').insert({
           order_id: order.id, restaurant_id: order.restaurant_id, event: 'email_refund', channel: 'email', success: ok,
         });
@@ -240,13 +265,13 @@ async function handleChargeRefunded(
       logger.error('refund email to customer failed', { orderId: order.id, error: err instanceof Error ? err.message : String(err) });
     }
     const n = String(order.order_number ?? '').split('-').pop() ?? order.order_number;
-    const money = `$${amount.toFixed(2)}`;
+    const money = moneyOf(amount, p.currency);
     await emailRestaurantOwner(order.id, (en) => ({
       subject: en ? `Refund of ${money} made in Stripe — order #${n}` : `Reembolso de ${money} hecho en Stripe — pedido #${n}`,
       title: en ? 'A refund was made from your Stripe dashboard' : 'Se hizo un reembolso desde tu panel de Stripe',
       intro: en
-        ? `MENIUS updated the order${customerNotified ? ' and emailed the customer' : ' (the customer left no email, so MENIUS could not notify them)'}. Stripe doesn't return its processing fee on refunds.`
-        : `MENIUS actualizó el pedido${customerNotified ? ' y le avisó al cliente por email' : ' (el cliente no dejó email, así que MENIUS no pudo avisarle)'}. Stripe no devuelve su comisión al reembolsar.`,
+        ? `MENIUS updated the order${{ sent: ' and emailed the customer', noEmail: ' (the customer left no email, so MENIUS could not notify them)', off: ' (customer emails are turned off in your settings, so the customer was not notified)', failed: ' (the email to the customer could not be sent)' }[customer]}. Stripe doesn't return its processing fee on refunds.`
+        : `MENIUS actualizó el pedido${{ sent: ' y le avisó al cliente por email', noEmail: ' (el cliente no dejó email, así que MENIUS no pudo avisarle)', off: ' (los emails al cliente están apagados en tu configuración, así que no se le avisó)', failed: ' (no se pudo enviar el email al cliente)' }[customer]}. Stripe no devuelve su comisión al reembolsar.`,
       rows: [
         [en ? 'Order' : 'Pedido', `#${n}`],
         [en ? 'Refunded' : 'Reembolsado', money],
@@ -363,9 +388,22 @@ export async function POST(request: NextRequest) {
             // Misma guarda de monto que checkout.session.completed (W2).
             const { data: ord } = await createAdminClient()
               .from('orders')
-              .select('total')
+              .select('total, customer_email')
               .eq('id', orderId)
               .maybeSingle();
+            // Con Stripe Checkout este evento puede llegar ANTES que
+            // checkout.session.completed: el recibo saldría sin email. El email
+            // que el cliente dio en Checkout queda en el cobro.
+            if (ord && !ord.customer_email && session.latest_charge) {
+              try {
+                const ch = typeof session.latest_charge === 'string'
+                  ? await getStripe().charges.retrieve(session.latest_charge, {}, { stripeAccount: account })
+                  : session.latest_charge;
+                await fillMissingCustomerEmail(createAdminClient(), orderId, ch?.billing_details?.email ?? session.receipt_email);
+              } catch (err) {
+                logger.warn('payment_intent.succeeded: could not read payer email', { orderId, error: err instanceof Error ? err.message : String(err) });
+              }
+            }
             const expectedCents = ord ? Math.round(Number(ord.total) * 100) : null;
             if (expectedCents != null && typeof session.amount_received === 'number' && session.amount_received + 1 < expectedCents) {
               logger.error('PaymentIntent amount below order total — not marking paid', { orderId, amountReceived: session.amount_received, expectedCents });
@@ -387,9 +425,8 @@ export async function POST(request: NextRequest) {
         }
 
         case 'charge.refunded': {
-          // El dueño devolvió el pago desde su panel de Stripe (o lo hicimos
-          // nosotros: entonces el pedido ya figura 'refunded' y no cambia nada).
-          // Solo reembolsos totales: uno parcial no cambia el estado del pedido.
+          // Cada reembolso de este cobro (de MENIUS o hecho por el dueño en su
+          // panel de Stripe). Ver handleChargeRefunded.
           const charge = event.data.object as unknown as {
             id: string; refunded?: boolean; amount_refunded?: number; currency?: string | null;
             payment_intent?: string | { id: string } | null;
@@ -405,6 +442,7 @@ export async function POST(request: NextRequest) {
             account,
             refundedCents: Number(charge.amount_refunded) || 0,
             full: !!charge.refunded,
+            currency: charge.currency,
           });
           break;
         }

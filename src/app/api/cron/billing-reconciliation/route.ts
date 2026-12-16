@@ -152,7 +152,9 @@ export async function GET(request: NextRequest) {
         // fix above. Promise.allSettled swallowed it, so the whole Step 3 safety
         // net had never corrected a single drift.
         const { endIso: stripePeriodEnd } = getSubscriptionPeriod(stripeSub);
-        if (stripePeriodEnd && dbSub.current_period_end !== stripePeriodEnd) {
+        // Postgres devuelve "+00:00" y Stripe ".000Z": comparar como fecha, si no
+        // se reescribía (y avisaba a Sentry) cada hora sin diferencia real.
+        if (stripePeriodEnd && (!dbSub.current_period_end || new Date(dbSub.current_period_end).toISOString() !== stripePeriodEnd)) {
           updates.current_period_end = stripePeriodEnd;
           mismatch = true;
         }

@@ -23,6 +23,7 @@ import { captureError } from '@/lib/error-reporting';
 import type { getStripe } from '@/lib/stripe';
 import { refundStripePayment, isAlreadyRefundedError } from '@/lib/payments/stripe-refund';
 import { idOf, formatCents, findOrderForAlert, emailRestaurantOwner } from '@/lib/payments/admin-alerts';
+import { parseUnavailable } from '@/lib/orders/item-unavailable';
 
 const logger = createLogger('payments-disputes');
 
@@ -52,8 +53,13 @@ export type EvidenceInput = {
     created_at: string;
     order_type: string | null;
     total: number | string;
-    /** Devuelto en reembolsos parciales ("No hay"). Migración 20261213. */
+    /**
+     * Todo lo devuelto a la tarjeta ("No hay", reembolsos del Counter o del
+     * panel de Stripe). Migración 20261213.
+     */
     refunded_amount?: number | string | null;
+    /** Platos quitados con "No hay": bajaron orders.total. */
+    unavailable_items?: unknown;
     customer_name: string | null;
     customer_email: string | null;
     customer_phone: string | null;
@@ -79,6 +85,31 @@ const STATUS_EN: Record<string, string> = {
 };
 
 /**
+ * Cobrado / devuelto. "No hay" bajó orders.total y devolvió esos platos a la
+ * tarjeta: lo cobrado es total + eso. refunded_amount es TODO lo devuelto
+ * (también reembolsos del Counter o del panel de Stripe), así que no se asume
+ * que todo fue por platos agotados.
+ */
+function amountsLine(order: EvidenceInput['order'], money: (v: number) => string): string {
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const total = Number(order.total) || 0;
+  const soldOut = r2(parseUnavailable(order.unavailable_items)
+    .filter((e) => e.refund === 'card')
+    .reduce((s, e) => s + e.amount, 0));
+  const charged = r2(total + soldOut);
+  const refunded = r2(Math.max(Number(order.refunded_amount ?? 0) || 0, soldOut));
+  if (refunded <= 0) return `Total charged: ${money(charged)}.`;
+  const other = r2(refunded - soldOut);
+  if (other <= 0) {
+    return `Total charged: ${money(charged)}; ${money(soldOut)} was refunded for items that were sold out, so the final amount is ${money(total)}.`;
+  }
+  const parts = soldOut > 0
+    ? `${money(soldOut)} for items that were sold out and ${money(other)} as an additional refund`
+    : `${money(refunded)}`;
+  return `Total charged: ${money(charged)}. Refunded to the cardholder: ${parts}, so the amount kept is ${money(Math.max(0, r2(charged - refunded)))}.`;
+}
+
+/**
  * Evidencia para el banco, en inglés (los bancos son de EE.UU.) y solo con
  * hechos que están en la base: qué se pidió, cuándo, y cada paso del pedido.
  */
@@ -100,11 +131,7 @@ export function buildDisputeEvidence(input: EvidenceInput): Stripe.DisputeUpdate
   const product_description = [
     `Online ${kind} food order #${order.order_number} placed by the cardholder at ${restaurant.name}${restaurant.address ? `, ${restaurant.address}` : ''}.`,
     itemLines.length ? `Items: ${itemLines.join('; ')}.` : '',
-    // "No hay" (Counter): orders.total ya bajó y esos platos no están en la
-    // lista; lo cobrado de verdad es total + lo devuelto.
-    Number(order.refunded_amount ?? 0) > 0
-      ? `Total charged: ${money(Number(order.total) + Number(order.refunded_amount))}; ${money(order.refunded_amount ?? 0)} was refunded for items that were sold out, so the final amount is ${money(order.total)}.`
-      : `Total charged: ${money(order.total)}.`,
+    amountsLine(order, money),
   ].filter(Boolean).join(' ');
 
   const events: { iso: string; text: string }[] = [{ iso: order.created_at, text: 'Order placed online and paid by card.' }];
@@ -147,7 +174,7 @@ export async function stageDisputeEvidence(stripe: StripeClient, disputeId: stri
     const db = createAdminClient();
     const { data: order } = await db
       .from('orders')
-      .select('order_number, created_at, order_type, total, refunded_amount, customer_name, customer_email, customer_phone, delivery_address, customer_arrived_at, driver_picked_up_at, driver_delivered_at, delivery_photo_url, restaurants(name, slug, address, timezone)')
+      .select('order_number, created_at, order_type, total, refunded_amount, unavailable_items, customer_name, customer_email, customer_phone, delivery_address, customer_arrived_at, driver_picked_up_at, driver_delivered_at, delivery_photo_url, restaurants(name, slug, address, timezone)')
       .eq('id', orderId)
       .maybeSingle();
     if (!order) return false;

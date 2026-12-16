@@ -319,7 +319,9 @@ export default function BillingPage() {
   const isTrialSubscribed = isTrialing && !!sub?.stripe_subscription_id;
   const isActive = sub?.status === 'active';
   // Canceló pero el plan sigue hasta cancel_at (Stripe lo termina ese día sin cobrar).
-  const cancelAtIso = sub && sub.status !== 'canceled' ? sub.cancel_at : null;
+  // past_due: Stripe todavía puede reintentar la factura abierta, así que la
+  // nota "no habrá más cobros" no aplica; se ve el aviso de pago pendiente.
+  const cancelAtIso = sub && sub.status !== 'canceled' && sub.status !== 'past_due' ? sub.cancel_at : null;
   const cancelAtLabel = cancelAtIso
     ? new Date(cancelAtIso).toLocaleDateString(locale === 'en' ? 'en-US' : 'es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
     : '';

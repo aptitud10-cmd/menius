@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
     // Fetch order — verify it belongs to this tenant's restaurant
     const { data: order, error: orderErr } = await adminDb
       .from('orders')
-      .select('id, order_number, total, payment_status, payment_intent_id, stripe_account_id, status, promo_code, restaurant_id, customer_name, customer_email, customer_phone, order_type, delivery_address, driver_tracking_token')
+      .select('id, order_number, total, refunded_amount, payment_status, payment_intent_id, stripe_account_id, status, promo_code, restaurant_id, customer_name, customer_email, customer_phone, order_type, delivery_address, driver_tracking_token')
       .eq('id', order_id)
       .eq('restaurant_id', tenant.restaurantId)
       .maybeSingle();
@@ -128,6 +128,8 @@ export async function POST(req: NextRequest) {
       .update({
         payment_status: 'refunded',
         status: 'cancelled',
+        // Todo lo devuelto a la tarjeta (lo de "No hay" + este reembolso).
+        refunded_amount: Math.round(Number((order as { refunded_amount?: number | string | null }).refunded_amount ?? 0) * 100 + (refund.amount ?? 0)) / 100,
         updated_at: new Date().toISOString(),
         ...(cancellationReason ? { cancellation_reason: cancellationReason } : {}),
       })
