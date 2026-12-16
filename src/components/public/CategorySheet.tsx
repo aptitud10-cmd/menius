@@ -1,9 +1,8 @@
-"use client";
+'use client';
 
-import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, Search, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Search, X } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 export interface CategorySheetSection {
   id: string;
@@ -39,13 +38,15 @@ interface CategorySheetProps {
 /**
  * The ☰ "Menu" list, rebuilt from zero on 2026-12-15. The previous sheet made
  * the dish photos flash white on the iPhone after choosing a category from it
- * (Android fine, Uber/DoorDash fine on the same phone). It started plain on
- * purpose (no history entry, no animation, no focus handling) and that stopped
- * the flashing; the old pieces come back one at a time, each tested on the
- * iPhone. Still out: focus handling (useModalFocus).
- * Back so far: the browser-history entry (system back closes it, wired in
- * MenuShell with useBackToClose) — iPhone OK; and the slide-up animation with
- * the fading backdrop, same framer-motion values as the old sheet.
+ * (Android fine, Uber/DoorDash fine on the same phone). This one is plain on
+ * purpose: no slide animation, no animated backdrop and no focus handling —
+ * just a fixed panel that is there or not. The plain version stopped the
+ * flashing; the old pieces come back one at a time, each tested on the iPhone.
+ * Back so far: the browser-history entry (system back closes it), wired in
+ * MenuShell with useBackToClose — tested OK on the iPhone.
+ * CULPRIT FOUND: the framer-motion slide/fade (AnimatePresence, spring on y,
+ * backdrop opacity) brought the flashing back (6c34322b, reverted). Do not
+ * re-add it as it was.
  */
 export function CategorySheet({
   open,
@@ -62,9 +63,7 @@ export function CategorySheet({
   hiddenFromClass,
 }: CategorySheetProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [openedFor, setOpenedFor] = useState<string | null | undefined>(
-    undefined,
-  );
+  const [openedFor, setOpenedFor] = useState<string | null | undefined>(undefined);
   const listRef = useRef<HTMLDivElement>(null);
   const expandedRowRef = useRef<HTMLDivElement>(null);
 
@@ -85,6 +84,8 @@ export function CategorySheet({
     if (list && row) list.scrollTop = row.offsetTop;
   }, [open, expandOnOpen]);
 
+  if (!open) return null;
+
   const toggle = (id: string) =>
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -94,147 +95,118 @@ export function CategorySheet({
     });
 
   return (
-    <AnimatePresence>
-      {open && (
-        <>
-          <motion.div
-            className={cn(hiddenFromClass, "fixed inset-0 z-80 bg-black/40")}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+    <>
+      <div
+        className={cn(hiddenFromClass, 'fixed inset-0 z-80 bg-black/40')}
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <div
+        className={cn(
+          hiddenFromClass,
+          'fixed bottom-0 left-0 right-0 z-81 bg-white rounded-t-3xl flex flex-col',
+        )}
+        style={{ maxHeight: '85dvh' }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="category-sheet-title"
+      >
+        <div className="flex justify-center pt-2.5 shrink-0" aria-hidden="true">
+          <div className="w-10 h-1 rounded-full bg-gray-300" />
+        </div>
+
+        <div className="flex items-center justify-between pl-5 pr-2 pt-1 pb-2 shrink-0">
+          <h2 id="category-sheet-title" className="text-[20px] font-bold text-gray-900">
+            {title}
+          </h2>
+          <button
+            type="button"
             onClick={onClose}
-            aria-hidden="true"
-          />
-          <motion.div
-            className={cn(
-              hiddenFromClass,
-              "fixed bottom-0 left-0 right-0 z-81 bg-white rounded-t-3xl overflow-hidden flex flex-col",
-            )}
-            style={{ maxHeight: "85dvh" }}
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ type: "spring", damping: 30, stiffness: 320 }}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="category-sheet-title"
+            aria-label={closeLabel}
+            className="w-11 h-11 flex items-center justify-center rounded-full active:bg-gray-200"
           >
-            <div
-              className="flex justify-center pt-2.5 shrink-0"
-              aria-hidden="true"
-            >
-              <div className="w-10 h-1 rounded-full bg-gray-300" />
-            </div>
+            <X className="w-5 h-5 text-gray-700" />
+          </button>
+        </div>
 
-            <div className="flex items-center justify-between pl-5 pr-2 pt-1 pb-2 shrink-0">
-              <h2
-                id="category-sheet-title"
-                className="text-[20px] font-bold text-gray-900"
-              >
-                {title}
-              </h2>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label={closeLabel}
-                className="w-11 h-11 flex items-center justify-center rounded-full active:bg-gray-200"
-              >
-                <X className="w-5 h-5 text-gray-700" />
-              </button>
-            </div>
+        <div className="px-5 pb-2 shrink-0">
+          <button
+            type="button"
+            onClick={onSearch}
+            className="w-full h-11 flex items-center gap-2.5 px-4 rounded-xl bg-gray-100 text-[15px] text-gray-600 text-left active:bg-gray-200"
+          >
+            <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
+            {searchLabel}
+          </button>
+        </div>
 
-            <div className="px-5 pb-2 shrink-0">
-              <button
-                type="button"
-                onClick={onSearch}
-                className="w-full h-11 flex items-center gap-2.5 px-4 rounded-xl bg-gray-100 text-[15px] text-gray-600 text-left active:bg-gray-200"
-              >
-                <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
-                {searchLabel}
-              </button>
-            </div>
-
-            <div
-              ref={listRef}
-              className="relative overflow-y-auto overscroll-contain flex-1 pb-3"
-            >
-              {entries.map((entry) => {
-                const isActive = activeId === entry.id;
-                const canExpand = entry.sections.length > 0;
-                const isOpen = canExpand && expanded.has(entry.id);
-                return (
-                  <div
-                    key={entry.id}
-                    ref={entry.id === expandOnOpen ? expandedRowRef : undefined}
+        <div ref={listRef} className="relative overflow-y-auto overscroll-contain flex-1 pb-3">
+          {entries.map((entry) => {
+            const isActive = activeId === entry.id;
+            const canExpand = entry.sections.length > 0;
+            const isOpen = canExpand && expanded.has(entry.id);
+            return (
+              <div key={entry.id} ref={entry.id === expandOnOpen ? expandedRowRef : undefined}>
+                <div className="relative flex items-stretch">
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-brand-500"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onSelect(entry.id)}
+                    aria-current={isActive ? 'true' : undefined}
+                    className={cn(
+                      'flex-1 min-w-0 min-h-[44px] flex items-center gap-3 pl-5 text-left text-[16px] active:bg-gray-50',
+                      canExpand ? 'pr-1' : 'pr-5',
+                      isActive ? 'font-bold text-gray-900' : 'font-medium text-gray-800',
+                    )}
                   >
-                    <div className="relative flex items-stretch">
-                      {isActive && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-brand-500"
-                        />
-                      )}
+                    <span className="flex-1 truncate">{entry.label}</span>
+                    <span className="text-[14px] font-normal text-gray-600 tabular-nums">
+                      {entry.count}
+                    </span>
+                  </button>
+                  {canExpand ? (
+                    <button
+                      type="button"
+                      onClick={() => toggle(entry.id)}
+                      aria-expanded={isOpen}
+                      aria-label={`${entry.label}: ${entry.sections.length}`}
+                      className="w-12 min-h-[44px] flex items-center justify-center shrink-0 text-gray-600 active:bg-gray-50"
+                    >
+                      <ChevronDown
+                        className={cn('w-5 h-5', isOpen && 'rotate-180')}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ) : null}
+                </div>
+                {isOpen && (
+                  <div className="pb-1">
+                    {entry.sections.map((section) => (
                       <button
+                        key={section.id}
                         type="button"
-                        onClick={() => onSelect(entry.id)}
-                        aria-current={isActive ? "true" : undefined}
-                        className={cn(
-                          "flex-1 min-w-0 min-h-[44px] flex items-center gap-3 pl-5 text-left text-[16px] active:bg-gray-50",
-                          canExpand ? "pr-1" : "pr-5",
-                          isActive
-                            ? "font-bold text-gray-900"
-                            : "font-medium text-gray-800",
-                        )}
+                        onClick={() => onSelectSection(entry.id, section.id)}
+                        className="w-full min-h-[44px] flex items-center gap-3 pl-9 pr-5 text-left text-[15px] text-gray-700 active:bg-gray-50"
                       >
-                        <span className="flex-1 truncate">{entry.label}</span>
-                        <span className="text-[14px] font-normal text-gray-600 tabular-nums">
-                          {entry.count}
+                        <span className="flex-1 truncate">{section.label}</span>
+                        <span className="text-[14px] text-gray-600 tabular-nums">
+                          {section.count}
                         </span>
                       </button>
-                      {canExpand ? (
-                        <button
-                          type="button"
-                          onClick={() => toggle(entry.id)}
-                          aria-expanded={isOpen}
-                          aria-label={`${entry.label}: ${entry.sections.length}`}
-                          className="w-12 min-h-[44px] flex items-center justify-center shrink-0 text-gray-600 active:bg-gray-50"
-                        >
-                          <ChevronDown
-                            className={cn("w-5 h-5", isOpen && "rotate-180")}
-                            aria-hidden="true"
-                          />
-                        </button>
-                      ) : null}
-                    </div>
-                    {isOpen && (
-                      <div className="pb-1">
-                        {entry.sections.map((section) => (
-                          <button
-                            key={section.id}
-                            type="button"
-                            onClick={() =>
-                              onSelectSection(entry.id, section.id)
-                            }
-                            className="w-full min-h-[44px] flex items-center gap-3 pl-9 pr-5 text-left text-[15px] text-gray-700 active:bg-gray-50"
-                          >
-                            <span className="flex-1 truncate">
-                              {section.label}
-                            </span>
-                            <span className="text-[14px] text-gray-600 tabular-nums">
-                              {section.count}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                    ))}
                   </div>
-                );
-              })}
-            </div>
-            <div className="shrink-0 pb-[env(safe-area-inset-bottom)]" />
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <div className="shrink-0 pb-[env(safe-area-inset-bottom)]" />
+      </div>
+    </>
   );
 }
