@@ -19,6 +19,8 @@ import { trackerBrand } from '@/lib/tracker-brand';
 import { formatPhoneNumber, formatPhoneNumberIntl } from 'react-phone-number-input';
 import { NOT_ACCEPTED_MINS } from '@/lib/orders/order-timeouts';
 import { paymentErrorText } from '@/lib/payments/payment-errors';
+import { useStripePay, PayMethodPicker, WalletPayButton, type PayStart } from './checkout/stripe-pay';
+import { CkSheet } from './checkout/ck-ui';
 import { trackStoreEvent } from '@/lib/store-traffic';
 import { getStoreOverrides, type StoreOverrides } from '@/lib/store-overrides';
 import { supabaseLoader } from '@/lib/image-loader';
@@ -340,9 +342,11 @@ interface OrderTrackerProps {
   initialOrder?: any;
   /** SOLO /preview-tracker (dev): prueba el ticket y el empaque en una tienda sin override. */
   previewOverrides?: Pick<StoreOverrides, 'trackerTicket' | 'trackerPackaging'>;
+  /** Reintento del pago dentro de la página (sin saltar a Stripe). null = página de Stripe. */
+  inStorePay?: InStorePayConfig | null;
 }
 
-export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, restaurantAddress, restaurantLat, restaurantLng, restaurantPhone, restaurantLogo, brandColor, googleReviewUrl, orderNumber, trackingToken, currency = 'MXN', locale, showPaidBanner = false, paidParam, initialOrder, previewOverrides }: OrderTrackerProps) {
+export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, restaurantAddress, restaurantLat, restaurantLng, restaurantPhone, restaurantLogo, brandColor, googleReviewUrl, orderNumber, trackingToken, currency = 'MXN', locale, showPaidBanner = false, paidParam, initialOrder, previewOverrides, inStorePay = null }: OrderTrackerProps) {
   const t = getT(locale);
   // Dentro de la app MENIUS los avisos son nativos: sin "Notify me" ni Wallet.
   const inApp = useInMeniusApp();
@@ -1535,7 +1539,9 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
         <div className="px-1 min-[860px]:px-0 min-[860px]:flex-1 min-[860px]:sticky min-[860px]:top-6 grid gap-0">
           {awaitingPayment ? (
             <PaymentPendingCard orderId={o.id} trackingToken={trackingToken ?? ''} restaurantSlug={restaurantSlug} paidParam={paidParam}
-              createdAt={o.created_at} paymentMethod={o.payment_method} currency={currency} t={t} />
+              createdAt={o.created_at} paymentMethod={o.payment_method} currency={currency} t={t}
+              total={Number(o.total) || 0} orderNumber={o.order_number} orderType={o.order_type} restaurantName={restaurantName}
+              payer={{ name: o.customer_name ?? undefined, email: o.customer_email ?? undefined }} inStorePay={inStorePay} desktop={isDesktop} />
           ) : heroBlock}
           {isDesktop && (
             <div className="grid gap-3 mt-6">
@@ -1810,14 +1816,31 @@ function WaiterCallButton({ orderId, tableName, locale }: { orderId: string; tab
 // Pay no hay ?paid=true): en esa ventana se dice "Confirmando", nunca
 // "no se cobró", para no invitar a pagar dos veces.
 const CONFIRM_WINDOW_MS = 3 * 60_000;
-function PaymentPendingCard({ orderId, trackingToken, restaurantSlug, paidParam, createdAt, paymentMethod, currency, t }: {
+/** Cuenta Stripe del restaurante para reintentar el pago dentro de la página. */
+export interface InStorePayConfig {
+  stripeAccount: string;
+  /** País de la cuenta (Apple Pay lo exige). */
+  country: string;
+  /** Color de la tienda (hex). */
+  accent: string;
+}
+
+function PaymentPendingCard({ orderId, trackingToken, restaurantSlug, paidParam, createdAt, paymentMethod, currency, t, total, orderNumber, orderType, restaurantName, payer, inStorePay, desktop }: {
   orderId: string; trackingToken: string; restaurantSlug: string; paidParam?: string; createdAt: string;
   paymentMethod?: string | null; currency: string; t: ReturnType<typeof getT>;
+  total: number; orderNumber?: string | null; orderType?: string | null; restaurantName: string;
+  payer: { name?: string; email?: string }; inStorePay: InStorePayConfig | null; desktop: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [mountedAt] = useState(() => Date.now());
+  // Hoja de pago: se arma al primer toque (no se carga Stripe.js antes) y
+  // queda armada: reabrirla no vuelve a cargar Stripe.js ni a pedir el cobro.
+  const [sheetArmed, setSheetArmed] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  // Pagado desde la hoja: "Confirmando" hasta que llega el webhook.
+  const [paidAt, setPaidAt] = useState<number | null>(null);
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 5_000);
     return () => clearInterval(id);
@@ -1827,6 +1850,7 @@ function PaymentPendingCard({ orderId, trackingToken, restaurantSlug, paidParam,
   const confirming =
     paidParam === 'pending' // MercadoPago/OXXO: queda pendiente de verdad
     || (paidParam === 'true' && now - mountedAt < 60_000)
+    || (paidAt !== null && now - paidAt < 60_000)
     || (paidParam !== 'false' && paidParam !== 'true' && (paymentMethod === 'wallet' || age < CONFIRM_WINDOW_MS));
 
   if (confirming) {
@@ -1847,9 +1871,10 @@ function PaymentPendingCard({ orderId, trackingToken, restaurantSlug, paidParam,
     );
   }
 
-  // El reintento abre Stripe: no aplica a restaurantes con Wompi (COP).
+  // El reintento cobra con Stripe: no aplica a restaurantes con Wompi (COP).
   const canRetry = currency.toUpperCase() !== 'COP';
-  const retry = async () => {
+  // Página de Stripe: respaldo (interruptor del restaurante) o si Stripe.js no cargó.
+  const retryHosted = async () => {
     setBusy(true);
     setErr('');
     try {
@@ -1867,6 +1892,13 @@ function PaymentPendingCard({ orderId, trackingToken, restaurantSlug, paidParam,
     }
     setBusy(false);
   };
+  const useSheet = canRetry && !!inStorePay && !!trackingToken;
+  const retry = () => {
+    if (!useSheet) { void retryHosted(); return; }
+    setErr('');
+    setSheetArmed(true);
+    setSheetOpen(true);
+  };
   return (
     <section className="grid pt-2" role="alert">
       <h1 className="text-[28px] leading-[1.12] font-bold tracking-[-0.028em]">{t.payFailedTitle}</h1>
@@ -1878,7 +1910,139 @@ function PaymentPendingCard({ orderId, trackingToken, restaurantSlug, paidParam,
         </button>
       )}
       {err && <p className="mt-3 text-[14px] font-semibold" style={{ color: K.red }}>{err}</p>}
+      {useSheet && sheetArmed && (
+        <RetryPaySheet
+          open={sheetOpen}
+          onClose={() => setSheetOpen(false)}
+          config={inStorePay!}
+          orderId={orderId}
+          trackingToken={trackingToken}
+          total={total}
+          currency={currency}
+          title={`${t.en ? 'Finish paying' : 'Termina de pagar'} ${formatPrice(total, currency, t.en ? 'en' : 'es')}`}
+          subtitle={[
+            restaurantName,
+            orderNumber ? `${t.en ? 'Order' : 'Pedido'} #${shortOrderNumber(orderNumber)}` : null,
+            orderType === 'pickup' ? (t.en ? 'Pickup' : 'Para recoger')
+              : orderType === 'delivery' ? (t.en ? 'Delivery' : 'Envío')
+              : orderType === 'dine_in' ? (t.en ? 'Dine-in' : 'En el local') : null,
+          ].filter(Boolean).join(' · ')}
+          label={restaurantName}
+          payer={payer}
+          en={t.en}
+          desktop={desktop}
+          onPaid={() => { setSheetOpen(false); setPaidAt(Date.now()); setNow(Date.now()); }}
+          onHosted={() => { setSheetOpen(false); void retryHosted(); }}
+        />
+      )}
     </section>
+  );
+}
+
+// Hoja "Termina de pagar": el mismo pago dentro de la tienda que el checkout
+// (Apple Pay / Google Pay oficial o tarjeta con los campos de Stripe). Usa el
+// cobro pendiente del pedido (/api/payments/intent): si ya se había pagado,
+// lo dice y no cobra otra vez.
+function RetryPaySheet({ open, onClose, config, orderId, trackingToken, total, currency, title, subtitle, label, payer, en, desktop, onPaid, onHosted }: {
+  open: boolean; onClose: () => void; config: InStorePayConfig; orderId: string; trackingToken: string;
+  total: number; currency: string; title: string; subtitle: string; label: string;
+  payer: { name?: string; email?: string }; en: boolean; desktop: boolean;
+  onPaid: () => void; onHosted: () => void;
+}) {
+  const locale = en ? 'en' : 'es';
+  const [paying, setPaying] = useState(false);
+  const [walletBusy, setWalletBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const payingRef = useRef(false);
+  const genericError = en ? "The payment didn't go through. Try again." : 'El pago no se completó. Inténtalo de nuevo.';
+
+  const start = useCallback(async (payerEmail: string | null): Promise<PayStart> => {
+    try {
+      const res = await fetch('/api/payments/intent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order_id: orderId, t: trackingToken, payer_email: payerEmail ?? undefined }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.alreadyPaid) return { kind: 'paid' };
+      if (res.ok && typeof data.clientSecret === 'string') {
+        const u = new URL(window.location.href);
+        u.searchParams.set('paid', 'true');
+        return {
+          kind: 'secret',
+          clientSecret: data.clientSecret,
+          returnUrl: u.toString(),
+          amountCents: typeof data.amount === 'number' ? data.amount : undefined,
+        };
+      }
+      return { kind: 'error', message: paymentErrorText(data.code, locale) ?? genericError };
+    } catch {
+      return { kind: 'error', message: en ? 'Connection error. Check your internet and try again.' : 'Error de conexión. Revisa tu internet e inténtalo de nuevo.' };
+    }
+  }, [orderId, trackingToken, locale, en, genericError]);
+
+  const pay = useStripePay({
+    enabled: true,
+    stripeAccount: config.stripeAccount,
+    country: config.country,
+    amount: total,
+    currency,
+    accent: config.accent,
+    locale,
+    label,
+    canStartWallet: () => !payingRef.current,
+    start,
+    onWalletPaid: onPaid,
+    onWalletError: (m) => setErr(m),
+    onWalletBusy: setWalletBusy,
+  });
+
+  const payCard = async () => {
+    if (payingRef.current) return;
+    payingRef.current = true;
+    setPaying(true);
+    setErr('');
+    const r = await pay.payWithCard({ name: payer.name, email: payer.email });
+    payingRef.current = false;
+    setPaying(false);
+    if (r.ok === true) onPaid();
+    else if (r.ok === false) setErr(r.message);
+  };
+
+  const price = formatPrice(total, currency, locale);
+  const walletVisible = pay.choice === 'wallet' && !!pay.wallet && !paying;
+  return (
+    <CkSheet open={open} onClose={() => { if (!paying && !walletBusy) onClose(); }} title={title} subtitle={subtitle}
+      closeLabel={en ? 'Close' : 'Cerrar'} desktop={desktop}>
+      {pay.failed ? (
+        <div className="grid gap-3 pt-1 pb-1">
+          <p className="text-[15px] text-[#4f4f57]">
+            {en ? "The payment form didn't load on this device. You can pay on Stripe's secure page." : 'El formulario de pago no cargó en este dispositivo. Puedes pagar en la página segura de Stripe.'}
+          </p>
+          <button type="button" onClick={onHosted}
+            className="w-full h-[52px] rounded-2xl text-[16px] font-semibold active:scale-[0.985] transition-transform" style={{ background: K.btn, color: K.btnFg }}>
+            {en ? 'Continue to Stripe' : 'Ir a Stripe'}
+          </button>
+        </div>
+      ) : (
+        <div className="grid gap-3 pt-1">
+          <PayMethodPicker pay={pay} locale={locale} />
+          {err && <p className="text-[14px] font-semibold" style={{ color: K.red }} role="alert">{err}</p>}
+          <WalletPayButton pay={pay} visible={walletVisible} busy={walletBusy}
+            totalLabel={<><span className="text-[#4f4f57]">Total</span><b className="font-semibold">{price}</b></>} />
+          {!walletVisible && (
+            <button type="button" onClick={payCard} disabled={paying || !pay.cardReady}
+              className="w-full h-[52px] rounded-2xl text-[16px] font-semibold active:scale-[0.985] transition-transform disabled:opacity-60"
+              style={{ background: K.btn, color: K.btnFg }}>
+              {paying ? (en ? 'Paying…' : 'Pagando…') : `${en ? 'Pay' : 'Pagar'} ${price}`}
+            </button>
+          )}
+          <p className="text-center text-[12.5px] text-[#6b6b74]">
+            {en ? 'Secure payment by Stripe. The restaurant never sees your card number.' : 'Pago seguro con Stripe. El restaurante nunca ve el número de tu tarjeta.'}
+          </p>
+        </div>
+      )}
+    </CkSheet>
   );
 }
 

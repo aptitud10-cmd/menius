@@ -60,6 +60,9 @@ export interface Restaurant {
   /** Derived in menu-data (not a DB column): store color the owner picked
    *  (config_overrides.store_palette, lib/store-theme STORE_PALETTES). */
   store_palette?: string;
+  /** Derived in menu-data (not a DB column): config_overrides.pay_hosted_checkout —
+   *  pay on Stripe's page instead of inside the store (lib/payments/in-store). */
+  pay_hosted_checkout?: boolean;
   is_active?: boolean;
   created_at: string;
   // CFDI / fiscal data (Mexico)

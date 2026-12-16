@@ -106,7 +106,9 @@ describe('POST /api/payments/checkout — error codes', () => {
     expect(mockUpdateEq.mock.invocationCallOrder[0]).toBeLessThan(mockSessionCreate.mock.invocationCallOrder[0]);
 
     const [params, opts] = mockSessionCreate.mock.calls[0];
-    expect(opts).toEqual({ stripeAccount: 'acct_1', idempotencyKey: `checkout:${ORDER_ID}` });
+    // Sesión con la marca del restaurante (clave propia, para no chocar con la de sin marca).
+    expect(opts).toEqual({ stripeAccount: 'acct_1', idempotencyKey: `checkout:${ORDER_ID}:b` });
+    expect(params.branding_settings).toMatchObject({ display_name: 'Buccaneer', button_color: '#05c8a7' });
     expect(params.payment_intent_data).toEqual({ metadata: { order_id: ORDER_ID, order_number: 'BUC-0001' } });
     expect(params.payment_intent_data.transfer_data).toBeUndefined();
     expect(params.payment_intent_data.on_behalf_of).toBeUndefined();

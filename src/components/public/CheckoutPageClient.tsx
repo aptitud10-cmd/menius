@@ -17,6 +17,8 @@ import { useCartStore } from '@/store/cartStore';
 import { estimateMinutes } from '@/lib/orders/eta';
 import { useCheckoutStore } from '@/lib/store/checkoutStore';
 import { setPendingPayment } from '@/lib/pending-payment';
+import { useStripePay, PayMethodPicker, WalletPayButton, MENIUS_ACCENT, type PayStart, type PayChoice } from './checkout/stripe-pay';
+import { storePaletteHex } from '@/lib/store-theme';
 import { cn, formatPrice } from '@/lib/utils';
 import { getTranslations, type Locale } from '@/lib/translations';
 import type { Restaurant, OrderType, PaymentMethod, ModifierGroup, ModifierOption } from '@/types';
@@ -54,10 +56,6 @@ const AddressAutocomplete = dynamic(
 const PhoneField = dynamic(
   () => import('@/components/ui/PhoneField').then((m) => ({ default: m.PhoneField })),
   { ssr: false, loading: () => fieldSkeleton }
-);
-const WalletButton = dynamic(
-  () => import('./WalletButton').then((m) => ({ default: m.WalletButton })),
-  { ssr: false }
 );
 
 interface CartQuoteResponse {
@@ -548,7 +546,12 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
     if (step !== 'confirmation' || !orderNumber || !orderId) return;
     if (orderId === 'demo-order-id') return;
     if (awaitingPayment) return;
-    const tokenQs = trackingToken ? `?t=${encodeURIComponent(trackingToken)}` : '';
+    // Pagado dentro de la tienda: el seguimiento dice "Confirmando tu pago"
+    // hasta que llegue el aviso de Stripe (segundos), nunca "no se cobró".
+    const qs = new URLSearchParams();
+    if (paidInStoreRef.current) qs.set('paid', 'true');
+    if (trackingToken) qs.set('t', trackingToken);
+    const tokenQs = qs.size ? `?${qs.toString()}` : '';
     trackRedirectTimer.current = setTimeout(() => {
       // replace, not push: the cart is already cleared, so "back" from the
       // tracker must not land on an empty /checkout — it goes to the menu.
@@ -764,10 +767,13 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
     }));
   }, [items]);
 
-  // Wallet (Apple/Google Pay) path: creates the order WITHOUT advancing the step,
-  // returning ids so WalletButton can charge the PaymentIntent. The standard flow
-  // (handleSubmitOrder) is untouched and still used by the main CTA / cash / redirect.
-  const createOrderForWallet = useCallback(async (): Promise<{ orderId: string; orderNumber: string; trackingToken: string } | { error: string }> => {
+  // Pago dentro de la tienda (Apple/Google Pay/Link y tarjeta): crea el pedido
+  // SIN avanzar de paso y devuelve los ids para cobrar el PaymentIntent. Las
+  // dos formas comparten la Idempotency-Key: si la tarjeta falla y el cliente
+  // paga con Apple Pay, es el MISMO pedido (no queda uno huérfano).
+  // stripeUrl: el restaurante prendió el respaldo (página de Stripe) y el
+  // servidor creó la sesión igual → el checkout redirige.
+  const createOrderForWallet = useCallback(async (method: 'wallet' | 'online' = 'wallet'): Promise<{ orderId: string; orderNumber: string; trackingToken: string; stripeUrl?: string } | { error: string }> => {
     if (addressNeedsPick()) return { error: t.deliveryPickFromList };
     try {
       const res = await fetch('/api/orders', {
@@ -789,7 +795,8 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
             return arrival + orderNotes.trim() || undefined;
           })(),
           order_type: orderType,
-          payment_method: 'wallet',
+          payment_method: method,
+          pay_in_store: method === 'online' ? true : undefined,
           delivery_address: orderType === 'delivery' ? fullDeliveryAddress : undefined,
           delivery_lat: orderType === 'delivery' && deliveryCoords ? deliveryCoords.lat : undefined,
           delivery_lng: orderType === 'delivery' && deliveryCoords ? deliveryCoords.lng : undefined,
@@ -804,14 +811,19 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
           items: buildOrderItemsPayload(),
         }),
       });
-      const parsed = safeParseJson<{ error?: string; order_number?: string; order_id?: string; tracking_token?: string }>(await res.text());
+      const parsed = safeParseJson<{ error?: string; order_number?: string; order_id?: string; tracking_token?: string; stripe_url?: string | null }>(await res.text());
       if (!parsed.ok || !res.ok || !parsed.data.order_id || !parsed.data.order_number) {
         return { error: formatOrderSubmitError(res.status, parsed.ok ? parsed.data.error : undefined, locale) };
       }
       setOrderNumber(parsed.data.order_number);
       setOrderId(parsed.data.order_id);
       if (parsed.data.tracking_token) setTrackingToken(parsed.data.tracking_token);
-      return { orderId: parsed.data.order_id, orderNumber: parsed.data.order_number, trackingToken: parsed.data.tracking_token ?? '' };
+      return {
+        orderId: parsed.data.order_id,
+        orderNumber: parsed.data.order_number,
+        trackingToken: parsed.data.tracking_token ?? '',
+        ...(parsed.data.stripe_url ? { stripeUrl: parsed.data.stripe_url } : {}),
+      };
     } catch {
       return { error: t.noConnectionRetry };
     }
@@ -941,6 +953,33 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
       setCtaShake(true);
       clearTimeout(ctaShakeTimer.current);
       ctaShakeTimer.current = setTimeout(() => setCtaShake(false), 600);
+      return;
+    }
+    // Tarjeta dentro de la tienda: Stripe revisa la tarjeta, se crea el pedido
+    // y se cobra acá mismo (3D Secure en una ventana de Stripe encima). Si el
+    // banco la rechaza, el mensaje sale acá y el carrito queda como estaba.
+    if (useInStore && paymentMethod === 'online') {
+      submittingRef.current = true;
+      setSubmitting(true);
+      setOrderError('');
+      setOrderErrorAction(null);
+      setCanManualRetry(false);
+      try {
+        const r = await pay.payWithCard({
+          name: customerName.trim(),
+          email: customerEmail.trim() || undefined,
+          phone: phoneForOrder || undefined,
+        });
+        if (r.ok === true) {
+          handleInStorePaid();
+        } else if (r.ok === false) {
+          setOrderError(r.message);
+          trackEvent('checkout_error', { restaurant_id: restaurant.id, reason: 'card_payment_failed', order_type: orderType, payment_method: 'online' });
+        }
+      } finally {
+        submittingRef.current = false;
+        setSubmitting(false);
+      }
       return;
     }
     submittingRef.current = true;
@@ -1362,6 +1401,92 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
   // (The page's bottom padding lives on the left column, not on their flex
   // parent: a sticky child can't go past its parent's content box, so 40px
   // of padding there pushed the column 40px up at the end of the page.)
+  // ── Pago dentro de la tienda (tanda 4) ──────────────────────────────────
+  // Stripe Elements en el checkout: botón oficial de Apple/Google Pay (o Link)
+  // y campos de tarjeta con el color de la tienda. La página de Stripe queda de
+  // respaldo: restaurante con config_overrides.pay_hosted_checkout, o Stripe.js
+  // que no cargó (pay.failed).
+  const inStoreAvailable =
+    enabledPaymentMethods.includes('online') &&
+    stripeConnectReady &&
+    !isColombianRestaurant &&
+    !restaurant.pay_hosted_checkout &&
+    !restaurant.id.startsWith('demo');
+  const inStoreOrderRef = useRef<{ orderId: string; orderNumber: string; trackingToken: string } | null>(null);
+  const paidInStoreRef = useRef(false);
+  const payChoiceRef = useRef<PayChoice>('card');
+  const inStoreStart = async (payerEmail: string | null): Promise<PayStart> => {
+    const created = await createOrderForWallet(payChoiceRef.current === 'wallet' ? 'wallet' : 'online');
+    if ('error' in created) return { kind: 'error', message: created.error };
+    if (created.stripeUrl) {
+      setPendingPayment({ restaurantId: restaurant.id, orderId: created.orderId });
+      setRedirectingToPay(true);
+      return { kind: 'redirect', url: created.stripeUrl };
+    }
+    inStoreOrderRef.current = created;
+    try {
+      const res = await fetch('/api/payments/intent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order_id: created.orderId, t: created.trackingToken, payer_email: payerEmail }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { alreadyPaid?: boolean; clientSecret?: string; amount?: number; error?: string; code?: string };
+      if (data.alreadyPaid) return { kind: 'paid' };
+      if (!data.clientSecret) return { kind: 'error', message: formatPaymentStartError(res.status, data.error, locale, data.code) };
+      const qs = new URLSearchParams({ paid: 'true' });
+      if (created.trackingToken) qs.set('t', created.trackingToken);
+      return {
+        kind: 'secret',
+        clientSecret: data.clientSecret,
+        amountCents: typeof data.amount === 'number' ? data.amount : undefined,
+        returnUrl: `${window.location.origin}/${slug}/orden/${created.orderNumber}?${qs.toString()}`,
+      };
+    } catch {
+      return { kind: 'error', message: t.noConnectionPayment };
+    }
+  };
+  const handleInStorePaid = () => {
+    const o = inStoreOrderRef.current;
+    if (!o) return;
+    paidInStoreRef.current = true;
+    handleWalletSuccess(o.orderId, o.orderNumber);
+  };
+  const pay = useStripePay({
+    enabled: inStoreAvailable,
+    stripeAccount: restaurant.stripe_account_id ?? '',
+    country: restaurant.country_code || 'US',
+    amount: displayTotal,
+    currency: restaurant.currency,
+    accent: storePaletteHex(restaurant.store_palette) ?? MENIUS_ACCENT,
+    locale: locale === 'en' ? 'en' : 'es',
+    label: restaurant.name,
+    canStartWallet: () => {
+      if (submittingRef.current) return false;
+      if (addressNeedsPick()) {
+        setOrderError(t.deliveryPickFromList);
+        setActiveSheet('address');
+        return false;
+      }
+      setOrderError('');
+      setOrderErrorAction(null);
+      return true;
+    },
+    start: inStoreStart,
+    onWalletPaid: handleInStorePaid,
+    onWalletError: (msg) => { setOrderErrorAction(null); setOrderError(msg); },
+    onWalletBusy: (busy) => {
+      setWalletPaying(busy);
+      if (busy) trackFunnel('express_checkout_clicked', {});
+    },
+  });
+  payChoiceRef.current = pay.choice;
+  const useInStore = inStoreAvailable && !pay.failed;
+  useEffect(() => {
+    if (!pay.wallet || walletShownRef.current) return;
+    walletShownRef.current = true;
+    trackFunnel('express_checkout_shown', { wallet: pay.wallet });
+  }, [pay.wallet, trackFunnel]);
+
   const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null);
   const [actionsTop, setActionsTop] = useState(0);
   useEffect(() => {
@@ -1948,7 +2073,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
   };
 
   // El botón principal dice lo que falta y lleva ahí (nextStep).
-  const next: { label: string; run: () => void; disabled?: boolean } =
+  const next: { label: string; run: () => void; disabled?: boolean; pay?: boolean } =
     items.length === 0 ? { label: t.confirmOrder, run: () => {}, disabled: true }
     : pausedNow ? { label: t.ckPausedCta, run: () => {}, disabled: true }
     : noPaymentMethod ? { label: t.ckNoPaymentCta, run: () => {}, disabled: true }
@@ -1962,6 +2087,9 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
     : {
         label: paymentMethod === 'online' ? `${t.payLabel} ${fmtPrice(displayTotal)}` : `${t.confirmOrder} · ${fmtPrice(displayTotal)}`,
         run: handleSubmitOrder,
+        pay: true,
+        // Tarjeta dentro de la tienda: hasta que Stripe dibuje los campos.
+        disabled: useInStore && paymentMethod === 'online' && pay.choice === 'card' && !pay.cardReady,
       };
 
   const miniBreakdown = [
@@ -2194,6 +2322,9 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
     </div>
   );
 
+  const walletVisible =
+    useInStore && paymentMethod === 'online' && !!next.pay && pay.choice === 'wallet' && !!pay.wallet && !ctaBusy;
+
   const ctaBlock = (
     <div className="space-y-2.5">
       <AnimatePresence>
@@ -2239,39 +2370,17 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
           </motion.div>
         )}
       </AnimatePresence>
-      {/* Apple Pay / Google Pay / Link — arriba del botón principal. Solo mercados
-          Stripe (sin Colombia/Wompi). Un toque: Face ID → crea el pedido → cobra. */}
-      {paymentMethod === 'online' && stripeConnectReady && !isColombianRestaurant && isFormReady && (
-        <div className="space-y-2">
-          <WalletButton
-            amount={displayTotal}
-            currency={restaurant.currency}
-            country={restaurant.country_code || 'US'}
-            stripeAccount={restaurant.stripe_account_id ?? ''}
-            label={restaurant.name}
-            onCreateOrder={createOrderForWallet}
-            onSuccess={(oid, onum) => { setWalletPaying(false); handleWalletSuccess(oid, onum); }}
-            onError={(msg) => { setWalletPaying(false); setOrderErrorAction(null); setOrderError(msg); }}
-            locale={locale}
-            onPayingChange={(paying) => {
-              setWalletPaying(paying);
-              if (paying) trackFunnel('express_checkout_clicked', {});
-            }}
-            onAvailable={(wallet) => {
-              if (walletShownRef.current) return;
-              walletShownRef.current = true;
-              trackFunnel('express_checkout_shown', { wallet });
-            }}
-            disabled={submitting || items.length === 0}
-          />
-          <div className="flex items-center gap-3 py-0.5" aria-hidden="true">
-            <div className="flex-1 h-px bg-black/9" />
-            <span className="text-[12.5px] text-[#6b6b74] font-medium uppercase tracking-wide">{locale === 'en' ? 'or' : 'o'}</span>
-            <div className="flex-1 h-px bg-black/9" />
-          </div>
-        </div>
+      {/* Apple Pay / Google Pay / Link: el botón oficial reemplaza al nuestro
+          cuando el cliente lo eligió y el pedido está listo para pagar. */}
+      {useInStore && (
+        <WalletPayButton
+          pay={pay}
+          visible={walletVisible}
+          busy={walletPaying}
+          totalLabel={<><span className="text-[#4f4f57]">Total</span><b className="font-semibold text-[#111114]">{fmtPrice(displayTotal)}</b></>}
+        />
       )}
-      <motion.button
+      {!walletVisible && <motion.button
         type="button"
         onClick={next.run}
         disabled={next.disabled || ctaBusy || walletPaying}
@@ -2289,7 +2398,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
         ) : (
           <span className="tabular-nums">{next.label}</span>
         )}
-      </motion.button>
+      </motion.button>}
     </div>
   );
 
@@ -2488,9 +2597,16 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
               ) : paymentMethod === 'online' ? (
                 <div className={cn('px-3 pb-3.5', !(hasOnline && hasCash) && 'pt-3.5')}>
                   {tipBlock}
-                  <p className={cn('mx-1 flex items-start gap-1.5 text-[12.5px] leading-snug text-[#6b6b74]', tipAllowed && 'mt-3')}>
+                  {useInStore && (
+                    <PayMethodPicker pay={pay} locale={locale === 'en' ? 'en' : 'es'} className={cn(tipAllowed && 'mt-3')} />
+                  )}
+                  <p className={cn('mx-1 flex items-start gap-1.5 text-[12.5px] leading-snug text-[#6b6b74]', (tipAllowed || useInStore) && 'mt-3')}>
                     <Lock className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden="true" />
-                    {t.ckOnlineHint}
+                    {useInStore
+                      ? (locale === 'en'
+                        ? 'Secure payment by Stripe. The restaurant never sees your card number.'
+                        : 'Pago seguro con Stripe. El restaurante nunca ve el número de tu tarjeta.')
+                      : t.ckOnlineHint}
                   </p>
                 </div>
               ) : (

@@ -15,9 +15,10 @@ vi.mock('@/lib/supabase/admin', () => ({
 const mockPIRetrieve = vi.fn();
 const mockPICreate = vi.fn();
 const mockPICancel = vi.fn();
+const mockPIUpdate = vi.fn();
 vi.mock('@/lib/stripe', () => ({
   getStripe: () => ({
-    paymentIntents: { retrieve: mockPIRetrieve, create: mockPICreate, cancel: mockPICancel },
+    paymentIntents: { retrieve: mockPIRetrieve, create: mockPICreate, cancel: mockPICancel, update: mockPIUpdate },
   }),
 }));
 
@@ -92,10 +93,47 @@ describe('POST /api/payments/intent', () => {
 
   it('PaymentIntent pendiente de la misma cuenta: devuelve el mismo clientSecret', async () => {
     mockMaybeSingle.mockResolvedValue({ data: { ...baseOrder, payment_intent_id: 'pi_1', stripe_account_id: 'acct_1' }, error: null });
-    mockPIRetrieve.mockResolvedValue({ id: 'pi_1', status: 'requires_payment_method', client_secret: 'secret_1' });
+    mockPIRetrieve.mockResolvedValue({ id: 'pi_1', status: 'requires_payment_method', client_secret: 'secret_1', amount: 2900, currency: 'usd', allowed_payment_method_types: ['card', 'link'] });
     const { POST } = await import('@/app/api/payments/intent/route');
     const res = await POST(post() as never);
-    expect(await res.json()).toEqual({ clientSecret: 'secret_1' });
+    expect(await res.json()).toEqual({ clientSecret: 'secret_1', amount: 2900, currency: 'usd' });
+    expect(mockPICreate).not.toHaveBeenCalled();
+    expect(mockPICancel).not.toHaveBeenCalled();
+  });
+
+  it('PaymentIntent de antes del pago en la tienda (métodos automáticos) sin intentar: lo cancela y crea uno con los métodos de Elements', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: { ...baseOrder, payment_intent_id: 'pi_1', stripe_account_id: 'acct_1' }, error: null });
+    mockPIRetrieve.mockResolvedValue({ id: 'pi_1', status: 'requires_payment_method', client_secret: 'secret_1', amount: 2900, allowed_payment_method_types: null });
+    mockPICancel.mockResolvedValue({ id: 'pi_1', status: 'canceled' });
+    mockPICreate.mockResolvedValue({ id: 'pi_new', client_secret: 'secret_new' });
+    const { POST } = await import('@/app/api/payments/intent/route');
+    const res = await POST(post() as never);
+    expect(await res.json()).toEqual({ clientSecret: 'secret_new', amount: 2900, currency: 'usd' });
+    expect(mockPICancel).toHaveBeenCalledWith('pi_1', {}, { stripeAccount: 'acct_1' });
+    expect(mockPICreate.mock.calls[0][0].allowed_payment_method_types).toEqual(['card', 'link']);
+    // La clave cambia con el cobro anterior: no devuelve el cancelado.
+    expect(mockPICreate.mock.calls[0][1].idempotencyKey).toBe(`order-pi:${ORDER_ID}:pi_1:2900`);
+  });
+
+  it('cobro de la página de Stripe (solo card, tarjeta rechazada allá): no lo reusa; si Stripe no deja cancelarlo, crea uno nuevo igual', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: { ...baseOrder, payment_intent_id: 'pi_cs', stripe_account_id: 'acct_1' }, error: null });
+    mockPIRetrieve.mockResolvedValue({ id: 'pi_cs', status: 'requires_payment_method', client_secret: 'secret_cs', amount: 2900, allowed_payment_method_types: ['card'] });
+    mockPICancel.mockRejectedValue(new Error('PaymentIntent belongs to an open Checkout Session'));
+    mockPICreate.mockResolvedValue({ id: 'pi_new', client_secret: 'secret_new' });
+    const { POST } = await import('@/app/api/payments/intent/route');
+    const res = await POST(post() as never);
+    expect(await res.json()).toEqual({ clientSecret: 'secret_new', amount: 2900, currency: 'usd' });
+    expect(mockPICreate.mock.calls[0][1].idempotencyKey).toBe(`order-pi:${ORDER_ID}:pi_cs:2900`);
+  });
+
+  it('el restaurante cambió el total antes del pago: actualiza el monto del mismo PaymentIntent', async () => {
+    mockMaybeSingle.mockResolvedValue({ data: { ...baseOrder, total: 25, payment_intent_id: 'pi_1', stripe_account_id: 'acct_1' }, error: null });
+    mockPIRetrieve.mockResolvedValue({ id: 'pi_1', status: 'requires_payment_method', client_secret: 'secret_1', amount: 2900, allowed_payment_method_types: ['card', 'link'] });
+    mockPIUpdate.mockResolvedValue({ id: 'pi_1', status: 'requires_payment_method', client_secret: 'secret_1', amount: 2500, currency: 'usd' });
+    const { POST } = await import('@/app/api/payments/intent/route');
+    const res = await POST(post() as never);
+    expect(await res.json()).toEqual({ clientSecret: 'secret_1', amount: 2500, currency: 'usd' });
+    expect(mockPIUpdate).toHaveBeenCalledWith('pi_1', { amount: 2500 }, { stripeAccount: 'acct_1' });
     expect(mockPICreate).not.toHaveBeenCalled();
   });
 
@@ -105,9 +143,9 @@ describe('POST /api/payments/intent', () => {
     mockMaybeSingle.mockResolvedValue({ data: { ...baseOrder, payment_intent_id: 'pi_old', stripe_account_id: null }, error: null });
     mockPICreate.mockResolvedValue({ id: 'pi_new', client_secret: 'secret_new' });
     const res = await POST(post() as never);
-    expect(await res.json()).toEqual({ clientSecret: 'secret_new' });
+    expect(await res.json()).toEqual({ clientSecret: 'secret_new', amount: 2900, currency: 'usd' });
     expect(mockPIRetrieve).not.toHaveBeenCalled();
-    expect(mockPICreate.mock.calls[0][1]).toEqual({ stripeAccount: 'acct_1' });
+    expect(mockPICreate.mock.calls[0][1]).toEqual({ stripeAccount: 'acct_1', idempotencyKey: `order-pi:${ORDER_ID}:pi_old:2900` });
   });
 
   it('pedido ya empezado en OTRA cuenta (el restaurante se reconectó): 409, no pisa la cuenta ni crea otro cobro', async () => {
@@ -138,7 +176,7 @@ describe('POST /api/payments/intent', () => {
     const { POST } = await import('@/app/api/payments/intent/route');
     const res = await POST(post() as never);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ clientSecret: 'secret_new' });
+    expect(await res.json()).toEqual({ clientSecret: 'secret_new', amount: 2900, currency: 'usd' });
     expect(mockPICancel).not.toHaveBeenCalled();
   });
 
@@ -148,10 +186,12 @@ describe('POST /api/payments/intent', () => {
     const { POST } = await import('@/app/api/payments/intent/route');
     await POST(post() as never);
     const [params, opts] = mockPICreate.mock.calls[0];
-    expect(opts).toEqual({ stripeAccount: 'acct_1' });
+    expect(opts).toEqual({ stripeAccount: 'acct_1', idempotencyKey: `order-pi:${ORDER_ID}:0:2900` });
     expect(params).toEqual({
       amount: 2900,
       currency: 'usd',
+      // Los mismos que Stripe Elements en la tienda (si no coinciden, Stripe rechaza).
+      allowed_payment_method_types: ['card', 'link'],
       metadata: { order_id: ORDER_ID, order_number: 'BUC-0001' },
     });
     expect(mockUpdate).toHaveBeenCalledWith({ payment_intent_id: 'pi_new', stripe_account_id: 'acct_1' });

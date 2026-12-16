@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createAlertOnce } from '@/lib/dev-tool/alerts';
 import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
+import { cancelAbandonedOrders } from '@/lib/orders/cancel-abandoned';
 
 const logger = createLogger('monitor-orders');
 
@@ -36,18 +37,11 @@ async function runMonitorOrders(): Promise<NextResponse> {
   // 0. Pagos online abandonados: el pedido nunca se mostró en cocina
   // (isAwaitingOnlinePayment). A las 25 h ya vencieron todas las sesiones de
   // pago (Stripe Checkout dura 24 h), así que se cancela para no dejarlo
-  // 'pending' para siempre.
+  // 'pending' para siempre. El cobro dentro de la tienda (PaymentIntent) NO
+  // vence solo: se cancela también en Stripe, así una hoja de pago que quedó
+  // abierta no puede cobrar un pedido cancelado (ver cancelAbandonedOrders).
   const h25ago = new Date(now.getTime() - 25 * 60 * 60 * 1000).toISOString();
-  const { error: abandonErr } = await db
-    .from('orders')
-    .update({ status: 'cancelled' })
-    .eq('status', 'pending')
-    .in('payment_method', ['online', 'wallet'])
-    .neq('payment_status', 'paid')
-    .lt('created_at', h25ago);
-  if (abandonErr) {
-    logger.warn('Failed to cancel abandoned unpaid online orders', { error: abandonErr.message });
-  }
+  await cancelAbandonedOrders(db, h25ago);
 
   // 1. Stuck pending orders (>1h in 'pending')
   const { data: stuckOrders, error: stuckErr } = await db

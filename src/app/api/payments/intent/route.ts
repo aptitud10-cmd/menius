@@ -7,6 +7,7 @@ import { getStripe } from "@/lib/stripe";
 import { captureError } from "@/lib/error-reporting";
 import type { PaymentErrorCode } from "@/lib/payments/payment-errors";
 import { fillMissingCustomerEmail } from "@/lib/orders/fill-customer-email";
+import { IN_STORE_PAYMENT_METHOD_TYPES, isInStorePaymentIntent } from "@/lib/payments/in-store";
 
 export async function POST(request: NextRequest) {
   try {
@@ -85,6 +86,9 @@ export async function POST(request: NextRequest) {
       ? (rest?.stripe_account_id ?? null)
       : null;
 
+    const currency = (rest?.currency || "usd").toLowerCase();
+    const amount = Math.round(Number(order.total) * 100);
+
     // Idempotency: if a PaymentIntent already exists for this order, retrieve and return it.
     // Solo si se creó en la cuenta actual del restaurante: el botón de Apple
     // Pay se carga con esa cuenta y no puede confirmar un pago de otra.
@@ -92,7 +96,7 @@ export async function POST(request: NextRequest) {
     if (order.payment_intent_id && connectedAccount && prevAccount === connectedAccount) {
       const stripeClient = getStripe();
       try {
-        const existing = await stripeClient.paymentIntents.retrieve(
+        let existing = await stripeClient.paymentIntents.retrieve(
           order.payment_intent_id,
           {},
           { stripeAccount: connectedAccount },
@@ -102,17 +106,34 @@ export async function POST(request: NextRequest) {
         if (existing.status === "succeeded") {
           return NextResponse.json({ alreadyPaid: true });
         }
-        if (existing.status !== "canceled") {
-          return NextResponse.json({ clientSecret: existing.client_secret });
+        // Solo se reusa un cobro creado para el pago en la tienda (mismos
+        // métodos que Stripe Elements). Uno de la página de Stripe (pedido de
+        // antes del cambio, respaldo prendido, tarjeta rechazada allá) o de los
+        // métodos automáticos de antes no se puede confirmar desde la tienda:
+        // se crea uno nuevo (la clave incluye el cobro anterior, no choca). El
+        // viejo se cancela si se puede; si es de una sesión de Stripe todavía
+        // abierta, Stripe no deja y vence solo (un pago doble se devuelve).
+        if (!isInStorePaymentIntent(existing.allowed_payment_method_types)) {
+          if (existing.status === "requires_payment_method") {
+            await stripeClient.paymentIntents
+              .cancel(existing.id, {}, { stripeAccount: connectedAccount })
+              .catch(() => {});
+          }
+        } else {
+          // El restaurante cambió el pedido (quitó un plato) antes del pago:
+          // se cobra el total de ahora, no el de cuando se creó el cobro.
+          if (existing.status === "requires_payment_method" && existing.amount !== amount && amount > 0) {
+            existing = await stripeClient.paymentIntents.update(existing.id, { amount }, { stripeAccount: connectedAccount });
+          }
+          if (existing.status !== "canceled") {
+            return NextResponse.json({ clientSecret: existing.client_secret, amount: existing.amount, currency: existing.currency });
+          }
         }
-        // If canceled, fall through to create a new one
+        // Cancelado o de otro tipo: se crea uno nuevo.
       } catch {
         // PI not found on Stripe (e.g. different account) — fall through to create
       }
     }
-
-    const currency = (rest?.currency || "usd").toLowerCase();
-    const amount = Math.round(Number(order.total) * 100);
 
     if (amount <= 0) {
       return NextResponse.json({ error: "Monto inválido", code: "invalid_amount" satisfies PaymentErrorCode }, { status: 400 });
@@ -144,6 +165,8 @@ export async function POST(request: NextRequest) {
     const intentParams: import("stripe").Stripe.PaymentIntentCreateParams = {
       amount,
       currency,
+      // Los mismos que Stripe Elements en la tienda (lib/payments/in-store).
+      allowed_payment_method_types: [...IN_STORE_PAYMENT_METHOD_TYPES],
       metadata: {
         order_id: order.id,
         order_number: order.order_number ?? "",
@@ -153,8 +176,12 @@ export async function POST(request: NextRequest) {
     };
 
     const stripe = getStripe();
+    // Dos toques seguidos (o Apple Pay y la tarjeta a la vez) no crean dos
+    // cobros: la clave depende del cobro anterior del pedido y del monto, así
+    // que un reintento devuelve el mismo y uno nuevo (tras cancelar) es otro.
     const paymentIntent = await stripe.paymentIntents.create(intentParams, {
       stripeAccount: connectedAccount,
+      idempotencyKey: `order-pi:${order.id}:${order.payment_intent_id || "0"}:${amount}`,
     });
 
     // Persist so retries return the same PI instead of creating duplicates, y
@@ -175,7 +202,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ clientSecret: paymentIntent.client_secret });
+    return NextResponse.json({ clientSecret: paymentIntent.client_secret, amount, currency });
   } catch (err: unknown) {
     captureError(err, { route: "/api/payments/intent" });
     // Generic message — real error is in Sentry; err.message would leak Stripe/DB internals.

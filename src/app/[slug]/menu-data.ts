@@ -5,6 +5,7 @@ import { REVIEWS_MIN_FOR_RATING, hasRealPopularity } from '@/lib/social-proof';
 import { businessDay } from '@/lib/daily-menu';
 import { onlinePaymentsAllowedByPlan } from '@/lib/payments/online-ready';
 import { storePaletteFromOverrides } from '@/lib/store-theme';
+import { payHostedCheckout } from '@/lib/payments/in-store';
 import type { Restaurant, Category, Product } from '@/types';
 
 const logger = createLogger('menu-data');
@@ -490,6 +491,8 @@ function toPublicRestaurant(
     online_payments_allowed: onlinePaymentsAllowed,
     hide_menius_branding: hideMeniusBranding,
     store_palette: storePaletteFromOverrides(overrides),
+    // Respaldo: pagar en la página de Stripe en vez de dentro de la tienda.
+    pay_hosted_checkout: payHostedCheckout(overrides),
   };
   return {
     restaurant: publicRestaurant as unknown as Restaurant,

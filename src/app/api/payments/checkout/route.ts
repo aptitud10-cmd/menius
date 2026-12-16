@@ -6,6 +6,7 @@ import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
 import { getStripe } from '@/lib/stripe';
 import { captureError } from '@/lib/error-reporting';
 import type { PaymentErrorCode } from '@/lib/payments/payment-errors';
+import { checkoutBranding, checkoutLineName, createBrandedCheckoutSession } from '@/lib/payments/checkout-branding';
 
 export async function POST(request: NextRequest) {
   try {
@@ -34,8 +35,8 @@ export async function POST(request: NextRequest) {
     const { data: order, error } = await adminDb
       .from('orders')
       .select(`
-        id, order_number, status, total, tip_amount, customer_name, restaurant_id, payment_status, customer_token, payment_method, stripe_account_id,
-        restaurants ( currency, stripe_account_id, stripe_onboarding_complete, name )
+        id, order_number, status, total, tip_amount, customer_name, restaurant_id, payment_status, customer_token, payment_method, stripe_account_id, order_type, customer_locale,
+        restaurants ( currency, stripe_account_id, stripe_onboarding_complete, name, logo_url, config_overrides )
       `)
       .eq('id', order_id)
       .maybeSingle();
@@ -88,7 +89,9 @@ export async function POST(request: NextRequest) {
       {
         price_data: {
           currency,
-          product_data: { name: rest?.name ?? 'Pedido' },
+          product_data: {
+            name: checkoutLineName(order.order_number, (order as { order_type?: string | null }).order_type, (order as { customer_locale?: string | null }).customer_locale === 'en'),
+          },
           unit_amount: Math.round(Number(order.total) * 100),
         },
         quantity: 1,
@@ -142,10 +145,12 @@ export async function POST(request: NextRequest) {
     // create a second Checkout Session — that risks charging the customer twice.
     // Keying on order_id makes Stripe return the same session for repeat requests.
     const stripe = getStripe();
-    const session = await stripe.checkout.sessions.create(sessionParams, {
-      stripeAccount: connectedAccount,
-      idempotencyKey: `checkout:${order.id}`,
-    });
+    const session = await createBrandedCheckoutSession(
+      stripe,
+      sessionParams,
+      checkoutBranding({ name: rest?.name, logo_url: rest?.logo_url, config_overrides: rest?.config_overrides }),
+      { stripeAccount: connectedAccount, idempotencyKey: `checkout:${order.id}` },
+    );
 
     return NextResponse.json({ url: session.url });
   } catch (err: unknown) {

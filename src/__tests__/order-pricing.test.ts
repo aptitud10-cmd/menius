@@ -520,7 +520,8 @@ describe('direct charges (guarda de regresión)', () => {
     for (const r of ['src/app/api/orders/route.ts', 'src/app/api/payments/checkout/route.ts']) {
       const src = fs.readFileSync(path.join(process.cwd(), r), 'utf8');
       const save = src.search(/update\(\{\s*stripe_account_id:\s*connectedAccount\s*\}\)/);
-      const create = src.indexOf('checkout.sessions.create(');
+      // La sesión se crea con la marca del restaurante (lib/payments/checkout-branding).
+      const create = src.search(/checkout\.sessions\.create\(|createBrandedCheckoutSession\(/);
       expect(save, `${r}: guarda orders.stripe_account_id`).toBeGreaterThan(-1);
       expect(create, `${r}: crea la sesión`).toBeGreaterThan(-1);
       expect(save, `${r}: la cuenta se guarda antes de la sesión`).toBeLessThan(create);

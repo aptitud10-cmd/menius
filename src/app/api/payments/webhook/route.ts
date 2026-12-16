@@ -162,15 +162,66 @@ async function refundPaymentForCancelledOrder(orderId: string, paymentIntentId: 
   } catch (err) {
     if (!isAlreadyRefundedError(err)) throw err;
   }
-  const { error } = await createAdminClient()
+  const { data: marked, error } = await createAdminClient()
     .from('orders')
     .update({ payment_status: 'refunded', updated_at: new Date().toISOString() })
     .eq('id', orderId)
-    .eq('payment_status', 'paid');
+    .eq('payment_status', 'paid')
+    .select('id, order_number, restaurant_id, total, restaurants(currency)');
   if (error) throw new Error(`refund ok but order ${orderId} not marked refunded: ${error.message}`);
 
   logger.warn('Payment for a cancelled order refunded automatically', { orderId, paymentIntentId });
   captureError(new Error('Payment arrived for a cancelled order — refunded automatically'), { orderId, paymentIntentId });
+
+  // Una sola vez (solo quien pasó el pedido a 'refunded'): con el pago dentro
+  // de la tienda, una hoja de pago abierta puede cobrar un pedido que ya se
+  // canceló. Los recibos de Stripe están apagados: si MENIUS no avisa, nadie
+  // le explica al cliente el cobro y la devolución, ni al dueño qué pasó.
+  const row = (marked ?? [])[0] as PaidAfterCancelRow | undefined;
+  if (row) afterResponse(() => notifyPaidAfterCancel(row));
+}
+
+type PaidAfterCancelRow = {
+  id: string; order_number: string | null; restaurant_id: string; total: number | null;
+  restaurants?: { currency?: string | null } | { currency?: string | null }[] | null;
+};
+
+async function notifyPaidAfterCancel(order: PaidAfterCancelRow) {
+  const amount = Number(order.total ?? 0);
+  const rel = Array.isArray(order.restaurants) ? order.restaurants[0] : order.restaurants;
+  const money = moneyOf(amount, rel?.currency);
+  let customer: 'sent' | 'noEmail' | 'off' | 'failed' = 'failed';
+  try {
+    const { loadCustomerEmailOrder, sendCustomerEmail } = await import('@/lib/notifications/customer-email-data');
+    const { buildRefundEmail } = await import('@/lib/notifications/customer-email');
+    const data = await loadCustomerEmailOrder(order.id);
+    if (data && !data.customerEmail) customer = 'noEmail';
+    else if (data && !data.notificationsOn) customer = 'off';
+    if (data?.customerEmail && data.notificationsOn) {
+      const ok = await sendCustomerEmail(data, buildRefundEmail(data.ctx, { amount, full: true }));
+      customer = ok ? 'sent' : 'failed';
+      const { error } = await createAdminClient().from('order_notification_log').insert({
+        order_id: order.id, restaurant_id: order.restaurant_id, event: 'email_refund', channel: 'email', success: ok,
+      });
+      if (error) logger.warn('notification log insert failed', { orderId: order.id, error: error.message });
+    }
+  } catch (err) {
+    logger.error('paid-after-cancel email to customer failed', { orderId: order.id, error: err instanceof Error ? err.message : String(err) });
+  }
+  const n = String(order.order_number ?? '').split('-').pop() ?? order.order_number;
+  await emailRestaurantOwner(order.id, (en) => {
+    return {
+      subject: en ? `Payment refunded automatically — order #${n}` : `Pago devuelto automáticamente — pedido #${n}`,
+      title: en ? 'A payment arrived for a cancelled order' : 'Llegó un pago de un pedido cancelado',
+      intro: en
+        ? `Order #${n} had already been cancelled when the customer paid. MENIUS returned the full amount to the customer${{ sent: ' and emailed them', noEmail: ' (they left no email, so MENIUS could not notify them)', off: ' (customer emails are off in your settings, so they were not notified)', failed: ' (the email to the customer could not be sent)' }[customer]}. Nothing to do on your side. Stripe doesn't return its processing fee on refunds.`
+        : `El pedido #${n} ya estaba cancelado cuando el cliente pagó. MENIUS le devolvió el total${{ sent: ' y le avisó por email', noEmail: ' (no dejó email, así que MENIUS no pudo avisarle)', off: ' (los emails al cliente están apagados en tu configuración, así que no se le avisó)', failed: ' (no se pudo enviar el email al cliente)' }[customer]}. No tienes que hacer nada. Stripe no devuelve su comisión al reembolsar.`,
+      rows: [
+        [en ? 'Order' : 'Pedido', `#${n}`],
+        [en ? 'Refunded' : 'Devuelto', money],
+      ],
+    };
+  });
 }
 
 /**

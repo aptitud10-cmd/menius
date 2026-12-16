@@ -16,6 +16,8 @@ import { sanitizeText, sanitizeEmail, sanitizeMultiline } from "@/lib/sanitize";
 import { createLogger } from "@/lib/logger";
 import { captureError } from "@/lib/error-reporting";
 import { getStripe } from "@/lib/stripe";
+import { payHostedCheckout } from "@/lib/payments/in-store";
+import { checkoutBranding, checkoutLineName, createBrandedCheckoutSession } from "@/lib/payments/checkout-branding";
 import {
   computeUnitPrice,
   canonicalizeModifiers,
@@ -1652,7 +1654,7 @@ export async function POST(request: NextRequest) {
         const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://menius.app";
         const { data: restStripe } = await adminDb
           .from("restaurants")
-          .select("stripe_account_id, stripe_onboarding_complete")
+          .select("stripe_account_id, stripe_onboarding_complete, logo_url, config_overrides")
           .eq("id", restaurant_id)
           .maybeSingle();
 
@@ -1690,6 +1692,13 @@ export async function POST(request: NextRequest) {
           );
         }
 
+        // Pago dentro de la tienda (tanda 4): el checkout cobra con Stripe
+        // Elements sobre /api/payments/intent y no hace falta sesión. Si el
+        // restaurante tiene prendido el respaldo (config_overrides
+        // .pay_hosted_checkout), se crea la sesión igual y el checkout redirige.
+        const payInStore =
+          parsed.data.pay_in_store === true && !payHostedCheckout(restStripe?.config_overrides);
+
         // Una sola línea con el total validado en el servidor (subtotal + envío
         // + impuestos + propina − descuentos). Antes se mandaban los productos
         // sueltos: Stripe cobraba solo los items y el restaurante perdía envío,
@@ -1700,7 +1709,7 @@ export async function POST(request: NextRequest) {
             price_data: {
               currency: (restaurant.currency || "usd").toLowerCase(),
               product_data: {
-                name: `${restaurant.name} — ${order.order_number}`.slice(0, 500),
+                name: checkoutLineName(order.order_number, parsed.data.order_type, en),
               },
               unit_amount: Math.round(total * 100),
             },
@@ -1744,11 +1753,15 @@ export async function POST(request: NextRequest) {
               },
             },
           };
-        const session = await stripe.checkout.sessions.create(sessionParams, {
-          stripeAccount: connectedAccount,
-          idempotencyKey: `order-session:${order.id}`,
-        });
-        stripeUrl = session.url;
+        if (!payInStore) {
+          const session = await createBrandedCheckoutSession(
+            stripe,
+            sessionParams,
+            checkoutBranding({ name: restaurant.name, logo_url: restStripe?.logo_url, config_overrides: restStripe?.config_overrides }),
+            { stripeAccount: connectedAccount, idempotencyKey: `order-session:${order.id}` },
+          );
+          stripeUrl = session.url;
+        }
       } catch (stripeErr) {
         const errMsg =
           stripeErr instanceof Error ? stripeErr.message : String(stripeErr);
