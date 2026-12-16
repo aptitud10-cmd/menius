@@ -187,6 +187,7 @@ function CreateRestaurantPageInner() {
   const [countryCode, setCountryCode] = useState<string>('');
   const proRegion = regionForCountry(countryCode);
   const proPrice = REGION_PRICES[proRegion];
+  const proTaxNote = regionTaxSuffix(proRegion, uiLocale).trim();
   const [locale, setLocale] = useState<string>('es');
   const [currency, setCurrency] = useState<string>('');
   const [timezone, setTimezone] = useState<string>('');
@@ -644,7 +645,9 @@ function CreateRestaurantPageInner() {
                     <div className="pr">
                       {/* Pro: precio del país elegido arriba (el mismo que cobra el checkout), no US$149 fijo. */}
                       {pl.id === 'pro' ? formatRegionAmount(proPrice.monthly, proPrice.currency, uiLocale) : pl.price}
-                      <span>{pl.priceSuffix}{pl.id === 'pro' ? regionTaxSuffix(proRegion, uiLocale) : ''}</span>
+                      <span>{pl.priceSuffix}</span>
+                      {/* El impuesto en su propia línea: pegado a "/mo" se partía en "+ tax where" / "applicable" (#16). */}
+                      {pl.id === 'pro' && proTaxNote && <span className="tax">{proTaxNote}</span>}
                     </div>
                     <p>{pl.desc}</p>
                     <ul>

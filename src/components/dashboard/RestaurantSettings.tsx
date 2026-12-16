@@ -1431,6 +1431,8 @@ export function RestaurantSettings({
                   placeholder="0.00"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm text-gray-900 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30 placeholder-gray-400"
                 />
+                {/* La nota habla del costo de envío: va debajo de su campo, no al final (#25). */}
+                <p className="text-[10px] text-gray-400 mt-1">{t.settings_deliveryFeeNote}</p>
               </div>
               <div>
                 <div className="flex items-center gap-2 mb-2">
@@ -1455,9 +1457,6 @@ export function RestaurantSettings({
                 </p>
               </div>
             </div>
-            <p className="text-[11px] text-gray-400 mt-2">
-              {t.settings_deliveryFeeNote}
-            </p>
           </div>
         )}
 

@@ -628,11 +628,13 @@ export function buildRefundEmail(ctx: CustomerEmailCtx, opts: { amount: number; 
     : `${amount} vuelven a tu tarjeta en 5 a 10 días hábiles`;
   const blocks = [
     pill(en ? 'Refunded' : 'Reembolsado', trackerBrand(ctx.restaurant.brandColor)),
-    `${heading(name
-      ? (en ? `${esc(name)}, ${esc(ctx.restaurant.name)} refunded your order.` : `${esc(name)}, ${esc(ctx.restaurant.name)} te devolvió dinero.`)
-      : (en ? `${esc(ctx.restaurant.name)} refunded your order.` : `${esc(ctx.restaurant.name)} te devolvió dinero.`))}<div style="height:6px;line-height:6px;">&nbsp;</div>${para(opts.full
+    // Parcial: el título dice cuánto ("refunded your order" con $1 de $3.49
+    // parecía el total). Total: igual que antes.
+    `${heading(`${name ? `${esc(name)}, ` : ''}${esc(ctx.restaurant.name)} ${opts.full
+      ? (en ? 'refunded your order.' : 'te devolvió dinero.')
+      : (en ? `refunded ${esc(amount)} of your order.` : `te devolvió ${esc(amount)} de tu pedido.`)}`)}<div style="height:6px;line-height:6px;">&nbsp;</div>${para(opts.full
       ? (en ? `You got the full amount of order #${n} back.` : `Te devolvió el total del pedido #${n}.`)
-      : (en ? `Part of order #${n} was refunded.` : `Te devolvió una parte del pedido #${n}.`))}`,
+      : (en ? `Part of order #${n} was refunded.` : `Es una parte del pedido #${n}.`))}`,
     infoBlock([
       { k: en ? 'Refund' : 'Reembolso', v: `<b>${esc(amount)}</b> ${en ? 'back to your card' : 'vuelven a tu tarjeta'}` },
       { v: en ? 'Usually arrives in 5–10 business days.' : 'Suele llegar en 5 a 10 días hábiles.' },

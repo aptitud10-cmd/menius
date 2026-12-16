@@ -185,6 +185,11 @@ describe('pedidos programados', () => {
     const part = buildRefundEmail({ ...base, locale: 'es', paid: true }, { amount: 3, full: false });
     expect(part.subject).toBe('Buccaneer Diner te devolvió $3.00 — pedido #014');
     expect(part.html).toContain('una parte');
+    expect(part.html).toContain('te devolvió $3.00 de tu pedido.');
+    expect(full.html).toContain('refunded your order.');
+    const partEn = buildRefundEmail({ ...base, paid: true }, { amount: 1, full: false });
+    expect(partEn.html).toContain('refunded $1.00 of your order.');
+    expect(partEn.html).not.toContain('refunded your order.');
     const x = buildRefundEmail({ ...base, customerName: '<b>x</b>' }, { amount: 1, full: true });
     expect(x.html).not.toContain('<b>x</b>');
   });
