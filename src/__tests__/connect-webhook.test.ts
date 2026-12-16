@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { mockConstructEvent, mockAccountRetrieve, mockSelect, mockEq, mockUpdate, mockRegisterWalletDomain } = vi.hoisted(() => {
+const { mockConstructEvent, mockAccountRetrieve, mockSelect, mockEq, mockUpdate, mockRegisterWalletDomain, mockNotify } = vi.hoisted(() => {
   const mockSelect = vi.fn();
   const mockEq = vi.fn(() => ({ select: mockSelect }));
   const mockUpdate = vi.fn(() => ({ eq: mockEq }));
-  return { mockConstructEvent: vi.fn(), mockAccountRetrieve: vi.fn(), mockSelect, mockEq, mockUpdate, mockRegisterWalletDomain: vi.fn() };
+  return { mockConstructEvent: vi.fn(), mockAccountRetrieve: vi.fn(), mockSelect, mockEq, mockUpdate, mockRegisterWalletDomain: vi.fn(), mockNotify: vi.fn() };
 });
 
 vi.mock('@/lib/stripe', () => ({
@@ -19,6 +19,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 vi.mock('@/lib/error-reporting', () => ({ captureError: vi.fn() }));
 vi.mock('@/lib/payments/wallet-domain', () => ({ registerWalletDomain: mockRegisterWalletDomain }));
+vi.mock('@/lib/payments/connect-notify', () => ({ notifyConnectChange: mockNotify }));
 
 const req = (sig: string | null = 'sig') =>
   new Request('http://localhost/api/connect/webhook', {
@@ -37,6 +38,7 @@ describe('POST /api/connect/webhook', () => {
     vi.clearAllMocks();
     mockSelect.mockResolvedValue({ data: [{ id: 'rest-1' }], error: null });
     mockRegisterWalletDomain.mockResolvedValue(undefined);
+    mockNotify.mockResolvedValue(undefined);
   });
 
   it('verifica la firma con el secret de Connect (eventos v1, no thin)', async () => {
@@ -108,6 +110,25 @@ describe('POST /api/connect/webhook', () => {
     mockAccountRetrieve.mockResolvedValue({ ...readyAccount, requirements: { currently_due: ['individual.id_number'], past_due: [] } });
     const { POST } = await import('@/app/api/connect/webhook/route');
     await POST(req() as never);
+    expect(mockUpdate).toHaveBeenCalledWith({ stripe_onboarding_complete: true });
+  });
+
+  it('avisa al dueño con la cuenta que leyó de Stripe (#12)', async () => {
+    mockConstructEvent.mockReturnValue(accountUpdated);
+    mockAccountRetrieve.mockResolvedValue(readyAccount);
+    const { POST } = await import('@/app/api/connect/webhook/route');
+    await POST(req() as never);
+    await new Promise((r) => setTimeout(r, 0)); // corre después de responder
+    expect(mockNotify).toHaveBeenCalledWith('acct_1', readyAccount, 'evt_a');
+  });
+
+  it('si falla el aviso al dueño: el cobro queda sincronizado y responde 200 (sin reintento)', async () => {
+    mockConstructEvent.mockReturnValue(accountUpdated);
+    mockAccountRetrieve.mockResolvedValue(readyAccount);
+    mockNotify.mockRejectedValue(new Error('column does not exist'));
+    const { POST } = await import('@/app/api/connect/webhook/route');
+    const res = await POST(req() as never);
+    expect(res.status).toBe(200);
     expect(mockUpdate).toHaveBeenCalledWith({ stripe_onboarding_complete: true });
   });
 

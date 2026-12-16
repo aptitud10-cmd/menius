@@ -15,6 +15,7 @@ import { fetchProductSales } from "@/lib/sales-query";
 import { SUPPORT_EMAIL } from "@/lib/support-contact";
 import { regionPlanPriceLine } from "@/lib/pricing-regions";
 import { billingPriceInfo, resolveProPriceForRegion } from "@/lib/billing/region-price";
+import { connectStatusForAdvisor } from "@/lib/payments/connect-notice";
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -351,6 +352,7 @@ Email: ${restaurant?.email || na}
 ${en ? "WhatsApp notifications" : "WhatsApp notificaciones"}: ${restaurant?.notification_whatsapp || na}
 ${en ? "Active order types" : "Tipos de orden activos"}: ${((restaurant?.order_types_enabled as string[]) ?? ["dine_in"]).join(", ")}
 ${en ? "Payment methods" : "Métodos de pago"}: ${((restaurant?.payment_methods_enabled as string[]) ?? ["cash"]).join(", ")}
+${en ? "Stripe (card payments)" : "Stripe (pagos con tarjeta)"}: ${connectStatusForAdvisor(restaurant, en)}
 ${en ? "Schedule" : "Horario"}: ${restaurant?.operating_hours ? JSON.stringify(restaurant.operating_hours) : na}
 ${en ? "Tax configuration" : "Configuración de impuesto"}: ${
     (restaurant as Record<string, unknown>)?.tax_rate
@@ -503,7 +505,9 @@ En concreto, NO podés: crear ni editar promociones · activar/desactivar produc
 cambiar precios · enviar emails o campañas · ajustar puntos de lealtad ·
 cambiar horarios · crear reservas · subir fotos · editar el menú público ·
 tocar el diseño o la configuración del sitio · arreglar bugs · acceder a logs
-del sistema · ver el estado de Stripe, del dominio o de la impresora.
+del sistema · ver el estado del dominio o de la impresora. De Stripe tenés solo
+el último estado guardado (línea "Stripe" del contexto): usalo para decirle qué
+le falta y dónde hacerlo; el estado en vivo está en Ajustes > Pagos.
 
 Si algo falla y no está en TROUBLESHOOTING más abajo, NO inventes una causa ni
 una solución: decí que no tenés visibilidad sobre eso y pasá el email de soporte.
@@ -556,7 +560,9 @@ Specifically, you CANNOT: create or edit promotions · toggle products ·
 change prices · send emails or campaigns · adjust loyalty points ·
 change opening hours · create reservations · upload photos · edit the public menu ·
 touch the site's design or settings · fix bugs · read system logs ·
-check the status of Stripe, the domain or the printer.
+check the status of the domain or the printer. For Stripe you only have the last
+saved status (the "Stripe" line in the context): use it to tell the owner what is
+missing and where to do it; the live status is in Settings > Payments.
 
 If something is broken and it is not in TROUBLESHOOTING below, do NOT invent a
 cause or a fix: say you have no visibility into that and give the support email.
@@ -677,7 +683,7 @@ ANALYTICS INTERPRETATION:
 
 TROUBLESHOOTING:
 - Orders not appearing: Settings > Notifications — master toggle must be ON, add email for alerts.
-- Payment issues: Settings > Payment Methods — Stripe Connect must show green badge.
+- Payment issues: Settings > Payments — the "Stripe" line in the context says what is missing; the Stripe box there must show "Ready to charge".
 - Menu not updating: takes 1-2 min. Check product is Active.
 - Product shows sold out: Menu > Products > click product > toggle "In Stock" ON.
 - Custom domain not verifying: DNS takes up to 48h. CNAME → cname.vercel-dns.com.

@@ -28,6 +28,8 @@ import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
 import { isConnectAccountReady, isDirectChargeAccount } from '@/lib/payments/connect-account';
 import { registerWalletDomain } from '@/lib/payments/wallet-domain';
+import { notifyConnectChange } from '@/lib/payments/connect-notify';
+import { afterResponse } from '@/lib/server/after-response';
 
 const logger = createLogger('connect-webhook');
 
@@ -72,6 +74,14 @@ export async function POST(request: NextRequest) {
             captureError(e, { route: '/api/connect/webhook', step: 'wallet_domain', accountId });
           });
         }
+        // Email al dueño si cambió el estado (lista / faltan datos / rechazada)
+        // y, la primera vez que puede cobrar, pago en línea encendido (#12, #13).
+        // Después de responder (200 rápido a Stripe). Si falla no se reintenta
+        // el evento: el cobro ya quedó sincronizado arriba.
+        afterResponse(() => notifyConnectChange(accountId, account, event.id).catch((e: unknown) => {
+          logger.error('Connect notice failed', { accountId, error: e instanceof Error ? e.message : String(e) });
+          captureError(e, { route: '/api/connect/webhook', step: 'notify', accountId });
+        }));
         break;
       }
       case 'account.application.deauthorized': {

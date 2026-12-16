@@ -8,6 +8,7 @@ import { crossesMidnight, dayHoursError, type SpecialHours } from '@/lib/orders/
 import { SpecialHoursEditor, rowsFromSpecial, specialFromRows, specialRowsError, type SpecialRow } from './SpecialHoursEditor';
 import type { ConnectAccountState } from '@/lib/payments/connect-account';
 import { onboardErrorText } from '@/lib/payments/payment-errors';
+import { requirementLabels } from '@/lib/payments/connect-requirements';
 import { SUPPORTED_LOCALES } from '@/lib/i18n';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -240,6 +241,10 @@ export function RestaurantSettings({
     state: ConnectAccountState | null;
     requirementsDeadline: string | null;
     requirementsDueCount: number;
+    /** Stripe field names still due (currently_due + past_due). */
+    requirementsDue: string[];
+    /** The owner finished Stripe's form at least once. */
+    detailsSubmitted: boolean;
     loading: boolean;
     connecting: boolean;
     openingDashboard: boolean;
@@ -250,6 +255,8 @@ export function RestaurantSettings({
     state: null,
     requirementsDeadline: null,
     requirementsDueCount: 0,
+    requirementsDue: [],
+    detailsSubmitted: !!initialData.stripe_onboarding_complete,
     loading: true,
     connecting: false,
     openingDashboard: false,
@@ -345,8 +352,22 @@ export function RestaurantSettings({
           state: typeof data.state === 'string' ? (data.state as ConnectAccountState) : null,
           requirementsDeadline: typeof data.requirements_deadline === 'string' ? data.requirements_deadline : null,
           requirementsDueCount: typeof data.requirements_due_count === 'number' ? data.requirements_due_count : 0,
+          requirementsDue: Array.isArray(data.requirements_due) ? data.requirements_due.filter((f: unknown): f is string => typeof f === 'string') : [],
+          detailsSubmitted: data.details_submitted === true,
           loading: false,
         }));
+        // MENIUS acaba de encender el pago en línea al aprobarse la cuenta (#13):
+        // se suma al formulario Y a lo guardado, así no aparece como cambio
+        // pendiente y guardar otra cosa no lo vuelve a apagar.
+        if (data.online_enabled === true) {
+          const addOnline = <M extends string>(methods: M[]): M[] => (methods.includes('online' as M) ? methods : [...methods, 'online' as M]);
+          setForm((prev) => ({ ...prev, payment_methods_enabled: addOnline(prev.payment_methods_enabled) }));
+          setSavedSnapshot((snap) => {
+            const saved = JSON.parse(snap.form) as { payment_methods_enabled: string[] };
+            saved.payment_methods_enabled = addOnline(saved.payment_methods_enabled);
+            return { ...snap, form: JSON.stringify(saved) };
+          });
+        }
       })
       .catch(() => setStripeStatus((prev) => ({ ...prev, loading: false })));
   }, [isColombianRestaurant]);
@@ -442,6 +463,24 @@ export function RestaurantSettings({
             ? 'Stripe needs more information. Provide it soon so your card payments are not paused.'
             : 'Stripe necesita más datos. Envíalos pronto para que no se pausen tus cobros con tarjeta.')
       : null;
+
+  // #14: los 3 pasos de Stripe y lo que falta, en palabras del dueño.
+  const stripeSteps: { label: string; status: 'done' | 'current' | 'todo' }[] = [
+    {
+      label: en ? 'Your details' : 'Tus datos',
+      status: stripeState === 'active' || stripeState === 'in_review' || (stripeStatus.detailsSubmitted && stripeState !== 'incomplete') ? 'done' : 'current',
+    },
+    {
+      label: en ? 'Stripe reviews' : 'Stripe revisa',
+      status: stripeState === 'active' ? 'done' : stripeState === 'in_review' ? 'current' : 'todo',
+    },
+    {
+      label: en ? 'Ready to charge' : 'Listo para cobrar',
+      status: stripeState === 'active' ? 'done' : 'todo',
+    },
+  ];
+  const stripeMissing: string[] =
+    (stripeState === 'incomplete' || stripeDueNote) ? requirementLabels(stripeStatus.requirementsDue, en) : [];
 
   // US spans several zones; other countries keep one zone each. The saved zone
   // is always listed so the select never shows a value it doesn't have.
@@ -1772,6 +1811,50 @@ export function RestaurantSettings({
               ) : null
             ) : (
               <div className="space-y-2">
+                {stripeState !== 'rejected' && (
+                  <ol className="flex items-start pb-1" aria-label={en ? 'Stripe setup steps' : 'Pasos para cobrar con Stripe'}>
+                    {stripeSteps.map((step, i) => (
+                      <li
+                        key={step.label}
+                        className="flex-1 flex flex-col items-center text-center relative"
+                        aria-current={step.status === 'current' ? 'step' : undefined}
+                      >
+                        {i > 0 && (
+                          <span
+                            aria-hidden
+                            className={cn('absolute top-3 h-0.5', step.status === 'todo' ? 'bg-gray-200' : 'bg-emerald-400')}
+                            style={{ left: 'calc(-50% + 16px)', right: 'calc(50% + 16px)' }}
+                          />
+                        )}
+                        <span
+                          className={cn(
+                            'relative z-10 w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold',
+                            step.status === 'done' && 'bg-emerald-500 text-white',
+                            step.status === 'current' && 'bg-white text-violet-700 ring-2 ring-violet-500',
+                            step.status === 'todo' && 'bg-white text-gray-400 ring-1 ring-gray-300',
+                          )}
+                        >
+                          {step.status === 'done' ? <CheckCircle2 className="w-4 h-4" aria-hidden /> : <span aria-hidden>{i + 1}</span>}
+                        </span>
+                        <span
+                          className={cn(
+                            'mt-1 text-[11px] leading-tight',
+                            step.status === 'todo' ? 'text-gray-500' : 'text-gray-700 font-medium',
+                          )}
+                        >
+                          {step.label}
+                          <span className="sr-only">
+                            {step.status === 'done'
+                              ? (en ? ' (done)' : ' (completado)')
+                              : step.status === 'current'
+                              ? (en ? ' (in progress)' : ' (en curso)')
+                              : (en ? ' (pending)' : ' (pendiente)')}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
                 <div className={cn('flex items-start gap-2 px-3 py-2 rounded-lg border', stripeBox.tone)}>
                   {stripeBox.icon}
                   <span className="text-sm">{stripeBox.text}</span>
@@ -1780,6 +1863,14 @@ export function RestaurantSettings({
                   <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">
                     <Clock className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" />
                     <span className="text-xs">{stripeDueNote}</span>
+                  </div>
+                )}
+                {stripeMissing.length > 0 && (
+                  <div className="px-3 py-2 rounded-lg bg-white border border-gray-200">
+                    <p className="text-xs font-semibold text-gray-800">{en ? 'What Stripe needs' : 'Lo que pide Stripe'}</p>
+                    <ul className="mt-1 space-y-0.5 list-disc pl-4 text-xs text-gray-600">
+                      {stripeMissing.map((label) => <li key={label}>{label}</li>)}
+                    </ul>
                   </div>
                 )}
                 {stripeState === 'rejected' && (() => {

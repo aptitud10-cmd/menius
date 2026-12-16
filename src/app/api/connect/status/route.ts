@@ -7,6 +7,8 @@ import { getStripe } from '@/lib/stripe';
 import { getTenant } from '@/lib/auth/get-tenant';
 import { isConnectAccountReady, isDirectChargeAccount, summarizeConnectAccount } from '@/lib/payments/connect-account';
 import { registerWalletDomain } from '@/lib/payments/wallet-domain';
+import { dueFields } from '@/lib/payments/connect-requirements';
+import { notifyConnectChange } from '@/lib/payments/connect-notify';
 import { captureError } from '@/lib/error-reporting';
 
 export async function GET() {
@@ -19,7 +21,7 @@ export async function GET() {
     const supabase = await createClient();
     const { data: restaurant } = await supabase
       .from('restaurants')
-      .select('id, stripe_account_id, stripe_onboarding_complete')
+      .select('id, stripe_account_id, stripe_onboarding_complete, payment_methods_enabled')
       .eq('id', tenant.restaurantId)
       .maybeSingle();
 
@@ -28,7 +30,7 @@ export async function GET() {
     }
 
     if (!restaurant.stripe_account_id) {
-      return NextResponse.json({ connected: false, onboarding_complete: false, ...summarizeConnectAccount(null) });
+      return NextResponse.json({ connected: false, onboarding_complete: false, details_submitted: false, requirements_due: [], ...summarizeConnectAccount(null) });
     }
 
     const stripe = getStripe();
@@ -65,6 +67,19 @@ export async function GET() {
         .eq('id', restaurant.id);
     }
 
+    // Mismo aviso que el webhook (#12, #13), por si el dueño vuelve de Stripe
+    // antes de que llegue el evento: así el pago en línea que enciende MENIUS
+    // ya viene en esta respuesta y el formulario de Ajustes no lo pisa al
+    // guardar. Si el webhook ya lo hizo, no hace nada.
+    let onlineEnabled = Array.isArray(restaurant.payment_methods_enabled)
+      && (restaurant.payment_methods_enabled as unknown[]).includes('online');
+    try {
+      const notice = await notifyConnectChange(account.id, account);
+      if (notice.online === 'turned_on') onlineEnabled = true;
+    } catch (e: unknown) {
+      captureError(e, { route: '/api/connect/status', step: 'notify', accountId: account.id });
+    }
+
     const summary = summarizeConnectAccount(account);
     if (!directCharge && summary.state === 'active') summary.state = 'incomplete';
 
@@ -73,6 +88,11 @@ export async function GET() {
       onboarding_complete: isComplete,
       ready_to_process_payments: readyToProcessPayments,
       account_id: restaurant.stripe_account_id,
+      // Pasos y lista de lo que falta en el cuadro de Stripe de Ajustes (#14).
+      // Son nombres de campo de Stripe, no datos del dueño.
+      details_submitted: account.details_submitted === true,
+      requirements_due: dueFields(account.requirements),
+      online_enabled: onlineEnabled,
       // state: not_connected | incomplete | in_review | rejected | active
       ...summary,
     });

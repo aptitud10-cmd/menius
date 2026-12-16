@@ -895,7 +895,8 @@ CREATE TABLE public.restaurants (
   daily_reset_on date,
   special_hours jsonb,
   orders_paused_reason text,
-  tip_settings jsonb
+  tip_settings jsonb,
+  stripe_connect_notified text
 );
 
 CREATE TABLE public.reviews (
