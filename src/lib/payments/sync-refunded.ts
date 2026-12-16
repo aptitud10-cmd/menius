@@ -25,12 +25,17 @@ export async function syncRefundedFromStripe(
   orderId: string,
   paymentIntentId: string,
   stripeAccount: string,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const { refundedCents } = await readChargeRefund(paymentIntentId, stripeAccount);
     const { error } = await db.from('orders').update({ refunded_amount: refundedCents / 100 }).eq('id', orderId);
-    if (error) logger.error('refunded_amount sync failed', { orderId, error: error.message });
+    if (error) {
+      logger.error('refunded_amount sync failed', { orderId, error: error.message });
+      return false;
+    }
+    return true;
   } catch (err) {
     logger.error('refunded_amount sync: could not read Stripe', { orderId, error: err instanceof Error ? err.message : String(err) });
+    return false;
   }
 }

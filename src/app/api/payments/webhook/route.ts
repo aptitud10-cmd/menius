@@ -10,6 +10,7 @@ import { sendPaymentConfirmedNotifications } from '@/lib/notifications/order-not
 import { refundStripePayment, isAlreadyRefundedError, isStripePaymentIntent, refundRetryKey, hasFailedRefund, REFUND_SOURCE_KEY, REFUND_SOURCE_MENIUS } from '@/lib/payments/stripe-refund';
 import { NOT_ACCEPTED_REASON } from '@/lib/orders/order-timeouts';
 import { fillMissingCustomerEmail } from '@/lib/orders/fill-customer-email';
+import { syncRefundedFromStripe } from '@/lib/payments/sync-refunded';
 import { idOf, formatCents, findOrderForAlert, emailRestaurantOwner } from '@/lib/payments/admin-alerts';
 import { handleDisputeCreated, handleDisputeClosed, handleEarlyFraudWarning, type DisputeLike } from '@/lib/payments/disputes';
 
@@ -464,15 +465,18 @@ export async function POST(request: NextRequest) {
               ? { orderId: refund.metadata.order_id, stripeAccount: account }
               : { paymentIntentId: refundPi, stripeAccount: account },
           );
-          // Todo reembolso que falla sale de lo devuelto (refunded_amount lo
-          // anotan todos los caminos). Uno parcial de "No hay" no reabre el
-          // pago: el pedido nunca pasó a 'refunded' (si después se canceló
-          // entero, reabrirlo a 'paid' sería mentira).
+          // Lo devuelto se relee de Stripe con el cobro DEL PEDIDO (Stripe ya
+          // bajó amount_refunded): restar refund.amount fallaba si el reembolso
+          // era de otro cobro (pago duplicado). Sin Stripe, se resta.
+          // Uno parcial de "No hay" no reabre el pago: el pedido nunca pasó a
+          // 'refunded' (si después se canceló entero, reabrirlo sería mentira).
           const partialItemRefund = refund.metadata?.kind === 'item_unavailable';
           if (failedOrder) {
-            const { data: cur } = await adminDb.from('orders').select('refunded_amount').eq('id', failedOrder.id).maybeSingle();
+            const { data: cur } = await adminDb.from('orders').select('refunded_amount, payment_intent_id').eq('id', failedOrder.id).maybeSingle();
+            const orderPi = (cur as { payment_intent_id?: string | null } | null)?.payment_intent_id ?? null;
+            const synced = !!orderPi && orderPi.startsWith('pi_') && await syncRefundedFromStripe(adminDb, failedOrder.id, orderPi, account);
             const back = Math.max(0, Math.round((Number((cur as { refunded_amount?: number | null } | null)?.refunded_amount ?? 0) - (refund.amount ?? 0) / 100) * 100) / 100);
-            await adminDb.from('orders').update({ refunded_amount: back, updated_at: new Date().toISOString() }).eq('id', failedOrder.id);
+            if (!synced) await adminDb.from('orders').update({ refunded_amount: back, updated_at: new Date().toISOString() }).eq('id', failedOrder.id);
           }
           if (failedOrder && !partialItemRefund) {
             await adminDb

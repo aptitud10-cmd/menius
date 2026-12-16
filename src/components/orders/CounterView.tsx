@@ -1581,6 +1581,16 @@ export function CounterView({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        // Respuesta definitiva (sin saldo, monto, etc.): el próximo intento es
+        // otro reembolso, con otra clave. Solo un corte de red reusa la misma.
+        setRefundReq(crypto.randomUUID());
+        // "Todo" reintentado tras perder la respuesta: ya estaba devuelto entero.
+        if (data.remaining === 0) {
+          updateOrderLocally(o.id, { payment_status: 'refunded' } as Partial<Order>);
+          setRefundFor(null);
+          showSuccess(t.en ? 'This payment was already refunded in full.' : 'Este pago ya estaba devuelto entero.');
+          return;
+        }
         if (typeof data.remaining === 'number') { showError(T.refundTooMuch(fmt(data.remaining, currency))); return; }
         showError(refundErrorText(data.code, t.en ? 'en' : 'es') ?? (t.en ? "The refund didn't go through. Try again." : 'El reembolso no se completó. Inténtalo de nuevo.'));
         return;

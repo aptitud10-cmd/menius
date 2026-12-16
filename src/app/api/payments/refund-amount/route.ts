@@ -93,6 +93,10 @@ export async function POST(req: NextRequest) {
     }
 
     let refundCents = cents;
+    // Reintento con la misma clave: Stripe devuelve el reembolso de antes
+    // (creado antes de este pedido) → no se vuelve a mandar el email.
+    const startedSec = Math.floor(Date.now() / 1000) - 2;
+    let replayed = false;
     try {
       const refund = await refundStripePayment(pi, stripeAccount, {
         reason: 'requested_by_customer',
@@ -103,6 +107,7 @@ export async function POST(req: NextRequest) {
       });
       if (refund.status === 'failed') throw new Error('refund failed');
       refundCents = refund.amount ?? cents;
+      replayed = typeof refund.created === 'number' && refund.created < startedSec;
     } catch (err) {
       logger.error('Stripe refund rejected', { orderId: order.id, error: err instanceof Error ? err.message : String(err) });
       captureError(err, { route: '/api/payments/refund-amount', orderId: order.id });
@@ -136,7 +141,7 @@ export async function POST(req: NextRequest) {
       captureError(new Error('refund-amount DB sync failure'), { orderId: order.id });
     }
 
-    afterResponse(async () => {
+    if (!replayed) afterResponse(async () => {
       const { loadCustomerEmailOrder, sendCustomerEmail } = await import('@/lib/notifications/customer-email-data');
       const { buildRefundEmail } = await import('@/lib/notifications/customer-email');
       const data = await loadCustomerEmailOrder(order.id);
