@@ -7,7 +7,7 @@ import type { Order, OrderItem } from '@/types';
 import { parseUnavailable, UNAVAILABLE_EDITABLE } from '@/lib/orders/item-unavailable';
 import {
   C, RAISED, type CounterText, PREP_CHOICES, money, parseItems, isAllergyText, stripNoteLabel,
-  minsSince, minsLeft, isClosed, payLabel,
+  minsSince, minsLeft, isClosed, payLabel, arrivedAt,
 } from './ui';
 import { KindTag, NewCustomerTag, ReturningTag } from './KindTag';
 import { DriverMapBox, driverPosition, type Coords } from './DriverMap';
@@ -102,7 +102,7 @@ export function OrderSheet({
               <ReturningTag order={order} T={T} />
             </div>
             <p className="text-[16px] font-medium tabular-nums" style={{ color: C.sub }}>
-              #{shortNum} · {T.minAgo(minsSince(order.created_at))}
+              #{shortNum} · {T.minAgo(minsSince(arrivedAt(order)))}
               {order.scheduled_for && ` · ${T.scheduledFor(new Date(order.scheduled_for).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}`}
             </p>
             {/* Antes un pedido cancelado no lo decía en ningún lado. */}

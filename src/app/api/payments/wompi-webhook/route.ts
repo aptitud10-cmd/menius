@@ -141,12 +141,14 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ received: true });
       }
 
+      const paidAt = new Date().toISOString();
       const { error } = await adminDb
         .from("orders")
         .update({
           payment_status: "paid",
           payment_intent_id: transaction.id,
-          updated_at: new Date().toISOString(),
+          updated_at: paidAt,
+          paid_at: paidAt, // cuándo entró al local (Counter / seguimiento)
         })
         .eq("id", order.id);
 

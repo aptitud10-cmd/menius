@@ -671,6 +671,15 @@ export function minsSince(iso: string) {
   return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
 }
 
+/**
+ * Cuándo ENTRÓ el pedido al local: la hora del cobro si se pagó online
+ * (paid_at); si no, su creación. Un pago reintentado 25 min después
+ * mostraba "hace 26 min" recién llegado, mientras el KDS decía 1 min.
+ */
+export function arrivedAt(order: Pick<Order, 'created_at'> & { paid_at?: string | null }): string {
+  return order.paid_at ?? order.created_at;
+}
+
 /** Nombre corto para la tarjeta: "Maria Gonzalez" → "Maria G." */
 export function shortName(name: string | null | undefined, fallback: string) {
   const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);

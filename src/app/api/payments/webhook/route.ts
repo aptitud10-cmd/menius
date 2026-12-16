@@ -45,12 +45,14 @@ async function orderChargedIn(orderId: string, stripeAccount: string): Promise<b
 
 async function updateOrderPayment(orderId: string, status: 'paid' | 'failed', stripeAccount: string, paymentIntent?: string) {
   const adminDb = createAdminClient();
+  const now = new Date().toISOString();
   let q = adminDb
     .from('orders')
     .update({
       payment_status: status,
       // Hora del cobro: el aviso del panel solo suena por pagos recién entrados.
-      ...(status === 'paid' ? { updated_at: new Date().toISOString() } : {}),
+      // paid_at = cuándo entró al local (Counter y seguimiento cuentan desde ahí).
+      ...(status === 'paid' ? { updated_at: now, paid_at: now } : {}),
       ...(paymentIntent ? { payment_intent_id: paymentIntent } : {}),
     })
     .eq('id', orderId)

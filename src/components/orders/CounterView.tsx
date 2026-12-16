@@ -22,7 +22,7 @@ import type { Order, OrderItem } from '@/types';
 import { cn } from '@/lib/utils';
 import { escapeHtml } from '@/lib/sanitize';
 import { isSale, saleAmount } from '@/lib/sales';
-import { C, RAISED, counterText, nearestChoice, suggestedPrep, waitingSince, SCHEDULED_LEAD_MS } from './counter/ui';
+import { C, RAISED, counterText, nearestChoice, suggestedPrep, waitingSince, arrivedAt, SCHEDULED_LEAD_MS } from './counter/ui';
 import {
   getAudioCtx, unlockWithGesture, loadTheme, setSoundTheme, setVolume as setAudioVolume, resumeAudio, isAudioRunning,
   playRing, stopRing, playAccepted, ringKind, loopIntervalMs, msUntilNextRing,
@@ -1115,7 +1115,8 @@ export function CounterView({
 
   const prepOrders = useMemo(() =>
     ordersView.filter(o => ['confirmed', 'preparing', 'almost_ready'].includes(o.status))
-      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()),
+      // Por llegada al local (cobro, si fue online), no por creación del pedido.
+      .sort((a, b) => new Date(arrivedAt(a)).getTime() - new Date(arrivedAt(b)).getTime()),
     [ordersView]);
 
   const readyOrders = useMemo(() =>

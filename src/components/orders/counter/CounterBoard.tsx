@@ -9,7 +9,7 @@ import { DriverMiniMap, driverPosition, type Coords } from './DriverMap';
 import { customerFlagLabel, type CustomerFlag } from '@/lib/customer-incidents';
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import {
-  C, type CounterText, shortName, minsSince, minsLeft, itemCount,
+  C, type CounterText, shortName, minsSince, minsLeft, itemCount, arrivedAt,
   orderAllergies, money, stripNoteLabel, scheduledWhen, waitingSince,
   PICKUP_WAIT_WARN_MINS, parseItems, isAllergyText, payState, payLabel,
 } from './ui';
@@ -70,7 +70,7 @@ export function orderTime(order: Order, T: CounterText): { text: string; level: 
   }
   if (['confirmed', 'preparing', 'almost_ready'].includes(order.status)) {
     const left = minsLeft(order);
-    if (left == null) return { text: T.minAgo(minsSince(order.created_at)), level: 'plain' };
+    if (left == null) return { text: T.minAgo(minsSince(arrivedAt(order))), level: 'plain' };
     if (left < 0) return { text: T.late(-left), level: 'late' };
     return { text: T.readyIn(left), level: left <= 3 ? 'warn' : 'plain' };
   }
@@ -408,7 +408,7 @@ export function OrderCard({
   const stepper = !!onAdjustEta && hasEtaStepper(order);
   // Con − / +, el tiempo que falta va en el control; arriba, cuánto hace que entró.
   const time = stepper
-    ? { text: T.minAgo(minsSince(order.created_at)), level: (minsLeft(order) ?? 0) < 0 ? 'late' as const : 'plain' as const }
+    ? { text: T.minAgo(minsSince(arrivedAt(order))), level: (minsLeft(order) ?? 0) < 0 ? 'late' as const : 'plain' as const }
     : orderTime(order, T);
 
   return (

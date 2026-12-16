@@ -45,8 +45,8 @@ export async function GET(req: NextRequest) {
 
     // Only select fields needed for the tracking UI — never expose payment tokens or internal tokens.
     // driver_tracking_token is selected solely to authenticate the caller; it is NOT returned.
-    // customer_arrived_at llega con la migración 20261110c: si todavía no se
-    // corrió, se reintenta sin esa columna en vez de romper el seguimiento.
+    // customer_arrived_at (20261110c) y paid_at (20261216a): si alguna migración
+    // todavía no se corrió, se reintenta sin ellas en vez de romper el seguimiento.
     const BASE_SELECT = `
         id, order_number, status, order_type, total, tax_amount, tip_amount,
         delivery_fee, discount_amount, payment_method, payment_status, scheduled_for, notes, created_at, updated_at,
@@ -70,8 +70,12 @@ export async function GET(req: NextRequest) {
       .eq('order_number', orderNumber)
       .eq('restaurant_id', restaurantId)
       .maybeSingle();
-    let res = await runSelect('customer_arrived_at');
-    if (res.error && (res.error as { code?: string }).code === '42703') res = await runSelect('');
+    // Sin columna (42703): primero se suelta solo paid_at (la más nueva) y no se
+    // pierde el "ya llegué" del cliente; después, las dos.
+    const missingCol = (r: { error: unknown }) => !!r.error && (r.error as { code?: string }).code === '42703';
+    let res = await runSelect('customer_arrived_at, paid_at');
+    if (missingCol(res)) res = await runSelect('customer_arrived_at');
+    if (missingCol(res)) res = await runSelect('');
     const { error } = res;
     const order = res.data as any;
 
@@ -97,7 +101,7 @@ export async function GET(req: NextRequest) {
     // La ruta (batch) nunca sale: solo el número de paradas antes de la suya.
     const { driver_tracking_token: _omit, customer_token: _omit2, cancellation_reason: reason, batch_id: _b, batch_seq: _s, ...safeOrder } = order as any;
     const stops_ahead = authorized ? await fetchStopsAhead(db, order) : 0;
-    const queue_ahead = await fetchKitchenQueueAhead(db, { id: order.id, restaurant_id: restaurantId, status: order.status, created_at: order.created_at });
+    const queue_ahead = await fetchKitchenQueueAhead(db, { id: order.id, restaurant_id: restaurantId, status: order.status, created_at: order.created_at, paid_at: order.paid_at ?? null });
 
     const shaped = {
       stops_ahead,

@@ -106,7 +106,7 @@ export default async function OrderTrackingPage(props: PageProps) {
           ...safeOrder
         } = orderData as any;
         const stopsAheadN = authorized ? await fetchStopsAhead(adminDb, orderData as any) : 0;
-        const queueAheadN = await fetchKitchenQueueAhead(adminDb, { id: orderData.id, restaurant_id: restaurantData.id, status: orderData.status, created_at: orderData.created_at });
+        const queueAheadN = await fetchKitchenQueueAhead(adminDb, { id: orderData.id, restaurant_id: restaurantData.id, status: orderData.status, created_at: orderData.created_at, paid_at: orderData.paid_at ?? null });
         // select('*') trae también coordenadas de la casa del cliente, GPS del
         // repartidor, foto de la puerta, notas e ids internos: sin token, fuera.
         if (!authorized) {

@@ -281,6 +281,9 @@ describe('POST /api/payments/webhook (Stripe)', () => {
     expect(res.status).toBe(200);
     expect(mockAccountLookupEq).toHaveBeenCalledWith('id', ORDER_1);
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'paid', payment_intent_id: 'pi_1' }));
+    // Hora del cobro = llegada al local (#8: el Counter contaba desde la creación).
+    const paidUpdate = (mockUpdate.mock.calls as unknown as Array<[Record<string, unknown>]>).map((c) => c[0]).find((u) => u.payment_status === 'paid');
+    expect(Number.isFinite(Date.parse(String(paidUpdate?.paid_at)))).toBe(true);
   });
 
   it('refunds a second, different payment for an order that was already paid (en la cuenta del restaurante)', async () => {
@@ -369,6 +372,7 @@ describe('POST /api/payments/webhook (Stripe)', () => {
     const res = await POST(stripeReq() as never);
     expect(res.status).toBe(200);
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ payment_status: 'failed' }));
+    expect(mockUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ paid_at: expect.anything() }));
   });
 
   it('marks order as failed for checkout.session.expired', async () => {

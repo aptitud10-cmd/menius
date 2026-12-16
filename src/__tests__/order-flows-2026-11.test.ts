@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { canTransition, olderOpenOrdersFilter } from '@/lib/order-state';
 import { chooseDriverToken } from '@/lib/orders/driver-token';
-import { waitingSince, SCHEDULED_LEAD_MS } from '@/components/orders/counter/ui';
+import { waitingSince, arrivedAt, SCHEDULED_LEAD_MS } from '@/components/orders/counter/ui';
 import { liveLocationTopic } from '@/lib/realtime/live-topic';
 
 const NOW = Date.parse('2026-11-10T15:00:00.000Z');
@@ -80,6 +80,18 @@ describe('waitingSince', () => {
   it('programado ya activado por el cron (scheduled_for borrado): desde la activación', () => {
     const activated = iso(5 * 60_000);
     expect(waitingSince({ created_at: iso(20 * H), scheduled_for: null, updated_at: activated })).toBe(Date.parse(activated));
+  });
+});
+
+describe('arrivedAt (#8: minutos desde el pago, no desde la creación)', () => {
+  it('pagado online 25 min después de crearlo: cuenta desde el cobro', () => {
+    const paid = iso(60_000);
+    expect(arrivedAt({ created_at: iso(26 * 60_000), paid_at: paid })).toBe(paid);
+  });
+  it('efectivo o pedido viejo sin paid_at: desde la creación', () => {
+    const created = iso(8 * 60_000);
+    expect(arrivedAt({ created_at: created, paid_at: null })).toBe(created);
+    expect(arrivedAt({ created_at: created })).toBe(created);
   });
 });
 

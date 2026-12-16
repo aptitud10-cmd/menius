@@ -173,12 +173,14 @@ export async function POST(req: NextRequest) {
     // Mark order as paid
     // .neq("paid"): un segundo pago aprobado distinto sobre el mismo pedido no
     // vuelve a marcarlo ni a notificar dos veces.
+    const paidAt = new Date().toISOString();
     const { data: paidRow, error } = await adminDb
       .from("orders")
       .update({
         payment_status: "paid",
         payment_intent_id: String(payment.id),
-        updated_at: new Date().toISOString(),
+        updated_at: paidAt,
+        paid_at: paidAt, // cuándo entró al local (Counter / seguimiento)
       })
       .eq("id", order.id)
       .neq("payment_status", "paid")

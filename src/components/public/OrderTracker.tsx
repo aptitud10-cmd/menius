@@ -652,7 +652,9 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   const endDot = (x: string) => (x.endsWith('.') ? x : `${x}.`);
   const tsMs = (v: unknown) => (typeof v === 'string' ? Date.parse(v) : NaN);
 
-  const createdMs = tsMs(o.created_at);
+  // Llegada al local: la hora del cobro si se pagó online (un pago reintentado
+  // 25 min después decía "lo enviamos hace 26 min" recién entrado); si no, la creación.
+  const createdMs = Number.isFinite(tsMs(o.paid_at)) ? tsMs(o.paid_at) : tsMs(o.created_at);
   const isPending = o.status === 'pending';
   const scheduledMs = isPending ? tsMs(o.scheduled_for) : NaN;
   const scheduled = Number.isFinite(scheduledMs);

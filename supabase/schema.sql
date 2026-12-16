@@ -564,6 +564,7 @@ CREATE TABLE public.orders (
   updated_at timestamp with time zone DEFAULT now(),
   customer_locale text DEFAULT 'es'::text,
   prepared_at timestamp with time zone,
+  paid_at timestamp with time zone,
   delivery_instructions text,
   delivery_lat double precision,
   delivery_lng double precision,

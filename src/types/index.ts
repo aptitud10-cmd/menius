@@ -314,6 +314,8 @@ export interface Order {
   kitchen_stations_done?: string[] | null;
   created_at: string;
   updated_at?: string;
+  /** Hora del cobro online (webhooks de pago, migración 20261216a). null = efectivo / sin pagar. */
+  paid_at?: string | null;
   estimated_ready_minutes?: number;
   scheduled_for?: string | null;
   include_utensils?: boolean;
