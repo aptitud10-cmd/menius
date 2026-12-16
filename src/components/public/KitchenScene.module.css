@@ -234,9 +234,17 @@
   .scene :global(.cf) { display: none; }
 }
 
-/* Seguimiento en una pantalla: el dibujo queda quieto (mismo trato que reduced motion). */
-.still *, .still *::before, .still *::after { animation: none !important; transition: none !important; }
-.still[data-scene='kitchen'] :global(.stm path) { opacity: .45; }
+/* Seguimiento en una pantalla: la entrada de cada estado se ve UNA vez (sin chispas ni repeticiones)
+   y lo único que sigue moviéndose en la cocina es el vapor, lento y tenue. */
+.still :global(.spk) { display: none; }
+.still :global(.bub), .still :global(.saw), .still :global(.bw), .still :global(.bbtn) { animation-iteration-count: 1 !important; }
+.still :global(.tin), .still :global(.whirr) { animation: none !important; } /* la licuadora no tiembla */
+.still.enter[data-scene='up'] .passIn { animation: none; } /* el cuadro no se sacude al quedar listo */
+.still[data-scene='up'] .glowB, .still[data-scene='up'] .warm, .still[data-scene='up'] .strip,
+.still[data-scene='kitchen'] :global(.cone), .still[data-scene='kitchen'] :global(.hlamp) { animation-name: fadeIn; } /* luces sin parpadeo */
+.still :global(.stm) { opacity: .85; }
+.still :global(.whl) { animation: none !important; } /* en camino va directo al mapa: la bici no se ve */
+.still[data-scene='kitchen'] :global(.stm path) { animation-duration: 5s; animation-delay: calc(var(--d) * 1.39); } /* retrasos escalados a 5 s: los hilos no respiran a la vez */
 
 @keyframes fromO { from { opacity: var(--o0); } }
 @keyframes knobIn { from { transform: none; } }
