@@ -25,7 +25,7 @@ interface Guide {
   offers: { h: string; p: ReactNode; cols: [string, string, string]; rows: Row[]; undo: ReactNode };
   after: {
     h: string; p: ReactNode; cols: [string, string, string]; rows: Row[];
-    settingsIntro: ReactNode; settings: ReactNode[]; payouts: ReactNode; disputes: ReactNode;
+    settingsIntro: ReactNode; settings: ReactNode[]; payouts: ReactNode; disputes: ReactNode; refunds: ReactNode;
   };
   trouble: { h: string; cols: [string, string]; rows: Row[]; privacy: string };
   other: string;
@@ -95,10 +95,10 @@ const ES: Guide = {
   },
   after: {
     h: 'Después del alta',
-    p: <>Cuando el recuadro dice <B>Conectado — Listo para recibir pagos</B>, activa <B>Pago en línea</B> en Métodos de pago y tus clientes ya pueden pagar con tarjeta, Apple Pay y Google Pay.</>,
+    p: <>Cuando el recuadro dice <B>Conectado — Listo para recibir pagos</B>, MENIUS enciende <B>Pago en línea</B> por ti (si tu plan lo incluye) y te avisa por correo. Desde ese momento tus clientes pueden pagar con tarjeta, Apple Pay y Google Pay.</>,
     cols: ['Lo que dice MENIUS', 'Qué significa', 'Qué hacer'],
     rows: [
-      { a: 'Conectado — Listo para recibir pagos', b: 'Stripe aprobó la cuenta.', c: 'Activar Pago en línea.' },
+      { a: 'Conectado — Listo para recibir pagos', b: 'Stripe aprobó la cuenta.', c: 'Revisar que Pago en línea esté activo en Métodos de pago.' },
       { a: 'Stripe está revisando tus datos', b: 'Stripe está verificando lo que enviaste.', c: 'Nada. Suele tardar entre unos minutos y un par de días hábiles.' },
       { a: 'A Stripe le faltan datos tuyos', b: 'Quedó alguna pantalla sin completar.', c: <>Tocar <B>Continuar en Stripe</B> y terminar.</> },
       { a: 'Stripe necesita más datos antes del…', b: 'La cuenta cobra, pero Stripe pide algo más con fecha límite.', c: 'Enviarlo antes de esa fecha; si no, Stripe pausa los cobros con tarjeta.' },
@@ -111,6 +111,7 @@ const ES: Guide = {
     ],
     payouts: <>El dinero de cada venta aparece en tu panel de Stripe al momento. Después de tu primer cobro real, Stripe programa el primer depósito al banco para dentro de 7 a 14 días, según tu tipo de negocio, país y riesgo. De ahí en adelante deposita según el calendario que elijas en la sección de depósitos (<B>Payouts</B>) de tu panel.</>,
     disputes: <>Reembolsos y disputas se manejan en tu cuenta de Stripe. Si un cliente abre una disputa, Stripe te avisa por correo y la contestas desde tu panel con el detalle del pedido.</>,
+    refunds: <><B>Si reembolsas, Stripe no te devuelve su tarifa.</B> En un pedido de $20 la tarifa es de unos $0.88 y no vuelve, aunque devuelvas todo. El reembolso sale de tu saldo de Stripe: si no alcanza, Stripe lo deja pendiente hasta que entren ventas nuevas, y si tu saldo queda en negativo puede cobrar la diferencia de tu cuenta de banco.</>,
   },
   trouble: {
     h: 'Si algo falla',
@@ -197,10 +198,10 @@ const EN: Guide = {
   },
   after: {
     h: 'After you sign up',
-    p: <>When the box says <B>Connected — Ready to receive payments</B>, turn on <B>Online payment</B> in Payment methods and your customers can pay by card, Apple Pay and Google Pay.</>,
+    p: <>When the box says <B>Connected — Ready to receive payments</B>, MENIUS turns on <B>Online payment</B> for you (if your plan includes it) and lets you know by email. From then on your customers can pay by card, Apple Pay and Google Pay.</>,
     cols: ['What MENIUS says', 'What it means', 'What to do'],
     rows: [
-      { a: 'Connected — Ready to receive payments', b: 'Stripe approved the account.', c: 'Turn on Online payment.' },
+      { a: 'Connected — Ready to receive payments', b: 'Stripe approved the account.', c: 'Check that Online payment is on in Payment methods.' },
       { a: 'Stripe is reviewing your information', b: 'Stripe is checking what you sent.', c: 'Nothing. It usually takes from a few minutes to a couple of business days.' },
       { a: 'Stripe needs more information from you', b: 'A screen was left unfinished.', c: <>Tap <B>Continue on Stripe</B> and finish.</> },
       { a: 'Stripe needs more information by…', b: 'The account can charge, but Stripe is asking for something with a deadline.', c: 'Send it before that date; otherwise Stripe pauses your card payments.' },
@@ -213,6 +214,7 @@ const EN: Guide = {
     ],
     payouts: <>Each sale shows up in your Stripe dashboard right away. After your first live charge, Stripe schedules your first bank payout to arrive within 7 to 14 days, depending on your industry, country and risk. After that it pays out on the schedule you choose in the <B>Payouts</B> settings of your dashboard.</>,
     disputes: <>Refunds and disputes are handled in your Stripe account. If a customer opens a dispute, Stripe emails you and you answer it from your dashboard with the order details.</>,
+    refunds: <><B>If you refund, Stripe keeps its fee.</B> On a $20 order the fee is about $0.88, and it doesn’t come back even on a full refund. The refund comes out of your Stripe balance: if there isn’t enough, Stripe holds it until new sales come in, and if your balance goes negative it can debit the difference from your bank account.</>,
   },
   trouble: {
     h: 'If something goes wrong',
@@ -332,6 +334,7 @@ export default function StripeGuideContent() {
         </ol>
         <p>{g.after.payouts}</p>
         <p>{g.after.disputes}</p>
+        <p>{g.after.refunds}</p>
       </Section>
 
       <Section id="problemas" title={g.trouble.h}>
