@@ -190,7 +190,7 @@ function rushOrders(n: number): Order[] {
 }
 
 export default async function PreviewCounterPage(
-  props: { searchParams: Promise<{ pay?: string; empty?: string; lang?: string; alert?: string; z?: string; theme?: string; owner?: string; panel?: string; modal?: string; name?: string; busy?: string; rush?: string; paused?: string }> }
+  props: { searchParams: Promise<{ pay?: string; empty?: string; lang?: string; alert?: string; z?: string; theme?: string; owner?: string; panel?: string; modal?: string; name?: string; busy?: string; rush?: string; paused?: string; first?: string }> }
 ) {
   const searchParams = await props.searchParams;
   // ?name=... cambia el nombre del local (capturas públicas para Google Play sin un restaurante real).
@@ -216,6 +216,9 @@ export default async function PreviewCounterPage(
       previewModal={searchParams.modal === 'deliver' || searchParams.modal === 'history' ? searchParams.modal : undefined}
       initialSettings={{ ...DEFAULT_COUNTER_SETTINGS, screenTheme: theme }}
       settingsLive={false}
+      // ?first=1 (con ?empty=1): restaurante que nunca recibió un pedido → tarjeta del primer pedido de prueba.
+      neverOrdered={!!searchParams.first}
+      restaurantSlug="buccaneer"
       // ?busy=15: arranca en modo ocupado (para ver la hoja de estado con el modo prendido).
       // ?paused=missed: la pausa automática por un pedido sin aceptar (cron order-timeouts).
       initialPausedUntil={searchParams.paused ? new Date(Date.now() + (searchParams.paused === 'missed' ? 23.9 * 3_600_000 : 45 * 60_000)).toISOString() : undefined}

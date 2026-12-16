@@ -304,6 +304,8 @@ interface CounterViewProps {
   initialSettings?: CounterSettings;
   /** false = vista previa de desarrollo: la configuración no se guarda ni se sincroniza. */
   settingsLive?: boolean;
+  /** El restaurante nunca recibió un pedido: el tablero vacío invita a hacer uno de prueba (#17). */
+  neverOrdered?: boolean;
 }
 
 export interface ShiftReport {
@@ -322,7 +324,7 @@ export function CounterView({
   initialOrders, restaurantId, restaurantName, currency, locale = 'es', restaurantLat = null, restaurantLng = null,
   taxLabel, taxIncluded, restaurantSlug, tabletMode = false, isDevice = false,
   initialPausedUntil = null, initialPausedReason = null, initialBusy, ownerPanel = false, previewAlertIds, previewShiftReport, previewModal,
-  initialSettings = DEFAULT_COUNTER_SETTINGS, settingsLive = true,
+  initialSettings = DEFAULT_COUNTER_SETTINGS, settingsLive = true, neverOrdered = false,
 }: CounterViewProps) {
   // Idioma de la pantalla, por tablet: el cocinero lee español aunque la tienda
   // esté en inglés (el selector de idioma del Uber Eats tablet). Tickets, avisos
@@ -951,6 +953,11 @@ export function CounterView({
       });
     return demo.orders.length > 0 ? [...demo.orders, ...base] : base;
   }, [orders, pendingStatus, customerFlags, demo.orders]);
+
+  // #17 tarjeta del primer pedido: `orders` olvida los cerrados a las 12 h, así que
+  // "ya llegó uno" se recuerda aparte (si no, la tarjeta volvería en una tablet prendida).
+  const [sawOrder, setSawOrder] = useState(false);
+  if (orders.length > 0 && !sawOrder) setSawOrder(true);
 
   // ── Sonidos de evento (2026-11-19) ──
   // Solo suenan los cambios que llegan DE OTRO LADO (KDS, otra tablet, el
@@ -2070,6 +2077,15 @@ export function CounterView({
             void handleAdjustEta(o, m);
           }}
           map={boardMap}
+          // Se va con el primer pedido real y no vuelve (sawOrder), ni mientras corre el falso.
+          firstOrder={neverOrdered && restaurantSlug && !sawOrder && !demo.active
+            ? {
+                menuUrl: `/${restaurantSlug}`,
+                menuLabel: `menius.app/${restaurantSlug}`,
+                inApp,
+                onFake: isDevice ? undefined : () => demo.start('test'),
+              }
+            : undefined}
         />
       ) : view === 'map' ? (
         <DriversMapView

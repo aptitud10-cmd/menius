@@ -13,7 +13,7 @@ export default async function CounterPage() {
   const { supabase, restaurantId } = await getDashboardContext(true);
 
   const sixHoursAgo = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
-  const [{ data: restaurant }, { data: orders }, { data: oldScheduled }, isDevice, counterSettings] = await Promise.all([
+  const [{ data: restaurant }, { data: orders }, { data: oldScheduled }, isDevice, counterSettings, { data: anyOrder, error: anyOrderErr }] = await Promise.all([
     supabase
       .from('restaurants')
       .select('name, currency, slug, locale, latitude, longitude, tax_label, tax_included, orders_paused_until, orders_paused_reason, busy_extra_minutes, busy_until')
@@ -59,6 +59,8 @@ export default async function CounterPage() {
     isDeviceSession(supabase),
     // Sonido / colores / volumen. Consulta aparte y tolerante: si falla, defaults (nunca rompe el Counter).
     loadCounterSettings(supabase, restaurantId),
+    // ¿Recibió alguna vez un pedido? Si no, el Counter vacío invita a hacer uno de prueba (#17).
+    supabase.from('orders').select('id').eq('restaurant_id', restaurantId).limit(1),
   ]);
 
   // Volvió al Counter con el panel del dueño abierto (PIN): se cierra ya, no a los 10 min.
@@ -95,6 +97,7 @@ export default async function CounterPage() {
       initialPausedReason={restaurant?.orders_paused_reason === 'missed_order' ? 'missed_order' : null}
         initialBusy={{ extra: Number(restaurant?.busy_extra_minutes) || 0, until: restaurant?.busy_until ?? null }}
       initialSettings={counterSettings}
+      neverOrdered={!anyOrderErr && (anyOrder?.length ?? 0) === 0}
     />
   );
 }

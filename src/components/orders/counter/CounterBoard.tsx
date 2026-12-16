@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AlertOctagon, AlertTriangle, Ban, Banknote, CheckCircle2, Clock, Minus, Navigation, Plus, Undo2 } from 'lucide-react';
+import { AlertOctagon, AlertTriangle, Ban, Banknote, CheckCircle2, Clock, ExternalLink, Minus, Navigation, Plus, ShoppingBag, Undo2 } from 'lucide-react';
 import type { Order } from '@/types';
 import { cn } from '@/lib/utils';
 import { KindTag, NewCustomerTag, ReturningTag } from './KindTag';
@@ -9,7 +9,7 @@ import { DriverMiniMap, driverPosition, type Coords } from './DriverMap';
 import { customerFlagLabel, type CustomerFlag } from '@/lib/customer-incidents';
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import {
-  C, type CounterText, shortName, minsSince, minsLeft, itemCount, arrivedAt,
+  C, RAISED, type CounterText, shortName, minsSince, minsLeft, itemCount, arrivedAt,
   orderAllergies, money, stripNoteLabel, scheduledWhen, waitingSince,
   PICKUP_WAIT_WARN_MINS, parseItems, isAllergyText, payState, payLabel,
 } from './ui';
@@ -539,7 +539,64 @@ type BoardProps = {
   onAdjustEta?: (o: Order, totalMins: number) => void;
   /** Mapa del repartidor en la tarjeta del pedido en camino. */
   map?: BoardMap;
+  /** Restaurante que nunca recibió un pedido: el tablero vacío invita a hacer uno (#17). */
+  firstOrder?: FirstOrder;
 };
+
+type FirstOrder = {
+  /** /<slug>: abre la tienda en otra pestaña. */
+  menuUrl: string;
+  /** menius.app/<slug>, legible para escribirlo en el celular. */
+  menuLabel: string;
+  /** App Android del Counter: el WebView cargaría el menú ENCIMA del Counter (y el pedido no sonaría). */
+  inApp: boolean;
+  onFake?: () => void;
+};
+
+/**
+ * Counter vacío de un restaurante nuevo (#17): en vez de "Sin pedidos activos",
+ * abrir el menú propio en otra pestaña y ver llegar el pedido. El pedido falso
+ * (counter/demo.ts) queda como atajo; antes solo estaba dentro de Personalizar.
+ */
+function FirstOrderCard({ T, menuUrl, menuLabel, inApp, onFake }: FirstOrder & { T: CounterText }) {
+  return (
+    // m-auto (no items-center): si no entra (celular acostado), se scrollea desde arriba sin cortarse.
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col px-4 py-8 [@media(max-height:480px)]:py-3">
+      <div className="m-auto w-full max-w-[460px] rounded-[28px] px-5 min-[480px]:px-7 py-8 [@media(max-height:480px)]:py-5 text-center" style={RAISED}>
+        <span aria-hidden className="mx-auto w-14 h-14 rounded-full inline-flex items-center justify-center [@media(max-height:480px)]:hidden" style={{ background: C.fill, color: C.ink }}>
+          <ShoppingBag className="w-7 h-7" strokeWidth={2} />
+        </span>
+        <h2 className="mt-4 [@media(max-height:480px)]:mt-0 text-[24px] font-bold tracking-[-0.02em] leading-tight" style={{ color: C.ink }}>{T.firstTitle}</h2>
+        <p className="mt-2 text-[17px] leading-snug" style={{ color: C.sub }}>{T.firstBody}</p>
+        {inApp ? (
+          <div className="mt-6 rounded-2xl px-4 py-3.5" style={{ background: C.fill }}>
+            <p className="text-[15px] font-semibold" style={{ color: C.sub }}>{T.firstFromPhone}</p>
+            <p className="mt-0.5 text-[20px] font-bold tracking-[-0.01em] break-all" style={{ color: C.ink }}>{menuLabel}</p>
+          </div>
+        ) : (
+          <>
+            <a
+              href={menuUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-6 h-14 w-full rounded-2xl inline-flex items-center justify-center gap-2 text-[17px] font-bold"
+              style={{ background: C.accent, color: C.onAccent }}
+            >
+              {T.firstOpenMenu}
+              <ExternalLink className="w-[18px] h-[18px]" strokeWidth={2.4} aria-hidden />
+            </a>
+            <p className="mt-2 text-[15px] font-medium break-all" style={{ color: C.sub }}>{menuLabel}</p>
+          </>
+        )}
+        {onFake && (
+          <button type="button" onClick={onFake} className="mt-2 h-12 w-full rounded-2xl text-[16px] font-semibold" style={{ color: C.sub }}>
+            {T.firstFake}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /**
  * Fila de la lista "Ahora": un pedido que ya se aceptó. Nombre y tiempo arriba;
@@ -819,7 +876,9 @@ export function CounterBoard(props: BoardProps) {
           </button>
         </div>
       )}
-      {wide ? <WideBoard {...shown} /> : <NarrowList {...shown} />}
+      {total === 0 && props.firstOrder
+        ? <FirstOrderCard T={T} {...props.firstOrder} />
+        : wide ? <WideBoard {...shown} /> : <NarrowList {...shown} />}
     </div>
   );
 }
