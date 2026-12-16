@@ -384,7 +384,10 @@ export function useStripePay(o: StripePayOptions): StripePay {
             buttonType: { googlePay: 'plain' },
             buttonTheme: { googlePay: 'black' },
             buttonHeight: 52,
-            layout: { maxColumns: 1, maxRows: 1, overflow: 'never' },
+            // Sin overflow: 'never': junto con maxRows: 1 el botón de Stripe no
+            // carga ni avisa nada (sin ready ni loaderror) y Google Pay/Link
+            // nunca salían. Con un solo wallet activo no hay menú que esconder.
+            layout: { maxColumns: 1, maxRows: 1 },
             // Recibo y avisos: si el cliente no escribió su email, el del wallet.
             emailRequired: true,
           });
