@@ -211,7 +211,8 @@ async function handleChargeRefunded(
   const list = await getStripe().refunds.list({ charge: p.chargeId, limit: 100 }, { stripeAccount: p.account });
   const live = list.data
     .filter((r) => r.status === 'succeeded' || r.status === 'pending')
-    .sort((a, b) => a.created - b.created);
+    // Mismo segundo: el id desempata (orden estable entre reintentos).
+    .sort((a, b) => a.created - b.created || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const isMenius = (r: { metadata?: Record<string, string> | null }) => r.metadata?.[REFUND_SOURCE_KEY] === REFUND_SOURCE_MENIUS;
   // amount_refunded es acumulado: el reembolso de ESTE evento es el que lleva
   // la suma (del más viejo al más nuevo) hasta ese número. Así dos parciales
@@ -224,19 +225,22 @@ async function handleChargeRefunded(
     mine = r;
   }
 
-  // refunded_amount = todo lo devuelto a la tarjeta. Los reembolsos de MENIUS
-  // (Counter, "No hay", cron, duplicados) lo anotan ellos mismos: si el webhook
-  // también lo escribiera, "No hay" (que SUMA) lo dejaría doble.
+  // refunded_amount = todo lo devuelto a la tarjeta = amount_refunded de
+  // Stripe, venga de donde venga (Counter, "No hay", cron, panel de Stripe).
+  // Solo sube: "No hay" suma con su RPC y, si este evento le ganó, la ruta de
+  // "No hay" lo vuelve a dejar igual a Stripe al terminar.
   const prevCents = Math.round(Number(order.refunded_amount ?? 0) * 100);
   const update: Record<string, unknown> = {};
-  if (live.some((r) => !isMenius(r)) && p.refundedCents > prevCents) update.refunded_amount = p.refundedCents / 100;
+  if (p.refundedCents > prevCents) update.refunded_amount = p.refundedCents / 100;
   if (p.full && order.payment_status === 'paid') update.payment_status = 'refunded';
-  if (!Object.keys(update).length) return; // reintento, o MENIUS ya lo anotó
-  update.updated_at = new Date().toISOString();
+  if (Object.keys(update).length) {
+    update.updated_at = new Date().toISOString();
+    const { error: upErr } = await adminDb.from('orders').update(update).eq('id', order.id);
+    if (upErr) throw new Error(`charge.refunded: order update failed: ${upErr.message}`);
+  }
 
-  const { error: upErr } = await adminDb.from('orders').update(update).eq('id', order.id);
-  if (upErr) throw new Error(`charge.refunded: order update failed: ${upErr.message}`);
-
+  // El aviso no depende de si hubo update (un evento reintentado tarde ya
+  // encuentra el monto anotado); el claim del evento evita mandarlo dos veces.
   // Los de MENIUS ya avisaron por su cuenta; un pedido cancelado ya recibió
   // el aviso de cancelado/reembolso.
   const external = mine && !isMenius(mine) ? { amount: mine.amount } : null;
@@ -460,16 +464,17 @@ export async function POST(request: NextRequest) {
               ? { orderId: refund.metadata.order_id, stripeAccount: account }
               : { paymentIntentId: refundPi, stripeAccount: account },
           );
-          // Reembolso parcial de "No hay" (Counter): el pedido nunca pasó a
-          // 'refunded', así que el estado del pago no se toca (si después se
-          // canceló entero, reabrirlo a 'paid' sería mentira). Solo se descuenta
-          // de lo devuelto; el dueño recibe el mismo aviso de abajo.
+          // Todo reembolso que falla sale de lo devuelto (refunded_amount lo
+          // anotan todos los caminos). Uno parcial de "No hay" no reabre el
+          // pago: el pedido nunca pasó a 'refunded' (si después se canceló
+          // entero, reabrirlo a 'paid' sería mentira).
           const partialItemRefund = refund.metadata?.kind === 'item_unavailable';
-          if (failedOrder && partialItemRefund) {
+          if (failedOrder) {
             const { data: cur } = await adminDb.from('orders').select('refunded_amount').eq('id', failedOrder.id).maybeSingle();
             const back = Math.max(0, Math.round((Number((cur as { refunded_amount?: number | null } | null)?.refunded_amount ?? 0) - (refund.amount ?? 0) / 100) * 100) / 100);
             await adminDb.from('orders').update({ refunded_amount: back, updated_at: new Date().toISOString() }).eq('id', failedOrder.id);
-          } else if (failedOrder) {
+          }
+          if (failedOrder && !partialItemRefund) {
             await adminDb
               .from('orders')
               .update({ payment_status: 'paid', updated_at: new Date().toISOString() })

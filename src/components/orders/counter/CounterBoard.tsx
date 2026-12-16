@@ -378,7 +378,8 @@ export function PayChip({ order, T, currency }: { order: Order; T: CounterText; 
     : p.kind === 'cash' ? <Banknote className="w-4 h-4 flex-none" strokeWidth={2.2} aria-hidden />
     : <CheckCircle2 className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />;
   const text = cancelled
-    ? [T.payCancelled, p.kind === 'refunded' ? payLabel(order, T, currency) : null].filter(Boolean).join(' · ')
+    // Cancelado pero todavía cobrado (el reembolso automático no salió o está pendiente): que se vea.
+    ? [T.payCancelled, p.kind === 'refunded' || p.kind === 'partial' ? payLabel(order, T, currency) : p.kind === 'online' ? T.payStillCharged : null].filter(Boolean).join(' · ')
     : payLabel(order, T, currency);
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap font-semibold" style={{ color: cancelled ? C.red : C.sub }}>

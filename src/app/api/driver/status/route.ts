@@ -324,12 +324,12 @@ export async function POST(req: NextRequest) {
 
     // Historial de estados (Counter → "Historial"): el paso a entregado desde
     // el link del repartidor no quedaba anotado (prueba 7, #004, 2026-12-16).
-    void supabase
-      .from("order_status_history")
-      .insert({ order_id: order.id, from_status: order.status, to_status: "delivered", note: null })
-      .then(({ error: histErr }) => {
-        if (histErr) logger.warn("status history insert failed (driver delivered)", { orderId: order.id, error: histErr.message });
-      });
+    {
+      const { error: histErr } = await supabase
+        .from("order_status_history")
+        .insert({ order_id: order.id, from_status: order.status, to_status: "delivered", note: null });
+      if (histErr) logger.warn("status history insert failed (driver delivered)", { orderId: order.id, error: histErr.message });
+    }
 
     // Broadcast to customer tracking page immediately (no-RLS broadcast channel).
     broadcastOrderUpdate(order.id, "delivered").catch(() => {});

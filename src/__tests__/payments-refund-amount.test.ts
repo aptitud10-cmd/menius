@@ -33,8 +33,9 @@ const delivered = {
 const intent = (amount: number, amountRefunded: number, orderId = ORDER_ID) => ({
   id: 'pi_4', metadata: { order_id: orderId }, latest_charge: { id: 'ch_4', amount, amount_refunded: amountRefunded },
 });
-const req = (body: unknown) => new NextRequest('http://localhost/api/payments/refund-amount', {
-  method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' },
+const REQ_ID = '33333333-3333-4333-8333-333333333333';
+const req = (body: Record<string, unknown>) => new NextRequest('http://localhost/api/payments/refund-amount', {
+  method: 'POST', body: JSON.stringify({ request_id: REQ_ID, ...body }), headers: { 'content-type': 'application/json' },
 });
 
 describe('POST /api/payments/refund-amount (reembolsar sin cancelar)', () => {
@@ -44,7 +45,7 @@ describe('POST /api/payments/refund-amount (reembolsar sin cancelar)', () => {
     mockMaybeSingle.mockResolvedValue({ data: delivered, error: null });
     mockUpdateEq.mockResolvedValue({ error: null });
     mockPIRetrieve.mockResolvedValue(intent(849, 0));
-    mockRefundCreate.mockResolvedValue({ id: 're_1', status: 'succeeded' });
+    mockRefundCreate.mockImplementation((params: { amount: number }) => Promise.resolve({ id: 're_1', status: 'succeeded', amount: params.amount }));
   });
 
   it('solo el dueño: pide getTenant con ownerOnly', async () => {
@@ -56,25 +57,44 @@ describe('POST /api/payments/refund-amount (reembolsar sin cancelar)', () => {
   });
 
   it('pedido entregado, "todo": devuelve lo que queda, en la cuenta del restaurante, y lo marca reembolsado', async () => {
+    mockPIRetrieve.mockResolvedValueOnce(intent(849, 0)).mockResolvedValueOnce(intent(849, 849));
     const res = await POST(req({ order_id: ORDER_ID, all: true }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ success: true, refunded_amount: 8.49, full: true });
+    expect(await res.json()).toEqual({ success: true, refunded_now: 8.49, refunded_amount: 8.49, full: true });
     expect(mockPIRetrieve).toHaveBeenCalledWith('pi_4', { expand: ['latest_charge'] }, { stripeAccount: 'acct_1' });
     const [params, opts] = mockRefundCreate.mock.calls[0] as [Record<string, unknown>, Record<string, unknown>];
     expect(params).toMatchObject({ payment_intent: 'pi_4', amount: 849, metadata: { order_id: ORDER_ID, source: 'menius' } });
-    expect(opts).toMatchObject({ stripeAccount: 'acct_1' });
+    expect(opts).toMatchObject({ stripeAccount: 'acct_1', idempotencyKey: `refund-amount:${ORDER_ID}:${REQ_ID}` });
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ refunded_amount: 8.49, payment_status: 'refunded' }));
     // No cancela el pedido.
     expect(mockUpdate).toHaveBeenCalledWith(expect.not.objectContaining({ status: expect.anything() }));
   });
 
   it('parcial: suma a lo ya devuelto (leído de Stripe) y no marca reembolsado', async () => {
-    mockPIRetrieve.mockResolvedValueOnce(intent(2000, 300));
+    mockPIRetrieve.mockResolvedValueOnce(intent(2000, 300)).mockResolvedValueOnce(intent(2000, 800));
     const res = await POST(req({ order_id: ORDER_ID, amount: 5 }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ success: true, refunded_amount: 8, full: false });
+    expect(await res.json()).toEqual({ success: true, refunded_now: 5, refunded_amount: 8, full: false });
     expect(mockRefundCreate.mock.calls[0][0]).toMatchObject({ amount: 500 });
     expect(mockUpdate).toHaveBeenCalledWith(expect.not.objectContaining({ payment_status: 'refunded' }));
+  });
+
+  it('reintento tras perder la respuesta (mismo request_id): Stripe repite el MISMO reembolso y no se cuenta doble', async () => {
+    // 1er intento ya devolvió $5 (amount_refunded 500). El reintento usa la misma
+    // clave: Stripe devuelve el reembolso de antes, sin sacar plata otra vez.
+    mockPIRetrieve.mockResolvedValueOnce(intent(2000, 500)).mockResolvedValueOnce(intent(2000, 500));
+    const res = await POST(req({ order_id: ORDER_ID, amount: 5 }));
+    expect(res.status).toBe(200);
+    expect(mockRefundCreate.mock.calls[0][1]).toMatchObject({ idempotencyKey: `refund-amount:${ORDER_ID}:${REQ_ID}` });
+    // Lo anotado sale de Stripe (5), no de sumar otra vez (10).
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ refunded_amount: 5 }));
+  });
+
+  it('sin request_id: 400', async () => {
+    const res = await POST(new NextRequest('http://localhost/api/payments/refund-amount', {
+      method: 'POST', body: JSON.stringify({ order_id: ORDER_ID, all: true }), headers: { 'content-type': 'application/json' },
+    }));
+    expect(res.status).toBe(400);
   });
 
   it('más de lo que queda: 409 con lo que queda, sin tocar Stripe', async () => {

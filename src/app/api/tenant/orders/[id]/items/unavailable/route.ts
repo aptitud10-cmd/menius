@@ -28,6 +28,7 @@ import { captureError } from '@/lib/error-reporting';
 import { broadcastOrderUpdate } from '@/lib/realtime/broadcast-order';
 import { afterResponse } from '@/lib/server/after-response';
 import { refundStripePayment, paymentBelongsToOrder } from '@/lib/payments/stripe-refund';
+import { syncRefundedFromStripe } from '@/lib/payments/sync-refunded';
 import {
   quoteRemoval, refundKindFor, manualProvider, UNAVAILABLE_EDITABLE,
   type UnavailableEntry,
@@ -246,7 +247,14 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     }
 
     // 4) Seguimiento, repartidor y demás tablets se enteran; el cliente recibe el email.
-    afterResponse(() => broadcastOrderUpdate(orderId, order.status));
+    // El webhook charge.refunded pudo anotar este reembolso ANTES que la RPC
+    // (que suma): lo devuelto queda igual a lo que dice Stripe.
+    const pi = order.payment_intent_id;
+    const acct = order.stripe_account_id;
+    afterResponse(async () => {
+      if (refundId && pi && acct) await syncRefundedFromStripe(db, orderId, pi, acct);
+      await broadcastOrderUpdate(orderId, order.status);
+    });
     afterResponse(() => emailCustomer(order.id, tenant.restaurantId, entry));
 
     logger.info('Item marked unavailable', { orderId, amount: quote.amount, refund, refundId, userId: tenant.userId, by: entry.by });

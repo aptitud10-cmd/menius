@@ -3,8 +3,8 @@ export const dynamic = 'force-dynamic';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenant } from '@/lib/auth/get-tenant';
-import { getStripe } from '@/lib/stripe';
 import { refundStripePayment } from '@/lib/payments/stripe-refund';
+import { readChargeRefund } from '@/lib/payments/sync-refunded';
 import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
 import { afterResponse } from '@/lib/server/after-response';
@@ -31,10 +31,15 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}));
     const orderId = body?.order_id;
+    // Un id por cada vez que se abre el modal: si la respuesta se pierde (wifi
+    // de la tablet) y el dueño vuelve a tocar, Stripe devuelve el MISMO
+    // reembolso en vez de hacer otro.
+    const requestId = body?.request_id;
     // all: lo que quede por devolver (lo calcula Stripe, no la tablet).
     const all = body?.all === true;
     let cents = all ? 0 : Math.round(Number(body?.amount) * 100);
-    if (typeof orderId !== 'string' || !UUID_RE.test(orderId) || (!all && (!Number.isFinite(cents) || cents < 1))) {
+    if (typeof orderId !== 'string' || !UUID_RE.test(orderId) || typeof requestId !== 'string' || !UUID_RE.test(requestId)
+      || (!all && (!Number.isFinite(cents) || cents < 1))) {
       return NextResponse.json({ error: 'Datos inválidos', code: 'invalid_request' satisfies RefundErrorCode }, { status: 400 });
     }
 
@@ -66,15 +71,13 @@ export async function POST(req: NextRequest) {
     let chargedCents = 0;
     let refundedBefore = 0;
     try {
-      const intent = await getStripe().paymentIntents.retrieve(pi, { expand: ['latest_charge'] }, { stripeAccount });
-      if (intent.metadata?.order_id !== order.id) {
+      const c = await readChargeRefund(pi, stripeAccount);
+      if (c.orderId !== order.id) {
         captureError(new Error('Refund blocked: PI metadata.order_id mismatch'), { route: '/api/payments/refund-amount', orderId: order.id });
         return NextResponse.json({ error: 'Este pago no corresponde a la orden. Devuélvelo desde tu panel de Stripe.', code: 'stripe_failed' satisfies RefundErrorCode }, { status: 409 });
       }
-      const charge = intent.latest_charge;
-      if (!charge || typeof charge === 'string') throw new Error('PaymentIntent without an expanded charge');
-      chargedCents = charge.amount;
-      refundedBefore = charge.amount_refunded;
+      chargedCents = c.chargedCents;
+      refundedBefore = c.refundedCents;
     } catch (err) {
       logger.error('Could not read the charge from Stripe', { orderId: order.id, error: err instanceof Error ? err.message : String(err) });
       return NextResponse.json({ error: 'No pudimos leer el pago en Stripe. Inténtalo de nuevo.', code: 'stripe_failed' satisfies RefundErrorCode }, { status: 502 });
@@ -83,21 +86,23 @@ export async function POST(req: NextRequest) {
     if (all) cents = remaining;
     if (cents < 1 || cents > remaining) {
       return NextResponse.json({
-        error: 'El monto es mayor que lo que queda por devolver.',
+        error: remaining < 1 ? 'Este pago ya se devolvió entero.' : 'El monto es mayor que lo que queda por devolver.',
         code: 'invalid_request' satisfies RefundErrorCode,
         remaining: remaining / 100,
       }, { status: 409 });
     }
 
+    let refundCents = cents;
     try {
       const refund = await refundStripePayment(pi, stripeAccount, {
         reason: 'requested_by_customer',
         amount: cents,
         metadata: { order_id: order.id },
-        // Doble toque = mismo reembolso. Cambia si ya se devolvió algo más.
-        idempotencyKey: `refund-amount:${order.id}:${refundedBefore}:${cents}`,
+        // Doble toque o reintento tras perder la respuesta = mismo reembolso.
+        idempotencyKey: `refund-amount:${order.id}:${requestId}`,
       });
       if (refund.status === 'failed') throw new Error('refund failed');
+      refundCents = refund.amount ?? cents;
     } catch (err) {
       logger.error('Stripe refund rejected', { orderId: order.id, error: err instanceof Error ? err.message : String(err) });
       captureError(err, { route: '/api/payments/refund-amount', orderId: order.id });
@@ -107,7 +112,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const refundedNow = refundedBefore + cents;
+    // Lo devuelto se vuelve a leer de Stripe: si fue un reintento, Stripe
+    // devolvió el reembolso de antes y sumar `cents` lo contaría dos veces.
+    let refundedNow = refundedBefore + refundCents;
+    try {
+      refundedNow = (await readChargeRefund(pi, stripeAccount)).refundedCents;
+    } catch (err) {
+      logger.warn('Could not re-read the charge after the refund', { orderId: order.id, error: err instanceof Error ? err.message : String(err) });
+    }
     const full = refundedNow >= chargedCents;
     const { error: upErr } = await adminDb
       .from('orders')
@@ -129,14 +141,14 @@ export async function POST(req: NextRequest) {
       const { buildRefundEmail } = await import('@/lib/notifications/customer-email');
       const data = await loadCustomerEmailOrder(order.id);
       if (!data?.customerEmail || !data.notificationsOn) return;
-      const ok = await sendCustomerEmail(data, buildRefundEmail(data.ctx, { amount: cents / 100, full }));
+      const ok = await sendCustomerEmail(data, buildRefundEmail(data.ctx, { amount: refundCents / 100, full }));
       await createAdminClient().from('order_notification_log').insert({
         order_id: order.id, restaurant_id: order.restaurant_id, event: 'email_refund', channel: 'email', success: ok,
       });
     });
 
-    logger.info('Partial/full refund without cancel', { orderId: order.id, cents, full });
-    return NextResponse.json({ success: true, refunded_amount: refundedNow / 100, full });
+    logger.info('Partial/full refund without cancel', { orderId: order.id, cents: refundCents, full });
+    return NextResponse.json({ success: true, refunded_now: refundCents / 100, refunded_amount: refundedNow / 100, full });
   } catch (err) {
     captureError(err, { route: '/api/payments/refund-amount' });
     logger.error('refund-amount error', { error: err instanceof Error ? err.message : String(err) });

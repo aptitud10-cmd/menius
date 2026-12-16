@@ -139,6 +139,36 @@ const ORDERS: Order[] = [
   }),
 ];
 
+// ?pay=1: un pedido por cada estado del pago (chip del Counter, 2026-12-16):
+// online, reembolso parcial, reembolsado desde Stripe, cancelado con motivo.
+const PAY_ORDERS: Order[] = [
+  order({
+    id: 'q1', order_number: 'ORD-261215-004', status: 'delivered', customer_name: 'Pedro P',
+    order_type: 'delivery', delivery_address: '32-15 94th St', total: 8.49, delivery_fee: 2, tip_amount: 3,
+    payment_method: 'wallet', payment_status: 'refunded', refunded_amount: 8.49, payment_intent_id: 'pi_demo_q1',
+    created_at: ago(45), updated_at: ago(2), driver_delivered_at: ago(20),
+    items: [item('q1a', 1, 'Coffee', 3.49)],
+  } as unknown as Parameters<typeof order>[0]),
+  order({
+    id: 'q2', order_number: 'ORD-261215-005', status: 'ready', customer_name: 'Sara Kim',
+    order_type: 'pickup', total: 24.5, payment_method: 'card', payment_status: 'paid', refunded_amount: 5,
+    payment_intent_id: 'pi_demo_q2', created_at: ago(14),
+    items: [item('q2a', 1, 'Turkey Club', 14.5), item('q2b', 2, 'Milkshake', 5)],
+  } as unknown as Parameters<typeof order>[0]),
+  order({
+    id: 'q3', order_number: 'ORD-261215-006', status: 'cancelled', customer_name: 'John Diaz',
+    order_type: 'pickup', total: 12.0, payment_method: 'card', payment_status: 'refunded', refunded_amount: 12,
+    payment_intent_id: 'pi_demo_q3', cancellation_reason: 'Customer asked to cancel', created_at: ago(30), updated_at: ago(25),
+    items: [item('q3a', 1, 'BLT Sandwich', 12.0)],
+  } as unknown as Parameters<typeof order>[0]),
+  order({
+    id: 'q4', order_number: 'ORD-261215-007', status: 'preparing', customer_name: 'Lena Ortiz',
+    order_type: 'delivery', delivery_address: '94-02 Ditmars Blvd', total: 31.75, delivery_fee: 2, tip_amount: 4.25,
+    payment_method: 'card', payment_status: 'paid', payment_intent_id: 'pi_demo_q4', created_at: ago(9), estimated_ready_minutes: 20,
+    items: [item('q4a', 1, 'Philly Cheesesteak', 14.0), item('q4b', 1, 'Fries', 4.5), item('q4c', 1, 'Lemonade', 3.5)],
+  } as unknown as Parameters<typeof order>[0]),
+];
+
 // ?rush=N: N pedidos de hora pico (mitad nuevos, el resto preparando/listos) para
 // ver cómo se lee el Counter con la cola llena.
 const RUSH_NAMES = ['Carlos Medina', 'Jenny Wu', 'Peter Novak', 'Sofia Reyes', 'Dan Murphy', 'Aisha Khan', 'Bill Russo', 'Nina Patel', 'Omar Haddad', 'Lucy Chen', 'Frank Dolan', 'Grace Kim', 'Hector Vega', 'Iris Moore', 'Jack Byrne', 'Kara Singh', 'Leo Santos', 'Mia Rossi', 'Ned Fox', 'Olga Ivanova'];
@@ -160,7 +190,7 @@ function rushOrders(n: number): Order[] {
 }
 
 export default async function PreviewCounterPage(
-  props: { searchParams: Promise<{ empty?: string; lang?: string; alert?: string; z?: string; theme?: string; owner?: string; panel?: string; modal?: string; name?: string; busy?: string; rush?: string; paused?: string }> }
+  props: { searchParams: Promise<{ pay?: string; empty?: string; lang?: string; alert?: string; z?: string; theme?: string; owner?: string; panel?: string; modal?: string; name?: string; busy?: string; rush?: string; paused?: string }> }
 ) {
   const searchParams = await props.searchParams;
   // ?name=... cambia el nombre del local (capturas públicas para Google Play sin un restaurante real).
@@ -173,7 +203,7 @@ export default async function PreviewCounterPage(
     <CounterView
       initialOrders={searchParams.empty ? [] : searchParams.rush ? rushOrders(Math.min(40, Number(searchParams.rush) || 12))
         // ORDERS se arma al cargar el módulo: el GPS de ejemplo se estampa al pedir la página (si no, "GPS de hace N min").
-        : ORDERS.map((o) => (o.driver_lat != null ? { ...o, driver_updated_at: new Date().toISOString() } as Order : o))}
+        : (searchParams.pay ? [...PAY_ORDERS, ...ORDERS] : ORDERS).map((o) => (o.driver_lat != null ? { ...o, driver_updated_at: new Date().toISOString() } as Order : o))}
       restaurantId={RID}
       restaurantName={searchParams.name?.slice(0, 40) || 'Buccaneer Diner'}
       currency="USD"

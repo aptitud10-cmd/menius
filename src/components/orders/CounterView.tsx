@@ -529,6 +529,8 @@ export function CounterView({
   const [refundOther, setRefundOther] = useState(false);
   const [refundAmt, setRefundAmt] = useState('');
   const [refunding, setRefunding] = useState(false);
+  // Uno por cada vez que se abre el modal: un reintento (wifi cortado) no devuelve dos veces.
+  const [refundReq, setRefundReq] = useState('');
   const [driverModal, setDriverModal] = useState<{ orderId: string; address?: string; trackingToken?: string; outWith?: string | null } | null>(null);
   const [confirmReassign, setConfirmReassign] = useState(false);
   // QR del repartidor en pantalla (app Android); se borra al cambiar de pedido o de token.
@@ -1575,7 +1577,7 @@ export function CounterView({
       const res = await fetch('/api/payments/refund-amount', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(refundOther ? { order_id: o.id, amount: amt } : { order_id: o.id, all: true }),
+        body: JSON.stringify(refundOther ? { order_id: o.id, request_id: refundReq, amount: amt } : { order_id: o.id, request_id: refundReq, all: true }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -1589,7 +1591,7 @@ export function CounterView({
         ...(data.full ? { payment_status: 'refunded' } : {}),
       } as Partial<Order>);
       setRefundFor(null);
-      showSuccess(T.refundDone(fmt(refundOther ? amt : max, currency)));
+      showSuccess(T.refundDone(fmt(typeof data.refunded_now === 'number' ? data.refunded_now : amt, currency)));
     } catch {
       showError(t.en ? 'Unexpected error' : 'Error inesperado');
     } finally { setRefunding(false); }
@@ -2125,7 +2127,7 @@ export function CounterView({
             },
             // Pagado con Stripe y no cancelado: devolver todo o una parte sin cancelar.
             onRefund: canRefundAmount(sheetOrder)
-              ? () => { setRefundFor(sheetOrder); setRefundOther(false); setRefundAmt(''); }
+              ? () => { setRefundFor(sheetOrder); setRefundOther(false); setRefundAmt(''); setRefundReq(crypto.randomUUID()); }
               : undefined,
             // served no se puede cancelar (transición inválida): la mesa ya comió.
             onCancel: !['delivered', 'completed', 'cancelled', 'served'].includes(sheetOrder.status)
@@ -2878,8 +2880,25 @@ export function CounterView({
         </CounterModal>
       )}
 
-      {/* ══ DRIVER MODAL ══ */}
-      {refundFor && (() => {
+      {/* ══ REFUND MODAL (sin cancelar) ══ */}
+      {refundFor && isDevice && (
+        // Tablet vinculada: igual que cancelar con reembolso, solo desde el celular o la compu del dueño.
+        <CounterModal label={T.refundTitle} onClose={() => setRefundFor(null)}>
+          <ModalHeader title={T.refundTitle} onClose={() => setRefundFor(null)} closeLabel={t.en ? 'Close' : 'Cerrar'} />
+          <div className="px-6">
+            <p className="rounded-xl px-4 py-3 text-[15px] font-semibold leading-snug"
+              style={{ background: C.warnBg, color: C.warnText, boxShadow: `inset 3px 0 0 ${C.warnBar}` }}>
+              {t.en
+                ? 'Refunds are only made from MENIUS on your phone or computer (Orders).'
+                : 'Los reembolsos solo se hacen desde MENIUS en tu celular o computadora (Pedidos).'}
+            </p>
+          </div>
+          <div className="px-6 pt-5 pb-6 flex">
+            <ModalButton tone="fill" className="flex-1" onClick={() => setRefundFor(null)}>{t.en ? 'OK' : 'Entendido'}</ModalButton>
+          </div>
+        </CounterModal>
+      )}
+      {refundFor && !isDevice && (() => {
         const left = refundableLeft(refundFor);
         const already = Number((refundFor as { refunded_amount?: number | null }).refunded_amount ?? 0);
         const typed = Math.round(Number(refundAmt.replace(',', '.')) * 100) / 100;
@@ -2888,7 +2907,7 @@ export function CounterView({
         return (
           <CounterModal label={T.refundTitle} onClose={() => setRefundFor(null)}>
             <ModalHeader title={T.refundTitle}
-              subtitle={`#${shortOrderNumber(refundFor.order_number)} · ${refundFor.customer_name || '—'} · ${T.refundCharged(fmt(left + already - unavCardRefunds(refundFor), currency))}${already > 0 ? ` · ${T.refundAlready(fmt(already, currency))}` : ''}`}
+              subtitle={`#${shortOrderNumber(refundFor.order_number)} · ${refundFor.customer_name || '—'} · ${T.refundCharged(fmt(Number(refundFor.total) + unavCardRefunds(refundFor), currency))}${already > 0 ? ` · ${T.refundAlready(fmt(already, currency))}` : ''}`}
               onClose={() => setRefundFor(null)} closeLabel={t.en ? 'Close' : 'Cerrar'} />
             <div className="px-6 flex flex-col gap-3">
               <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl" role="radiogroup" aria-label={T.refundTitle} style={{ background: C.fill }}>
@@ -2923,6 +2942,7 @@ export function CounterView({
         );
       })()}
 
+      {/* ══ DRIVER MODAL ══ */}
       {driverModal && (
         <CounterModal label={t.assignDriver} onClose={() => setDriverModal(null)}>
           <ModalHeader title={t.assignDriver} onClose={() => setDriverModal(null)} closeLabel={t.en ? 'Close' : 'Cerrar'} />
