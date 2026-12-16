@@ -43,8 +43,8 @@ export interface KitchenSceneProps {
   houseNumber: string | null;
   /** Visita #10 (cliente que repite): todo más corto y sin confeti. Gancho listo, apagado en esta fase. */
   calm?: boolean;
-  /** Seguimiento en una pantalla: la entrada de cada estado se ve una vez (sin chispas ni
-   *  repeticiones, sin confeti) y después solo sube el vapor, lento. En camino va directo al mapa. */
+  /** Seguimiento en una pantalla: sin entrada (cada estado aparece ya armado, sin confeti) y en la
+   *  cocina un solo bucle lento (la espátula voltea algo cada 10 s) + el vapor. En camino va directo al mapa. */
   still?: boolean;
   /** Mapa en vivo (solo 'curb' con GPS): la bici arranca y el mapa ocupa este mismo cuadro (abg5). */
   map?: ReactNode;
@@ -63,10 +63,11 @@ export function KitchenScene(props: KitchenSceneProps) {
   const [boot, setBoot] = useState(true);
   // Salida en bici (abg5 c4): park = estacionada · go = arranca hacia la derecha · map = el mapa ocupa el cuadro.
   const hasMap = scene === 'curb' && props.map != null;
-  const [ride, setRide] = useState<'park' | 'go' | 'map'>('park');
+  // En una pantalla (quiet) el mapa está desde el primer cuadro: la bici no llega a verse.
+  const [ride, setRide] = useState<'park' | 'go' | 'map'>(hasMap && quiet ? 'map' : 'park');
   if (shown.scene !== scene) {
     const still = prefersReducedMotion();
-    setShown({ scene, enter: !still, confetti: !still && !quiet && !calm && scene === 'handed' });
+    setShown({ scene, enter: !still && !quiet, confetti: !still && !quiet && !calm && scene === 'handed' });
     setRide(hasMap && (still || quiet) ? 'map' : 'park');
   }
   const k = calm ? 0.45 : 1;
@@ -76,7 +77,7 @@ export function KitchenScene(props: KitchenSceneProps) {
   // Con GPS en camino: la bolsa entra en la caja, la bici sale y aparece el mapa.
   useLayoutEffect(() => {
     enteredAt.current = Date.now();
-    if (!prefersReducedMotion()) setShown({ scene, enter: true, confetti: !quiet && !calm && scene === 'handed' });
+    if (!prefersReducedMotion() && !quiet) setShown({ scene, enter: true, confetti: !calm && scene === 'handed' });
     setBoot(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -177,7 +178,8 @@ export function KitchenScene(props: KitchenSceneProps) {
 
   const enter = shown.enter && shown.scene === scene;
   const kitchenFamily = KITCHEN_FAMILY.has(scene);
-  const cls = [s.view, boot ? s.boot : '', enter ? s.enter : '', rideNow !== 'park' ? s.go : '', calm ? s.calm : '', quiet ? s.still : '', anton.variable, marker.variable].filter(Boolean).join(' ');
+  // En una pantalla (quiet) no hay entrada: el HTML del servidor ya es el cuadro final, no hace falta ocultarlo.
+  const cls = [s.view, boot && !quiet ? s.boot : '', enter ? s.enter : '', rideNow !== 'park' ? s.go : '', calm ? s.calm : '', quiet ? s.still : '', anton.variable, marker.variable].filter(Boolean).join(' ');
   return (
     // key = escena: un estado nuevo monta el dibujo de nuevo, así las animaciones de llegada arrancan desde cero.
     // role="img" va en el dibujo, no en la caja entera: el mapa en vivo (con sus

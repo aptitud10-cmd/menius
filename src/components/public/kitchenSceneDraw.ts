@@ -116,10 +116,15 @@ function cheeseOnPuck(cx: number, by: number, k: number): string {
 }
 function grillPatty(cx: number, by: number, d: number, flip: boolean): string {
   return `<g class="ck a" style="--d:${d}"><ellipse cx="${cx}" cy="${by - 5}" rx="47" ry="8" fill="#0f0c0a" opacity=".6"/>
-    <g class="${flip ? 'flipP a' : ''}">${pattyPuck(cx, by)}</g>${cheeseOnPuck(cx, by, flip ? -8 : 6)}</g>`;
+    <g class="${flip ? 'flipP flipS a' : ''}"><g class="${flip ? 'flipT a' : ''}">${pattyPuck(cx, by)}</g></g>${cheeseOnPuck(cx, by, flip ? -8 : 6)}</g>`;
 }
-function spatula(): string {
-  return `<g class="spat a"><path d="M278 296L340 292L347 314L283 320Z" fill="#c9c3b8" ${O()}/>
+/* La espátula descansa con la hoja en x 278-347 (centro ≈ 312, 306) y el mango hacia el frente-derecha.
+   --sx/--sy = cuánto se corre para meter la hoja debajo de lo que voltea (centro cx, base by). Se dibuja
+   ANTES de eso y de lo que queda a su derecha: la hoja queda debajo de la comida, nunca la tapa.
+   .flipS = lo que levanta en el bucle del seguimiento en una pantalla (.flipP = la entrada de siempre);
+   .flipT (adentro) = el giro. Salchichas y hash solo se levantan y se asientan (sin .flipT). */
+function spatula(cx = 206, by = 302): string {
+  return `<g class="spat a" style="--sx:${cx + 6 - 312}px;--sy:${by - 306}px"><path d="M278 296L340 292L347 314L283 320Z" fill="#c9c3b8" ${O()}/>
     <path d="M281 300L284 316" stroke="#f4f1ea" stroke-width="3" stroke-linecap="round"/>
     <path d="M296 300L334 297.5M297 306L336 303.5M298 312L338 309.5" stroke="#4d4842" stroke-width="3.2" stroke-linecap="round"/>
     <path d="M346 304L362 309L376 316" stroke="${INK}" stroke-width="5.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
@@ -182,8 +187,7 @@ function drawGriddle(cats: ScenePlan['cats'], cook: boolean, label: string): str
   if (!cook) return s;
   if (cats.has('burgers')) {
     s += `<g class="ck a" style="--d:.9">${crown(304, 284, 36, 32, 'toast')}</g><g class="ck a" style="--d:1">${crown(378, 280, 34, 30, 'toast')}</g>`;
-    s += grillPatty(104, 308, 0.6, false) + grillPatty(206, 302, 0.75, true);
-    s += `<g class="ck a" style="--d:.2">${spatula()}</g>`;
+    s += grillPatty(104, 308, 0.6, false) + `<g class="ck a" style="--d:.2">${spatula(206, 302)}</g>` + grillPatty(206, 302, 0.75, true);
     const sparks: Array<[number, number, number, number, number]> = [[62, 300, -14, -22, 1.3], [150, 298, 12, -26, 1.55], [168, 296, -10, -30, 1.9], [248, 292, 14, -22, 1.45], [116, 302, 4, -28, 2.2], [232, 298, -12, -24, 2.5]];
     s += sparks.map(([x, y, dx, dy, d]) => `<circle class="spk a" style="--dx:${dx}px;--dy:${dy}px;--d:${d}" cx="${x}" cy="${y}" r="2.4" fill="#ffe1a0"/>`).join('');
     s += `<g class="stm">${wisps([[96, 266, 0, 0.75], [208, 260, -1.3, 0.7], [300, 244, -2.4, 0.55], [376, 240, -0.7, 0.5]], '#9d917e')}</g>`;
@@ -193,24 +197,25 @@ function drawGriddle(cats: ScenePlan['cats'], cook: boolean, label: string): str
       <ellipse cx="${cx}" cy="${by - 10}" rx="44" ry="10" fill="#efc16f" ${O()}/>
       <path d="M${cx - 22} ${by - 12}h.1M${cx - 6} ${by - 8}h.1M${cx + 12} ${by - 13}h.1M${cx + 26} ${by - 9}h.1M${cx - 30} ${by - 8}h.1" stroke="#c98d3f" stroke-width="4" stroke-linecap="round"/>`;
     s += `<g class="ck a" style="--d:.5"><ellipse cx="96" cy="304" rx="50" ry="9" fill="#0f0c0a" opacity=".55"/>${cake(96, 306)}</g>
-      <g class="ck a" style="--d:.65"><ellipse cx="206" cy="298" rx="50" ry="9" fill="#0f0c0a" opacity=".55"/><g class="flipP a">${cake(206, 300)}</g></g>
-      <g class="ck a" style="--d:.8"><ellipse cx="318" cy="292" rx="50" ry="9" fill="#0f0c0a" opacity=".55"/>${cake(318, 294)}</g>`;
-    s += `<g class="ck a" style="--d:.2">${spatula()}</g>`;
+      <g class="ck a" style="--d:.2">${spatula(206, 300)}</g>
+      <g class="ck a" style="--d:.8"><ellipse cx="318" cy="292" rx="50" ry="9" fill="#0f0c0a" opacity=".55"/>${cake(318, 294)}</g>
+      <g class="ck a" style="--d:.65"><ellipse cx="206" cy="298" rx="50" ry="9" fill="#0f0c0a" opacity=".55"/><g class="flipP flipS a"><g class="flipT a" style="--ty:.55">${cake(206, 300)}</g></g></g>`;
     s += `<g class="stm">${wisps([[96, 268, 0, 0.7], [206, 262, -1.3, 0.65], [318, 256, -2.4, 0.55]], '#9d917e')}</g>`;
   } else if (cats.has('eggs') || cats.has('omelettes')) {
     // two eggs and bacon; with an omelette in the order it takes the middle spot and gets the flip
     s += `<g class="ck a" style="--d:.5">${griddleShadow(96, 306)}${friedEgg(96, 306)}</g>`;
-    s += cats.has('omelettes')
-      ? `<g class="ck a" style="--d:.65">${griddleShadow(206, 300, 50)}<g class="flipP a">${omelette(206, 300)}</g></g>`
-      : `<g class="ck a" style="--d:.65">${griddleShadow(206, 300)}${friedEgg(206, 300)}</g>`;
+    s += `<g class="ck a" style="--d:.2">${spatula(206, 300)}</g>`;
     s += `<g class="ck a" style="--d:.8">${griddleShadow(318, 290)}${baconStrips(318, 290)}</g>`;
-    s += `<g class="ck a" style="--d:.2">${spatula()}</g>` + sizzle();
+    s += cats.has('omelettes')
+      ? `<g class="ck a" style="--d:.65">${griddleShadow(206, 300, 50)}<g class="flipP flipS a"><g class="flipT a" style="--ty:.55">${omelette(206, 300)}</g></g></g>`
+      : `<g class="ck a" style="--d:.65">${griddleShadow(206, 300)}<g class="flipS a"><g class="flipT a" style="--ty:.55">${friedEgg(206, 300)}</g></g></g>`;
+    s += sizzle();
     s += `<g class="stm">${wisps([[96, 268, 0, 0.7], [206, 262, -1.3, 0.65], [318, 252, -2.4, 0.55]], '#9d917e')}</g>`;
   } else if (cats.has('hot-sandwiches')) {
     // two sandwiches pressed on the flat-top, the spatula turns one
     s += `<g class="ck a" style="--d:.5">${griddleShadow(110, 306)}${grilledSandwich(110, 306)}</g>`;
-    s += `<g class="ck a" style="--d:.7">${griddleShadow(236, 300)}<g class="flipP a">${grilledSandwich(236, 300)}</g></g>`;
-    s += `<g class="ck a" style="--d:.2">${spatula()}</g>` + sizzle();
+    s += `<g class="ck a" style="--d:.2">${spatula(236, 300)}</g>`;
+    s += `<g class="ck a" style="--d:.7">${griddleShadow(236, 300)}<g class="flipP flipS a"><g class="flipT a">${grilledSandwich(236, 300)}</g></g></g>` + sizzle();
     s += `<g class="stm">${wisps([[110, 266, 0, 0.7], [236, 260, -1.3, 0.65]], '#9d917e')}</g>`;
   } else {
     s += griddleExtras(cats);
@@ -350,24 +355,24 @@ function griddleExtras(cats: Cats): string {
   const steam = (xs: Wisp[]) => `<g class="stm">${wisps(xs, '#9d917e')}</g>`;
   if (cats.has('french-toast')) {
     return ck(0.5, griddleShadow(96, 306) + frenchToastFlat(96, 306)) +
-      ck(0.65, griddleShadow(206, 300) + `<g class="flipP a">${frenchToastFlat(206, 300)}</g>`) +
-      ck(0.8, griddleShadow(318, 292) + frenchToastFlat(318, 292)) + ck(0.2, spatula()) + sizzle() +
+      ck(0.2, spatula(206, 300)) + ck(0.8, griddleShadow(318, 292) + frenchToastFlat(318, 292)) +
+      ck(0.65, griddleShadow(206, 300) + `<g class="flipP flipS a"><g class="flipT a" style="--ty:.55">${frenchToastFlat(206, 300)}</g></g>`) + sizzle() +
       steam([[96, 268, 0, 0.7], [206, 262, -1.3, 0.65], [318, 254, -2.4, 0.55]]);
   }
   if (cats.has('quesadillas')) {
     return ck(0.5, griddleShadow(110, 306, 52) + quesadillaFlat(110, 306)) +
-      ck(0.7, griddleShadow(240, 300, 52) + `<g class="flipP a">${quesadillaFlat(240, 300)}</g>`) + ck(0.2, spatula()) + sizzle() +
+      ck(0.2, spatula(240, 300)) + ck(0.7, griddleShadow(240, 300, 52) + `<g class="flipP flipS a"><g class="flipT a" style="--ty:.55">${quesadillaFlat(240, 300)}</g></g>`) + sizzle() +
       steam([[110, 266, 0, 0.7], [240, 260, -1.3, 0.65]]);
   }
   if (cats.has('breakfast-meats')) {
-    return ck(0.5, griddleShadow(96, 306) + baconStrips(96, 306)) + ck(0.65, griddleShadow(210, 300) + sausageLinks(210, 300)) +
-      ck(0.8, griddleShadow(318, 292) + baconStrips(318, 292)) + ck(0.2, spatula()) + sizzle() +
+    return ck(0.5, griddleShadow(96, 306) + baconStrips(96, 306)) + ck(0.2, spatula(210, 300)) + ck(0.8, griddleShadow(318, 292) + baconStrips(318, 292)) +
+      ck(0.65, griddleShadow(210, 300) + `<g class="flipS a">${sausageLinks(210, 300)}</g>`) + sizzle() +
       steam([[96, 262, 0, 0.7], [210, 262, -1.3, 0.65], [318, 248, -2.4, 0.55]]);
   }
   if (cats.has('hash') || cats.has('home-fries')) {
     const [t, k] = cats.has('hash') ? ['#b0563a', '#6e3a22'] : ['#f0bb55', '#b0702a'];
-    return ck(0.5, griddleShadow(110, 306, 50) + potatoMound(110, 306, t, k)) + ck(0.7, griddleShadow(250, 300, 50) + potatoMound(250, 300, t, k)) +
-      ck(0.2, spatula()) + sizzle() + steam([[110, 268, 0, 0.7], [250, 262, -1.3, 0.65]]);
+    return ck(0.5, griddleShadow(110, 306, 50) + potatoMound(110, 306, t, k)) + ck(0.2, spatula(250, 300)) +
+      ck(0.7, griddleShadow(250, 300, 50) + `<g class="flipS a">${potatoMound(250, 300, t, k)}</g>`) + sizzle() + steam([[110, 268, 0, 0.7], [250, 262, -1.3, 0.65]]);
   }
   return '';
 }
