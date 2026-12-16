@@ -40,6 +40,8 @@ interface SubscriptionData {
   current_period_end: string;
   trial_end: string | null;
   canceled_at: string | null;
+  /** Cancelación programada (el plan sigue hasta esa fecha). */
+  cancel_at: string | null;
   stripe_subscription_id: string | null;
 }
 
@@ -316,6 +318,11 @@ export default function BillingPage() {
   // Se suscribió durante la prueba: Stripe la deja en trialing y cobra solo al terminar.
   const isTrialSubscribed = isTrialing && !!sub?.stripe_subscription_id;
   const isActive = sub?.status === 'active';
+  // Canceló pero el plan sigue hasta cancel_at (Stripe lo termina ese día sin cobrar).
+  const cancelAtIso = sub && sub.status !== 'canceled' ? sub.cancel_at : null;
+  const cancelAtLabel = cancelAtIso
+    ? new Date(cancelAtIso).toLocaleDateString(locale === 'en' ? 'en-US' : 'es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
+    : '';
   // El intervalo lo resuelve el servidor (los IDs de Price no llegan al navegador).
   const billingInterval: BillingInterval = pricing?.interval
     ?? (sub?.stripe_price_id ? getIntervalByStripePrice(sub.stripe_price_id) : 'monthly');
@@ -453,8 +460,20 @@ export default function BillingPage() {
                   )}
                 </div>
 
+                {/* Canceló: lo primero que tiene que leer es que no se le cobra. */}
+                {cancelAtLabel && (
+                  <div className="mb-4 p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-gray-500 shrink-0 mt-0.5" />
+                    <p className="text-sm text-gray-700">
+                      {(isTrialing ? t.billing_trialCanceledNote : t.billing_paidCanceledNote)
+                        .replace('{plan}', planInfo.name)
+                        .replace('{date}', cancelAtLabel)}
+                    </p>
+                  </div>
+                )}
+
                 {/* Suscrito durante la prueba: el plan arranca y se cobra al terminar */}
-                {isTrialSubscribed && trialEndLabel && (
+                {isTrialSubscribed && trialEndLabel && !cancelAtLabel && (
                   <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                     <p className="text-sm text-emerald-800">
@@ -496,9 +515,9 @@ export default function BillingPage() {
                 )}
 
                 {/* Billing date */}
-                {!isTrialing && !isFreePlan && periodEnd && sub && (
+                {!isTrialing && !isFreePlan && periodEnd && sub && !cancelAtLabel && (
                   <p className="text-sm text-gray-500">
-                    {sub.canceled_at ? t.billing_cancelsAt : t.billing_nextBilling}{' '}
+                    {t.billing_nextBilling}{' '}
                     <span className="font-medium text-gray-700">{periodEnd}</span>
                   </p>
                 )}
@@ -507,13 +526,6 @@ export default function BillingPage() {
                   <p className="text-sm text-amber-700 font-medium flex items-start gap-1.5 mt-2">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     {t.billing_pastDuePaused}
-                  </p>
-                )}
-
-                {sub?.canceled_at && sub.status !== 'canceled' && (
-                  <p className="text-sm text-amber-600 font-medium flex items-center gap-1.5 mt-2">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    {t.billing_cancelEnd}
                   </p>
                 )}
 
@@ -562,7 +574,7 @@ export default function BillingPage() {
                     {actionLoading === 'pro' ? t.billing_redirecting : t.billing_subscribeNow}
                   </button>
                 )}
-                {isActive && sub?.stripe_subscription_id && !sub.canceled_at && (
+                {isActive && sub?.stripe_subscription_id && !cancelAtIso && (
                   <button
                     onClick={() => setShowCancelModal(true)}
                     disabled={actionLoading !== null}

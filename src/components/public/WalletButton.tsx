@@ -97,7 +97,9 @@ export function WalletButton({
         currency: currency.toLowerCase(),
         total: { label, amount: Math.round(amount * 100) },
         requestPayerName: false,
-        requestPayerEmail: false,
+        // Apple/Google Pay lo dan de la cuenta: si el cliente no escribió su
+        // email en el checkout, es la única forma de mandarle recibo y avisos.
+        requestPayerEmail: true,
       });
 
       paymentRequest.on('paymentmethod', async (ev) => {
@@ -116,7 +118,7 @@ export function WalletButton({
           const res = await fetch('/api/payments/intent', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ order_id: orderResult.orderId, t: orderResult.trackingToken }),
+            body: JSON.stringify({ order_id: orderResult.orderId, t: orderResult.trackingToken, payer_email: ev.payerEmail ?? null }),
           });
           const data = await res.json();
 

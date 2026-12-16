@@ -1184,6 +1184,8 @@ export interface DashboardTranslations {
   billing_pastDuePaused: string;
   billing_trialDowngradeNote: string;
   billing_trialSubscribedNote: string;
+  billing_trialCanceledNote: string;
+  billing_paidCanceledNote: string;
   billing_currentUsage: string;
   billing_productsLabel: string;
   billing_tablesLabel: string;
@@ -2650,6 +2652,10 @@ const es: DashboardTranslations = {
     "Tu prueba de Pro dura 14 días. Si no te suscribes, al terminar tu cuenta pasará automáticamente al plan Free. La prueba no requiere tarjeta y no hay cobros automáticos.",
   billing_trialSubscribedNote:
     "Ya te suscribiste. Tu plan {plan} empieza el {date} y ese día se hace el primer cobro.",
+  billing_trialCanceledNote:
+    "Cancelaste tu suscripción: no se te cobrará nada. Tu prueba de {plan} sigue hasta el {date} y después tu cuenta pasa al plan Free.",
+  billing_paidCanceledNote:
+    "Cancelaste tu suscripción: no habrá más cobros. Tienes {plan} hasta el {date} y después tu cuenta pasa al plan Free.",
   billing_currentUsage: "Uso actual",
   billing_productsLabel: "Productos",
   billing_tablesLabel: "Mesas",
@@ -4124,6 +4130,10 @@ const en: DashboardTranslations = {
     "Your Pro trial lasts 14 days. If you don't subscribe, your account will automatically switch to the Free plan when it ends. The trial requires no credit card and there are no automatic charges.",
   billing_trialSubscribedNote:
     "You're subscribed. Your {plan} plan starts on {date}, and the first charge is made that day.",
+  billing_trialCanceledNote:
+    "You canceled your subscription, so you won't be charged. Your {plan} trial continues until {date}, then your account moves to the Free plan.",
+  billing_paidCanceledNote:
+    "You canceled your subscription, so there are no more charges. You keep {plan} until {date}, then your account moves to the Free plan.",
   billing_currentUsage: "Current usage",
   billing_productsLabel: "Products",
   billing_tablesLabel: "Tables",

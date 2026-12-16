@@ -7,8 +7,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getStripe, getPaymentsWebhookSecret } from '@/lib/stripe';
 import { captureError } from '@/lib/error-reporting';
 import { sendPaymentConfirmedNotifications } from '@/lib/notifications/order-notifications';
-import { refundStripePayment, isAlreadyRefundedError, isStripePaymentIntent, refundRetryKey, hasFailedRefund } from '@/lib/payments/stripe-refund';
+import { refundStripePayment, isAlreadyRefundedError, isStripePaymentIntent, refundRetryKey, hasFailedRefund, REFUND_SOURCE_KEY, REFUND_SOURCE_MENIUS } from '@/lib/payments/stripe-refund';
 import { NOT_ACCEPTED_REASON } from '@/lib/orders/order-timeouts';
+import { fillMissingCustomerEmail } from '@/lib/orders/fill-customer-email';
 import { idOf, formatCents, findOrderForAlert, emailRestaurantOwner } from '@/lib/payments/admin-alerts';
 import { handleDisputeCreated, handleDisputeClosed, handleEarlyFraudWarning, type DisputeLike } from '@/lib/payments/disputes';
 
@@ -171,6 +172,90 @@ async function refundPaymentForCancelledOrder(orderId: string, paymentIntentId: 
   captureError(new Error('Payment arrived for a cancelled order — refunded automatically'), { orderId, paymentIntentId });
 }
 
+/**
+ * charge.refunded: total o parcial, hecho por MENIUS o por el dueño desde su
+ * panel de Stripe. Stripe manda el acumulado (amount_refunded): se guarda en
+ * orders.refunded_amount para que el Counter muestre "Reembolsado $X". Si el
+ * último reembolso NO lo hizo MENIUS (sin metadata source=menius), MENIUS es el
+ * único que puede avisar: los recibos de Stripe están apagados. Antes el pedido
+ * pasaba a 'refunded' solo si era total, refunded_amount quedaba en 0 y nadie
+ * se enteraba (prueba 7, #004, 2026-12-16).
+ */
+async function handleChargeRefunded(
+  adminDb: ReturnType<typeof createAdminClient>,
+  p: { chargeId: string; paymentIntentId: string; account: string; refundedCents: number; full: boolean },
+) {
+  const { data: order, error: readErr } = await adminDb
+    .from('orders')
+    .select('id, order_number, restaurant_id, status, payment_status, refunded_amount')
+    .eq('payment_intent_id', p.paymentIntentId)
+    .eq('stripe_account_id', p.account)
+    .maybeSingle();
+  if (readErr) throw new Error(`charge.refunded: order read failed: ${readErr.message}`);
+  if (!order) {
+    logger.info('charge.refunded for a payment with no order', { chargeId: p.chargeId, account: p.account });
+    return;
+  }
+
+  const prevCents = Math.round(Number(order.refunded_amount ?? 0) * 100);
+  const update: Record<string, unknown> = {};
+  if (p.refundedCents > prevCents) update.refunded_amount = p.refundedCents / 100;
+  if (p.full && order.payment_status === 'paid') update.payment_status = 'refunded';
+  if (!Object.keys(update).length) return; // reintento, o MENIUS ya lo anotó
+  update.updated_at = new Date().toISOString();
+
+  const { error: upErr } = await adminDb.from('orders').update(update).eq('id', order.id);
+  if (upErr) throw new Error(`charge.refunded: order update failed: ${upErr.message}`);
+
+  // ¿Quién lo hizo? El reembolso más nuevo de este cobro. Los de MENIUS
+  // (Counter, "No hay", cron, duplicados) ya avisaron por su cuenta.
+  let external: { amount: number } | null = null;
+  try {
+    const refunds = await getStripe().refunds.list({ charge: p.chargeId, limit: 10 }, { stripeAccount: p.account });
+    const newest = refunds.data.find((r) => r.status === 'succeeded' || r.status === 'pending');
+    if (newest && newest.metadata?.[REFUND_SOURCE_KEY] !== REFUND_SOURCE_MENIUS) external = { amount: newest.amount };
+  } catch (err) {
+    logger.warn('charge.refunded: could not list refunds — no notice sent', { chargeId: p.chargeId, error: err instanceof Error ? err.message : String(err) });
+  }
+  // Un pedido cancelado ya recibió el aviso de cancelado/reembolso.
+  if (!external || order.status === 'cancelled') return;
+
+  const amount = external.amount / 100;
+  const fullNow = p.full;
+  afterResponse(async () => {
+    let customerNotified = false;
+    try {
+      const { loadCustomerEmailOrder, sendCustomerEmail } = await import('@/lib/notifications/customer-email-data');
+      const { buildRefundEmail } = await import('@/lib/notifications/customer-email');
+      const data = await loadCustomerEmailOrder(order.id);
+      if (data?.customerEmail && data.notificationsOn) {
+        const ok = await sendCustomerEmail(data, buildRefundEmail(data.ctx, { amount, full: fullNow }));
+        customerNotified = ok;
+        const { error } = await createAdminClient().from('order_notification_log').insert({
+          order_id: order.id, restaurant_id: order.restaurant_id, event: 'email_refund', channel: 'email', success: ok,
+        });
+        if (error) logger.warn('notification log insert failed', { orderId: order.id, error: error.message });
+      }
+    } catch (err) {
+      logger.error('refund email to customer failed', { orderId: order.id, error: err instanceof Error ? err.message : String(err) });
+    }
+    const n = String(order.order_number ?? '').split('-').pop() ?? order.order_number;
+    const money = `$${amount.toFixed(2)}`;
+    await emailRestaurantOwner(order.id, (en) => ({
+      subject: en ? `Refund of ${money} made in Stripe — order #${n}` : `Reembolso de ${money} hecho en Stripe — pedido #${n}`,
+      title: en ? 'A refund was made from your Stripe dashboard' : 'Se hizo un reembolso desde tu panel de Stripe',
+      intro: en
+        ? `MENIUS updated the order${customerNotified ? ' and emailed the customer' : ' (the customer left no email, so MENIUS could not notify them)'}. Stripe doesn't return its processing fee on refunds.`
+        : `MENIUS actualizó el pedido${customerNotified ? ' y le avisó al cliente por email' : ' (el cliente no dejó email, así que MENIUS no pudo avisarle)'}. Stripe no devuelve su comisión al reembolsar.`,
+      rows: [
+        [en ? 'Order' : 'Pedido', `#${n}`],
+        [en ? 'Refunded' : 'Reembolsado', money],
+        [en ? 'Type' : 'Tipo', fullNow ? (en ? 'Full refund' : 'Reembolso total') : (en ? 'Partial refund' : 'Reembolso parcial')],
+      ],
+    }));
+  });
+}
+
 export async function POST(request: NextRequest) {
   try {
     const stripe = getStripe();
@@ -232,6 +317,8 @@ export async function POST(request: NextRequest) {
               captureError(new Error('Stripe checkout amount below order total'), { orderId, amountTotal: session.amount_total, expectedCents });
               break;
             }
+            // Antes de marcarlo pagado: el recibo sale de ahí y necesita el email.
+            await fillMissingCustomerEmail(createAdminClient(), orderId, session.customer_details?.email);
             await updateOrderPayment(orderId, 'paid', account, idOf(session.payment_intent) ?? '');
           }
           break;
@@ -303,19 +390,22 @@ export async function POST(request: NextRequest) {
           // El dueño devolvió el pago desde su panel de Stripe (o lo hicimos
           // nosotros: entonces el pedido ya figura 'refunded' y no cambia nada).
           // Solo reembolsos totales: uno parcial no cambia el estado del pedido.
-          const charge = event.data.object as unknown as { id: string; refunded?: boolean; payment_intent?: string | { id: string } | null };
+          const charge = event.data.object as unknown as {
+            id: string; refunded?: boolean; amount_refunded?: number; currency?: string | null;
+            payment_intent?: string | { id: string } | null;
+          };
           const chargePi = idOf(charge.payment_intent);
-          if (!charge.refunded || !chargePi) {
-            logger.info('Partial or unlinked refund — order unchanged', { chargeId: charge.id, account });
+          if (!chargePi) {
+            logger.info('Unlinked refund — order unchanged', { chargeId: charge.id, account });
             break;
           }
-          const { error: refErr } = await adminDb
-            .from('orders')
-            .update({ payment_status: 'refunded', updated_at: new Date().toISOString() })
-            .eq('payment_intent_id', chargePi)
-            .eq('stripe_account_id', account)
-            .eq('payment_status', 'paid');
-          if (refErr) throw new Error(`charge.refunded: order update failed: ${refErr.message}`);
+          await handleChargeRefunded(adminDb, {
+            chargeId: charge.id,
+            paymentIntentId: chargePi,
+            account,
+            refundedCents: Number(charge.amount_refunded) || 0,
+            full: !!charge.refunded,
+          });
           break;
         }
 

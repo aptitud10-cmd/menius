@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  buildReceiptEmail, buildEtaEmail, buildReadyEmail, buildOnTheWayEmail, buildCancelledEmail, buildReviewEmail, buildItemUnavailableEmail,
+  buildReceiptEmail, buildEtaEmail, buildReadyEmail, buildOnTheWayEmail, buildCancelledEmail, buildReviewEmail, buildItemUnavailableEmail, buildRefundEmail,
   customerEmailKind, shortOrderNumber, cleanSenderName, windowLabel, prettyPhone, type CustomerEmailCtx,
 } from '@/lib/notifications/customer-email';
 
@@ -172,5 +172,16 @@ describe('pedidos programados', () => {
     const e = eta(ctx, { readyAtMs: Date.now() + 15 * 60_000 });
     expect(e.subject).toMatch(/confirmed for|confirmado para/);
     expect(e.html).not.toMatch(/We're making your order now|Ya estamos preparando tu pedido/);
+  });
+  it('refund email (from the Stripe dashboard): amount, full vs partial, escaped', () => {
+    const full = buildRefundEmail({ ...base, paid: true, paymentMethod: 'online' }, { amount: 8.49, full: true });
+    expect(full.subject).toBe('Buccaneer Diner refunded $8.49 — order #014');
+    expect(full.html).toContain('back to your card');
+    expect(full.html).toContain('full amount');
+    const part = buildRefundEmail({ ...base, locale: 'es', paid: true }, { amount: 3, full: false });
+    expect(part.subject).toBe('Buccaneer Diner te devolvió $3.00 — pedido #014');
+    expect(part.html).toContain('una parte');
+    const x = buildRefundEmail({ ...base, customerName: '<b>x</b>' }, { amount: 1, full: true });
+    expect(x.html).not.toContain('<b>x</b>');
   });
 });

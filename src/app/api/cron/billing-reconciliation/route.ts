@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createLogger } from "@/lib/logger";
 import { captureWarning, captureError } from "@/lib/error-reporting";
-import { getStripe, getSubscriptionPeriod } from "@/lib/stripe";
+import { getStripe, getSubscriptionPeriod, unixToIso } from "@/lib/stripe";
 import { getPlanByStripePrice } from "@/lib/plans";
 
 const logger = createLogger("billing-reconciliation");
@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
     const { data: stripeSubs } = await supabase
       .from("subscriptions")
       .select(
-        "id, restaurant_id, stripe_subscription_id, status, plan_id, current_period_end, past_due_since",
+        "id, restaurant_id, stripe_subscription_id, status, plan_id, current_period_end, past_due_since, cancel_at",
       )
       .not("stripe_subscription_id", "is", null)
       .neq("stripe_subscription_id", "")
@@ -154,6 +154,20 @@ export async function GET(request: NextRequest) {
         const { endIso: stripePeriodEnd } = getSubscriptionPeriod(stripeSub);
         if (stripePeriodEnd && dbSub.current_period_end !== stripePeriodEnd) {
           updates.current_period_end = stripePeriodEnd;
+          mismatch = true;
+        }
+
+        // Cancelación programada (cancel_at, o cancel_at_period_end en el modo
+        // clásico): si el webhook se perdió, Billing seguiría diciendo "primer
+        // cobro el día X" a quien ya canceló y el aviso de fin de prueba saldría.
+        const stripeCancelAt: string | null = stripeSub.cancel_at
+          ? unixToIso(stripeSub.cancel_at)
+          : stripeSub.cancel_at_period_end
+            ? stripePeriodEnd ?? null
+            : null;
+        const dbCancelAt = dbSub.cancel_at ? new Date(dbSub.cancel_at).toISOString() : null;
+        if (stripeCancelAt !== dbCancelAt) {
+          updates.cancel_at = stripeCancelAt;
           mismatch = true;
         }
 

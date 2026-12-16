@@ -604,6 +604,39 @@ export function buildCancelledEmail(ctx: CustomerEmailCtx, opts: { reason?: stri
   return { subject, preheader, html: layout(ctx, { preheader, title: subject, blocks }) };
 }
 
+// ── 4a. Reembolso sin cancelar (el dueño lo hizo desde su panel de Stripe) ──
+/**
+ * El pedido sigue como estaba (muchas veces ya entregado: llegó frío, faltó
+ * algo) y el restaurante devolvió plata desde Stripe. amount = lo devuelto en
+ * este reembolso; full = ya se devolvió todo el pedido.
+ */
+export function buildRefundEmail(ctx: CustomerEmailCtx, opts: { amount: number; full: boolean }): BuiltEmail {
+  const en = isEn(ctx.locale);
+  const n = shortOrderNumber(ctx.orderNumber);
+  const name = firstName(ctx.customerName);
+  const amount = money(ctx, opts.amount);
+  const subject = en
+    ? `${ctx.restaurant.name} refunded ${amount} — order #${n}`
+    : `${ctx.restaurant.name} te devolvió ${amount} — pedido #${n}`;
+  const preheader = en
+    ? `${amount} back to your card in 5–10 business days`
+    : `${amount} vuelven a tu tarjeta en 5 a 10 días hábiles`;
+  const blocks = [
+    pill(en ? 'Refunded' : 'Reembolsado', trackerBrand(ctx.restaurant.brandColor)),
+    `${heading(name
+      ? (en ? `${esc(name)}, ${esc(ctx.restaurant.name)} refunded your order.` : `${esc(name)}, ${esc(ctx.restaurant.name)} te devolvió dinero.`)
+      : (en ? `${esc(ctx.restaurant.name)} refunded your order.` : `${esc(ctx.restaurant.name)} te devolvió dinero.`))}<div style="height:6px;line-height:6px;">&nbsp;</div>${para(opts.full
+      ? (en ? `You got the full amount of order #${n} back.` : `Te devolvió el total del pedido #${n}.`)
+      : (en ? `Part of order #${n} was refunded.` : `Te devolvió una parte del pedido #${n}.`))}`,
+    infoBlock([
+      { k: en ? 'Refund' : 'Reembolso', v: `<b>${esc(amount)}</b> ${en ? 'back to your card' : 'vuelven a tu tarjeta'}` },
+      { v: en ? 'Usually arrives in 5–10 business days.' : 'Suele llegar en 5 a 10 días hábiles.' },
+    ]),
+    ctx.restaurant.phone ? button(telHref(ctx.restaurant.phone), en ? `Call ${ctx.restaurant.name}` : `Llamar a ${ctx.restaurant.name}`, true) : '',
+  ];
+  return { subject, preheader, html: layout(ctx, { preheader, title: subject, blocks }) };
+}
+
 // ── 4b. "No había" un plato (Counter → "No hay") ───────────────────────────
 /**
  * El restaurante quitó un plato porque se acabó. refund: card = Stripe lo

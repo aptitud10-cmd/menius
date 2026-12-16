@@ -191,10 +191,16 @@ export async function POST(request: NextRequest) {
             updated_at: new Date().toISOString(),
           };
 
-          // cancel_at_period_end means "will cancel at period end", NOT canceled yet.
-          // Only set canceled_at when the subscription is actually deleted (handled below).
-          if (sub.cancel_at_period_end) {
-            updateData.cancel_at = unixToIso(sub.cancel_at) ?? endIso;
+          // A scheduled cancellation is NOT canceled yet: canceled_at is only set
+          // when the subscription is actually deleted (handled below). Stripe
+          // marks it two ways: cancel_at_period_end (classic) or, with
+          // billing_mode "flexible" — what the customer portal uses now — a
+          // cancel_at timestamp with cancel_at_period_end false. Reading only
+          // the first left a portal cancellation unrecorded (2026-12-16).
+          if (sub.cancel_at) {
+            updateData.cancel_at = unixToIso(sub.cancel_at);
+          } else if (sub.cancel_at_period_end) {
+            updateData.cancel_at = endIso;
           } else {
             updateData.cancel_at = null;
           }
@@ -629,6 +635,20 @@ export async function POST(request: NextRequest) {
           // the old path returned undefined, so this recovery path silently did
           // nothing and a restaurant that had just paid stayed in past_due.
           const subId = getInvoiceSubscriptionId(invoice);
+
+          // A $0 invoice is not a payment: subscribing during the trial creates
+          // one (billing_reason subscription_create) and it used to force the
+          // row from 'trialing' to 'active' — Billing said "Active" and the
+          // trial-ending reminder (which filters on 'trialing') never went out
+          // until the hourly reconciliation fixed it (2026-12-16). The
+          // customer.subscription.* events already carry the real status.
+          if (!(Number(invoice.amount_paid) > 0)) {
+            logger.info("invoice.paid for $0 — status left to subscription events", {
+              invoiceId: invoice.id,
+              billingReason: invoice.billing_reason ?? null,
+            });
+            break;
+          }
 
           if (customerId && subId) {
             const resolvedId = await resolveRestaurantId(null, customerId);

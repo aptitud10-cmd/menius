@@ -2,6 +2,9 @@ import { getStripe } from '@/lib/stripe';
 
 export { isStripePaymentIntent } from './stripe-ids';
 
+export const REFUND_SOURCE_KEY = 'source';
+export const REFUND_SOURCE_MENIUS = 'menius';
+
 export type StripeRefundReason = 'duplicate' | 'fraudulent' | 'requested_by_customer';
 
 /**
@@ -24,7 +27,10 @@ export function refundStripePayment(
       payment_intent: paymentIntentId,
       reason: opts.reason,
       ...(opts.amount != null ? { amount: opts.amount } : {}),
-      ...(opts.metadata ? { metadata: opts.metadata } : {}),
+      // source=menius: el webhook charge.refunded distingue estos reembolsos
+      // (MENIUS ya avisó y actualizó el pedido) de los que el dueño hace desde
+      // su panel de Stripe (ahí MENIUS tiene que avisar al cliente y al dueño).
+      metadata: { ...(opts.metadata ?? {}), [REFUND_SOURCE_KEY]: REFUND_SOURCE_MENIUS },
     },
     {
       stripeAccount,

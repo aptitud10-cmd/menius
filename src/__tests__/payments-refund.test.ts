@@ -79,7 +79,7 @@ describe('POST /api/payments/refund', () => {
     expect(res.status).toBe(200);
     expect(mockRefundCreate).toHaveBeenCalledTimes(1);
     const [params, opts] = mockRefundCreate.mock.calls[0];
-    expect(params).toEqual({ payment_intent: 'pi_123', reason: 'requested_by_customer', metadata: { order_id: ORDER_ID } });
+    expect(params).toEqual({ payment_intent: 'pi_123', reason: 'requested_by_customer', metadata: { order_id: ORDER_ID, source: 'menius' } });
     expect(params).not.toHaveProperty('reverse_transfer');
     expect(params).not.toHaveProperty('refund_application_fee');
     expect(opts).toEqual({ stripeAccount: 'acct_1' });

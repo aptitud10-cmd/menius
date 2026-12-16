@@ -6,6 +6,7 @@ import { checkRateLimitAsync, getClientIP } from "@/lib/rate-limit";
 import { getStripe } from "@/lib/stripe";
 import { captureError } from "@/lib/error-reporting";
 import type { PaymentErrorCode } from "@/lib/payments/payment-errors";
+import { fillMissingCustomerEmail } from "@/lib/orders/fill-customer-email";
 
 export async function POST(request: NextRequest) {
   try {
@@ -53,6 +54,10 @@ export async function POST(request: NextRequest) {
         { status: 404 },
       );
     }
+    // Apple/Google Pay: email de la cuenta del wallet, solo si el cliente no
+    // escribió uno (no pisa). Antes de cobrar: el recibo sale al confirmarse.
+    await fillMissingCustomerEmail(adminDb, order.id as string, body.payer_email);
+
     if ((order as { payment_method?: string }).payment_method === "cash") {
       return NextResponse.json(
         { error: "Este pedido se paga en efectivo.", code: "cash_order" satisfies PaymentErrorCode },

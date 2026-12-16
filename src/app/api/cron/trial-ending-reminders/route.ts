@@ -48,7 +48,10 @@ export async function GET(request: NextRequest) {
       // left. billing-reconciliation flips those to canceled anyway.
       .gte("trial_end", new Date().toISOString())
       .lte("trial_end", windowEnd)
-      .is("trial_ending_reminder_sent_at", null);
+      .is("trial_ending_reminder_sent_at", null)
+      // Ya canceló (cancel_at): Stripe termina la prueba sin cobrar. Avisarle
+      // "se te cobra en 3 días" sería falso; ya recibió el correo de cancelación.
+      .is("cancel_at", null);
 
     // Antes el error ni se leía: con el embed roto (sin FK) cada corrida decía
     // "no hay pruebas por vencer" y en 8 pruebas no salió ni un aviso.
