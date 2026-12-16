@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useModalFocus } from '@/hooks/use-modal-focus';
 
 export interface CategorySheetSection {
   id: string;
@@ -47,6 +48,8 @@ interface CategorySheetProps {
  * CULPRIT FOUND: the framer-motion slide/fade (AnimatePresence, spring on y,
  * backdrop opacity) brought the flashing back (6c34322b, reverted). Do not
  * re-add it as it was.
+ * Step 3: focus handling (useModalFocus) — keyboard and VoiceOver land in the
+ * sheet and go back to the ☰ on close. Nothing visible changes.
  */
 export function CategorySheet({
   open,
@@ -66,6 +69,8 @@ export function CategorySheet({
   const [openedFor, setOpenedFor] = useState<string | null | undefined>(undefined);
   const listRef = useRef<HTMLDivElement>(null);
   const expandedRowRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalFocus(open, panelRef);
 
   // Fresh state on every open: folded, or the requested group unfolded.
   // (Set during render, not in an effect: no extra paint with the old state.)
@@ -102,9 +107,11 @@ export function CategorySheet({
         aria-hidden="true"
       />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className={cn(
           hiddenFromClass,
-          'fixed bottom-0 left-0 right-0 z-81 bg-white rounded-t-3xl flex flex-col',
+          'fixed bottom-0 left-0 right-0 z-81 bg-white rounded-t-3xl flex flex-col focus:outline-hidden',
         )}
         style={{ maxHeight: '85dvh' }}
         role="dialog"
