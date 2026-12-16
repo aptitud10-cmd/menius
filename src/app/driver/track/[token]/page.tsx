@@ -3,9 +3,14 @@
  * Reads `?lang` from searchParams (server-side, always reliable) and
  * passes it to the client component that handles all interactivity.
  */
+import type { Metadata } from 'next';
 import { DriverRouteClient } from './DriverRouteClient';
 
 export const dynamic = 'force-dynamic';
+
+// Sin traductor del navegador: la página ya sale en ES/EN (?lang) y el traductor
+// cambia textos por debajo de React y la tumba mientras el repartidor va en camino.
+export const metadata: Metadata = { other: { google: 'notranslate' } };
 
 interface PageProps {
   params: Promise<{ token: string }>;

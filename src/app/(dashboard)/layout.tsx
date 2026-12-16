@@ -31,9 +31,12 @@ import { redirect } from "next/navigation";
 
 // Título de la pestaña en el idioma del panel (las páginas sin título propio
 // lo heredan: "Panel | MENIUS" / "Dashboard | MENIUS").
+// Sin traductor de Chrome en el panel: tiene su propio selector ES/EN, y el
+// traductor cambia los textos por debajo de React y tumba la página
+// (removeChild). Pasó en Ajustes el 2026-12-16 con el panel en inglés.
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getMetadataDashboardLocale();
-  return { title: locale === "en" ? "Dashboard" : "Panel" };
+  return { title: locale === "en" ? "Dashboard" : "Panel", other: { google: "notranslate" } };
 }
 
 export default async function DashboardLayout({
@@ -90,7 +93,7 @@ export default async function DashboardLayout({
       <PriceRegionProvider region={regionForCountry(restaurant.country_code)}>
       <DashToastProvider>
         <DashboardScrollFix />
-        <div className="min-h-dvh bg-gray-50 text-gray-900 flex overflow-x-hidden">
+        <div translate="no" className="min-h-dvh bg-gray-50 text-gray-900 flex overflow-x-hidden">
           {/* Sidebar */}
           <aside className="hidden md:flex flex-col w-[260px] bg-white border-r border-gray-200 sticky top-0 h-dvh">
             {/* Logo + restaurant */}

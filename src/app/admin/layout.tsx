@@ -10,6 +10,8 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = {
   manifest: '/manifest-admin.json',
+  // Sin traductor del navegador (tumba React al cambiar textos por debajo).
+  other: { google: 'notranslate' },
 };
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

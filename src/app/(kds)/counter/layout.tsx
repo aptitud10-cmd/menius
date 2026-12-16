@@ -21,12 +21,14 @@ export const metadata: Metadata = {
     'mobile-web-app-capable': 'yes',
     'apple-mobile-web-app-capable': 'yes',
     'apple-mobile-web-app-status-bar-style': 'black-translucent',
+    // Este `other` reemplaza el del layout (kds): repite el notranslate.
+    google: 'notranslate',
   },
 };
 
 export default function CounterLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="h-dvh w-full overflow-hidden bg-[#F2F2F2] flex flex-col">
+    <div translate="no" className="h-dvh w-full overflow-hidden bg-[#F2F2F2] flex flex-col">
       {children}
     </div>
   );
