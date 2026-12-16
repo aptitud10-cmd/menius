@@ -176,9 +176,9 @@ export function OrderSheet({
                         {/* Discreto: uno por plato, sin competir con el pedido. */}
                         {canUnavail && main && (
                           <button type="button" onClick={() => onUnavailable!(src, it.name)}
-                            className="h-10 -mr-1 px-3 rounded-full inline-flex items-center gap-1.5 text-[15px] font-semibold"
-                            style={{ color: C.sub, boxShadow: `inset 0 0 0 1px ${C.line}` }}>
-                            <Ban className="w-4 h-4" aria-hidden />{T.unavBtn}
+                            className="h-10 -mr-1 px-4 rounded-full inline-flex items-center text-[15px] font-semibold whitespace-nowrap"
+                            style={{ background: C.fill, color: C.ink }}>
+                            {T.unavBtn}
                           </button>
                         )}
                       </span>

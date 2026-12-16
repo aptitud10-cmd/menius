@@ -4,7 +4,7 @@ import { createDashboardNotification } from './dashboard-notifications';
 import { sendEmail, buildOwnerNewOrderEmail, type OrderEmailItem } from './email';
 import {
   buildReceiptEmail, buildEtaEmail, buildReadyEmail, buildOnTheWayEmail, buildCancelledEmail,
-  deliveryTravelMinutes, customerEmailKind, type CustomerEmailKind,
+  deliveryTravelMinutes, customerEmailKind, arrivalWindow, type CustomerEmailKind,
 } from './customer-email';
 import { loadCustomerEmailOrder, sendCustomerEmail } from './customer-email-data';
 import { formatPrice } from '@/lib/utils';
@@ -293,6 +293,7 @@ async function sendStatusEmail(opts: {
   const now = Date.now();
   const travelMs = deliveryTravelMinutes(order.restaurantCoords, order.deliveryCoords) * 60_000;
   let email;
+  let etaWindowEvent: string | null = null;
   if (kind === 'eta') {
     // Misma hora que el seguimiento: aceptación (prepared_at) + minutos totales.
     // Sin hora de aceptación (confirmed desde el KDS), cuenta desde ahora.
@@ -316,6 +317,27 @@ async function sendStatusEmail(opts: {
         readyAtMs = Math.max(readyAtMs ?? scheduledMs, scheduledMs);
       }
     }
+    // La ventana que ve el cliente queda anotada. Un "Nueva hora" sale solo si
+    // la ventana es MÁS TARDE que la última avisada (Pedro 2026-12-16: −5 y +5
+    // mandaban "la cocina necesita unos minutos más" con la MISMA hora del
+    // primero). Un recorte tampoco se avisa: el cliente llega antes y espera.
+    const shownMs = order.ctx.orderType === 'delivery' && arrivalMs != null ? arrivalMs : readyAtMs;
+    const windowStart = shownMs != null ? arrivalWindow(shownMs).start : null;
+    if (windowStart != null) etaWindowEvent = `eta_window:${windowStart}`;
+    if (opts.etaUpdate && windowStart != null) {
+      const { data: last } = await createAdminClient()
+        .from('order_notification_log')
+        .select('event')
+        .eq('order_id', orderId)
+        .like('event', 'eta_window:%')
+        .eq('success', true)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      const lastStart = Number(String(last?.[0]?.event ?? '').slice('eta_window:'.length));
+      if (Number.isFinite(lastStart) && lastStart > 0 && windowStart <= lastStart) {
+        return { channel: 'none', success: true, error: 'eta_window_not_later' };
+      }
+    }
     email = buildEtaEmail(order.ctx, { readyAtMs, arrivalMs, isUpdate: opts.etaUpdate });
   } else if (kind === 'ready' || kind === 'ready_reminder') {
     email = buildReadyEmail(order.ctx, { reminder: kind === 'ready_reminder' });
@@ -337,6 +359,7 @@ async function sendStatusEmail(opts: {
   }
   const ok = await sendCustomerEmail(order, email);
   await logNotification(orderId, restaurantId, event, { channel: 'email', success: ok });
+  if (ok && etaWindowEvent) await logNotification(orderId, restaurantId, etaWindowEvent, { channel: 'email', success: true });
   return { channel: 'email', success: ok };
 }
 

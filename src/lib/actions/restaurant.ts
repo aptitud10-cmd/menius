@@ -2393,6 +2393,14 @@ export async function sendOrderNotification(
   }
 }
 
+/**
+ * Cuánto se espera tras el último cambio de hora antes de mandar el email
+ * "Nueva hora". Corre dentro del waitUntil de la server action: las páginas del
+ * Counter no pueden tener un maxDuration menor a ~95 s (hoy usan el de Fluid,
+ * 300 s), o el email se corta sin aviso.
+ */
+const ETA_EMAIL_SETTLE_MS = 90_000;
+
 export async function updateOrderETA(orderId: string, etaInput: number) {
   // Mismo rango que al aceptar (updateOrderStatus): 1–240 min. Sin esto un
   // valor roto llegaba tal cual al email del cliente ("listo en 9999 min").
@@ -2424,23 +2432,32 @@ export async function updateOrderETA(orderId: string, etaInput: number) {
   // El seguimiento del cliente se entera al instante (antes esperaba al sondeo).
   void broadcastOrderUpdate(orderId, before.status as string);
 
-  // Si el pedido se demora 5 min o más, el cliente recibe el email "Nueva hora"
-  // con la hora del reloj recalculada. Recortes no se avisan.
+  // Si la hora queda MÁS TARDE que la última avisada, el cliente recibe el
+  // email "Nueva hora" (lo decide sendStatusEmail por la ventana). Todo toque
+  // deja un aviso pendiente, también el −5: con +5 +5 −5 el último (15) es el
+  // que vale. Recortes no se avisan.
   const prev = Number(before.estimated_ready_minutes ?? 0);
-  if (["confirmed", "preparing"].includes(before.status as string) && etaMinutes - prev >= 5) {
+  if (["confirmed", "preparing"].includes(before.status as string) && etaMinutes !== prev) {
     const o = before as any;
-    // El email dice "listo en ~N min" desde AHORA: lo que falta, no el total.
-    // Se cuenta desde el mismo punto que el Counter (aceptación, o llegada si
-    // no hay hora de aceptación).
-    const startIso = o.prepared_at ?? o.created_at;
-    const elapsed = startIso ? Math.max(0, Math.round((Date.now() - Date.parse(startIso)) / 60_000)) : 0;
-    const remaining = Math.max(1, etaMinutes - elapsed);
     afterResponse(async () => {
-      // Varios +5 seguidos = un solo email (el seguimiento en vivo ya muestra
-      // el tiempo nuevo al instante).
-      const { checkRateLimitAsync } = await import("@/lib/rate-limit");
-      const rl = await checkRateLimitAsync(`eta-mail:${orderId}`, { limit: 1, windowSec: 180 });
-      if (!rl.allowed) return;
+      // Se espera a que la cocina deje de tocar (+5, +5, −5…) y sale UN email
+      // con la hora final: solo manda el último toque, y si la ventana no
+      // quedó más tarde que la ya avisada no sale nada. El seguimiento en vivo ya muestra el tiempo
+      // nuevo al instante. (Pedro 2026-12-16: 3 emails de hora por un pedido.)
+      await new Promise((r) => setTimeout(r, ETA_EMAIL_SETTLE_MS));
+      const { data: latest } = await createAdminClient()
+        .from("orders")
+        .select("status, estimated_ready_minutes")
+        .eq("id", orderId)
+        .maybeSingle();
+      if (!latest || Number(latest.estimated_ready_minutes) !== etaMinutes) return;
+      if (!["confirmed", "preparing"].includes(latest.status as string)) return;
+      // El email dice "listo en ~N min" desde AHORA: lo que falta, no el total.
+      // Se cuenta desde el mismo punto que el Counter (aceptación, o llegada si
+      // no hay hora de aceptación).
+      const startIso = o.prepared_at ?? o.created_at;
+      const elapsed = startIso ? Math.max(0, Math.round((Date.now() - Date.parse(startIso)) / 60_000)) : 0;
+      const remaining = Math.max(1, etaMinutes - elapsed);
       const { notifyStatusChange } = await import("@/lib/notifications/order-notifications");
       await notifyStatusChange({
         allowRepeat: true,

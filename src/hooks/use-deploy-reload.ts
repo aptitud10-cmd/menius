@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Recarga la página cuando hay un deploy nuevo, en un momento tranquilo.
@@ -10,9 +10,11 @@ import { useEffect, useRef } from 'react';
  * cerraba la app. Se compara el id del deploy (/api/version) contra el que había
  * al cargar; si cambió, se espera a que nadie esté usando la pantalla.
  *
- * Solo para la app: en el navegador, recargar deja el sonido bloqueado hasta que
- * alguien toque la pantalla, y una tablet sin alarma de pedidos es peor que una
- * versión vieja.
+ * Recarga sola solo en la app: en el navegador, recargar deja el sonido bloqueado
+ * hasta que alguien toque la pantalla, y una tablet sin alarma de pedidos es peor
+ * que una versión vieja. En el navegador devuelve `true` y el Counter muestra
+ * "Hay una versión nueva · Actualizar" (Pedro 2026-12-16: no veía "Refund" en
+ * More hasta hacer Ctrl+Shift+R).
  */
 
 export const DEPLOY_POLL_MS = 5 * 60_000;
@@ -34,16 +36,17 @@ function screenInUse(): boolean {
 }
 
 /**
- * @param enabled solo dentro de la app del Counter.
- * @param isBusy  true mientras haya algo que una recarga cortaría (pedidos sin
- *                aceptar, un "Deshacer" pendiente, una hoja abierta).
+ * @param autoReload true dentro de la app del Counter: recarga sola.
+ * @param isBusy     true mientras haya algo que una recarga cortaría (pedidos sin
+ *                   aceptar, un "Deshacer" pendiente, una hoja abierta).
+ * @returns          true cuando hay un deploy nuevo (para el aviso del navegador).
  */
-export function useDeployReload(enabled: boolean, isBusy: () => boolean) {
+export function useDeployReload(autoReload: boolean, isBusy: () => boolean): boolean {
   const busyRef = useRef(isBusy);
   busyRef.current = isBusy;
+  const [updateReady, setUpdateReady] = useState(false);
 
   useEffect(() => {
-    if (!enabled) return;
     let alive = true;
     let base: string | null = null;
     let stale = false;
@@ -59,7 +62,7 @@ export function useDeployReload(enabled: boolean, isBusy: () => boolean) {
         const { id } = (await r.json()) as { id?: unknown };
         if (!alive || typeof id !== 'string' || !id) return;
         if (base === null) base = id;
-        else if (id !== base) stale = true;
+        else if (id !== base && !stale) { stale = true; setUpdateReady(true); }
       } catch {
         // Sin red: el próximo intento.
       }
@@ -67,6 +70,7 @@ export function useDeployReload(enabled: boolean, isBusy: () => boolean) {
     void poll();
     const pollId = setInterval(poll, DEPLOY_POLL_MS);
     const checkId = setInterval(() => {
+      if (!autoReload) return;
       const ok = shouldReloadForDeploy({
         stale,
         visible: document.visibilityState === 'visible',
@@ -83,5 +87,7 @@ export function useDeployReload(enabled: boolean, isBusy: () => boolean) {
       window.removeEventListener('pointerdown', onTouch);
       window.removeEventListener('keydown', onTouch);
     };
-  }, [enabled]);
+  }, [autoReload]);
+
+  return updateReady;
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import { X, Bell, CheckCircle, Printer, History, AlertTriangle, WifiOff, PauseCircle, ChevronRight, ChevronDown, Settings2, Plus, Ban, BellOff, Palette, Wallet, LifeBuoy, Languages, QrCode, Bike, Lock } from 'lucide-react';
+import { X, Bell, CheckCircle, Printer, History, AlertTriangle, WifiOff, PauseCircle, ChevronRight, ChevronDown, Settings2, Plus, Ban, BellOff, Palette, Wallet, LifeBuoy, Languages, QrCode, Bike, Lock, RefreshCw } from 'lucide-react';
 import { useRealtimeOrders } from '@/hooks/use-realtime-orders';
 import { useLeaderTab } from '@/hooks/use-leader-tab';
 import {
@@ -169,6 +169,8 @@ function getT(locale?: string) {
     soundOffBanner: en
       ? 'Sound is off — tap here to turn on new-order alerts'
       : 'Sonido apagado — toca aquí para activar el aviso de pedidos',
+    updateBanner: en ? 'A new version of the Counter is ready' : 'Hay una versión nueva del Counter',
+    updateNow:    en ? 'Update' : 'Actualizar',
     // History
     delivered:   en ? 'Delivered'       : 'Entregada',
     cancelled:   en ? 'Cancelled'       : 'Cancelada',
@@ -1763,8 +1765,9 @@ export function CounterView({
     try { sessionStorage.setItem(KEY, String(Date.now())); } catch { /* idem */ }
     window.location.reload();
   }, [authLost, settingsLive]);
-  // Deploy nuevo → recarga sola en un momento tranquilo (solo en la app: ver el hook).
-  useDeployReload(inApp, () =>
+  // Deploy nuevo → en la app recarga sola en un momento tranquilo; en el navegador,
+  // aviso "Actualizar" (recargar solo dejaría el sonido bloqueado: ver el hook).
+  const updateReady = useDeployReload(inApp, () =>
     newOrders.length > 0 || alertQueue.length > 0 || sheetId !== null || Object.keys(pendingStatus).length > 0);
   // Suena mientras quede alguno sin aceptar ni rechazar (aunque se haya cerrado la alerta).
   // UN solo loop para todos: la alerta del tema cada 3.5 s (o al terminar el clip,
@@ -1988,6 +1991,19 @@ export function CounterView({
           <BellOff className="w-4 h-4" />
           {t.soundOffBanner}
         </button>
+      )}
+
+      {/* ── Versión nueva en el navegador: un toque recarga (en la app recarga sola) ── */}
+      {/* Escondida mientras hay un "Deshacer" corriendo: recargar lo cortaría. */}
+      {updateReady && !inApp && Object.keys(pendingStatus).length === 0 && (
+        <div className="flex-none py-2 pl-4 pr-2.5 flex items-center gap-3 z-20" style={{ background: C.surface, color: C.ink, boxShadow: `inset 0 -1px 0 ${C.line}` }}>
+          <RefreshCw className="w-5 h-5 flex-none" strokeWidth={2.2} style={{ color: C.sub }} aria-hidden />
+          <span className="flex-1 min-w-0 text-[16px] font-semibold leading-snug">{t.updateBanner}</span>
+          <button type="button" onClick={() => window.location.reload()}
+            className="flex-none h-11 px-4 rounded-full text-[16px] font-bold" style={{ background: C.accent, color: C.onAccent }}>
+            {t.updateNow}
+          </button>
+        </div>
       )}
 
       {/* ── Pausa automática: un pedido no se aceptó en 15 min (cron order-timeouts) ── */}

@@ -139,7 +139,8 @@ export function buildDisputeEvidence(input: EvidenceInput): Stripe.DisputeUpdate
   if (order.customer_arrived_at) events.push({ iso: order.customer_arrived_at, text: 'Customer reported arriving at the restaurant.' });
   if (order.driver_picked_up_at) events.push({ iso: order.driver_picked_up_at, text: 'Driver picked up the order.' });
   if (order.driver_delivered_at) events.push({ iso: order.driver_delivered_at, text: `Order delivered${order.delivery_address ? ` to ${order.delivery_address}` : ''}.` });
-  for (const n of notifications) events.push({ iso: n.created_at, text: `Update "${n.event}" sent to the customer by ${n.channel}.` });
+  // eta_window:* es solo la marca de la ventana ya avisada (va junto a email_eta), no otro aviso.
+  for (const n of notifications) if (!n.event.startsWith('eta_window:')) events.push({ iso: n.created_at, text: `Update "${n.event}" sent to the customer by ${n.channel}.` });
   events.sort((a, b) => new Date(a.iso).getTime() - new Date(b.iso).getTime());
 
   const header = [

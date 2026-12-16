@@ -478,9 +478,14 @@ export function buildEtaEmail(ctx: CustomerEmailCtx, opts: { readyAtMs?: number 
     // "between 12:35–12:45" there).
     big = windowLabel(opts.readyAtMs, ctx.locale, tz);
     label = ctx.orderType === 'dine_in' ? (en ? 'Ready between' : 'Listo entre') : (en ? 'Ready for pickup between' : 'Listo para recoger entre');
+    // Pickup: el asunto no dice "Ready": en la bandeja quedaba al lado del
+    // "Your order is ready" de verdad y el cliente salía antes de tiempo
+    // (Pedro 2026-12-16). En mesa no hay email de "listo", queda igual.
     subject = opts.isUpdate
       ? (en ? `New pickup time: ${big} — order #${n}` : `Nueva hora: entre ${big} — pedido #${n}`)
-      : (en ? `Ready ${big} — order #${n}` : `Listo entre ${big} — pedido #${n}`);
+      : ctx.orderType === 'dine_in'
+      ? (en ? `Ready ${big} — order #${n}` : `Listo entre ${big} — pedido #${n}`)
+      : (en ? `Pickup at ${big} — order #${n}` : `Para recoger entre ${big} — pedido #${n}`);
   } else {
     big = `#${n}`;
     label = en ? 'Order accepted' : 'Pedido aceptado';

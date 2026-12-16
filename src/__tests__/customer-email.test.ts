@@ -64,7 +64,9 @@ describe('customer emails', () => {
 
   it('pickup eta uses the same 10-minute window as the tracker, in the restaurant timezone', () => {
     const e = buildEtaEmail(base, { readyAtMs: T0 + 14 * 60_000 }); // 12:45 PM NY
-    expect(e.subject).toBe('Ready 12:40–12:50 PM — order #014');
+    // Pickup no dice "Ready" en el asunto: se confundía con el "Your order is ready" de verdad.
+    expect(e.subject).toBe('Pickup at 12:40–12:50 PM — order #014');
+    expect(e.subject).not.toMatch(/ready/i);
     const upd = buildEtaEmail(base, { readyAtMs: T0 + 24 * 60_000, isUpdate: true }); // 12:55 PM
     expect(upd.subject).toBe('New pickup time: 12:50–1:00 PM — order #014');
   });
@@ -87,6 +89,8 @@ describe('customer emails', () => {
     const otw = buildOnTheWayEmail(es, { arrivalMs: arrival, driverName: null });
     expect(otw.subject).toMatch(/^Tu pedido viene en camino — llega entre 1:10 y 1:20/);
     expect(buildReceiptEmail(es).subject).toBe('Pedido #014 recibido — Buccaneer Diner');
+    const pickupEs = buildEtaEmail({ ...base, locale: 'es' }, { readyAtMs: T0 + 14 * 60_000 });
+    expect(pickupEs.subject).toMatch(/^Para recoger entre 12:40 y 12:50 .* — pedido #014$/);
   });
 
   it('ready email tells what to show at the counter', () => {

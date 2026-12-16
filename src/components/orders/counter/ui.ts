@@ -92,7 +92,9 @@ const ES = {
   attnAll: 'Todos',
   attnOnly: 'Necesita atención',
   autoPausedBanner: 'Pedidos en pausa: uno no se aceptó en 15 min.',
-  unavBtn: 'No hay',
+  // Acción, no estado: "⊘ Sold out" con contorno junto al precio se leía como que el plato ya
+  // estaba agotado (Pedro 2026-12-16). Corto para no partir el nombre del plato; el "…" abre el diálogo.
+  unavBtn: 'Quitar…',
   unavTitle: (n: string) => `No hay ${n}`,
   unavHowMany: '¿Cuántos no hay?',
   unavSoldOut: 'Marcar agotado hasta mañana',
@@ -385,7 +387,7 @@ const EN: Dict = {
   attnAll: 'All',
   attnOnly: 'Needs attention',
   autoPausedBanner: "Orders paused: one wasn't accepted within 15 min.",
-  unavBtn: 'Sold out',
+  unavBtn: 'Remove…',
   unavTitle: (n) => `${n} is sold out`,
   unavHowMany: 'How many are missing?',
   unavSoldOut: 'Mark sold out until tomorrow',
