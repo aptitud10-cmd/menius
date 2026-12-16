@@ -65,7 +65,7 @@ function mock(state: string, type: string, order?: string) {
     ready: { status: 'ready', updated_at: ago(1) },
     // Pickup: pasó la franja prometida (15 min que cargó el Counter) y nadie tocó "Listo".
     due: { prepared_at: ago(21.5), created_at: ago(22.5) },
-    on_the_way: { status: 'out_for_delivery', driver_name: 'Carlos', driver_phone: '+17185550100', driver_assigned_at: ago(6), driver_picked_up_at: ago(5), driver_lat: 40.7570, driver_lng: -73.8700, driver_updated_at: ago(0.1) },
+    on_the_way: { status: 'out_for_delivery', driver_name: 'Carlos', driver_phone: '+17185550100', driver_assigned_at: ago(6), driver_picked_up_at: ago(5), driver_lat: 40.761064, driver_lng: -73.864415, driver_updated_at: ago(0.1) },
     at_door: { status: 'out_for_delivery', driver_name: 'Carlos', driver_picked_up_at: ago(9), driver_at_door_at: ago(0.5), driver_lat: 40.7489, driver_lng: -73.8606 },
     delivered: { status: 'delivered', driver_name: 'Carlos', driver_picked_up_at: ago(8), driver_at_door_at: ago(5), driver_delivered_at: ago(4), updated_at: ago(4) },
     picked_up: { status: 'delivered', updated_at: ago(2) },
@@ -79,9 +79,9 @@ function mock(state: string, type: string, order?: string) {
     unavailable_card: { payment_method: 'online', payment_status: 'paid', unavailable_items: [{ name: 'Western Omelette', variant: null, qty: 1, amount: 15.95, refund: 'card', at: ago(2) }] },
     salio: { status: 'out_for_delivery', updated_at: ago(3) },
     // El repartidor abrió Maps: su GPS no llega hace 6 min y ya pasó la hora estimada.
-    stale: { status: 'out_for_delivery', driver_name: 'Carlos', driver_assigned_at: ago(31), driver_picked_up_at: ago(30), driver_lat: 40.7530, driver_lng: -73.8650, driver_updated_at: ago(6) },
+    stale: { status: 'out_for_delivery', driver_name: 'Carlos', driver_assigned_at: ago(31), driver_picked_up_at: ago(30), driver_lat: 40.758282, driver_lng: -73.861079, driver_updated_at: ago(6) },
     // Ruta: el repartidor entrega 1 pedido antes del tuyo.
-    route: { status: 'out_for_delivery', driver_name: 'Carlos', driver_phone: '+17185550100', driver_assigned_at: ago(6), driver_picked_up_at: ago(5), driver_lat: 40.7570, driver_lng: -73.8700, driver_updated_at: ago(0.1), stops_ahead: 1 },
+    route: { status: 'out_for_delivery', driver_name: 'Carlos', driver_phone: '+17185550100', driver_assigned_at: ago(6), driver_picked_up_at: ago(5), driver_lat: 40.761064, driver_lng: -73.864415, driver_updated_at: ago(0.1), stops_ahead: 1 },
   };
   if (order === '2') base.order_items = ORDER_2;
   if (order === '3') base.order_items = ORDER_3;
@@ -170,6 +170,34 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
       }
       return orig(input, init);
     };
+    // En camino: el "GPS" del repartidor avanza por la ruta real (la misma consulta de calles
+    // que usa el mapa), una posición cada 3 s, como llegaría del teléfono del repartidor.
+    let simTimer: number | undefined;
+    const simulateRide = () => {
+      window.clearInterval(simTimer);
+      const startLat = Number(current.driver_lat), startLng = Number(current.driver_lng);
+      if (!startLat || !current.delivery_lat) return;
+      const q = new URLSearchParams({ fromLat: String(startLat), fromLng: String(startLng), toLat: String(current.delivery_lat), toLng: String(current.delivery_lng) });
+      orig(`/api/public/directions?${q}`).then((r) => (r.ok ? r.json() : null)).then((j: { routeCoords?: [number, number][] } | null) => {
+        const route = j?.routeCoords;
+        if (!route || route.length < 2) return;
+        let i = 0;
+        simTimer = window.setInterval(() => {
+          if (current.status !== 'out_for_delivery' || current.driver_at_door_at) { window.clearInterval(simTimer); return; }
+          // ~40 m por posición, siguiendo los puntos de la ruta (dobla en las esquinas).
+          let walked = 0;
+          while (i < route.length - 2 && walked < 40) {
+            const [a, b] = [route[i], route[i + 1]];
+            walked += Math.hypot((b[0] - a[0]) * 84500, (b[1] - a[1]) * 111320);
+            i++;
+          }
+          current = { ...current, driver_lat: route[i][1], driver_lng: route[i][0], driver_updated_at: new Date().toISOString() };
+          document.dispatchEvent(new Event('visibilitychange'));
+          if (i >= route.length - 2) window.clearInterval(simTimer);
+        }, 3000);
+      }).catch(() => {});
+    };
+    if (state === 'on_the_way' || state === 'route') setTimeout(simulateRide, 1500);
     const w = window as unknown as { __previewGo?: () => void; __previewSet?: (st: string) => void; __previewEta?: (d: number) => number };
     // Minutos que puso el "Counter" con −5 / +5 (se conservan al pasar de estado).
     let eta: number | null = null;
@@ -190,6 +218,7 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
       if (eta != null) m.estimated_ready_minutes = eta;
       current = m;
       document.dispatchEvent(new Event('visibilitychange'));
+      if (st === 'on_the_way' || st === 'route') setTimeout(simulateRide, 1500);
     };
     w.__previewEta = (d) => {
       const base = Number(current.estimated_ready_minutes) || 12;

@@ -242,39 +242,44 @@
    cocina UN solo bucle lento, tipo Lottie, cada 10 s: la espátula se desliza bajo lo del centro (1,2 s), lo levanta
    (0,8 s), lo voltea (se achata e inclina y vuelve a abrirse, sin girar de cabeza ni saltar), lo recibe y vuelve a su sitio;
    el resto del ciclo, quieta. Además solo el vapor, lento. Ningún cambio de brillo (el anillo de minutos manda). */
+/* cambio de estado en una pantalla: la escena anterior, quieta (cuadro final), se desvanece encima de la nueva */
+.ghost { pointer-events: none; z-index: 25; animation: ghostOut .35s ease-in-out forwards; }
+.ghost * { animation: none !important; transition: none !important; }
+@keyframes ghostOut { to { opacity: 0; } }
 .still :global(.flipS + .chz) { display: none; } /* la hamburguesa que se voltea va sin queso: no aparece ni desaparece */
 .still[data-scene='kitchen'] :global(.spat) { animation: spatLoop 10s .8s infinite; }
 .still[data-scene='kitchen'] :global(.flipS) { animation: flipLoop 10s .8s infinite; }
 .still[data-scene='kitchen'] :global(.flipT) { animation: turnLoop 10s .8s infinite; }
 .still :global(.stm) { opacity: .85; }
-.still :global(.whl) { animation: none !important; } /* en camino va directo al mapa: la bici (tapada) no gira */
+/* Transición en vivo (cambia el estado mientras lo miran): sin sacudida del cuadro, luces que se encienden
+   parejo (sin titileo) y el timbre una sola vez. */
+.still.enter[data-scene='up'] .passIn { animation: none; }
+.still[data-scene='up'] .glowB, .still[data-scene='up'] .warm, .still[data-scene='up'] .strip { animation-name: fadeIn; }
+.still :global(.bw), .still :global(.bbtn) { animation-iteration-count: 1 !important; }
+.still :global(.whl) { animation: none !important; } /* bajo el mapa la bici no gira */
+.still.going .scene :global(.whl) { animation: spin calc(.34s * var(--k)) linear infinite !important; } /* sale en vivo: ruedas girando */
 .still[data-scene='kitchen'] :global(.stm path) { animation-duration: 6s; animation-delay: calc(var(--d) * 1.67); } /* retrasos escalados a 6 s: los hilos no respiran a la vez */
 
+/* Un solo movimiento de corrido (sin frenadas a mitad): se desliza bajo el plato (1,3 s), lo levanta y
+   lo lanza con un golpe de muñeca (0,8 s) y vuelve a su sitio mientras la comida cae sola en la plancha (1,7 s).
+   La comida sube con la hoja, sigue sola hasta arriba, da la vuelta en el aire y cae con gravedad. */
 @keyframes spatLoop {
-  0% { transform: none; animation-timing-function: cubic-bezier(.45, 0, .4, 1); }
-  12%, 15% { transform: translate(var(--sx), var(--sy)); animation-timing-function: cubic-bezier(.45, 0, .35, 1); }
-  23% { transform: translate(var(--sx), calc(var(--sy) - 26px)) rotate(3deg); animation-timing-function: ease-in-out; }
-  26% { transform: translate(var(--sx), calc(var(--sy) - 28px)) rotate(3deg); animation-timing-function: ease-in-out; }
-  29% { transform: translate(var(--sx), calc(var(--sy) - 24px)); animation-timing-function: ease-in-out; }
-  /* baja bajo el plato y lo recibe; recién después sale (nunca se va mientras la comida está en el aire) */
-  34%, 37% { transform: translate(var(--sx), var(--sy)); animation-timing-function: cubic-bezier(.45, 0, .4, 1); }
-  49%, 100% { transform: none; }
+  0% { transform: none; animation-timing-function: cubic-bezier(.42, 0, .25, 1); }
+  13% { transform: translate(var(--sx), var(--sy)); animation-timing-function: cubic-bezier(.42, 0, .58, 1); }
+  21% { transform: translate(var(--sx), calc(var(--sy) - 24px)) rotate(5deg); animation-timing-function: cubic-bezier(.42, 0, .58, 1); }
+  38%, 100% { transform: none; }
 }
-/* lo que se voltea: el grupo de afuera vuela (sube con la hoja, salta y cae con gravedad); el de adentro gira:
-   se achata a un tercio y se inclina, nunca queda como una línea (no parece que desaparece) */
 @keyframes flipLoop {
-  0%, 15% { transform: none; animation-timing-function: cubic-bezier(.45, 0, .35, 1); }
-  23% { transform: translateY(-32px); animation-timing-function: ease-in-out; }
-  26% { transform: translateY(-34px); animation-timing-function: cubic-bezier(.5, 1, .89, 1); }
-  29.2% { transform: translateY(-46px) rotate(-5deg); animation-timing-function: cubic-bezier(.11, 0, .5, 0); }
-  35% { transform: none; animation-timing-function: ease-out; }
-  36.5% { transform: translateY(1.5px) scale(1.04, .9); animation-timing-function: ease-in-out; }
-  39%, 100% { transform: none; }
+  0%, 13% { transform: none; animation-timing-function: cubic-bezier(.42, 0, .58, 1); }
+  25% { transform: translateY(-50px) rotate(-4deg); animation-timing-function: cubic-bezier(.55, 0, .9, .55); }
+  31% { transform: none; animation-timing-function: ease-out; }
+  32.5% { transform: translateY(1.5px) scale(1.04, .9); animation-timing-function: ease-in-out; }
+  35%, 100% { transform: none; }
 }
 @keyframes turnLoop {
-  0%, 26% { transform: none; animation-timing-function: ease-in-out; }
-  30.5% { transform: scaleY(var(--ty, .32)) rotate(-10deg); animation-timing-function: ease-in-out; }
-  35%, 100% { transform: none; }
+  0%, 18% { transform: none; animation-timing-function: cubic-bezier(.42, 0, .58, 1); }
+  24.5% { transform: scaleY(var(--ty, .32)) rotate(-12deg); animation-timing-function: cubic-bezier(.42, 0, .58, 1); }
+  31%, 100% { transform: none; }
 }
 
 @keyframes fromO { from { opacity: var(--o0); } }

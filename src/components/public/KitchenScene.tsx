@@ -65,10 +65,18 @@ export function KitchenScene(props: KitchenSceneProps) {
   const hasMap = scene === 'curb' && props.map != null;
   // En una pantalla (quiet) el mapa está desde el primer cuadro: la bici no llega a verse.
   const [ride, setRide] = useState<'park' | 'go' | 'map'>(hasMap && quiet ? 'map' : 'park');
+  // En una pantalla, al cambiar de estado la escena vieja (quieta) queda encima y se desvanece en
+  // 350 ms sobre la nueva: fundido, sin corte seco ni paso por oscuro. Con el mapa a la vista no:
+  // la foto sería la bici estacionada, no el mapa que estaban mirando.
+  const [ghost, setGhost] = useState<{ scene: KitchenSceneId; id: number } | null>(null);
   if (shown.scene !== scene) {
-    const still = prefersReducedMotion();
-    setShown({ scene, enter: !still && !quiet, confetti: !still && !quiet && !calm && scene === 'handed' });
-    setRide(hasMap && (still || quiet) ? 'map' : 'park');
+    // Cambio de estado mientras lo miran: se ve la transición (la comida a la bolsa, la bici que sale).
+    // En una pantalla, la cocina no tiene entrada (piezas que caen = parpadeo): ahí manda el bucle.
+    const play = !prefersReducedMotion() && !(quiet && scene === 'kitchen');
+    const fade = quiet && !prefersReducedMotion() && !(shown.scene === 'curb' && ride === 'map');
+    setGhost(fade ? { scene: shown.scene, id: (ghost?.id ?? 0) + 1 } : null);
+    setShown({ scene, enter: play, confetti: play && !quiet && !calm && scene === 'handed' });
+    setRide(hasMap && !play ? 'map' : 'park');
   }
   const k = calm ? 0.45 : 1;
   const enteredAt = useRef(0);
@@ -85,11 +93,12 @@ export function KitchenScene(props: KitchenSceneProps) {
     if (!hasMap || ride !== 'park') return;
     // Sin movimiento (reduced motion): el mapa directo. Recién llegada a 'curb': primero la bolsa
     // cae en la caja, se cierra la tapa y se prende el faro (~2,3 s), después arranca.
-    const still = quiet || prefersReducedMotion();
-    const wait = still || !shown.enter ? 0 : Math.max(0, enteredAt.current + 2300 * k - Date.now());
+    // Al abrir en una pantalla (sin entrada) el mapa va directo; si el estado cambió en vivo, primero sale la bici.
+    const still = prefersReducedMotion() || !shown.enter;
+    const wait = still ? 0 : Math.max(0, enteredAt.current + 2300 * k - Date.now());
     const t = setTimeout(() => setRide(still ? 'map' : 'go'), wait);
     return () => clearTimeout(t);
-  }, [hasMap, ride, shown.enter, k, quiet]);
+  }, [hasMap, ride, shown.enter, k]);
   useEffect(() => {
     if (ride !== 'go') return;
     const t = setTimeout(() => setRide('map'), 1100 * k);
@@ -125,6 +134,16 @@ export function KitchenScene(props: KitchenSceneProps) {
     // `sig` lleva todo lo que cambia el dibujo (items llega como arreglo nuevo en cada render del seguimiento).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
+
+  const ghostSvg = useMemo(() => (ghost ? drawScene({
+    scene: ghost.scene, delivery, plan: planScene(items), pk, restaurantName, logoUrl, label, num: props.orderNum,
+    pickedTime: props.pickedAt ?? null, houseNumber: props.houseNumber, en, confetti: false,
+  }) : ''), [ghost]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!ghost) return;
+    const t = setTimeout(() => setGhost(null), 450);
+    return () => clearTimeout(t);
+  }, [ghost]);
 
   const n = items.reduce((a, it) => a + Math.max(1, Math.floor(Number(it.qty) || 1)), 0);
   const plan = useMemo(() => planScene(items), [itemsSig]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -179,8 +198,8 @@ export function KitchenScene(props: KitchenSceneProps) {
   const enter = shown.enter && shown.scene === scene;
   const kitchenFamily = KITCHEN_FAMILY.has(scene);
   // En una pantalla (quiet) no hay entrada: el HTML del servidor ya es el cuadro final, no hace falta ocultarlo.
-  const cls = [s.view, boot && !quiet ? s.boot : '', enter ? s.enter : '', rideNow !== 'park' ? s.go : '', calm ? s.calm : '', quiet ? s.still : '', anton.variable, marker.variable].filter(Boolean).join(' ');
-  return (
+  const cls = [s.view, boot && !quiet ? s.boot : '', enter ? s.enter : '', rideNow !== 'park' ? s.go : '', rideNow === 'go' ? s.going : '', calm ? s.calm : '', quiet ? s.still : '', anton.variable, marker.variable].filter(Boolean).join(' ');
+  const view = (
     // key = escena: un estado nuevo monta el dibujo de nuevo, así las animaciones de llegada arrancan desde cero.
     // role="img" va en el dibujo, no en la caja entera: el mapa en vivo (con sus
     // controles enfocables) es hermano del dibujo, y dentro de un role="img" el
@@ -200,5 +219,20 @@ export function KitchenScene(props: KitchenSceneProps) {
       {/* Montado desde el principio (carga mientras la bici sale), visible al terminar la salida. */}
       {hasMap && <div className={s.map} data-on={rideNow === 'map' ? '' : undefined}>{props.map}</div>}
     </div>
+  );
+  if (!ghost) return view;
+  const ghostKitchen = KITCHEN_FAMILY.has(ghost.scene);
+  return (
+    <>
+      {view}
+      {/* Mismo cuadro que la escena (el contenedor de una pantalla pone cada hijo encima, inset 0). */}
+      <div key={`ghost-${ghost.id}`} className={[s.view, s.still, s.ghost, calm ? s.calm : ''].filter(Boolean).join(' ')} data-scene={ghost.scene} data-flow={delivery ? 'delivery' : 'pickup'} aria-hidden="true">
+        <div className={s.passIn}>
+          {ghostKitchen && <div className={s.housing}><i className={s.strip} /></div>}
+          <svg className={s.scene} viewBox="0 0 716 472" preserveAspectRatio="xMidYMid slice" focusable="false" dangerouslySetInnerHTML={{ __html: ghostSvg }} />
+          {ghostKitchen && (<><div className={`${s.layer} ${s.warm}`} /><div className={`${s.layer} ${s.glowB}`} /></>)}
+        </div>
+      </div>
+    </>
   );
 }

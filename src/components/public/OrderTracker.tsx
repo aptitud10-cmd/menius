@@ -647,6 +647,8 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   const awaitingPayment = isAwaitingOnlinePayment(o);
   // Pedido en curso: una sola pantalla con la hora, la barra en vivo y la escena (2026-12-16).
   const liveMode = isActive && !awaitingPayment;
+  // Una sola pantalla también al terminar (entregado / recogido / servido): sin el recibo largo.
+  const oneScreen = liveMode || isComplete;
   const refunded = isCancelled && o.payment_status === 'refunded';
   const autoClosed = Boolean(o.auto_closed);
   // Pickup dado por retirado tras 30 min en Listo: no hay hora real de retiro.
@@ -1100,7 +1102,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       houseNumber={isDelivery ? houseNumberOf(o.delivery_address) : null}
       // Visita #10 (cliente que repite, todo más corto): gancho listo, apagado en esta fase.
       calm={false}
-      still={liveMode}
+      still={oneScreen}
     />
   ) : null;
 
@@ -1566,7 +1568,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
         : { from: Number.isFinite(pickedMs) ? pickedMs : now, to: arrivalMs })
       : { from: Number.isFinite(readyAtMs) ? readyAtMs : now, to: null, wait: true, fixed: 0 },
   ];
-  const liveCur = isPending ? 0
+  const liveCur = isComplete ? 3 : isPending ? 0
     : isDelivery ? (onTheWay ? 2 : 1)
     : isPickup ? (o.status === 'ready' || pickupDue ? 2 : 1)
     : (o.status === 'ready' ? 2 : 1);
@@ -1576,13 +1578,13 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     { text: en ? 'Sent' : 'Enviado', time: at(createdMs) },
     { text: en ? 'Cooking' : 'En cocina', time: isPending ? '' : at(acceptedMs) },
     isDelivery
-      ? (atDoor ? { text: en ? 'At your door' : 'En tu puerta', time: at(doorMs) } : { text: en ? 'On the way' : 'En camino', time: onTheWay ? at(pickedMs) : '' })
+      ? (atDoor ? { text: en ? 'At your door' : 'En tu puerta', time: at(doorMs) } : { text: en ? 'On the way' : 'En camino', time: onTheWay || isComplete ? at(pickedMs) : '' })
       : isPickup
         ? { text: en ? 'Ready' : 'Listo', time: o.status === 'ready' ? at(readyAtMs) : '' }
         : { text: en ? 'To your table' : 'A tu mesa', time: o.status === 'ready' ? at(readyAtMs) : '' },
     isDelivery
-      ? { text: en ? 'Delivered' : 'Entregado', time: '' }
-      : { text: isPickup ? (en ? 'Picked up' : 'Recogido') : (en ? 'Served' : 'Servido'), time: '' },
+      ? { text: en ? 'Delivered' : 'Entregado', time: isComplete ? at(closedMs) : '' }
+      : { text: isPickup ? (en ? 'Picked up' : 'Recogido') : (en ? 'Served' : 'Servido'), time: isComplete ? at(closedMs) : '' },
   ];
 
   // La última novedad real, con su hora.
@@ -1604,14 +1606,14 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   }
   const newest = feedEvs.reduce<FeedEv | null>((a, e) => (a == null || e.at >= a.at ? e : a), null);
   // Solo lo que la barra no dice ya (el ajuste del Counter, quién lo lleva): repetir la misma hora 3 veces es ruido.
-  const lastEv = newest && (newest.tone || (newest.at === assignedMs && !onTheWay)) ? newest : null;
+  const lastEv = !isComplete && newest && (newest.tone || (newest.at === assignedMs && !onTheWay)) ? newest : null;
 
   const liveVisual = sceneBlock ?? (isDelivery && onTheWay && !atDoor && liveMap ? <TicketMap live={!locStale} liveLabel={liveLabel}>{liveMap}</TicketMap> : null);
   const sumName = customerFirst ?? (en ? 'Your order' : 'Tu pedido');
   const sumItems = `${itemCount} ${en ? (itemCount === 1 ? 'item' : 'items') : (itemCount === 1 ? 'plato' : 'platos')}`;
   const sumPay = paidOnline ? (en ? 'paid' : 'pagado') : cashDue ? (en ? 'cash' : 'efectivo') : '';
   const openSheet = () => { setItemsOpen(true); setSheetOpen(true); };
-  const notifyRow = !inApp && !isDineIn && !pickupReady && o.authorized && trackingToken ? (
+  const notifyRow = isActive && !inApp && !isDineIn && !pickupReady && o.authorized && trackingToken ? (
     <div className="flex flex-wrap items-center gap-x-4 [&>*]:mt-0! empty:hidden">
       <AddToAppleWallet orderNumber={orderNumber} restaurantId={restaurantId} token={trackingToken} en={en} color={K.sub} />
       {!onTheWay && <PushSubscriptionPrompt orderId={o.id} token={trackingToken} locale={locale} orderType={o.order_type} desktop={isDesktop} />}
@@ -1621,12 +1623,12 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     <section className={L.stage} aria-labelledby="mt-headline">
       <p className={L.metaRow}>
         <span className={L.metaText}>{en ? 'Order' : 'Pedido'} <b>#{shortNum}</b> · {typeLabel}</span>
-        {!scheduled && <LiveBadge lastAt={lastFetchAt} offline={offline} en={en} />}
+        {!scheduled && isActive && <LiveBadge lastAt={lastFetchAt} offline={offline} en={en} />}
       </p>
       <h1 id="mt-headline" className="mt-1 text-[26px] min-[860px]:text-[32px] leading-[1.1] font-bold tracking-[-0.028em]" style={{ textWrap: 'balance' } as React.CSSProperties}>
         {headline}
       </h1>
-      {leadShown && <p className={`${L.lead} ${waiting ? L.leadFull : ''}`}>{leadShown}</p>}
+      {leadShown && <p className={`${L.lead} ${waiting || atDoor ? L.leadFull : ''}`}>{leadShown}</p>}
       {anchor && (
         <LiveEta lbl={anchor.lbl} val={anchor.val} ctx={anchor.ctx}
           suf={'code' in anchor ? undefined : anchor.suf} muted={'code' in anchor ? false : anchor.muted} words={'code' in anchor ? false : anchor.words}
@@ -1643,7 +1645,8 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
             <Phone className="w-[18px] h-[18px]" aria-hidden />{en ? `Call ${R}` : `Llamar a ${R}`}
           </a>
         )}
-        {isDineIn && callRow}
+        {isDineIn && isActive && callRow}
+        {isComplete && !isDesktop && footerAction}
         {!isDesktop && (
           <button type="button" className={L.sum} onClick={openSheet} aria-haspopup="dialog">
             <span className={L.av} aria-hidden>{sumName.charAt(0).toUpperCase()}</span>
@@ -1661,10 +1664,13 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   const liveExtras = (
     <>
       {isDesktop && callState && phoneCard}
+      {isComplete && isDesktop && footerAction}
+      {photoBlock}
+      {feedbackBlock}
       {cashStrip}
       {detailCard}
-      {!isDineIn && callRow}
-      {isDineIn && footerAction}
+      {!isDineIn && isActive && callRow}
+      {isDineIn && isActive && footerAction}
       {tailBlock}
     </>
   );
@@ -1710,7 +1716,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
         )}
       </header>
 
-      {liveMode ? (
+      {oneScreen ? (
         <>
           <main className="flex-1 w-full max-w-[1060px] mx-auto px-4 min-[860px]:px-10 pt-1 min-[860px]:pt-4 pb-3 min-[860px]:pb-10 flex flex-col min-[860px]:flex-row min-[860px]:items-start gap-4 min-[860px]:gap-14">
             <div className="flex-1 w-full max-w-[560px] mx-auto min-[860px]:mx-0 flex flex-col min-[860px]:sticky min-[860px]:top-6 min-[860px]:min-h-[min(820px,calc(100dvh-140px))]">

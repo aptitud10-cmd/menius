@@ -191,7 +191,7 @@
 /* ── Escena / mapa: se estira o encoge para que todo quepa ── */
 .vis {
   /* Toma el espacio que sobra (nunca empuja el pie fuera de la pantalla). En un
-     celular muy bajo se achica; si queda menos de 100 px, la escena se esconde. */
+     celular muy bajo se achica; si queda menos de 72 px, la escena se esconde. */
   position: relative;
   margin-top: 14px;
   flex: 1 1 0;
@@ -200,7 +200,7 @@
   container-type: size;
 }
 .vis > * { position: absolute !important; inset: 0 !important; margin: 0 !important; width: 100% !important; height: 100% !important; aspect-ratio: auto !important; border-radius: 16px; overflow: hidden; }
-@container (max-height: 100px) { .vis > * { display: none !important; } }
+@container (max-height: 72px) { .vis > * { display: none !important; } }
 .visEmpty { flex: 1 1 0; min-height: 8px; }
 
 /* ── Pie del recuadro ── */
@@ -271,6 +271,15 @@
   .sum { min-height: 50px; padding-block: 6px; }
   /* el teléfono ya está arriba a la derecha */
   .footCall { display: none !important; }
+}
+/* Celular acostado (desde 860 px ya va el diseño de compu, con su columna al lado): dos columnas,
+   textos a la izquierda y escena / mapa a la derecha (antes no cabía y se escondía). */
+@media (max-height: 430px) and (orientation: landscape) and (max-width: 859px) {
+  .stage { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 20px; align-content: start; }
+  .stage h1 { font-size: 23px; }
+  .stage > * { grid-column: 1; }
+  .stage > .vis { grid-column: 2; grid-row: 1 / span 12; margin-top: 0; max-height: none; }
+  .stage > .visEmpty { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

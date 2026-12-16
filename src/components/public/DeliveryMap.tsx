@@ -89,6 +89,46 @@ function bearingDeg(a: Coords, b: Coords): number {
   return (Math.atan2(y, x) * 180) / Math.PI;
 }
 
+type LL = [number, number]; // [lng, lat]
+/** Metros entre dos puntos (aproximación plana: sobra para unas cuadras). */
+function metersBetween(a: LL, b: LL): number {
+  const kx = 111320 * Math.cos((a[1] * Math.PI) / 180);
+  return Math.hypot((a[0] - b[0]) * kx, (a[1] - b[1]) * 111320);
+}
+/** Tramo de la ruta más cercano a p (índice del tramo i→i+1) y distancia en metros. */
+function nearestSegment(route: LL[], p: LL): { seg: number; d: number } {
+  const kx = 111320 * Math.cos((p[1] * Math.PI) / 180), ky = 111320;
+  let best = { seg: 0, d: Infinity };
+  for (let i = 0; i < route.length - 1; i++) {
+    const ax = (route[i][0] - p[0]) * kx, ay = (route[i][1] - p[1]) * ky;
+    const bx = (route[i + 1][0] - p[0]) * kx, by = (route[i + 1][1] - p[1]) * ky;
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+    const d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (d < best.d) best = { seg: i, d };
+  }
+  return best;
+}
+/** Camino de a hasta b por las calles de la ruta (doblando en las esquinas) cuando los dos
+ *  están sobre ella y b va hacia adelante; si no, recto (sin ruta o fuera de ella). */
+function pathAlongRoute(route: LL[] | null, a: LL, b: LL): LL[] {
+  if (!route || route.length < 2) return [a, b];
+  const s = nearestSegment(route, a), e = nearestSegment(route, b);
+  if (s.d > 60 || e.d > 60 || e.seg < s.seg) return [a, b];
+  return [a, ...route.slice(s.seg + 1, e.seg + 1), b];
+}
+/** Punto a la fracción f (0..1) del largo total de un camino. */
+function pointAt(path: LL[], cum: number[], f: number): LL {
+  const total = cum[cum.length - 1];
+  if (total <= 0) return path[path.length - 1];
+  const want = f * total;
+  let i = 1;
+  while (i < cum.length - 1 && cum[i] < want) i++;
+  const seg = cum[i] - cum[i - 1];
+  const t = seg > 0 ? (want - cum[i - 1]) / seg : 1;
+  return [path[i - 1][0] + (path[i][0] - path[i - 1][0]) * t, path[i - 1][1] + (path[i][1] - path[i - 1][1]) * t];
+}
+
 // Flecha hacia el norte; el marcador entero gira con setRotation(rumbo).
 // E-bike del seguimiento ticket (la misma de la escena de la calle, simplificada para 36 px). Mira a la derecha.
 const EBIKE_PIN = `<svg viewBox="0 0 36 27" width="36" height="27" aria-hidden="true" style="display:block"><g fill="none" stroke="#1d1b18" stroke-linecap="round" stroke-linejoin="round">
@@ -224,41 +264,56 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
   // Recorrido del repartidor (verde): calles del local a su primera posición + cada GPS.
   const trailRef = useRef<[number, number][] | null>(null);
   const trailQueueRef = useRef<[number, number][]>([]);
+  // Última ruta por calles repartidor→casa: el marcador y la estela avanzan por ella, no en recta.
+  const routeRef = useRef<LL[] | null>(null);
   const [ready, setReady] = useState(false);
+  // El estilo y las capas (route/trail) existen recién al 'load'; ready llega antes.
+  const [loaded, setLoaded] = useState(false);
+  // Duración del próximo movimiento ≈ tiempo real entre las dos últimas posiciones GPS (1,5–6 s).
+  const lastFixAtRef = useRef<number | null>(null);
+  const moveMsRef = useRef(1500);
 
-  // Smooth linear interpolation between two positions
+  // Movimiento suave entre dos posiciones, por las calles de la ruta cuando se puede.
   const animateMarkerTo = useCallback((target: Coords) => {
     if (!driverMarkerRef.current || !driverElRef.current) return;
 
     const start = currentDriverPos.current ?? target;
     const startTime = performance.now();
-    const duration = 1500; // 1.5s smooth animation
-
-    // La flecha apunta hacia donde va (rumbo). Solo si hubo desplazamiento real
-    // (>~5m), para no girarla por jitter de GPS con el repartidor detenido.
-    // setRotation y no style.transform: Mapbox usa el transform del elemento
-    // para posicionarlo y lo pisaba.
-    const dLat = target.lat - start.lat;
-    const dLng = target.lng - start.lng;
-    if (driverBike) {
-      // La bici no gira: se da vuelta (espejo) cuando avanza hacia el oeste.
-      if (Math.abs(dLng) > 0.00005) faceBike(driverElRef.current, dLng < 0);
-    } else if (!driverImageUrl && (Math.abs(dLat) > 0.00005 || Math.abs(dLng) > 0.00005)) {
-      driverMarkerRef.current.setRotation(bearingDeg(start, target));
-    }
+    const path = pathAlongRoute(routeRef.current, [start.lng, start.lat], [target.lng, target.lat]);
+    const cum = path.reduce<number[]>((acc, p, i) => { acc.push(i === 0 ? 0 : acc[i - 1] + metersBetween(path[i - 1], p)); return acc; }, []);
+    const duration = moveMsRef.current;
 
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
 
+    // La bici mira según el avance neto de ~15 m (no por un desvío mínimo de la ruta en la
+    // esquina, que la dejaba mirando hacia atrás); los tramos casi solo norte-sur no la giran.
+    // La flecha: rumbo del último tramo de más de 1,5 m. setRotation y no style.transform:
+    // Mapbox usa el transform del elemento para posicionarlo y lo pisaba.
+    let faceFrom: LL = [start.lng, start.lat];
+    let prev: LL = [start.lng, start.lat];
+    const turnTo = (lng: number, lat: number) => {
+      if (driverBike) {
+        if (metersBetween(faceFrom, [lng, lat]) < 15) return;
+        const dx = metersBetween(faceFrom, [lng, faceFrom[1]]);
+        const dy = metersBetween(faceFrom, [faceFrom[0], lat]);
+        if (dx > 4 && dx > dy * 0.35) faceBike(driverElRef.current, lng < faceFrom[0]);
+        faceFrom = [lng, lat];
+      } else if (!driverImageUrl && metersBetween(prev, [lng, lat]) > 1.5) {
+        driverMarkerRef.current?.setRotation(bearingDeg({ lat: prev[1], lng: prev[0] }, { lat, lng }));
+        prev = [lng, lat];
+      }
+    };
     const step = (now: number) => {
       const elapsed = now - startTime;
       const t = Math.min(elapsed / duration, 1);
-      // Ease out cubic for natural deceleration
-      const eased = 1 - Math.pow(1 - t, 3);
-
-      const lat = start.lat + (target.lat - start.lat) * eased;
-      const lng = start.lng + (target.lng - start.lng) * eased;
+      // Velocidad pareja: dura lo mismo que el intervalo entre posiciones GPS, así llega
+      // cuando aparece la siguiente y sigue sin pararse (antes andaba 1,5 s y frenaba 1,5 s).
+      const [lng, lat] = pointAt(path, cum, t);
 
       driverMarkerRef.current?.setLngLat([lng, lat]);
+      turnTo(lng, lat);
+      // Si llega otra posición a mitad de camino, sigue desde aquí (no vuelve atrás).
+      currentDriverPos.current = { lat, lng };
 
       if (t < 1) {
         animFrameRef.current = requestAnimationFrame(step);
@@ -468,6 +523,8 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
       if (driverCoords && deliveryCoords && !driverImageUrl && !driverBike) driverMarker.setRotation(bearingDeg(driverCoords, deliveryCoords));
       if (driverCoords) currentDriverPos.current = driverCoords;
 
+      // Después de los 'load' de arriba (ya existen route/trail): recién ahora se puede pedir la ruta.
+      map.on('load', () => { if (!cancelled) setLoaded(true); });
       mapRef.current = map;
       map.resize();
       setReady(true);
@@ -487,6 +544,11 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
     if (driverCoords == null) return;
 
     if (driverElRef.current) driverElRef.current.style.opacity = '1';
+    const nowMs = performance.now();
+    // ×1,2: si la próxima posición llega un poco tarde, la moto sigue andando en vez de esperar quieta.
+    if (lastFixAtRef.current != null) moveMsRef.current = Math.min(6000, Math.max(1500, (nowMs - lastFixAtRef.current) * 1.2));
+    lastFixAtRef.current = nowMs;
+    const moveMs = moveMsRef.current;
     animateMarkerTo(driverCoords);
 
     // Follow the driver keeping the destination in frame: re-fit both (the
@@ -498,13 +560,14 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
           [Math.min(driverCoords.lng, deliveryCoords.lng), Math.min(driverCoords.lat, deliveryCoords.lat)],
           [Math.max(driverCoords.lng, deliveryCoords.lng), Math.max(driverCoords.lat, deliveryCoords.lat)],
         ],
-        { padding: fitPadding(mapRef.current), maxZoom: 15.5, duration: 1000 },
+        // Mismo tiempo y ritmo parejo que la moto: si la cámara llega antes, la moto "salta".
+        { padding: fitPadding(mapRef.current), maxZoom: 15.5, duration: moveMs, easing: (t: number) => t },
       );
     } else {
       mapRef.current.easeTo({
         center: [driverCoords.lng, driverCoords.lat],
-        duration: 1000,
-        easing: (t: number) => t * (2 - t), // ease out quad
+        duration: moveMs,
+        easing: (t: number) => t,
       });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -523,7 +586,8 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
     const whenLoaded = (fn: () => void) => { if (map.getSource('trail')) fn(); else map.once('load', fn); };
     if (trailRef.current) {
       const last = trailRef.current[trailRef.current.length - 1];
-      if (!last || Math.abs(last[0] - pt[0]) > 0.00004 || Math.abs(last[1] - pt[1]) > 0.00004) trailRef.current.push(pt);
+      // Por las calles de la ruta (dobla en las esquinas), no en recta por encima de las casas.
+      if (!last || Math.abs(last[0] - pt[0]) > 0.00004 || Math.abs(last[1] - pt[1]) > 0.00004) trailRef.current.push(...pathAlongRoute(routeRef.current, last ?? pt, pt).slice(1));
       whenLoaded(draw);
       return;
     }
@@ -544,7 +608,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
   // Update route geometry from Mapbox Directions when driver moves >~50m.
   // Replaces the dashed placeholder with the real road path driver→destination.
   useEffect(() => {
-    if (!ready || !mapRef.current || !driverCoords || !deliveryCoords) return;
+    if (!ready || !loaded || !mapRef.current || !driverCoords || !deliveryCoords) return;
 
     const map = mapRef.current;
     if (!map.getSource('route')) return;
@@ -561,6 +625,16 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
       if (eta !== null) onEtaUpdate?.(eta);
 
       if (!routeCoords || !map.getSource('route')) return;
+      // La ruta nueva arranca en el GPS; la moto en pantalla va un poco atrás. Se conserva el
+      // tramo de la ruta anterior que le falta recorrer, para que no corte en recta.
+      const prev = routeRef.current, bike = currentDriverPos.current;
+      let merged: LL[] = routeCoords;
+      if (prev && bike) {
+        const s = nearestSegment(prev, [bike.lng, bike.lat]);
+        const e = nearestSegment(prev, routeCoords[0]);
+        if (s.d < 60 && e.d < 60 && e.seg >= s.seg) merged = [...prev.slice(s.seg, e.seg + 1), ...routeCoords];
+      }
+      routeRef.current = merged;
       // Update GeoJSON source with real road geometry
       (map.getSource('route') as any).setData({
         type: 'Feature',
@@ -574,7 +648,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
       }
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, driverCoords?.lat, driverCoords?.lng]);
+  }, [ready, loaded, driverCoords?.lat, driverCoords?.lng]);
 
   // Los minutos van en el bloque grande del seguimiento; el mapa no los repite.
   return (
