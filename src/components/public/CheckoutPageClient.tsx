@@ -542,28 +542,41 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
   // el check. Antes había una pantalla de "Pedido enviado" de 1 s en medio.
   // El botón manual de esa pantalla queda solo para pagos online pendientes y demos.
   const trackRedirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // La misma URL para precargar el seguimiento (al crear el pedido) y para
+  // saltar a él: si difiere en algo, la precarga no sirve.
+  const trackerHref = useCallback((orderNum: string, token: string, paid: boolean) => {
+    // Pagado dentro de la tienda: el seguimiento dice "Confirmando tu pago"
+    // hasta que llegue el aviso de Stripe (segundos), nunca "no se cobró".
+    const qs = new URLSearchParams();
+    if (paid) qs.set('paid', 'true');
+    if (token) qs.set('t', token);
+    // toString() y no qs.size: size no existe en Safari 16 (iPhone 8/X) y ahí
+    // el seguimiento se abría sin ?paid=true&t=… (sin token = vista recortada).
+    const query = qs.toString();
+    return `/${slug}/orden/${orderNum}${query ? `?${query}` : ''}`;
+  }, [slug]);
+  const [slowTrackNav, setSlowTrackNav] = useState(false);
   useEffect(() => {
     if (step !== 'confirmation' || !orderNumber || !orderId) return;
     if (orderId === 'demo-order-id') return;
     if (awaitingPayment) return;
-    // Pagado dentro de la tienda: el seguimiento dice "Confirmando tu pago"
-    // hasta que llegue el aviso de Stripe (segundos), nunca "no se cobró".
-    const qs = new URLSearchParams();
-    if (paidInStoreRef.current) qs.set('paid', 'true');
-    if (trackingToken) qs.set('t', trackingToken);
-    const tokenQs = qs.size ? `?${qs.toString()}` : '';
+    const href = trackerHref(orderNumber, trackingToken, paidInStoreRef.current);
     trackRedirectTimer.current = setTimeout(() => {
       // replace, not push: the cart is already cleared, so "back" from the
       // tracker must not land on an empty /checkout — it goes to the menu.
-      router.replace(`/${slug}/orden/${orderNumber}${tokenQs}`);
+      router.replace(href);
     }, 0);
+    // Si el salto tarda (teléfono lento, red mala), a los 6 s aparece un
+    // enlace normal al seguimiento para no dejar a nadie esperando sin salida.
+    const slow = setTimeout(() => setSlowTrackNav(true), 6000);
     return () => {
+      clearTimeout(slow);
       if (trackRedirectTimer.current) {
         clearTimeout(trackRedirectTimer.current);
         trackRedirectTimer.current = null;
       }
     };
-  }, [step, orderNumber, orderId, awaitingPayment, router, slug, trackingToken]);
+  }, [step, orderNumber, orderId, awaitingPayment, router, trackerHref, trackingToken]);
 
 
   const belowDeliveryMin = orderType === 'delivery' && deliveryMinOrder > 0 && cartTotal < deliveryMinOrder;
@@ -1424,6 +1437,9 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
       return { kind: 'redirect', url: created.stripeUrl };
     }
     inStoreOrderRef.current = created;
+    // Precarga el seguimiento mientras Stripe confirma el cobro: al terminar,
+    // el salto ya tiene la página y su código descargados.
+    try { router.prefetch(trackerHref(created.orderNumber, created.trackingToken, true), { kind: 'full' }); } catch {}
     try {
       const res = await fetch('/api/payments/intent', {
         method: 'POST',
@@ -1807,9 +1823,29 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
     );
   }
 
-  // Mientras navega al seguimiento: la misma superficie, sin pantalla intermedia.
+  // Mientras navega al seguimiento: la misma superficie que el seguimiento, con
+  // el pedido ya confirmado a la vista. Antes era una pantalla gris vacía y en un
+  // teléfono lento parecía que la tienda se había colgado después de pagar.
   if (step === 'confirmation' && orderNumber && orderId && orderId !== 'demo-order-id' && !awaitingPayment) {
-    return <div className="h-dvh bg-[#f2f2f6]" aria-busy="true" />;
+    const accent = storePaletteHex(restaurant.store_palette) ?? MENIUS_ACCENT;
+    return (
+      <div className="h-dvh bg-[#f2f2f6] flex flex-col items-center justify-center px-6 text-center" role="status" aria-live="polite">
+        <CheckCircle className="w-14 h-14" style={{ color: accent }} strokeWidth={2.25} aria-hidden="true" />
+        <h1 className="mt-4 text-[24px] leading-tight font-bold tracking-[-0.02em] text-[#111114]">
+          {paidInStoreRef.current ? t.paymentReceived : t.orderSent}
+        </h1>
+        <p className="mt-2 inline-flex items-center gap-2 text-[15px] text-[#4f4f57]">
+          <span className="w-4 h-4 rounded-full border-2 motion-safe:animate-spin" style={{ borderColor: 'rgba(17,17,20,.12)', borderTopColor: accent }} aria-hidden="true" />
+          {t.openingOrder}
+        </p>
+        {/* El lugar del enlace está reservado desde el inicio (invisible): al
+            aparecer a los 6 s no mueve el resto de la pantalla. */}
+        <a href={trackerHref(orderNumber, trackingToken, paidInStoreRef.current)}
+          className={`mt-6 inline-flex items-center min-h-[48px] px-5 rounded-full bg-white text-[15px] font-semibold text-[#111114] border border-[rgba(17,17,20,.09)] ${slowTrackNav ? '' : 'invisible'}`}>
+          {t.trackOrder}
+        </a>
+      </div>
+    );
   }
   if (step === 'confirmation') {
     return (

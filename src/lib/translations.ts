@@ -393,6 +393,8 @@ export interface Translations {
   // CheckoutPageClient — network errors
   noConnectionRetry: string;
   noConnectionPayment: string;
+  // CheckoutPageClient — mientras abre el seguimiento tras pedir/pagar
+  openingOrder: string;
   // CheckoutPageClient — notes prefix
   arrivesLabel: string;
   // CheckoutPageClient — demo/payment step
@@ -937,6 +939,7 @@ const es: Translations = {
   // CheckoutPageClient — network errors
   noConnectionRetry: 'Sin conexión. Revisa tu red e inténtalo de nuevo.',
   noConnectionPayment: 'Sin conexión al iniciar el pago. Revisa tu red e inténtalo.',
+  openingOrder: 'Abriendo tu pedido…',
   // CheckoutPageClient — notes prefix
   arrivesLabel: 'Llega',
   // CheckoutPageClient — demo/payment step
@@ -1474,6 +1477,7 @@ const en: Translations = {
   // CheckoutPageClient — network errors
   noConnectionRetry: 'No connection. Check your network and try again.',
   noConnectionPayment: 'Could not reach the server to start payment. Check your connection.',
+  openingOrder: 'Opening your order…',
   // CheckoutPageClient — notes prefix
   arrivesLabel: 'Arrives',
   // CheckoutPageClient — demo/payment step

@@ -18,15 +18,19 @@
 // botón de Google Pay no valida los campos de tarjeta vacíos, ni al revés.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  loadStripe,
-  type Appearance,
-  type PaymentRequest,
-  type Stripe,
-  type StripeElements,
-  type StripeElementsOptionsMode,
-  type StripeExpressCheckoutElement,
-  type StripePaymentElement,
+// /pure: Stripe.js (1.2 MB) se descarga solo cuando se llama a loadStripe, es
+// decir cuando hay que cobrar. Importado de '@stripe/stripe-js' a secas, el
+// solo import lo inyectaba en cada página que trae este módulo (el seguimiento
+// de un pedido ya pagado lo bajaba igual).
+import { loadStripe } from '@stripe/stripe-js/pure';
+import type {
+  Appearance,
+  PaymentRequest,
+  Stripe,
+  StripeElements,
+  StripeElementsOptionsMode,
+  StripeExpressCheckoutElement,
+  StripePaymentElement,
 } from '@stripe/stripe-js';
 import { CreditCard, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
