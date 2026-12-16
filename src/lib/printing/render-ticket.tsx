@@ -92,6 +92,19 @@ const REMOVAL = /^(no|sin)\s+/i;
 
 function ModLine({ l, money }: { l: TicketLine; money: (n: number) => string }) {
   const m = REMOVAL.exec(l.text);
+  // Los huevos y la carne agregada: más grande, en 900 y con un cuadrado negro a la
+  // izquierda, para que no se pierdan entre las demás líneas (Pedro 2026-12-16).
+  if (l.key) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'baseline', fontSize: 27, fontWeight: 900, lineHeight: 1.2, padding: `5px ${PAD}px 1px ${PAD + QTY_COL + (l.indent ? 26 : 0)}px` }}>
+        <div style={{ display: 'flex', flex: 1, paddingRight: 12, alignItems: 'baseline' }}>
+          <div style={{ display: 'flex', width: 12, height: 12, background: BLACK, marginRight: 10, marginLeft: -22 }} />
+          <div style={{ display: 'flex' }}>{l.text}</div>
+        </div>
+        {l.price > 0 ? <div style={{ display: 'flex' }}>{`+${money(l.price)}`}</div> : null}
+      </div>
+    );
+  }
   return (
     <div style={{ display: 'flex', fontSize: 24, fontWeight: 700, lineHeight: 1.2, padding: `2px ${PAD}px 2px ${PAD + QTY_COL + (l.indent ? 26 : 0)}px` }}>
       <div style={{ display: 'flex', flex: 1, paddingRight: 12 }}>

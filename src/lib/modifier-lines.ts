@@ -54,6 +54,12 @@ export interface ModLine {
   plate?: boolean;
   /** Con title: reemplaza el nombre del plato en vez de sumarse (ticket_layout 'name'). */
   rename?: boolean;
+  /**
+   * Se resalta en el ticket impreso: cómo van los huevos ("Eggs: Scrambled", "Add 2 Eggs /
+   * Eggs: Scrambled") y la carne agregada que tiene su pregunta de punto ("Add Bacon / Crispy").
+   * El punto suelto (steak "Medium Well", "Side of Sausage" → "Split") no (Pedro 2026-12-16).
+   */
+  key?: boolean;
 }
 
 export interface LineGroup {
@@ -109,6 +115,7 @@ interface Node {
   addon?: boolean;
   plate?: boolean;
   rename?: boolean;
+  key?: boolean;
   children: Node[];
   choice?: ModLine['choice'];
   /** Lo que el plato ya trae y no se cambió: no se escribe (salvo que algo cuelgue de ella). */
@@ -121,6 +128,22 @@ interface Node {
 
 /** La cocción estándar de una carne ("Regular") no se escribe en la cocina. */
 const isStandardCook = (option: string) => /^regular$/i.test(option.trim());
+
+/**
+ * Qué se resalta en el ticket (ModLine.key). Se reconoce por las opciones de la pregunta,
+ * no por el nombre del plato: así sirve para los platos nuevos.
+ *   - Huevos: todas las opciones son estilos de huevo ("How do you want your eggs?").
+ *   - Punto de una carne: todas son puntos de bacon/sausage (Regular, Crispy, Split…). Las
+ *     del steak (Medium Rare…) no entran: la sauce de las wings (Mild/Medium) tampoco.
+ */
+const EGG_STYLE_RE = /^(over (easy|medium|hard|well)|poached|scrambled( soft| well done)?|sunny side up|fried|basted|(soft |hard )?boiled)$/i;
+const MEAT_COOK_RE = /^(regular|crispy|extra crispy|soft|split|well done)$/i;
+const optionNames = (s: LineSelection) => (s.allOptions?.length ? s.allOptions : s.options.map((o) => o.name)).map((n) => n.trim());
+const isEggStyleGroup = (s: LineSelection) => optionNames(s).every((n) => EGG_STYLE_RE.test(n));
+const isMeatCookGroup = (s: LineSelection) => {
+  const names = optionNames(s);
+  return names.every((n) => MEAT_COOK_RE.test(n)) && names.some((n) => !isStandardCook(n));
+};
 
 /**
  * "Comes with American cheese. Want to swap?" + American (la que ya venía) = no cambió
@@ -235,6 +258,8 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
     const rank = rankOf.get(sel);
     const layout = sel.group.ticket_layout ?? 'line';
     const addon = sel.group.is_required === false;
+    const eggs = isEggStyleGroup(sel);
+    const cookPoint = isMeatCookGroup(sel);
     for (const o of sel.options) {
       const text = renderTicketLabel(sel.group.ticket_label, o.name);
       const price = Number(o.price_delta) || 0;
@@ -297,10 +322,13 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
         }
         parent.price = round2(parent.price + price);
         if (addon && price > 0) parent.addon = true;
+        // "Add 2 Eggs / Eggs: Scrambled"; "Add Bacon / Crispy" (también con Regular, que no
+        // se escribe). La carne que es parte del plato (Two Eggs with Meat) no: es el plato.
+        if (!parent.plate && (eggs || (cookPoint && parent.addon))) parent.key = true;
         nodeByOption.set(o.id, parent);
         continue;
       }
-      const node: Node = { text, price, indent: layout === 'indent', addon, ...(layout === 'plate' ? { plate: true } : {}), rank, children: [] };
+      const node: Node = { text, price, indent: layout === 'indent', addon, ...(layout === 'plate' ? { plate: true } : {}), ...(eggs && layout !== 'plate' ? { key: true } : {}), rank, children: [] };
       // Lo estándar sin cambiar queda en el árbol (lo que dependa de ella, "Cheese on
       // your fries", la sigue encontrando y entonces sí se escribe) pero no se imprime.
       if (layout !== 'plate' && isUnchangedStandard(sel.group, o)) node.hidden = true;
@@ -367,7 +395,7 @@ export function buildModLines(selections: LineSelection[]): ModLine[] {
   const walk = (n: Node, depth: number) => {
     if (n.hidden && n.children.length === 0 && n.price === 0) return;
     const text = n.swapFor ? `${n.text} instead of ${n.swapFor}` : n.text;
-    out.push({ text, price: n.price, indent: depth > 0 || n.indent, ...(n.addon ? { addon: true } : {}), ...(n.plate ? { plate: true } : {}), ...(n.choice && depth === 0 ? { choice: n.choice } : {}) });
+    out.push({ text, price: n.price, indent: depth > 0 || n.indent, ...(n.addon ? { addon: true } : {}), ...(n.plate ? { plate: true } : {}), ...(n.choice && depth === 0 ? { choice: n.choice } : {}), ...(n.key ? { key: true } : {}) });
     for (const c of n.children) walk(c, depth + 1);
   };
   // Un título vacío es la cocción estándar con recargo: suma al plato sin escribir nada.
@@ -406,6 +434,7 @@ function mergeSwapWithCook(roots: Node[]): void {
     swap.text = `${m[1].trim()} / ${(COOK_RE.exec(cook.text) as RegExpExecArray)[2]}`;
     swap.price = round2(swap.price + cook.price);
     if (cook.addon) swap.addon = true;
+    if (cook.key) swap.key = true;
     swap.children.push(...cook.children);
     roots.splice(i, 1);
   }
@@ -436,6 +465,7 @@ export function orderItemModLines(item: {
         ...(l.title ? { title: true } : {}),
         ...(l.plate ? { plate: true } : {}),
         ...(l.rename ? { rename: true } : {}),
+        ...(l.key === true ? { key: true } : {}),
         ...(isChoice(l.choice) ? { choice: l.choice } : {}),
       }));
   }

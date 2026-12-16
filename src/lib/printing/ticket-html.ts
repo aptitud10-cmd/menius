@@ -46,8 +46,12 @@ const ALERT_ICON = `<svg class="alert" viewBox="0 0 24 24"><path d="M12 2 L23 21
 const REMOVAL = /^(no|sin)\s+/i;
 
 function modLine(l: TicketLine, money: (n: number) => string): string {
+  if (l.key) {
+    // Huevos y carne agregada: igual que el PNG (27 px, 900, cuadrado negro a la izquierda).
+    return `<div class="mod key${l.indent ? ' sub' : ''}"><span class="l"><i class="kb"></i>${esc(l.text)}</span>${l.price > 0 ? `<span class="r">+${esc(money(l.price))}</span>` : ''}</div>`;
+  }
   const m = REMOVAL.exec(l.text);
-  const text = m ? `<b>${esc(m[1].toUpperCase())}</b> ${esc(l.text.slice(m[0].length))}` : esc(l.text);
+  const text = m ?`<b>${esc(m[1].toUpperCase())}</b> ${esc(l.text.slice(m[0].length))}` : esc(l.text);
   return `<div class="mod${l.indent ? ' sub' : ''}"><span class="l">${l.indent ? '<b>›</b> ' : ''}${text}</span>${l.price > 0 ? `<span class="r">+${esc(money(l.price))}</span>` : ''}</div>`;
 }
 
@@ -168,6 +172,8 @@ export function buildTicketHTML(d: TicketData): string {
   .mod.sub { padding-left: ${mm(102)}; }
   .mod .l { flex: 1; padding-right: ${mm(12)}; }
   .mod .r { white-space: nowrap; }
+  .mod.key { font-size: ${mm(27)}; font-weight: 900; padding-top: ${mm(5)}; padding-bottom: ${mm(1)}; }
+  .mod.key .kb { display: inline-block; width: ${mm(12)}; height: ${mm(12)}; background: #000; margin: 0 ${mm(10)} 0 ${mm(-22)}; vertical-align: 0.05em; }
   .mod.item-total { font-weight: 900; padding-top: ${mm(4)}; }
   .item-note { margin: ${mm(8)} ${mm(14)} 0 ${mm(76)}; font-size: ${mm(26)}; }
   .order-note { margin: ${mm(14)} ${mm(14)} 0; }

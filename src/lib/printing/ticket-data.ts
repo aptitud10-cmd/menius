@@ -28,6 +28,8 @@ export interface TicketLine {
   /** Recargo por unidad; 0 = sin precio. */
   price: number;
   indent: boolean;
+  /** Se resalta: los huevos y la carne agregada con su punto (ModLine.key). */
+  key?: boolean;
 }
 
 export interface TicketItem {
@@ -251,7 +253,7 @@ export function toTicketData(input: ToTicketDataInput): TicketData {
       lineTotal: Math.round((num(row.line_total) - platesTotal(plates) * qty) * 100) / 100,
       lines: [
         ...(variant ? [{ text: variant, price: 0, indent: false }] : []),
-        ...lines.map((l) => ({ text: l.text, price: l.price, indent: l.indent })),
+        ...lines.map((l) => ({ text: l.text, price: l.price, indent: l.indent, ...(l.key ? { key: true } : {}) })),
         ...extras,
       ],
       notes: clean(row.notes),

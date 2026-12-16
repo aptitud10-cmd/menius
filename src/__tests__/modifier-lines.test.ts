@@ -62,7 +62,7 @@ describe('buildModLines — el pedido de Pedro (Two Eggs, Any Style)', () => {
 
   it('una línea por cosa, en orden, con sangría y el punto pegado a la carne', () => {
     expect(lines).toEqual([
-      { text: 'Eggs: Over Hard', price: 0, indent: false },
+      { text: 'Eggs: Over Hard', price: 0, indent: false, key: true },
       { text: 'with Swiss cheese', price: 1.5, indent: true },
       { text: 'Sweet Potato Fries', price: 1.5, indent: false },
       { text: 'with Mozzarella cheese', price: 1.5, indent: true },
@@ -412,5 +412,67 @@ describe('buildModLines — acompañante cambiado: dice qué reemplaza', () => {
     expect(show(buildModLines([
       { group: g('Soup or salad?', 1, { is_required: true }), options: [o('Tossed Salad')] },
     ]))).toEqual(['Tossed Salad']);
+  });
+});
+
+describe('buildModLines — qué se resalta en el ticket (key, Pedro 2026-12-16)', () => {
+  const EGGS = ['Over Easy', 'Over Hard', 'Scrambled', 'Sunny Side Up', 'Poached'];
+  const BACON = ['Regular', 'Crispy', 'Extra Crispy', 'Soft'];
+  const SAUSAGE = ['Regular', 'Split', 'Well Done'];
+  const DONENESS = ['Rare', 'Medium Rare', 'Medium', 'Medium Well', 'Well Done'];
+  const keys = (lines: ReturnType<typeof buildModLines>) => lines.filter((l) => l.key).map((l) => l.text);
+
+  it('el ticket del 001: solo los huevos y el bacon agregado', () => {
+    const lines = buildModLines([
+      { group: g('How do you want your eggs?', 0, { ticket_label: 'Eggs: {option}' }), options: [o('Scrambled')], allOptions: EGGS },
+      { group: g('Extra eggs', 2, { is_required: false }), options: [o('Add 1 Egg (3 total)', 1.25)] },
+      { group: g('Make it egg whites', 3, { is_required: false }), options: [o('Egg Whites', 1.25)] },
+      { group: g('Add meat', 10, { is_required: false }), options: [o('Add Bacon', 3)] },
+      { group: g('Bacon: how crispy?', 11, { depends_on_option_id: 'Add Bacon', ticket_layout: 'inline' }), options: [o('Crispy')], allOptions: BACON },
+      { group: g('Add a pancake', 30, { is_required: false }), options: [o('1 Piece of Pancake', 3.95)] },
+    ]);
+    expect(keys(lines)).toEqual(['Eggs: Scrambled', 'Add Bacon / Crispy']);
+  });
+
+  it('bacon agregado con Regular (no se escribe) igual se resalta', () => {
+    const lines = buildModLines([
+      { group: g('Add meat', 10, { is_required: false }), options: [o('Add Sausage', 3)] },
+      { group: g('Sausage: how cooked?', 11, { depends_on_option_id: 'Add Sausage', ticket_layout: 'inline' }), options: [o('Regular')], allOptions: SAUSAGE },
+    ]);
+    expect(keys(lines)).toEqual(['Add Sausage']);
+  });
+
+  it('"Add 2 Eggs / Eggs: Scrambled" en los pancakes se resalta', () => {
+    const lines = buildModLines([
+      { group: g('Add eggs', 5, { is_required: false, ticket_label: 'Add {option}' }), options: [o('2 Eggs', 2.5)] },
+      { group: g('How do you want your eggs?', 6, { depends_on_option_id: '2 Eggs', ticket_layout: 'inline', ticket_label: 'Eggs: {option}' }), options: [o('Scrambled')], allOptions: EGGS },
+    ]);
+    expect(keys(lines)).toEqual(['Add 2 Eggs / Eggs: Scrambled']);
+  });
+
+  it('el punto suelto no: steak, side de carne aparte, carne del plato', () => {
+    const lines = buildModLines([
+      { group: g('How do you want it cooked?', 0), options: [o('Medium Well')], allOptions: DONENESS },
+      { group: g('Choose your meat', 1), options: [o('Bacon')], allOptions: ['Ham', 'Bacon', 'Sausage'] },
+      { group: g('Bacon: how crispy?', 2, { depends_on_option_id: 'Bacon', ticket_layout: 'inline' }), options: [o('Crispy')], allOptions: BACON },
+      { group: g('Add an extra side of meat', 50, { is_required: false, ticket_label: 'Side of {option}', ticket_layout: 'plate' }), options: [o('Sausage', 6.95)] },
+      { group: g('Side of sausage: how cooked?', 51, { depends_on_option_id: 'Sausage', ticket_layout: 'cook' }), options: [o('Split')], allOptions: SAUSAGE },
+    ]);
+    expect(lines.map((l) => l.text)).toEqual(['Medium Well', 'Bacon / Crispy', 'Side of Sausage', 'Split']);
+    expect(keys(lines)).toEqual([]);
+  });
+
+  it('una sauce Mild/Medium no es punto de carne; carne agregada sin pregunta de punto tampoco', () => {
+    const lines = buildModLines([
+      { group: g('Add', 1, { is_required: false }), options: [o('Add Chopped Bacon', 2)] },
+      { group: g('Wings', 2, { is_required: false }), options: [o('Add Wings', 5)] },
+      { group: g('Sauce', 3, { depends_on_option_id: 'Add Wings', ticket_layout: 'inline' }), options: [o('Medium')], allOptions: ['Mild', 'Medium', 'Hot'] },
+    ]);
+    expect(keys(lines)).toEqual([]);
+  });
+
+  it('el flag viaja en modifier_lines y vuelve con orderItemModLines', () => {
+    const back = orderItemModLines({ modifier_lines: [{ text: 'Eggs: Scrambled', price: 0, indent: false, key: true }, { text: 'Home Fries', price: 0, indent: false }] });
+    expect(back.map((l) => !!l.key)).toEqual([true, false]);
   });
 });
