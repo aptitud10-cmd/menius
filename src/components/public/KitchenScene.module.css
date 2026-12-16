@@ -234,6 +234,10 @@
   .scene :global(.cf) { display: none; }
 }
 
+/* Seguimiento en una pantalla: el dibujo queda quieto (mismo trato que reduced motion). */
+.still *, .still *::before, .still *::after { animation: none !important; transition: none !important; }
+.still[data-scene='kitchen'] :global(.stm path) { opacity: .45; }
+
 @keyframes fromO { from { opacity: var(--o0); } }
 @keyframes knobIn { from { transform: none; } }
 @keyframes pilotIn { from { fill: #5a3b33; } }

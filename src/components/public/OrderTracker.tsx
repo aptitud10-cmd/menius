@@ -819,7 +819,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     if (pickupDue) {
       const due = pickupDueMs != null ? fmtClock(pickupDueMs) : '';
       return [en ? 'Should be ready' : 'Ya debería estar listo',
-        `${en ? `They timed it for ${endDot(due)} Head to the counter and give your name.` : `Lo calcularon para las ${endDot(due)} Pasa al mostrador y da tu nombre.`}${cashDue ? (en ? ` You pay ${amount} in cash.` : ` Pagas ${amount} en efectivo.`) : paidOnline ? (en ? ' Already paid.' : ' Ya está pagado.') : ''}`];
+        `${liveMode ? (en ? 'Head to the counter and give your name.' : 'Pasa al mostrador y da tu nombre.') : en ? `They timed it for ${endDot(due)} Head to the counter and give your name.` : `Lo calcularon para las ${endDot(due)} Pasa al mostrador y da tu nombre.`}${cashDue ? (en ? ` You pay ${amount} in cash.` : ` Pagas ${amount} en efectivo.`) : paidOnline ? (en ? ' Already paid.' : ' Ya está pagado.') : ''}`];
     }
     if (kitchenLate) return [en ? 'Running a little late' : 'Va con un poco de demora', isDelivery
       ? (en ? "Sorry for the wait. We'll let you know as soon as it leaves." : 'Perdón por la espera. Te avisamos apenas salga.')
@@ -831,7 +831,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     if (isDelivery && o.status === 'ready') return [en ? 'Ready — leaving soon' : 'Listo, sale en breve', en ? 'It leaves with the driver in a moment.' : 'Sale con el repartidor en un momento.'];
     if (almost) return [en ? 'Almost ready' : 'Casi listo', isPickup ? (en ? `Good time to head to ${R}.` : `Buen momento para salir hacia ${R}.`) : (en ? "It's finishing in the kitchen." : 'Está terminando en la cocina.')];
     // confirmed / preparing
-    const acc = acceptedAt ? (en ? `${R} accepted it at ${endDot(acceptedAt)} ` : `${R} lo aceptó a las ${endDot(acceptedAt)} `) : '';
+    const acc = acceptedAt && !liveMode ? (en ? `${R} accepted it at ${endDot(acceptedAt)} ` : `${R} lo aceptó a las ${endDot(acceptedAt)} `) : '';
     if (isDineIn) return [en ? 'In the kitchen' : 'En la cocina', en ? `They'll bring it to ${tableLabel}.` : `Te lo llevan a ${tableLabel}.`];
     if (isDelivery) return [en ? 'In the kitchen' : 'En la cocina', acc + (en ? "We'll let you know when it leaves." : 'Te avisamos cuando salga.')];
     return [en ? 'In the kitchen' : 'En la cocina', acc + (en ? "We'll let you know when it's at the counter." : 'Te avisamos cuando esté en el mostrador.')];
@@ -960,14 +960,14 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       if (arrivalMs != null && readyMs != null) {
         // Late: the biggest thing on screen was a time that no longer holds.
         // Say what we know; the old window goes small and struck through.
-        if (kitchenLate) { const r = range(win5(readyMs + travelMs)); return { lbl: en ? 'Arrives' : 'Llega', val: en ? 'A little later' : 'Un poco más tarde', words: true, ctx: <>{lateChip}<span>{en ? 'Was ' : 'Era '}<s>{r.val}{r.suf ? ` ${r.suf}` : ''}</s></span>{freshNode}</> }; }
+        if (kitchenLate) { const r = range(win5(readyMs + travelMs)); return { lbl: en ? 'Arrives' : 'Llega', val: en ? 'A little later' : 'Un poco más tarde', words: true, ctx: liveMode ? <span>{en ? 'Earlier: ' : 'Antes: '}{r.val}{r.suf ? ` ${r.suf}` : ''}</span> : <>{lateChip}<span>{en ? 'Was ' : 'Era '}<s>{r.val}{r.suf ? ` ${r.suf}` : ''}</s></span>{freshNode}</> }; }
         const r = range(win5(arrivalMs));
         return { lbl: en ? 'Arrives between' : 'Llega entre', val: r.val, suf: r.suf, ctx: <><span>{en ? `Includes the ride from ${R}` : `Incluye el viaje desde ${R}`}</span>{freshNode}</> };
       }
       return null;
     }
     if (isPickup && readyMs != null) {
-      if (kitchenLate) { const r = range(win5(readyMs)); return { lbl: en ? 'Ready' : 'Listo', val: en ? 'In a few more minutes' : 'En unos minutos más', words: true, ctx: <>{lateChip}<span>{en ? 'Was ' : 'Era '}<s>{r.val}{r.suf ? ` ${r.suf}` : ''}</s></span>{freshNode}</> }; }
+      if (kitchenLate) { const r = range(win5(readyMs)); return { lbl: en ? 'Ready' : 'Listo', val: en ? 'In a few more minutes' : 'En unos minutos más', words: true, ctx: liveMode ? <span>{en ? 'Earlier: ' : 'Antes: '}{r.val}{r.suf ? ` ${r.suf}` : ''}</span> : <>{lateChip}<span>{en ? 'Was ' : 'Era '}<s>{r.val}{r.suf ? ` ${r.suf}` : ''}</s></span>{freshNode}</> }; }
       if (almost) { const c = clock(Math.max(readyMs, now)); return { lbl: en ? 'Ready at' : 'Estará listo a las', val: c.hm, suf: c.suf, ctx: freshNode }; }
       const r = range(win5(readyMs));
       return { lbl: en ? 'Ready for pickup between' : 'Listo para recoger entre', val: r.val, suf: r.suf, ctx: freshNode };
@@ -1041,7 +1041,9 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   // estado es un aviso (cancelado, programado, sin pagar, sin aceptar a tiempo,
   // cerrado solo): ahí una animación mentiría.
   const kitchenScene = ((): KitchenSceneId | null => {
-    if (!ticket || awaitingPayment || isCancelled || scheduled || waiting) return null;
+    if (!ticket || awaitingPayment || isCancelled) return null;
+    // En la pantalla en vivo el dibujo va quieto: la cocina esperando no promete nada.
+    if (scheduled || waiting) return liveMode && !isComplete ? 'wait' : null;
     if (isComplete) {
       if (autoClosed || isDineIn) return null;
       return isPickup ? 'home' : isDelivery ? 'handed' : null;
@@ -1098,6 +1100,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       houseNumber={isDelivery ? houseNumberOf(o.delivery_address) : null}
       // Visita #10 (cliente que repite, todo más corto): gancho listo, apagado en esta fase.
       calm={false}
+      still={liveMode}
     />
   ) : null;
 
@@ -1567,19 +1570,18 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     : isDelivery ? (onTheWay ? 2 : 1)
     : isPickup ? (o.status === 'ready' || pickupDue ? 2 : 1)
     : (o.status === 'ready' ? 2 : 1);
-  // Hora esperada de un hito que falta; si ya pasó, no se muestra (sería una promesa vencida).
-  const est = (ms: number | null | undefined) => (ms != null && Number.isFinite(ms) && ms > now ? `~${hm(ms)}` : '');
+  // Solo horas de lo que ya pasó: la hora esperada vive en el recuadro negro (no repetirla).
   const at = (ms: number) => (Number.isFinite(ms) ? hm(ms) : '');
   const liveLabels: LiveLabel[] = [
     { text: en ? 'Sent' : 'Enviado', time: at(createdMs) },
     { text: en ? 'Cooking' : 'En cocina', time: isPending ? '' : at(acceptedMs) },
     isDelivery
-      ? { text: en ? 'On the way' : 'En camino', time: onTheWay ? at(pickedMs) : liveCur === 1 ? est(readyMs) : '' }
+      ? (atDoor ? { text: en ? 'At your door' : 'En tu puerta', time: at(doorMs) } : { text: en ? 'On the way' : 'En camino', time: onTheWay ? at(pickedMs) : '' })
       : isPickup
-        ? { text: en ? 'Ready' : 'Listo', time: o.status === 'ready' ? at(readyAtMs) : pickupDue ? est(pickupDueMs) : liveCur === 1 ? est(readyMs) : '' }
-        : { text: en ? 'To your table' : 'A tu mesa', time: o.status === 'ready' ? at(readyAtMs) : liveCur === 1 ? est(readyMs) : '' },
+        ? { text: en ? 'Ready' : 'Listo', time: o.status === 'ready' ? at(readyAtMs) : '' }
+        : { text: en ? 'To your table' : 'A tu mesa', time: o.status === 'ready' ? at(readyAtMs) : '' },
     isDelivery
-      ? { text: en ? 'Delivered' : 'Entregado', time: onTheWay && !atDoor ? est(arrivalMs) : '' }
+      ? { text: en ? 'Delivered' : 'Entregado', time: '' }
       : { text: isPickup ? (en ? 'Picked up' : 'Recogido') : (en ? 'Served' : 'Servido'), time: '' },
   ];
 
@@ -1596,10 +1598,13 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   if (atDoor) pushEv(doorMs, en ? `${who} is at your door` : `${who} llegó a tu puerta`);
   if (adjFresh && adjTargetMs != null) {
     pushEv(etaAdj.at, etaAdj.delta < 0
-      ? (en ? `Running faster! New time ${fmtClock(adjTargetMs)}` : `¡Va más rápido! Nueva hora ${fmtClock(adjTargetMs)}`)
-      : (en ? `${R} adjusted your time · ${fmtClock(adjTargetMs)}` : `${R} ajustó tu hora · ${fmtClock(adjTargetMs)}`), etaAdj.delta < 0 ? 'fast' : 'slow');
+      // Sin hora: la hora nueva ya está en el recuadro negro (y ahí va en franja de 10 min; dos horas distintas confunden).
+      ? (en ? 'Running faster! Your time moved up' : '¡Va más rápido! Te adelantaron la hora')
+      : (en ? `${R} adjusted your time` : `${R} ajustó tu hora`), etaAdj.delta < 0 ? 'fast' : 'slow');
   }
-  const lastEv = feedEvs.reduce<FeedEv | null>((a, e) => (a == null || e.at >= a.at ? e : a), null);
+  const newest = feedEvs.reduce<FeedEv | null>((a, e) => (a == null || e.at >= a.at ? e : a), null);
+  // Solo lo que la barra no dice ya (el ajuste del Counter, quién lo lleva): repetir la misma hora 3 veces es ruido.
+  const lastEv = newest && (newest.tone || (newest.at === assignedMs && !onTheWay)) ? newest : null;
 
   const liveVisual = sceneBlock ?? (isDelivery && onTheWay && !atDoor && liveMap ? <TicketMap live={!locStale} liveLabel={liveLabel}>{liveMap}</TicketMap> : null);
   const sumName = customerFirst ?? (en ? 'Your order' : 'Tu pedido');
@@ -1616,12 +1621,12 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     <section className={L.stage} aria-labelledby="mt-headline">
       <p className={L.metaRow}>
         <span className={L.metaText}>{en ? 'Order' : 'Pedido'} <b>#{shortNum}</b> · {typeLabel}</span>
-        <LiveBadge lastAt={lastFetchAt} offline={offline} en={en} />
+        {!scheduled && <LiveBadge lastAt={lastFetchAt} offline={offline} en={en} />}
       </p>
       <h1 id="mt-headline" className="mt-1 text-[26px] min-[860px]:text-[32px] leading-[1.1] font-bold tracking-[-0.028em]" style={{ textWrap: 'balance' } as React.CSSProperties}>
         {headline}
       </h1>
-      {leadShown && <p className={L.lead}>{leadShown}</p>}
+      {leadShown && <p className={`${L.lead} ${waiting ? L.leadFull : ''}`}>{leadShown}</p>}
       {anchor && (
         <LiveEta lbl={anchor.lbl} val={anchor.val} ctx={anchor.ctx}
           suf={'code' in anchor ? undefined : anchor.suf} muted={'code' in anchor ? false : anchor.muted} words={'code' in anchor ? false : anchor.words}
@@ -1634,7 +1639,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       <div className={L.foot}>
         {notifyRow}
         {callState && !isDesktop && (
-          <a href={`tel:${restaurantPhone}`} className={ctaCls} style={{ background: K.btn, color: K.btnFg }}>
+          <a href={`tel:${restaurantPhone}`} className={`${ctaCls} ${L.footCall}`} style={{ background: K.btn, color: K.btnFg }}>
             <Phone className="w-[18px] h-[18px]" aria-hidden />{en ? `Call ${R}` : `Llamar a ${R}`}
           </a>
         )}

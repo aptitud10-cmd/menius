@@ -32,16 +32,17 @@ function useNow(ms: number, on = true): number | null {
   return now;
 }
 
-// ───────────── "● En vivo · hace 5 s" ─────────────
+// ───────────── "● En vivo" ─────────────
+/** Quieto: un contador de segundos cambiando en la esquina es ruido. Solo si pasa más de
+ *  1 min sin datos dice "hace N min" (ahí sí le sirve al cliente saberlo). */
 export function LiveBadge({ lastAt, offline, en }: { lastAt: number | null; offline: boolean; en: boolean }) {
-  const now = useNow(1000, !offline);
+  const now = useNow(15_000, !offline);
   if (offline) return <span className={`${s.live} ${s.liveOff}`}><i aria-hidden />{en ? 'Offline' : 'Sin conexión'}</span>;
-  const age = lastAt == null || now == null ? 0 : Math.max(0, Math.floor((now - lastAt) / 1000));
-  const txt = age < 60 ? (en ? `${age}s ago` : `hace ${age} s`) : (en ? `${Math.floor(age / 60)} min ago` : `hace ${Math.floor(age / 60)} min`);
+  const mins = lastAt == null || now == null ? 0 : Math.floor((now - lastAt) / 60_000);
   return (
     <span className={s.live}>
       <i aria-hidden />
-      {en ? 'Live' : 'En vivo'}<span className={s.liveAge}> · {txt}</span>
+      {en ? 'Live' : 'En vivo'}{mins >= 1 && <span> · {en ? `${mins} min ago` : `hace ${mins} min`}</span>}
     </span>
   );
 }
@@ -52,7 +53,7 @@ export type LiveSeg = {
   from: number;
   /** Cuándo se espera que termine (ms); null = depende del cliente (no se llena con el tiempo). */
   to: number | null;
-  /** Tramo que espera algo (listo en el mostrador, en la puerta): brillo verde, sin llenarse. */
+  /** Tramo que espera algo (listo en el mostrador, en la puerta): no se llena con el tiempo. */
   wait?: boolean;
   /** Relleno fijo del tramo en espera (0–1). */
   fixed?: number;
@@ -81,7 +82,7 @@ export function LiveBar({ segs, cur, labels, en }: { segs: LiveSeg[]; cur: numbe
           const on = i === cur;
           const w = now == null ? 0 : done ? 1 : on ? p : 0;
           return (
-            <div key={i} className={`${s.seg} ${done ? s.segDone : ''} ${on && ticking ? s.segOn : ''} ${on && sg.wait ? s.segWait : ''}`}>
+            <div key={i} className={`${s.seg} ${done ? s.segDone : ''}`}>
               <div className={s.fill} style={{ width: `${(w * 100).toFixed(2)}%` }} />
             </div>
           );
@@ -101,7 +102,7 @@ export function LiveBar({ segs, cur, labels, en }: { segs: LiveSeg[]; cur: numbe
 
 // ───────────── Anillo de la hora (arco del total + punto que da la vuelta cada minuto) ─────────────
 /**
- * El arco dice cuánto va del total (avanza, no gira). Un punto con estela da la vuelta
+ * El arco dice cuánto va del total (avanza, no gira). Un punto con estela corta da la vuelta
  * en 60 s empezando arriba y cierra la vuelta justo cuando baja el minuto, que rueda.
  * Nunca muestra segundos ni números negativos: pasada la hora, arco lleno y "ya casi".
  */
@@ -153,7 +154,7 @@ export function EtaRing({ start, target, en, lateTone }: { start: number; target
   );
 }
 
-/** El punto con estela. La fase se calcula UNA vez al montar (cambiar el delay después adelantaría la animación). */
+/** El punto con una estela corta. La fase se calcula UNA vez al montar (cambiar el delay después adelantaría la animación). */
 function Orbit({ target }: { target: number }) {
   const [delay] = useState(() => {
     const rem = target - Date.now();

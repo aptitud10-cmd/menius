@@ -43,6 +43,9 @@ export interface KitchenSceneProps {
   houseNumber: string | null;
   /** Visita #10 (cliente que repite): todo más corto y sin confeti. Gancho listo, apagado en esta fase. */
   calm?: boolean;
+  /** Seguimiento en una pantalla: dibujo quieto (sin la coreografía de cocina ni el vapor).
+   *  Lo que se mueve ahí es el anillo de los minutos; dos cosas moviéndose a la vez cansan. */
+  still?: boolean;
   /** Mapa en vivo (solo 'curb' con GPS): la bici arranca y el mapa ocupa este mismo cuadro (abg5). */
   map?: ReactNode;
 }
@@ -54,7 +57,7 @@ function prefersReducedMotion(): boolean {
 }
 
 export function KitchenScene(props: KitchenSceneProps) {
-  const { scene, delivery, items, restaurantName, en, calm = false } = props;
+  const { scene, delivery, items, restaurantName, en, calm = false, still: quiet = false } = props;
   // Primer render (servidor + hidratación): escena oculta y sin animar; al montar arranca la llegada.
   const [shown, setShown] = useState<{ scene: KitchenSceneId; enter: boolean; confetti: boolean }>({ scene, enter: false, confetti: false });
   const [boot, setBoot] = useState(true);
@@ -62,7 +65,7 @@ export function KitchenScene(props: KitchenSceneProps) {
   const hasMap = scene === 'curb' && props.map != null;
   const [ride, setRide] = useState<'park' | 'go' | 'map'>('park');
   if (shown.scene !== scene) {
-    const still = prefersReducedMotion();
+    const still = quiet || prefersReducedMotion();
     setShown({ scene, enter: !still, confetti: !still && !calm && scene === 'handed' });
     setRide(hasMap && still ? 'map' : 'park');
   }
@@ -73,7 +76,7 @@ export function KitchenScene(props: KitchenSceneProps) {
   // Con GPS en camino: la bolsa entra en la caja, la bici sale y aparece el mapa.
   useLayoutEffect(() => {
     enteredAt.current = Date.now();
-    if (!prefersReducedMotion()) setShown({ scene, enter: true, confetti: !calm && scene === 'handed' });
+    if (!quiet && !prefersReducedMotion()) setShown({ scene, enter: true, confetti: !calm && scene === 'handed' });
     setBoot(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -81,11 +84,11 @@ export function KitchenScene(props: KitchenSceneProps) {
     if (!hasMap || ride !== 'park') return;
     // Sin movimiento (reduced motion): el mapa directo. Recién llegada a 'curb': primero la bolsa
     // cae en la caja, se cierra la tapa y se prende el faro (~2,3 s), después arranca.
-    const still = prefersReducedMotion();
+    const still = quiet || prefersReducedMotion();
     const wait = still || !shown.enter ? 0 : Math.max(0, enteredAt.current + 2300 * k - Date.now());
     const t = setTimeout(() => setRide(still ? 'map' : 'go'), wait);
     return () => clearTimeout(t);
-  }, [hasMap, ride, shown.enter, k]);
+  }, [hasMap, ride, shown.enter, k, quiet]);
   useEffect(() => {
     if (ride !== 'go') return;
     const t = setTimeout(() => setRide('map'), 1100 * k);
@@ -174,7 +177,7 @@ export function KitchenScene(props: KitchenSceneProps) {
 
   const enter = shown.enter && shown.scene === scene;
   const kitchenFamily = KITCHEN_FAMILY.has(scene);
-  const cls = [s.view, boot ? s.boot : '', enter ? s.enter : '', rideNow !== 'park' ? s.go : '', calm ? s.calm : '', anton.variable, marker.variable].filter(Boolean).join(' ');
+  const cls = [s.view, boot ? s.boot : '', enter ? s.enter : '', rideNow !== 'park' ? s.go : '', calm ? s.calm : '', quiet ? s.still : '', anton.variable, marker.variable].filter(Boolean).join(' ');
   return (
     // key = escena: un estado nuevo monta el dibujo de nuevo, así las animaciones de llegada arrancan desde cero.
     // role="img" va en el dibujo, no en la caja entera: el mapa en vivo (con sus
@@ -188,7 +191,7 @@ export function KitchenScene(props: KitchenSceneProps) {
           <>
             <div className={`${s.layer} ${s.warm}`} />
             <div className={`${s.layer} ${s.glowB}`} />
-            {tape && <div className={s.shelf}><span className={s.tape}>{tape}</span></div>}
+            {tape && !quiet && <div className={s.shelf}><span className={s.tape}>{tape}</span></div>}
           </>
         )}
       </div>

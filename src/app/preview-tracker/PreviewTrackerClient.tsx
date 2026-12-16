@@ -61,7 +61,7 @@ function mock(state: string, type: string, order?: string) {
     preparing: {},
     // ?counter=: recién aceptado con 12 min, para probar el anillo y el −5 / +5 del Counter.
     fresh: { created_at: ago(3), updated_at: ago(2), prepared_at: ago(2), estimated_ready_minutes: 12 },
-    late: { prepared_at: ago(22) },
+    late: { created_at: ago(23), prepared_at: ago(22) },
     ready: { status: 'ready', updated_at: ago(1) },
     // Pickup: pasó la franja prometida (15 min que cargó el Counter) y nadie tocó "Listo".
     due: { prepared_at: ago(21.5), created_at: ago(22.5) },

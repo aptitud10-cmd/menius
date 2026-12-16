@@ -12,10 +12,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font: 500 12px/1.3 var(--tk-jbmono, ui-monospace), ui-monospace, monospace;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--tk-faint);
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--tk-sub);
   min-width: 0;
 }
 .metaRow b { color: var(--tk-ink); font-weight: 600; }
@@ -26,17 +25,15 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 600 11.5px/1 var(--tk-jbmono, ui-monospace), ui-monospace, monospace;
-  letter-spacing: 0;
-  text-transform: none;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
   color: var(--tk-green-deep);
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
-.live i { width: 7px; height: 7px; border-radius: 50%; background: var(--tk-green); animation: pulse 1.6s ease-in-out infinite; }
+.live i { width: 7px; height: 7px; border-radius: 50%; background: var(--tk-green); }
 .liveOff { color: var(--tk-faint); }
-.liveOff i { background: #ffb547; animation: none; }
-@keyframes pulse { 50% { opacity: 0.25; } }
+.liveOff i { background: #ffb547; }
 
 .lead {
   margin-top: 4px;
@@ -49,6 +46,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.leadFull { display: block; -webkit-line-clamp: unset; overflow: visible; }
 
 /* ── Recuadro negro de la hora ── */
 .eta {
@@ -64,9 +62,9 @@
 }
 .etaMain { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .etaLbl {
-  font: 600 11px/1.25 var(--tk-jbmono, ui-monospace), ui-monospace, monospace;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
   color: #cfc8bb;
 }
 .etaVal {
@@ -93,10 +91,11 @@
   color: #cfc8bb;
 }
 .etaCtx s { opacity: 0.8; }
-.flashFast { animation: flashFast 1.4s ease-out; }
-.flashSlow { animation: flashSlow 1.4s ease-out; }
-@keyframes flashFast { from { box-shadow: 0 0 0 0 rgba(5, 200, 167, 0.75); } to { box-shadow: 0 0 0 16px rgba(5, 200, 167, 0); } }
-@keyframes flashSlow { from { box-shadow: 0 0 0 0 rgba(245, 181, 74, 0.7); } to { box-shadow: 0 0 0 16px rgba(245, 181, 74, 0); } }
+.flashFast { animation: flashFast 2.4s ease-out; }
+.flashSlow { animation: flashSlow 2.4s ease-out; }
+/* borde fino que se apaga (un halo grande se ve sucio sobre el fondo crema) */
+@keyframes flashFast { from, 40% { box-shadow: 0 0 0 2px #05c8a7; } to { box-shadow: 0 0 0 2px rgba(5, 200, 167, 0); } }
+@keyframes flashSlow { from, 40% { box-shadow: 0 0 0 2px #e0a034; } to { box-shadow: 0 0 0 2px rgba(224, 160, 52, 0); } }
 
 /* ── Anillo: arco del total + punto con estela, una vuelta por minuto ── */
 .ring { position: relative; width: 68px; height: 68px; flex: none; }
@@ -111,13 +110,13 @@
   animation: orbit 60s linear infinite;
   will-change: transform;
 }
-/* estela: 40° detrás del punto, recortada a la banda del anillo */
+/* estela corta y tenue: 26° detrás del punto, recortada a la banda del anillo */
 .orbit::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: conic-gradient(from -42deg, rgba(255, 255, 255, 0) 0deg, rgba(190, 255, 240, 0.85) 42deg, rgba(255, 255, 255, 0) 42.5deg);
+  background: conic-gradient(from -26deg, rgba(255, 255, 255, 0) 0deg, rgba(190, 255, 240, 0.45) 26deg, rgba(255, 255, 255, 0) 26.5deg);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5.5px), #000 calc(100% - 0.5px), transparent 100%);
   mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5.5px), #000 calc(100% - 0.5px), transparent 100%);
 }
@@ -132,7 +131,6 @@
   margin-left: -3px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 0 6px 2px rgba(5, 200, 167, 0.95);
 }
 @keyframes orbit { to { transform: rotate(360deg); } }
 .num {
@@ -157,10 +155,10 @@
 .num .numWord { font-size: 17px; letter-spacing: -0.01em; }
 .num small {
   display: block;
-  margin-top: 2px;
-  font: 600 10px/1 var(--tk-jbmono, ui-monospace), ui-monospace, monospace;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  margin-top: 1px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
   color: #cfc8bb;
 }
 .num small:empty { display: none; }
@@ -173,17 +171,6 @@
 .seg { position: relative; height: 7px; border-radius: 9px; background: rgba(17, 17, 20, 0.12); overflow: hidden; }
 .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--tk-green); border-radius: inherit; transition: width 1s linear; }
 .segDone .fill { transition: width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.segOn .fill::after,
-.segWait::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
-  transform: translateX(-100%);
-  animation: shine 2.4s ease-in-out infinite;
-}
-.segWait::after { background: linear-gradient(90deg, transparent, rgba(5, 200, 167, 0.75), transparent); }
-@keyframes shine { to { transform: translateX(100%); } }
 .labels { display: flex; justify-content: space-between; gap: 6px; margin-top: 7px; font-size: 12.5px; line-height: 1.25; color: var(--tk-sub); }
 .labels span { display: grid; text-align: center; min-width: 0; }
 .labels span:first-child { text-align: left; }
@@ -267,14 +254,27 @@
   .vis { margin-top: 10px; }
 }
 @media (min-width: 600px) {
-  .vis { max-height: 600px; }
+  .vis { max-height: 360px; }
+  /* en tablet sobra alto: el pie va pegado al contenido, no al fondo de la pantalla */
+  .foot { margin-top: 16px; }
 }
 @media (min-width: 860px) {
   .vis { max-height: 440px; }
 }
 
+/* Celular acostado: lo esencial (titular, hora, barra, Ver pedido) sin bajar. */
+@media (max-height: 430px) and (orientation: landscape) {
+  .lead, .feed { display: none; }
+  .eta { min-height: 72px; margin-top: 8px; padding-block: 8px; }
+  .barWrap { margin-top: 10px; }
+  .foot { padding-top: 8px; gap: 6px; }
+  .sum { min-height: 50px; padding-block: 6px; }
+  /* el teléfono ya está arriba a la derecha */
+  .footCall { display: none !important; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .live i, .orbit, .roll, .segOn .fill::after, .segWait::after, .feed span, .flashFast, .flashSlow, .sheet[open] { animation: none !important; }
+  .orbit, .roll, .feed span, .flashFast, .flashSlow, .sheet[open] { animation: none !important; }
   .orbit { display: none; }
   .fill, .arc { transition: none !important; }
 }
