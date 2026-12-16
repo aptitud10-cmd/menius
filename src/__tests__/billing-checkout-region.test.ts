@@ -132,6 +132,36 @@ describe('POST /api/billing/create-checkout — precio por país del restaurante
     expect(body.error).toMatch(/otra moneda.*MXN/);
   });
 
+  it('suscribirse en prueba: trial_end = fin de la prueba (y el intervalo anual elegido)', async () => {
+    rows.restaurants = { name: 'Diner', country_code: 'US', locale: 'en' };
+    const end = new Date(Date.now() + 10 * 24 * 3600 * 1000);
+    rows.subscriptions = { stripe_customer_id: 'cus_1', stripe_subscription_id: null, trial_end: end.toISOString(), status: 'trialing' };
+    const POST = await loadRoute();
+    await POST(post({ plan_id: 'pro', interval: 'annual' }) as never);
+    const args = mockSessionCreate.mock.calls[0][0];
+    expect(args.line_items).toEqual([{ price: 'price_us_a', quantity: 1 }]);
+    expect(args.subscription_data.trial_end).toBe(Math.floor(end.getTime() / 1000));
+  });
+
+  it('últimas 48 h de la prueba: trial_end se corre a ≥48 h (Stripe Checkout rechaza menos)', async () => {
+    rows.restaurants = { name: 'Diner', country_code: 'US', locale: 'en' };
+    const end = new Date(Date.now() + 5 * 3600 * 1000);
+    rows.subscriptions = { stripe_customer_id: 'cus_1', stripe_subscription_id: null, trial_end: end.toISOString(), status: 'trialing' };
+    const POST = await loadRoute();
+    const res = await POST(post({ plan_id: 'pro', interval: 'monthly' }) as never);
+    expect(res.status).toBe(200);
+    const trialEnd = mockSessionCreate.mock.calls[0][0].subscription_data.trial_end as number;
+    expect(trialEnd * 1000).toBeGreaterThanOrEqual(Date.now() + 48 * 3600 * 1000);
+  });
+
+  it('prueba ya vencida: sin trial_end (se cobra al suscribirse)', async () => {
+    rows.restaurants = { name: 'Diner', country_code: 'US', locale: 'en' };
+    rows.subscriptions = { stripe_customer_id: 'cus_1', stripe_subscription_id: null, trial_end: new Date(Date.now() - 3600 * 1000).toISOString(), status: 'trialing' };
+    const POST = await loadRoute();
+    await POST(post({ plan_id: 'pro', interval: 'monthly' }) as never);
+    expect(mockSessionCreate.mock.calls[0][0].subscription_data.trial_end).toBeUndefined();
+  });
+
   it('con suscripción viva abre el portal aunque la región no esté activa', async () => {
     rows.subscriptions = { stripe_customer_id: 'cus_1', stripe_subscription_id: 'sub_1', trial_end: null, status: 'active' };
     mockPortalCreate.mockResolvedValue({ url: 'https://billing.stripe.com/p' });

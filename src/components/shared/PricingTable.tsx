@@ -19,15 +19,28 @@ interface PricingTableProps {
   hideFree?: boolean;
   /** Precio de Pro del país del restaurante; sin él, el de EE. UU. (USD). */
   regionPrice?: PricingTableRegionPrice | null;
+  /** Mensual/anual controlado desde afuera (Billing lo comparte con su botón "Suscribirse"). */
+  interval?: BillingInterval;
+  onIntervalChange?: (interval: BillingInterval) => void;
+  /** El plan actual es una prueba sin suscripción: su tarjeta sigue ofreciendo "Suscribirse". */
+  currentIsTrial?: boolean;
 }
 
 const ALL_PLAN_ORDER: PlanId[] = ['free', ...SELLABLE_PLAN_IDS];
 const PLAN_RANK: Record<PlanId, number> = { free: -1, starter: 0, pro: 1, business: 2 };
 
-export function PricingTable({ onSelect, currentPlan, loading, compact, hideFree, regionPrice }: PricingTableProps) {
+export function PricingTable({
+  onSelect, currentPlan, loading, compact, hideFree, regionPrice,
+  interval: controlledInterval, onIntervalChange, currentIsTrial,
+}: PricingTableProps) {
   const PLAN_ORDER = hideFree ? ALL_PLAN_ORDER.filter((p) => p !== 'free') : ALL_PLAN_ORDER;
   const { locale } = useDashboardLocale();
-  const [interval, setInterval] = useState<BillingInterval>('annual');
+  const [ownInterval, setOwnInterval] = useState<BillingInterval>('annual');
+  const interval = controlledInterval ?? ownInterval;
+  const setInterval = (v: BillingInterval) => {
+    setOwnInterval(v);
+    onIntervalChange?.(v);
+  };
 
   const { monthly: m, annual: a } = regionPrice ?? PLANS.pro.price;
   const annualSavings = Math.round(((m * 12 - a) / (m * 12)) * 100);
@@ -84,7 +97,9 @@ export function PricingTable({ onSelect, currentPlan, loading, compact, hideFree
           const isPopular = !!plan.popular;
           const isFree = !!plan.isFree;
           const isBusiness = id === 'business';
-          const isCurrent = currentPlan === id;
+          // En prueba sin suscribirse, la tarjeta del plan sigue siendo comprable.
+          const isTrialCard = !!currentIsTrial && currentPlan === id;
+          const isCurrent = currentPlan === id && !isTrialCard;
           // Pro usa el precio de la región (moneda local + impuestos); los demás, USD.
           const regional = id === 'pro' && regionPrice ? regionPrice : null;
           const price = regional ? regional[interval] : plan.price[interval];
@@ -128,12 +143,14 @@ export function PricingTable({ onSelect, currentPlan, loading, compact, hideFree
                     {locale === 'en' ? 'Forever free' : 'Siempre gratis'}
                   </span>
                 )}
-                {isCurrent && !isFree && (
+                {(isCurrent || isTrialCard) && !isFree && (
                   <span className={cn(
                     'absolute -top-3 right-4 px-3 py-1 text-[11px] font-bold rounded-full uppercase tracking-wider',
                     isBusiness ? 'bg-white text-gray-900' : 'bg-gray-900 text-white',
                   )}>
-                    {locale === 'en' ? 'Your plan' : 'Tu plan'}
+                    {isTrialCard
+                      ? (locale === 'en' ? 'On trial' : 'En prueba')
+                      : (locale === 'en' ? 'Your plan' : 'Tu plan')}
                   </span>
                 )}
 
@@ -262,6 +279,10 @@ export function PricingTable({ onSelect, currentPlan, loading, compact, hideFree
                       </>
                     ) : isCurrent ? (
                       locale === 'en' ? 'Current plan' : 'Plan actual'
+                    ) : isTrialCard ? (
+                      interval === 'annual'
+                        ? (locale === 'en' ? 'Subscribe annually' : 'Suscribirse anual')
+                        : (locale === 'en' ? 'Subscribe monthly' : 'Suscribirse mensual')
                     ) : currentPlan && currentPlan !== 'free' ? (
                       PLAN_RANK[id] > PLAN_RANK[currentPlan as PlanId]
                         ? (locale === 'en' ? `Upgrade to ${plan.name}` : `Mejorar a ${plan.name}`)

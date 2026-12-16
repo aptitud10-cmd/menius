@@ -20,6 +20,7 @@ import {
   resolveProPrice,
 } from '@/lib/billing/region-price';
 import type { PriceRegion } from '@/lib/pricing-regions';
+import { checkoutTrialEndMs } from '@/lib/billing/checkout-trial';
 
 const logger = createLogger('billing-checkout');
 
@@ -176,6 +177,7 @@ export async function POST(request: NextRequest) {
       subscription?.status === 'trialing' &&
       subscription?.trial_end &&
       new Date(subscription.trial_end) > new Date();
+    const trialEndMs = hasValidTrial ? checkoutTrialEndMs(subscription!.trial_end) : null;
 
     const cardHint = checkoutCardHint(priceRegion, locale);
 
@@ -228,8 +230,9 @@ export async function POST(request: NextRequest) {
           success_url: `${appUrl}/app/billing?checkout=success`,
           cancel_url: `${appUrl}/app/billing?checkout=cancel`,
           subscription_data: {
-            ...(hasValidTrial
-              ? { trial_end: Math.floor(new Date(subscription!.trial_end!).getTime() / 1000) }
+            // Al menos 48 h (regla de Stripe Checkout): ver checkoutTrialEndMs.
+            ...(trialEndMs !== null
+              ? { trial_end: Math.floor(trialEndMs / 1000) }
               : {}),
             metadata: { restaurant_id: tenant.restaurantId, plan_id: planId },
           },

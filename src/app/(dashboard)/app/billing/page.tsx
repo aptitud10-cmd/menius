@@ -30,6 +30,7 @@ import {
 import { PricingTable } from '@/components/shared/PricingTable';
 import { formatRegionAmount } from '@/lib/pricing-regions';
 import type { BillingPriceInfo } from '@/lib/billing/region-price';
+import { checkoutTrialEndMs } from '@/lib/billing/checkout-trial';
 
 /* ─── Types ─── */
 
@@ -170,6 +171,9 @@ export default function BillingPage() {
   const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<'success' | 'cancel' | null>(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
+  // Mensual/anual: lo comparten el botón "Suscribirse" de arriba y la tabla de planes,
+  // así el botón cobra lo que el dueño eligió (antes era siempre mensual).
+  const [chosenInterval, setChosenInterval] = useState<BillingInterval>('monthly');
 
   useEffect(() => {
     const checkout = searchParams.get('checkout');
@@ -273,11 +277,16 @@ export default function BillingPage() {
     handlePlanSelect(planParam as PlanId, 'monthly');
   }, [loading, sub, searchParams, handlePlanSelect]);
 
-  const handlePortal = useCallback(async () => {
+  /** flow 'cancel': Stripe abre directo la pantalla de cancelar esta suscripción. */
+  const handlePortal = useCallback(async (flow?: 'cancel') => {
     setActionLoading('portal');
     setError(null);
     try {
-      const res = await fetch('/api/billing/portal', { method: 'POST' });
+      const res = await fetch('/api/billing/portal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(flow ? { flow } : {}),
+      });
       const data = await res.json();
       if (data.url) window.location.href = data.url;
       else {
@@ -333,6 +342,15 @@ export default function BillingPage() {
     ? { currency: pricing.currency, amounts: { monthly: pricing.monthly, annual: pricing.annual }, taxNote: pricing.taxNote }
     : { currency: 'USD' as const, amounts: planInfo.price, taxNote: null };
   const planTaxNote = planPricing.taxNote ? ` ${planPricing.taxNote[locale]}` : '';
+  // Primer cobro si se suscribe ahora: la MISMA fecha que create-checkout le pasa a
+  // Stripe (fin de la prueba, o 48 h si queda menos; null = la prueba ya terminó).
+  const firstChargeMs = isTrialing && !isTrialSubscribed ? checkoutTrialEndMs(sub?.trial_end) : null;
+  const firstChargeLabel = firstChargeMs !== null
+    ? new Date(firstChargeMs).toLocaleDateString(locale === 'en' ? 'en-US' : 'es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
+    : '';
+  // Lo que cobra "Suscribirse" con el periodo elegido: "$149/mes" o "$1,490/año".
+  const chosenAmountLabel = `${formatRegionAmount(planPricing.amounts[chosenInterval], planPricing.currency, locale)}/${
+    chosenInterval === 'annual' ? t.billing_perYear : t.billing_perMonth}`;
   const daysLeft = sub?.trial_end
     ? Math.max(0, Math.ceil((new Date(sub.trial_end).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
     : 0;
@@ -490,17 +508,20 @@ export default function BillingPage() {
                 {isTrialing && !isTrialSubscribed && (
                   <div className="mb-4 space-y-2">
                     <div className="p-3 rounded-xl bg-blue-50 border border-blue-100">
-                      <div className="flex items-center justify-between mb-2">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-2">
                         <div className="flex items-center gap-2">
                           <Clock className="w-4 h-4 text-blue-600" />
                           <span className="text-sm font-semibold text-blue-800">{t.billing_trialPeriod}</span>
                         </div>
-                        <span className={cn(
-                          'text-sm font-bold',
-                          daysLeft <= 3 ? 'text-amber-600' : 'text-blue-700',
-                        )}>
-                          {daysLeft} {daysLeft === 1 ? t.billing_dayRemaining : t.billing_daysRemaining}
-                        </span>
+                        {/* La fecha, no "N días": Billing contaba 14 y Stripe 13 el mismo día. */}
+                        {trialEndLabel && (
+                          <span className={cn(
+                            'text-sm font-bold text-right',
+                            daysLeft <= 3 ? 'text-amber-600' : 'text-blue-700',
+                          )}>
+                            {locale === 'en' ? `Ends ${trialEndLabel}` : `Termina el ${trialEndLabel}`}
+                          </span>
+                        )}
                       </div>
                       <div className="h-2 rounded-full bg-blue-100 overflow-hidden">
                         <div
@@ -548,7 +569,7 @@ export default function BillingPage() {
               <div className="flex flex-col gap-3 lg:min-w-[200px]">
                 {sub?.stripe_subscription_id && (
                   <button
-                    onClick={handlePortal}
+                    onClick={() => handlePortal()}
                     disabled={actionLoading !== null}
                     className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 hover:border-gray-300 disabled:opacity-50 transition-all shadow-xs"
                   >
@@ -567,16 +588,45 @@ export default function BillingPage() {
                   </button>
                 )}
                 {isTrialing && !isTrialSubscribed && (
-                  <button
-                    onClick={() => handlePlanSelect('pro', 'monthly')}
-                    disabled={actionLoading !== null}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-linear-to-r from-emerald-600 to-teal-600 text-white text-sm font-semibold hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 transition-all shadow-md shadow-emerald-200/50"
-                  >
-                    <CreditCard className="w-4 h-4" />
-                    {actionLoading === 'pro' ? t.billing_redirecting : t.billing_subscribeNow}
-                  </button>
+                  <div className="flex flex-col gap-2 lg:max-w-[260px]">
+                    {/* Mensual / anual a la vista: el botón cobra exactamente esto. */}
+                    <div role="group" aria-label={locale === 'en' ? 'Billing period' : 'Periodo de facturación'}
+                      className="grid grid-cols-2 rounded-xl bg-gray-100 p-1">
+                      {(['monthly', 'annual'] as const).map((iv) => (
+                        <button
+                          key={iv}
+                          type="button"
+                          aria-pressed={chosenInterval === iv}
+                          onClick={() => setChosenInterval(iv)}
+                          className={cn(
+                            'min-h-12 rounded-lg px-3 text-sm font-medium transition-colors',
+                            chosenInterval === iv ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-700',
+                          )}
+                        >
+                          {iv === 'monthly' ? (locale === 'en' ? 'Monthly' : 'Mensual') : (locale === 'en' ? 'Annual' : 'Anual')}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      onClick={() => handlePlanSelect('pro', chosenInterval)}
+                      disabled={actionLoading !== null}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-linear-to-r from-emerald-600 to-teal-600 text-white text-sm font-semibold hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 transition-all shadow-md shadow-emerald-200/50"
+                    >
+                      <CreditCard className="w-4 h-4" />
+                      {actionLoading === 'pro' ? t.billing_redirecting : t.billing_subscribeNow}
+                    </button>
+                    <p className="text-xs text-gray-500 leading-relaxed">
+                      {firstChargeLabel
+                        ? (locale === 'en'
+                          ? `Nothing is charged today. The first charge of ${chosenAmountLabel}${planTaxNote} is on ${firstChargeLabel}. Cancel before then and you pay nothing.`
+                          : `Hoy no se cobra nada. El primer cobro de ${chosenAmountLabel}${planTaxNote} es el ${firstChargeLabel}. Si cancelas antes, no pagas nada.`)
+                        : (locale === 'en'
+                          ? `Your trial has ended: ${chosenAmountLabel}${planTaxNote} is charged when you subscribe.`
+                          : `Tu prueba terminó: al suscribirte se cobran ${chosenAmountLabel}${planTaxNote}.`)}
+                    </p>
+                  </div>
                 )}
-                {isActive && sub?.stripe_subscription_id && !cancelAtIso && (
+                {(isActive || isTrialSubscribed) && sub?.stripe_subscription_id && !cancelAtIso && (
                   <button
                     onClick={() => setShowCancelModal(true)}
                     disabled={actionLoading !== null}
@@ -629,7 +679,9 @@ export default function BillingPage() {
               </p>
               <p className="text-xs text-gray-400 mt-1">
                 {commissions.thisMonth.orderCount}{' '}
-                {locale === 'en' ? 'online orders' : 'órdenes online'}
+                {commissions.thisMonth.orderCount === 1
+                  ? (locale === 'en' ? 'online order' : 'orden online')
+                  : (locale === 'en' ? 'online orders' : 'órdenes online')}
               </p>
             </div>
 
@@ -699,7 +751,7 @@ export default function BillingPage() {
             </h3>
             {sub?.stripe_subscription_id && (
               <button
-                onClick={handlePortal}
+                onClick={() => handlePortal()}
                 disabled={actionLoading !== null}
                 className="text-sm text-emerald-600 hover:text-emerald-700 font-medium flex items-center gap-1 transition-colors"
               >
@@ -774,7 +826,14 @@ export default function BillingPage() {
           regionPrice={pricing}
           currentPlan={isFreePlan ? 'free' : (resolvedId ?? undefined)}
           loading={actionLoading}
-          hideFree={isActive && !isFreePlan}
+          // Con un plan pago o en prueba, "Bajar a gratuito" era un botón muerto:
+          // al terminar la prueba (o al cancelar) la cuenta pasa sola a Free.
+          hideFree={!isFreePlan}
+          // Solo en prueba la tabla comparte el periodo con el botón de arriba; en los
+          // demás casos arranca en anual como siempre.
+          interval={isTrialing && !isTrialSubscribed ? chosenInterval : undefined}
+          onIntervalChange={setChosenInterval}
+          currentIsTrial={isTrialing && !isTrialSubscribed}
         />
       </div>
 
@@ -798,16 +857,30 @@ export default function BillingPage() {
             </h3>
 
             <div className="space-y-3 mb-6">
-              <p className="text-sm text-gray-600 leading-relaxed">
-                {locale === 'en'
-                  ? `Your ${planInfo?.name} plan will remain active${periodEnd ? ` until ${periodEnd}` : ''}. After that, your account will revert to the free plan.`
-                  : `Tu plan ${planInfo?.name} seguirá activo${periodEnd ? ` hasta el ${periodEnd}` : ''}. Después, tu cuenta pasará al plan gratuito.`}
+              {/* Lo primero: si se le cobra o no. En prueba, nada. */}
+              <p className="text-sm text-gray-700 leading-relaxed font-medium">
+                {isTrialSubscribed
+                  ? (locale === 'en'
+                    ? `You won't be charged anything. Your ${planInfo?.name} trial continues${trialEndLabel ? ` until ${trialEndLabel}` : ''}, then your account moves to the Free plan.`
+                    : `No se te cobrará nada. Tu prueba de ${planInfo?.name} sigue${trialEndLabel ? ` hasta el ${trialEndLabel}` : ''} y después tu cuenta pasa al plan Free.`)
+                  : (locale === 'en'
+                    ? `There will be no more charges. You keep ${planInfo?.name}${periodEnd ? ` until ${periodEnd}` : ''}, then your account moves to the Free plan.`
+                    : `No habrá más cobros. Tienes ${planInfo?.name}${periodEnd ? ` hasta el ${periodEnd}` : ''} y después tu cuenta pasa al plan Free.`)}
               </p>
               <div className="rounded-xl bg-amber-50 border border-amber-100 p-3 space-y-1.5 text-xs text-amber-800">
-                <p>⚠ {locale === 'en' ? 'Online payments (Stripe Connect) will be disabled' : 'Los pagos online (Stripe Connect) se desactivarán'}</p>
-                <p>⚠ {locale === 'en' ? 'Access to advanced features will be removed' : 'El acceso a funciones avanzadas se eliminará'}</p>
-                <p>⚠ {locale === 'en' ? 'You can reactivate any time' : 'Puedes reactivar en cualquier momento'}</p>
+                <p className="flex items-start gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
+                  {locale === 'en' ? 'On Free, online card payments turn off' : 'En Free se apagan los pagos online con tarjeta'}
+                </p>
+                <p className="flex items-start gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
+                  {locale === 'en' ? 'Pro features stop working' : 'Las funciones Pro dejan de funcionar'}
+                </p>
               </div>
+              <p className="flex items-start gap-1.5 text-xs text-gray-600">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-px text-emerald-600" />
+                {locale === 'en' ? 'You can subscribe again any time.' : 'Puedes volver a suscribirte cuando quieras.'}
+              </p>
             </div>
 
             <div className="flex gap-3">
@@ -818,12 +891,16 @@ export default function BillingPage() {
                 {locale === 'en' ? 'Keep plan' : 'Mantener plan'}
               </button>
               <button
-                onClick={() => { setShowCancelModal(false); handlePortal(); }}
+                onClick={() => { setShowCancelModal(false); handlePortal('cancel'); }}
                 className="flex-1 px-4 py-2.5 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700 transition-colors"
               >
                 {locale === 'en' ? 'Yes, cancel' : 'Sí, cancelar'}
               </button>
             </div>
+            {/* Stripe guarda la tarjeta y hace la cancelación: se confirma allá. */}
+            <p className="mt-3 text-center text-xs text-gray-400">
+              {locale === 'en' ? 'Stripe opens so you can confirm.' : 'Se abre Stripe para que confirmes.'}
+            </p>
           </div>
         </div>
       )}
