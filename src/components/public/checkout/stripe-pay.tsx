@@ -133,6 +133,8 @@ export interface StripePay {
   failed: boolean;
   cardRef: (node: HTMLElement | null) => void;
   walletRef: (node: HTMLElement | null) => void;
+  /** Hay un botón de wallet probándose (montado e invisible) hasta que Stripe confirme que se dibuja. */
+  walletMount: boolean;
   /** Valida la tarjeta, arranca el cobro y lo confirma (3D Secure incluido). */
   payWithCard: (billing?: { name?: string; email?: string; phone?: string }) => Promise<CardPayResult>;
 }
@@ -140,6 +142,9 @@ export interface StripePay {
 export function useStripePay(o: StripePayOptions): StripePay {
   const [detected, setDetected] = useState(false);
   const [wallet, setWallet] = useState<WalletKind | null>(null);
+  // Wallet que dice el navegador (paymentRequest) pero que el botón oficial
+  // todavía no confirmó: se monta invisible y solo pasa a `wallet` si se dibuja.
+  const [walletCandidate, setWalletCandidate] = useState<WalletKind | null>(null);
   const [choice, setChoice] = useState<PayChoice>('card');
   const [cardReady, setCardReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -172,6 +177,7 @@ export function useStripePay(o: StripePayOptions): StripePay {
       return;
     }
     let off = false;
+    let stopWalletTimer = () => {};
     const setBusy = (b: boolean) => cb.current.onWalletBusy?.(b);
 
     promise
@@ -199,6 +205,9 @@ export function useStripePay(o: StripePayOptions): StripePay {
           terms: { card: 'never' },
         });
         paymentEl.on('ready', () => { if (!off) setCardReady(true); });
+        // Si el cliente ya empezó con la tarjeta, Apple/Google Pay no le cambia la elección.
+        let cardTouched = false;
+        paymentEl.on('focus', () => { cardTouched = true; });
         paymentEl.on('loaderror', () => { if (!off) setFailed(true); });
         cardEls.current = cardGroup;
         pe.current = paymentEl;
@@ -233,13 +242,32 @@ export function useStripePay(o: StripePayOptions): StripePay {
             // Recibo y avisos: si el cliente no escribió su email, el del wallet.
             emailRequired: true,
           });
+          // El navegador puede decir "hay Apple Pay" (Chrome en iPhone, incógnito)
+          // y el botón oficial no dibujarse: la opción solo aparece cuando el
+          // botón confirma que ESE wallet se muestra. Si no confirma en 8 s, tarjeta.
+          const confirmKind = kind;
+          let settled = false;
+          const giveUp = window.setTimeout(() => {
+            settled = true;
+            if (!off) setWalletCandidate(null);
+          }, 8000);
+          stopWalletTimer = () => window.clearTimeout(giveUp);
           express.on('ready', (ev) => {
-            if (off) return;
-            // Stripe no lo puede mostrar en este dispositivo: queda solo tarjeta.
-            if (!ev.availablePaymentMethods) {
-              setWallet(null);
-              setChoice('card');
-            }
+            if (off || settled) return;
+            settled = true;
+            window.clearTimeout(giveUp);
+            const avail = ev.availablePaymentMethods as Partial<Record<WalletKind, boolean>> | undefined;
+            setWalletCandidate(null);
+            if (!avail?.[confirmKind]) return;
+            setWallet(confirmKind);
+            // Apple Pay / Google Pay vienen elegidos; Link no (no todos lo tienen).
+            if (!cardTouched && confirmKind !== 'link') setChoice('wallet');
+          });
+          express.on('loaderror', () => {
+            if (off || settled) return;
+            settled = true;
+            window.clearTimeout(giveUp);
+            setWalletCandidate(null);
           });
           express.on('click', (ev) => {
             // Tiene que responder en menos de 1 s: solo validación local.
@@ -315,9 +343,7 @@ export function useStripePay(o: StripePayOptions): StripePay {
           ece.current = express;
         }
 
-        setWallet(kind);
-        // Apple Pay / Google Pay vienen elegidos; Link no (no todos lo tienen).
-        setChoice(kind === 'applePay' || kind === 'googlePay' ? 'wallet' : 'card');
+        setWalletCandidate(kind);
         setDetected(true);
         setGeneration((g) => g + 1);
       })
@@ -334,8 +360,10 @@ export function useStripePay(o: StripePayOptions): StripePay {
       cardEls.current = null;
       walletEls.current = null;
       setCardReady(false);
+      stopWalletTimer();
       setDetected(false);
       setWallet(null);
+      setWalletCandidate(null);
     };
     // El monto se actualiza aparte (elements.update), sin rearmar nada.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -420,6 +448,7 @@ export function useStripePay(o: StripePayOptions): StripePay {
     failed,
     cardRef: setCardNode,
     walletRef: setWalletNode,
+    walletMount: walletCandidate !== null,
     payWithCard,
   };
 }
@@ -537,7 +566,7 @@ export function WalletPayButton({
   totalLabel: ReactNode;
   busy?: boolean;
 }) {
-  if (!pay.wallet) return null;
+  if (!pay.wallet && !pay.walletMount) return null;
   return (
     <div className={cn('relative', !visible && 'h-0')}>
       <div
