@@ -359,7 +359,19 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   // si el GPS se corta (pantalla bloqueada), la cuenta sigue bajando en vez de
   // quedarse en "5 min" para siempre.
   const [liveDeliveryEta, setLiveDeliveryEta] = useState<{ min: number; at: number } | null>(null);
-  const onLiveEta = useCallback((m: number | null) => setLiveDeliveryEta(m == null ? null : { min: m, at: Date.now() }), []);
+  // Con cada GPS llega otra vez "N min" (entero, redondeado hacia arriba). Si coincide con la
+  // cuenta que ya corre (menos de 1 min de diferencia), se mantiene el ancla: si no, la hora subía
+  // y volvía cada pocos segundos. Cuando sí cambia, se mueve en minutos enteros, así el punto del
+  // anillo sigue en su sitio.
+  const onLiveEta = useCallback((m: number | null) => setLiveDeliveryEta((prev) => {
+    if (m == null) return null;
+    const n = Date.now();
+    const next = n + m * 60_000;
+    if (!prev) return { min: m, at: n };
+    const prevArr = prev.at + prev.min * 60_000;
+    const shift = Math.trunc((next - prevArr) / 60_000);
+    return shift === 0 ? prev : { min: prev.min + shift, at: prev.at };
+  }), []);
   // Cuándo llegó la última posición del repartidor (para "de hace N min").
   const [lastLocAt, setLastLocAt] = useState<number | null>(null);
   const [etaTick, setEtaTick] = useState(0);

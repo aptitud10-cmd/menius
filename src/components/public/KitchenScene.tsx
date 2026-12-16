@@ -173,6 +173,14 @@ export function KitchenScene(props: KitchenSceneProps) {
     g.style.setProperty('top', `${(old.top - r.top).toFixed(1)}px`, 'important');
     g.style.setProperty('bottom', 'auto', 'important');
     g.style.setProperty('height', `${old.height.toFixed(1)}px`, 'important');
+    // Lo que quede fuera de la caja nueva no se pinta (si no, tapa el botón de abajo).
+    const top = old.top - r.top, below = top + old.height - r.height;
+    g.style.clipPath = `inset(${Math.max(0, -top).toFixed(1)}px 0 ${Math.max(0, below).toFixed(1)}px 0)`;
+    // Con la caja de otro tamaño, dos dibujos cruzados se ven desalineados (dos puertas, dos bolsas):
+    // en vez de cruzarlos, primero se apaga el viejo y después entra el nuevo.
+    if (typeof g.animate !== 'function') return;
+    g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
+    v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 200, easing: 'ease-out', fill: 'backwards' });
   }, [ghost]);
   useLayoutEffect(() => {
     const v = viewEl.current;
