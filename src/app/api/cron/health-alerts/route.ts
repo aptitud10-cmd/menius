@@ -7,6 +7,8 @@ import { createLogger } from '@/lib/logger';
 import { sendEmail } from '@/lib/notifications/email';
 import { PLANS } from '@/lib/plans';
 import { fetchSalesSince } from '@/lib/sales-query';
+import { ensureServerSentry, serverSentryState } from '@/lib/sentry-server';
+import { captureWarning } from '@/lib/error-reporting';
 
 const logger = createLogger('health-alerts', { report: true });
 
@@ -116,8 +118,22 @@ export async function GET(request: NextRequest) {
   // losing error visibility looks exactly like having no errors. This email is
   // the one channel that still works when they don't, so it has to say so.
   const blindSpots: string[] = [];
+  // Antes solo se miraba que existiera la variable del DSN, y Sentry del
+  // servidor estuvo meses sin arrancar sin que este chequeo lo notara. Ahora se
+  // mira el cliente de verdad: 'instrumentation' = arrancó como debe; 'lazy' =
+  // lo arrancó sentry-server.ts porque instrumentation.ts no lo hizo.
+  const sentryAtStart = serverSentryState();
+  await ensureServerSentry();
+  const sentryServer = serverSentryState();
   if (!process.env.SENTRY_DSN && !process.env.NEXT_PUBLIC_SENTRY_DSN) {
     blindSpots.push('Sentry no tiene DSN — ningún error de producción se está registrando.');
+  } else if (sentryServer === 'off') {
+    blindSpots.push('Sentry del servidor no arranca aunque hay DSN — los errores del servidor no se registran.');
+  }
+  if (sentryAtStart === 'off' && sentryServer === 'lazy') {
+    // Una vez por día: deja en Sentry la prueba de que instrumentation.ts no
+    // arranca y de que el arranque de respaldo sí envía.
+    captureWarning('Sentry del servidor arrancó de respaldo: instrumentation.ts no lo inició', { route: '/api/cron/health-alerts' });
   }
   if (!(process.env.TELEGRAM_BOT_TOKEN ?? '').trim() || !(process.env.TELEGRAM_CHAT_ID ?? '').trim()) {
     blindSpots.push('Telegram no está configurado — captureError() no envía aviso al teléfono.');
@@ -128,7 +144,7 @@ export async function GET(request: NextRequest) {
 
   if (alertsTriggered.length === 0) {
     logger.info('health-alerts cron: no alerts triggered', { mrrEstimate, revenue7d });
-    return NextResponse.json({ ok: true, alertsTriggered: [], mrrEstimate, revenue7d });
+    return NextResponse.json({ ok: true, alertsTriggered: [], mrrEstimate, revenue7d, sentryAtStart, sentryServer });
   }
 
   const emailHtml = buildAlertEmail({

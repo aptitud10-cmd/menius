@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createLogger, maskEmail } from '@/lib/logger';
+import { checkInboundEmail, disableLinks } from '@/lib/inbound-email-check';
 
 const logger = createLogger('inbound-email');
 
@@ -168,20 +169,47 @@ async function forwardReceivedEmail(opts: {
     const mail = (await res.json()) as {
       html?: string | null;
       text?: string | null;
+      headers?: Record<string, unknown> | null;
+      reply_to?: string[] | string | null;
       attachments?: { filename?: string | null }[] | null;
     };
     const files = (mail.attachments ?? []).map((a) => a.filename).filter(Boolean) as string[];
-    const body = mail.html
+    const originalReplyTo = Array.isArray(mail.reply_to) ? mail.reply_to : mail.reply_to ? [mail.reply_to] : [];
+
+    // Gmail no puede filtrar estas estafas: le llegan reenviadas desde
+    // soporte@menius.app, un remitente de confianza. Se juzgan acá, con las
+    // cabeceras del original (ver inbound-email-check.ts).
+    const check = checkInboundEmail({
+      from,
+      replyTo: originalReplyTo,
+      headers: mail.headers ?? {},
+      attachmentNames: files,
+    });
+    if (check.suspicious) logger.warn('Inbound email flagged as suspicious', { emailId, reasons: check.reasons.length });
+
+    const rawBody = mail.html
       ? mail.html
       : `<pre style="white-space:pre-wrap;font-family:inherit;font-size:14px;">${escHtml(mail.text ?? '')}</pre>`;
+    const body = check.suspicious ? disableLinks(rawBody) : rawBody;
+    const warning = check.suspicious
+      ? `
+      <div style="font-family:sans-serif;font-size:14px;color:#7f1d1d;background:#fef2f2;border:2px solid #dc2626;border-radius:8px;padding:14px 16px;margin:0 0 16px;">
+        <div style="font-size:16px;font-weight:700;margin:0 0 6px;">⚠️ Posible estafa. No abras links ni adjuntos, no respondas.</div>
+        <ul style="margin:6px 0 8px;padding-left:20px;">${check.reasons.map((r) => `<li style="margin:2px 0;">${escHtml(r)}</li>`).join('')}</ul>
+        <div style="font-size:12px;color:#991b1b;">MENIUS desactivó los links de este correo. Si de verdad esperabas algo de este remitente, confírmalo por otra vía.</div>
+      </div>`
+      : '';
     const header = `
+      ${warning}
       <div style="font-family:sans-serif;font-size:13px;color:#374151;border-bottom:1px solid #e5e7eb;padding:0 0 12px;margin:0 0 16px;">
         <div><b>De:</b> ${escHtml(from)}</div>
         <div><b>Para:</b> ${escHtml(to.join(', '))}</div>
+        ${originalReplyTo.length ? `<div><b>Responder a:</b> ${escHtml(originalReplyTo.join(', '))}</div>` : ''}
         ${files.length ? `<div><b>Adjuntos (en Resend → Receiving):</b> ${escHtml(files.join(', '))}</div>` : ''}
-        <div style="color:#9ca3af;margin-top:6px;">Responder a este email le contesta directo al remitente.</div>
+        ${check.suspicious ? '' : '<div style="color:#9ca3af;margin-top:6px;">Responder a este email le contesta directo al remitente.</div>'}
       </div>`;
-    const replyTo = bareAddress(from);
+    // Una respuesta sin querer a una estafa no debe llegarle al estafador.
+    const replyTo = check.suspicious ? '' : bareAddress(originalReplyTo[0] ?? from);
     // Mail to the agency (scuart.com) shows as "SCUART" in Pedro's inbox so it
     // isn't mistaken for MENIUS support. Same sending address (verified domain).
     const toAgency = to.some((addr) => bareAddress(addr).toLowerCase().endsWith('@scuart.com'));
@@ -191,7 +219,7 @@ async function forwardReceivedEmail(opts: {
       body: JSON.stringify({
         from: toAgency ? 'SCUART <soporte@menius.app>' : 'MENIUS Soporte <soporte@menius.app>',
         to: forwardTo,
-        subject: `Fwd: ${subject}`,
+        subject: check.suspicious ? `⚠️ POSIBLE ESTAFA · Fwd: ${subject}` : `Fwd: ${subject}`,
         html: header + body,
         ...(replyTo.includes('@') ? { reply_to: [replyTo] } : {}),
       }),

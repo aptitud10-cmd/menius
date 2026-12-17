@@ -1,6 +1,15 @@
 import * as Sentry from '@sentry/nextjs';
 import { sendTelegramAlert } from '@/lib/notifications/telegram';
 import { maskEmail } from '@/lib/logger';
+import { reportOnServer } from '@/lib/sentry-server';
+
+// En el servidor el envío pasa por reportOnServer (arranca Sentry si falta y
+// espera a que el evento salga antes de que Vercel congele la función). En el
+// navegador (MenuErrorBoundary) Sentry ya está andando y manda solo.
+function toSentry(capture: () => void): void {
+  if (typeof window === 'undefined') reportOnServer(capture);
+  else capture();
+}
 
 interface ErrorContext {
   route?: string;
@@ -29,7 +38,7 @@ function maskEmailsInText(text: string): string {
 export function captureError(error: unknown, context?: ErrorContext): void {
   const err = error instanceof Error ? error : new Error(String(error));
 
-  Sentry.withScope((scope) => {
+  toSentry(() => Sentry.withScope((scope) => {
     if (context) {
       if (context.route) scope.setTag('route', context.route);
       if (context.restaurantId) scope.setTag('restaurant_id', context.restaurantId);
@@ -37,7 +46,7 @@ export function captureError(error: unknown, context?: ErrorContext): void {
       scope.setExtras(sanitizeContext(context));
     }
     Sentry.captureException(err);
-  });
+  }));
 
   // Phone push to the operator. Fire-and-forget — telegram.ts never throws and
   // logs its own failures (it does NOT call captureError, so there's no loop).
@@ -56,7 +65,7 @@ export function captureError(error: unknown, context?: ErrorContext): void {
 }
 
 export function captureWarning(message: string, context?: ErrorContext): void {
-  Sentry.withScope((scope) => {
+  toSentry(() => Sentry.withScope((scope) => {
     scope.setLevel('warning');
     if (context) {
       if (context.route) scope.setTag('route', context.route);
@@ -65,5 +74,5 @@ export function captureWarning(message: string, context?: ErrorContext): void {
       scope.setExtras(sanitizeContext(context));
     }
     Sentry.captureMessage(message);
-  });
+  }));
 }

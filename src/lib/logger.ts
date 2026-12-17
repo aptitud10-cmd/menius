@@ -83,13 +83,15 @@ function reportToSentry(context: string, message: string, data?: Record<string, 
   for (const [k, v] of Object.entries(data ?? {})) {
     extras[k] = typeof v === 'string' && v.includes('@') && v.includes('.') ? maskEmail(v) : v;
   }
-  import('@sentry/nextjs')
-    .then((Sentry) => {
-      Sentry.withScope((scope) => {
+  // Solo crons y rutas del servidor usan report: pasa por reportOnServer
+  // (arranca Sentry si falta y espera el envío; ver sentry-server.ts).
+  Promise.all([import('@sentry/nextjs'), import('@/lib/sentry-server')])
+    .then(([Sentry, { reportOnServer }]) => {
+      reportOnServer(() => Sentry.withScope((scope) => {
         scope.setTag('logger', context);
         scope.setExtras(extras);
         Sentry.captureMessage(`[${context}] ${message}`, 'error');
-      });
+      }));
     })
     .catch(() => { /* Sentry no disponible: queda el log */ });
 }
