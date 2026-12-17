@@ -1,10 +1,13 @@
+// Va en src/ (junto a app/ y proxy.ts): Next solo busca este archivo en la
+// carpeta que contiene app/. En la raíz nunca se cargaba y el servidor no
+// mandaba nada a Sentry.
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
-    await import('./sentry.server.config');
+    await import('../sentry.server.config');
   }
 
   if (process.env.NEXT_RUNTIME === 'edge') {
-    await import('./sentry.edge.config');
+    await import('../sentry.edge.config');
   }
 }
 
