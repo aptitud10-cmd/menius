@@ -23,7 +23,7 @@ function priceRangeFor(avg: number, currency: string): string {
 }
 
 export function JsonLdScript({
-  restaurant, slug, categories, products,
+  restaurant, slug, categories, products: allProducts,
 }: {
   restaurant: any;
   slug: string;
@@ -31,6 +31,15 @@ export function JsonLdScript({
   products?: any[];
 }) {
   const url = `${APP_URL}/${slug}`;
+
+  // Solo platos de categorías visibles. menu-data.ts trae las categorías
+  // activas pero los platos activos de TODAS: un plato activo dentro de una
+  // categoría oculta (los 13 de Catering de Buccaneer) caía en una sección
+  // "General" y salía en Google aunque el menú no lo muestre.
+  const visibleCatIds = new Set((categories ?? []).map((c: any) => c.id));
+  const products = visibleCatIds.size > 0
+    ? allProducts?.filter((p: any) => visibleCatIds.has(p.category_id))
+    : allProducts;
 
   // BreadcrumbList: helps Google show breadcrumbs in search results
   const breadcrumbLd = {

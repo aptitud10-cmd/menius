@@ -392,6 +392,11 @@ const OVERRIDES: Record<string, StoreOverrides> = {
       '07945cb8-ad4d-4430-8f7e-c66748f57282', // Wraps & Burritos
     ],
   },
+  /** Tienda de pruebas de pagos de Pedro: no es un restaurante real, no va a
+   *  Google ni a las IA (estaba indexada y era la única tienda en el sitemap). */
+  'test-kitchen-menius': {
+    noindex: true,
+  },
   // Configuración para el nuevo modo de alta conversión (ejemplo)
   // ¡Recuerda reemplazar los IDs de producto con IDs reales de tu base de datos!
   'demo-lechona-store': {
