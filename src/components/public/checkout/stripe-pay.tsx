@@ -149,8 +149,6 @@ export interface StripePay {
   walletSheet: boolean;
   /** Abre la hoja de Apple Pay. Llamar directo desde el toque. */
   openWalletSheet: () => void;
-  /** Líneas del panel ?diag=pay (vacío si no se pidió). */
-  diag: string[];
   /** Valida la tarjeta, arranca el cobro y lo confirma (3D Secure incluido). */
   payWithCard: (billing?: { name?: string; email?: string; phone?: string }) => Promise<CardPayResult>;
 }
@@ -168,10 +166,6 @@ export function useStripePay(o: StripePayOptions): StripePay {
   const [cardNode, setCardNode] = useState<HTMLElement | null>(null);
   const [walletNode, setWalletNode] = useState<HTMLElement | null>(null);
   const [generation, setGeneration] = useState(0);
-  // ?diag=pay: muestra en pantalla qué contestan el teléfono y Stripe sobre
-  // Apple Pay / Google Pay / Link (para revisarlo en un teléfono real). Solo
-  // sí/no y eventos: ningún dato del cliente.
-  const [diagLines, setDiagLines] = useState<string[]>([]);
 
   const stripeRef = useRef<Stripe | null>(null);
   const cardEls = useRef<StripeElements | null>(null);
@@ -215,14 +209,6 @@ export function useStripePay(o: StripePayOptions): StripePay {
     }
     let off = false;
     let stopWalletTimer = () => {};
-    const diagOn = new URLSearchParams(window.location.search).get('diag') === 'pay';
-    const t0 = performance.now();
-    const diag = (m: string) => {
-      if (!diagOn || off) return;
-      const line = `${((performance.now() - t0) / 1000).toFixed(1)}s ${m}`;
-      setDiagLines((l) => [...l, line]);
-    };
-    diag(navigator.userAgent);
     const setBusy = (b: boolean) => cb.current.onWalletBusy?.(b);
 
     promise
@@ -272,10 +258,8 @@ export function useStripePay(o: StripePayOptions): StripePay {
             requestPayerEmail: true,
           });
           const r = await pr.canMakePayment();
-          diag(`paymentRequest: ${JSON.stringify(r)}`);
           kind = r?.applePay ? 'applePay' : r?.googlePay ? 'googlePay' : r?.link ? 'link' : null;
-        } catch (e) {
-          diag(`paymentRequest error: ${e instanceof Error ? e.message : String(e)}`);
+        } catch {
           kind = null;
         }
         if (off) return;
@@ -402,7 +386,6 @@ export function useStripePay(o: StripePayOptions): StripePay {
           const notShown = () => setWalletCandidate(null);
           const giveUp = window.setTimeout(() => {
             settled = true;
-            diag('ece: 8 s sin confirmar → tarjeta');
             if (!off) notShown();
           }, 8000);
           stopWalletTimer = () => window.clearTimeout(giveUp);
@@ -410,7 +393,6 @@ export function useStripePay(o: StripePayOptions): StripePay {
             if (off || settled) return;
             settled = true;
             window.clearTimeout(giveUp);
-            diag(`ece: se muestra ${confirmKind}`);
             setWalletCandidate(null);
             setWallet(confirmKind);
             // Google Pay viene elegido; Link no (no todos lo tienen).
@@ -421,16 +403,13 @@ export function useStripePay(o: StripePayOptions): StripePay {
           // plazo de 8 s (o un error de carga) lo da por perdido.
           express.on('ready', (ev) => {
             const avail = ev.availablePaymentMethods as Partial<Record<WalletKind, boolean>> | undefined;
-            diag(`ece ready: ${JSON.stringify(avail ?? null)}`);
             if (avail?.[confirmKind]) shown();
           });
           express.on('availablepaymentmethodschange', (ev) => {
             const pm = ev.paymentMethods as Partial<Record<WalletKind, { available: boolean }>> | undefined;
-            diag(`ece change: ${JSON.stringify(pm ?? null)}`);
             if (pm?.[confirmKind]?.available) shown();
           });
           express.on('loaderror', (ev) => {
-            diag(`ece loaderror: ${ev.error?.type ?? ''} ${ev.error?.message ?? ''}`);
             if (off || settled) return;
             settled = true;
             window.clearTimeout(giveUp);
@@ -650,7 +629,6 @@ export function useStripePay(o: StripePayOptions): StripePay {
     walletSheet,
     openWalletSheet,
     payWithCard,
-    diag: diagLines,
   };
 }
 
@@ -741,9 +719,6 @@ export function PayMethodPicker({
         )}
         <div ref={pay.cardRef} className={cn(!pay.cardReady && 'h-0 overflow-hidden')} />
       </div>
-      {pay.diag.length > 0 && (
-        <pre className="mt-3 p-2.5 rounded-lg bg-[#f5f5f8] text-[11px] leading-snug whitespace-pre-wrap break-all text-[#4f4f57]">{pay.diag.join('\n')}</pre>
-      )}
     </div>
   );
 }
