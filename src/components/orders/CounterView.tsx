@@ -18,6 +18,7 @@ import { COUNTER_APP_MIN_VERSION_CODE } from '@/lib/counter-app';
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
 import { PrinterConfig } from '@/lib/printing/PrinterConfig';
 import type { PrinterConfigData } from '@/lib/printing/PrinterConfig';
+import type { TicketRefundRow } from '@/lib/printing/ticket-data';
 import type { Order, OrderItem } from '@/types';
 import { cn } from '@/lib/utils';
 import { escapeHtml } from '@/lib/sanitize';
@@ -672,10 +673,10 @@ export function CounterView({
   // 'failed'), así que los `.catch(() => {})` de antes no veían ningún fallo:
   // la impresora apagada no dejaba rastro y "imprimir al llegar" daba el ticket
   // por impreso. Devuelve true solo si salió.
-  const printTicket = async (order: Order, etaMin?: number): Promise<boolean> => {
+  const printTicket = async (order: Order, etaMin?: number, refunds?: TicketRefundRow[]): Promise<boolean> => {
     let err: string | undefined;
     try {
-      const job = await PrinterService.printOrder(order, etaMin, restaurantName, currency, locale, taxLabel, taxIncluded, restaurantSlug);
+      const job = await PrinterService.printOrder(order, etaMin, restaurantName, currency, locale, taxLabel, taxIncluded, restaurantSlug, refunds);
       if (job.state !== 'failed') return true;
       err = job.error;
     } catch (e) {
@@ -2061,7 +2062,17 @@ export function CounterView({
           onClose={() => setSheetId(null)}
           onPrint={() => {
             if (cloud.active) void reprintOnPrinter(sheetOrder);
-            else void printTicket(sheetOrder, sheetOrder.estimated_ready_minutes ?? effectiveEta);
+            else void (async () => {
+              // Cancelado o con devoluciones: el ticket lleva el cuadro del motivo (Pedro 2026-12-17).
+              // Si no se pueden traer, imprime igual con el motivo del pedido.
+              const refunds = sheetOrder.status === 'cancelled' || Number(sheetOrder.refunded_amount ?? 0) > 0
+                ? await fetch(`/api/tenant/orders/${sheetOrder.id}/refunds`, { cache: 'no-store' })
+                    .then((r) => (r.ok ? r.json() : null))
+                    .then((d) => (Array.isArray(d?.refunds) ? d.refunds as TicketRefundRow[] : undefined))
+                    .catch(() => undefined)
+                : undefined;
+              await printTicket(sheetOrder, sheetOrder.estimated_ready_minutes ?? effectiveEta, refunds);
+            })();
           }}
           onAccept={(o, m) => handleAccept(o, m)}
           onPrimary={onPrimary}

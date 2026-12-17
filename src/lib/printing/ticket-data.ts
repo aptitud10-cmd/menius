@@ -6,7 +6,8 @@
  * ningún camino de impresión decide por su cuenta qué texto sale.
  *
  * Reglas de plata (F9 / F10):
- *  - "pagado" SOLO si payment_status = 'paid'. Nunca se infiere del método.
+ *  - "pagado" SOLO si payment_status = 'paid' (o 'partially_refunded': devolvieron
+ *    un plato y se imprime lo que quedó pagado). Nunca se infiere del método.
  *  - Los totales salen de los campos guardados en orders; no se recalculan.
  *    (El subtotal es la suma de line_total, igual que el email al cliente.)
  *  - La propina se imprime como línea "Tip" (orders.total ya la incluye: sin la
@@ -19,8 +20,10 @@ import { channelOf } from './channel';
 import { stripTablePrefix } from './table-label';
 import { parseUnavailable } from '@/lib/orders/item-unavailable';
 import type { TicketLocale } from './ticket-i18n';
+import { storedCancelReasonForStaff, storedRefundReasonForStaff } from '@/lib/orders/refund-reasons';
 
 export type TicketKind = 'order' | 'reprint' | 'test';
+export type TicketPaymentKind = 'paid' | 'collect_cash' | 'verify' | 'refunded' | 'no_charge';
 export type TicketOrderType = 'delivery' | 'pickup' | 'dine_in';
 
 export interface TicketLine {
@@ -30,6 +33,25 @@ export interface TicketLine {
   indent: boolean;
   /** Se resalta: los huevos y la carne agregada con su punto (ModLine.key). */
   key?: boolean;
+}
+
+/**
+ * Cuadro del motivo (Pedro 2026-12-17): una cancelación o devolución, lista para
+ * imprimir. Sale solo al reimprimir con el ícono de la impresora; nunca solo.
+ */
+export interface TicketVoid {
+  kind: 'cancel' | 'partial';
+  /** Plata devuelta; 0 = no había nada que devolver (efectivo / sin cobrar). */
+  amount: number;
+  /** Motivo ya traducido al idioma del ticket. */
+  reason: string;
+  /** Lo que escribió el manager ("Otro"). */
+  note?: string;
+  /** Platos devueltos: "1 × Buffalo Wings". */
+  items?: string[];
+  /** Cuándo: "Dec 17, 8:57 AM". */
+  at?: string;
+  via?: 'counter' | 'tablet';
 }
 
 export interface TicketItem {
@@ -87,7 +109,16 @@ export interface TicketData {
   /** Lo que el Counter quitó porque no había ("No hay"): ya no está en `items`. */
   removed?: { qty: number; name: string }[];
   totals: { subtotal: number; tax: number; deliveryFee: number; discount: number; tip: number; total: number };
-  payment: { kind: 'paid' | 'collect_cash' | 'verify'; amount: number };
+  /**
+   * refunded = se devolvió la plata (pedido cancelado o reembolsado entero);
+   * no_charge = pedido cancelado sin cobro que devolver. Ninguno de los dos se cobra.
+   */
+  payment: { kind: TicketPaymentKind; amount: number };
+  /** Pedido cancelado: el ticket lo dice arriba en grande ("CANCELADO"). No dice
+   *  "no preparar": se puede cancelar con la comida ya hecha o entregada. */
+  cancelled?: boolean;
+  /** Cancelaciones y devoluciones con su motivo, en orden. */
+  voids?: TicketVoid[];
   /** driverUrl (v3.2): la página web del repartidor, para el QR. Solo delivery. */
   delivery?: { address: string; phone?: string; instructions?: string; driverUrl?: string };
   /** Hora en que entró el pedido ("2:43 AM"). */
@@ -109,6 +140,11 @@ export interface TicketOrderRow {
   order_type?: string | null;
   payment_method?: string | null;
   payment_status?: string | null;
+  /** orders.status: 'cancelled' saca la franja "CANCELADO". */
+  status?: string | null;
+  refunded_amount?: number | string | null;
+  /** Código del motivo (lib/orders/refund-reasons) o texto viejo. */
+  cancellation_reason?: string | null;
   total?: number | string | null;
   tax_amount?: number | string | null;
   delivery_fee?: number | string | null;
@@ -150,8 +186,21 @@ export interface TicketRestaurantRow {
   domain_verified?: boolean | null;
 }
 
+/** Fila de order_refunds (columnas de supabase/schema.sql). */
+export interface TicketRefundRow {
+  kind?: string | null;
+  amount?: number | string | null;
+  reason?: string | null;
+  note?: string | null;
+  items?: unknown;
+  via?: string | null;
+  created_at?: string | null;
+}
+
 export interface ToTicketDataInput {
   kind: TicketKind;
+  /** Las devoluciones del pedido, para el cuadro del motivo. */
+  refunds?: TicketRefundRow[];
   order: TicketOrderRow;
   items: TicketItemRow[];
   restaurant: TicketRestaurantRow;
@@ -272,8 +321,16 @@ export function toTicketData(input: ToTicketDataInput): TicketData {
   const subtotal = Math.round(items.reduce((s, i) => s + i.lineTotal, 0) * 100) / 100;
   const total = num(o.total);
 
+  // Cancelado o reembolsado va ANTES que todo: un pedido devuelto no puede salir
+  // "VERIFICAR PAGO" (la cocina lo prepararía o el cajero lo cobraría).
+  const cancelled = o.status === 'cancelled';
+  const refunded = num(o.refunded_amount);
   const payment: TicketData['payment'] =
-    o.payment_status === 'paid' ? { kind: 'paid', amount: total }
+    o.payment_status === 'refunded' ? { kind: 'refunded', amount: refunded > 0 ? refunded : total }
+    : cancelled ? { kind: 'no_charge', amount: total }
+    : o.payment_status === 'paid' ? { kind: 'paid', amount: total }
+    // Devolvieron un plato: sigue pagado (por lo que quedó), nunca "verificar pago".
+    : o.payment_status === 'partially_refunded' ? { kind: 'paid', amount: refunded > 0 && refunded < total ? Math.round((total - refunded) * 100) / 100 : total }
     : o.payment_method === 'cash' ? { kind: 'collect_cash', amount: total }
     : { kind: 'verify', amount: total };
 
@@ -288,6 +345,33 @@ export function toTicketData(input: ToTicketDataInput): TicketData {
   const removed = parseUnavailable(o.unavailable_items)
     .map((e) => ({ qty: e.qty, name: e.variant ? `${e.name} · ${e.variant}` : e.name }));
   const allergy = detectAllergy([orderNotes, ...items.map((i) => i.notes)]) ?? undefined;
+
+  // Cuadro del motivo: cada devolución guardada y, si se canceló sin devolver
+  // plata (efectivo), el motivo del pedido.
+  const en = locale === 'en';
+  const voids: TicketVoid[] = (input.refunds ?? []).map((r): TicketVoid => {
+    const at = parseDate(r.created_at);
+    const reason = storedRefundReasonForStaff(r.reason, en);
+    const note = clean(r.note);
+    const voidItems = (Array.isArray(r.items) ? r.items : []).flatMap((x) => {
+      const it = (x ?? {}) as { qty?: unknown; name?: unknown };
+      const name = typeof it.name === 'string' ? clean(it.name) : undefined;
+      return name ? [`${Math.max(1, num(it.qty))} × ${name}`] : [];
+    });
+    return {
+      kind: r.kind === 'cancel' ? 'cancel' : 'partial',
+      amount: num(r.amount),
+      reason,
+      ...(note && note !== reason ? { note } : {}),
+      ...(voidItems.length ? { items: voidItems } : {}),
+      ...(at ? { at: formatDateShort(at, locale, timeZone) } : {}),
+      ...(r.via === 'counter' || r.via === 'tablet' ? { via: r.via } : {}),
+    };
+  });
+  if (cancelled && !voids.some((v) => v.kind === 'cancel')) {
+    const reason = storedCancelReasonForStaff(o.cancellation_reason, en);
+    if (reason) voids.push({ kind: 'cancel', amount: 0, reason });
+  }
 
   return {
     kind: input.kind,
@@ -328,6 +412,8 @@ export function toTicketData(input: ToTicketDataInput): TicketData {
       total,
     },
     payment,
+    ...(cancelled ? { cancelled: true } : {}),
+    ...(voids.length ? { voids } : {}),
     delivery: orderType === 'delivery' && clean(o.delivery_address)
       ? {
           address: String(o.delivery_address).trim(),

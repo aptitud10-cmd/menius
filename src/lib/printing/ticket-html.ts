@@ -101,7 +101,20 @@ export function buildTicketHTML(d: TicketData): string {
       ? `<div class="pay cash"><div class="pay-l"><div class="pay-title nowrap">${esc(t.collectCashTitle)}</div><div class="pay-sub">${esc(t.cashWho[d.orderType])}</div></div><div class="pay-amount">${esc(money(d.payment.amount))}</div></div>`
       : d.payment.kind === 'paid'
         ? `<div class="pay paid"><div class="pay-title">${esc(t.paidTitle)}</div><div class="pay-sub">${esc(t.doNotCharge)}</div></div>`
+      : d.payment.kind === 'refunded'
+        ? `<div class="pay verify"><div class="pay-title">${esc(t.refundedTitle(money(d.payment.amount)))}</div><div class="pay-sub">${esc(t.doNotCharge)}</div></div>`
+      : d.payment.kind === 'no_charge'
+        ? `<div class="pay verify"><div class="pay-title">${esc(t.noChargeTitle)}</div></div>`
         : `<div class="pay verify"><div class="pay-title">${esc(t.verifyPayment)}</div></div>`;
+
+  // Cuadro del motivo (Pedro 2026-12-17): qué se canceló o devolvió, por qué, cuándo y desde dónde.
+  const voids = (d.voids ?? []).map((v) => `<div class="box order-note void">
+    <div class="lbl">${esc(v.kind === 'cancel' ? t.voidCancelTitle : t.voidPartialTitle(money(v.amount)))}</div>
+    <div class="box-text">${esc(`${t.reasonLabel}: ${v.reason}`)}</div>
+    ${(v.items ?? []).map((i) => `<div class="void-line">${esc(i)}</div>`).join('')}
+    ${v.note ? `<div class="void-line">${esc(`“${v.note}”`)}</div>` : ''}
+    ${v.at || v.via ? `<div class="void-meta">${esc([v.at, v.via ? t.voidVia[v.via] : ''].filter(Boolean).join(' · '))}</div>` : ''}
+  </div>`).join('');
 
   // Delivery: dirección, teléfono, indicaciones y QR arriba (Pedro 2026-11-18).
   const delivery = d.delivery ? `<div class="delivery">
@@ -121,7 +134,7 @@ export function buildTicketHTML(d: TicketData): string {
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html, body { background: #fff; color: #000; }
   /* La térmica imprime pálido lo fino: lo grande va en Arial Black (Windows y Mac la traen). */
-  .meta-name, .type, .side, .sched, .num, .customer, .allergy, .lbl, .address, .box-text, .item-note, .driver-title, .count, .item-name, .qty, .mod .r, .tot-total, .pay-title, .pay-amount, .direct, b, .yes, .no, .reprint {
+  .meta-name, .type, .side, .sched, .num, .customer, .allergy, .lbl, .address, .box-text, .item-note, .driver-title, .count, .item-name, .qty, .mod .r, .tot-total, .pay-title, .pay-amount, .direct, b, .yes, .no, .reprint, .cancelled {
     font-family: 'Arial Black', 'Arial Bold', Arial, Helvetica, sans-serif; font-weight: 900;
   }
   body { width: 72mm; font-family: Arial, Helvetica, sans-serif; font-weight: 700; padding: ${mm(4)} 0 ${mm(8)}; line-height: 1.15; }
@@ -129,6 +142,7 @@ export function buildTicketHTML(d: TicketData): string {
   .meta { display: flex; align-items: flex-end; justify-content: space-between; padding: 0 ${mm(14)} ${mm(10)}; }
   .meta-name { font-size: ${mm(26)}; flex: 1; padding-right: ${mm(12)}; }
   .meta-via { font-size: ${mm(22)}; white-space: nowrap; }
+  .cancelled { background: #000; color: #fff; text-align: center; font-size: ${mm(34)}; margin: 0 ${mm(8)} ${mm(8)}; padding: ${mm(10)} ${mm(12)}; }
   .reprint { border: ${mm(6)} solid #000; margin: 0 ${mm(8)} ${mm(8)}; padding: ${mm(6)} ${mm(12)}; font-size: ${mm(26)}; }
   /* v5: franja negra fina arriba (tipo + hora) y abajo (pide directo); el número en negro sobre blanco. */
   .hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; background: #000; color: #fff; padding: ${mm(6)} ${mm(18)}; margin: 0 ${mm(8)}; }
@@ -188,6 +202,9 @@ export function buildTicketHTML(d: TicketData): string {
   .item-note { margin: ${mm(8)} ${mm(14)} 0 ${mm(76)}; font-size: ${mm(26)}; }
   .order-note { margin: ${mm(14)} ${mm(14)} 0; }
   .removed { text-decoration: line-through; }
+  .void { break-inside: avoid; }
+  .void-line { font-size: ${mm(24)}; margin-top: ${mm(2)}; }
+  .void-meta { font-size: ${mm(20)}; margin-top: ${mm(4)}; }
   .utensils { display: flex; align-items: center; justify-content: space-between; padding: 0 ${mm(14)}; font-size: ${mm(26)}; }
   .yes { background: #000; color: #fff; padding: ${mm(2)} ${mm(14)}; font-size: ${mm(30)}; }
   .no { font-size: ${mm(30)}; padding-right: ${mm(14)}; }
@@ -216,6 +233,7 @@ export function buildTicketHTML(d: TicketData): string {
 <body>
   <div class="meta"><div class="meta-name">${esc(d.restaurant.name.toUpperCase())}</div><div class="meta-via">${esc(t.orderVia[d.channel])}</div></div>
   ${d.kind === 'reprint' ? `<div class="reprint">${esc(`${t.reprint}  ${d.reprintedAt ?? ''}`)}</div>` : ''}
+  ${d.cancelled ? `<div class="cancelled">${esc(t.cancelledBanner)}</div>` : ''}
   <div class="hero">
     <div class="hero-l"><span class="type">${esc(t.orderType[d.orderType])}</span>${d.scheduledDay ? `<span class="sched">${esc(t.scheduled)}</span>` : ''}</div>
     ${side ? `<div class="side"><span class="side-k">${esc(side[0])}</span><span class="side-v">${esc(side[1])}</span></div>` : ''}
@@ -246,6 +264,7 @@ export function buildTicketHTML(d: TicketData): string {
     <div class="tot-total"><span>${esc(t.total)}</span><span class="v">${esc(money(d.totals.total))}</span></div>
   </div>
   ${payment}
+  ${voids}
   <div class="rule thin"></div>
   <div class="placed"><span>${esc(`${t.placed} ${d.placedShort}`)}</span><span>${esc(d.orderNumber)}</span></div>
   <div class="foot">

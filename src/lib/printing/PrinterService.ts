@@ -18,6 +18,7 @@ import type { Order, OrderItem } from '@/types';
 import type { PrintJob, PrintState, ReceiptData, ReceiptLineItem } from './types';
 import { buildReceiptHTML, buildKitchenHTML, formatCurrency } from './receipt-formatter';
 import { buildTicketHTML } from './ticket-html';
+import type { TicketRefundRow } from './ticket-data';
 import { PrinterConfig } from './PrinterConfig';
 import { isMeniusNativePrintAvailable, nativePrintReceipt } from './native-bridge';
 import { orderItemModLines, linesTotal, platesTotal, splitPlates, ticketModifierStrings, withTitle } from '@/lib/modifier-lines';
@@ -255,6 +256,8 @@ class PrinterServiceImpl {
     taxIncluded?: boolean,
     /** Para "Order direct: menius.app/<slug>" al pie del ticket. */
     slug?: string,
+    /** Devoluciones del pedido: el ticket sale con el cuadro del motivo. */
+    refunds?: TicketRefundRow[],
   ): Promise<PrintJob> {
     // Create job
     const job: PrintJob = {
@@ -269,7 +272,7 @@ class PrinterServiceImpl {
     this.jobs.set(job.id, job);
     this.notify(job);
 
-    return this._execute(job, order, etaMinutes, restaurantName, currency, locale, taxLabel, taxIncluded, slug);
+    return this._execute(job, order, etaMinutes, restaurantName, currency, locale, taxLabel, taxIncluded, slug, refunds);
   }
 
   async retryJob(
@@ -301,6 +304,7 @@ class PrinterServiceImpl {
     taxLabel?: string,
     taxIncluded?: boolean,
     slug?: string,
+    refunds?: TicketRefundRow[],
   ): Promise<PrintJob> {
     // Transition → printing
     let current = this.transition(job, 'printing');
@@ -324,7 +328,7 @@ class PrinterServiceImpl {
       try {
         const { orderToTicketData } = await import('./order-to-ticket');
         Object.assign(receiptData, orderToTicketData(order, {
-          restaurantName, currency, locale, taxLabel, etaMinutes, slug,
+          restaurantName, currency, locale, taxLabel, etaMinutes, slug, refunds,
           appUrl: typeof window !== 'undefined' ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app'),
         }));
       } catch { /* sin ticket v2 */ }
@@ -333,10 +337,15 @@ class PrinterServiceImpl {
 
       // Android Counter app: native Bluetooth ESC/POS (no browser print dialog)
       if (isMeniusNativePrintAvailable()) {
-        if (cfg.receiptEnabled) await nativePrintReceipt(receiptData, 'receipt');
-        if (cfg.kitchenEnabled) await nativePrintReceipt(receiptData, 'kitchen');
+        // La app de hoy no dibuja el cuadro del motivo: va dentro de la nota del pedido.
+        const voidLines = receiptData.ticketText?.voidLines ?? [];
+        const forApp = receiptData.ticket && voidLines.length
+          ? { ...receiptData, ticket: { ...receiptData.ticket, orderNotes: [receiptData.ticket.orderNotes, ...voidLines].filter(Boolean).join(' | ') } }
+          : receiptData;
+        if (cfg.receiptEnabled) await nativePrintReceipt(forApp, 'receipt');
+        if (cfg.kitchenEnabled) await nativePrintReceipt(forApp, 'kitchen');
         if (!cfg.receiptEnabled && !cfg.kitchenEnabled) {
-          await nativePrintReceipt(receiptData, 'receipt');
+          await nativePrintReceipt(forApp, 'receipt');
         }
         return this.transition(current, 'printed');
       }

@@ -6,7 +6,7 @@
  */
 import type { Order, OrderItem } from '@/types';
 import { formatPrice } from '@/lib/utils';
-import { toTicketData, type TicketData, type TicketItemRow, type TicketOrderRow } from './ticket-data';
+import { toTicketData, type TicketData, type TicketItemRow, type TicketOrderRow, type TicketRefundRow } from './ticket-data';
 import { ticketTextFor, type TicketText } from './ticket-i18n';
 
 export interface OrderToTicketOpts {
@@ -23,6 +23,8 @@ export interface OrderToTicketOpts {
   /** Minutos que eligió el cajero al aceptar. Al imprimir en ese momento el
    *  pedido todavía no los tiene guardados: sin esto, el ticket sale sin "LISTO". */
   etaMinutes?: number;
+  /** Devoluciones del pedido (GET /api/tenant/orders/[id]/refunds), para el cuadro del motivo. */
+  refunds?: TicketRefundRow[];
 }
 
 export function orderToTicketData(order: Order, opts: OrderToTicketOpts): { ticket: TicketData; ticketText: TicketText } {
@@ -51,6 +53,7 @@ export function orderToTicketData(order: Order, opts: OrderToTicketOpts): { tick
       ...(fillEta ? { estimated_ready_minutes: opts.etaMinutes, prepared_at: raw.prepared_at ?? new Date().toISOString() } : {}),
     },
     items,
+    refunds: opts.refunds,
     restaurant: {
       name: opts.restaurantName,
       slug: opts.slug ?? '',

@@ -11,6 +11,7 @@ import { toTicketData, orderDirectUrl, displayCustomerName, type ToTicketDataInp
 import { renderTicketPng, renderQrTicketPng } from '@/lib/printing/render-ticket';
 import { buildTicketHTML } from '@/lib/printing/ticket-html';
 import { orderToTicketData } from '@/lib/printing/order-to-ticket';
+import { ticketTextFor } from '@/lib/printing/ticket-i18n';
 import type { Order } from '@/types';
 import { detectAllergy } from '@/lib/printing/allergy';
 import { shortOrderNumber } from '@/lib/orders/short-number';
@@ -68,6 +69,17 @@ const CASES: Record<string, ToTicketDataInput> = {
   'online-unpaid-verify': input({ payment_method: 'online', payment_status: 'pending' }),
   'dine-in': input({ order_type: 'dine_in', table_name: '7', customer_name: '' }),
   'scheduled': input({ scheduled_for: '2026-11-15T00:30:00Z' }),
+  // Pedro 2026-12-17: pedido pagado, cancelado desde el Counter y devuelto entero.
+  'cancelled-refunded': input({ status: 'cancelled', payment_method: 'wallet', payment_status: 'refunded', refunded_amount: 61.86, cancellation_reason: 'customer_asked' }, {
+    kind: 'reprint', reprintedAt: new Date('2026-11-14T21:05:00Z'),
+    refunds: [{ kind: 'cancel', amount: 61.86, reason: 'customer_asked', note: null, items: null, via: 'counter', created_at: '2026-11-14T19:57:00Z' }],
+  }),
+  'cancelled-cash': input({ status: 'cancelled', cancellation_reason: 'too_busy' }, { kind: 'reprint', reprintedAt: new Date('2026-11-14T21:05:00Z') }),
+  // Devolvieron un plato de un pedido entregado (Pedro 2026-12-17): sigue pagado + cuadro del motivo.
+  'partial-refund': input({ status: 'delivered', payment_method: 'online', payment_status: 'partially_refunded', refunded_amount: 33.48 }, {
+    kind: 'reprint', reprintedAt: new Date('2026-11-14T21:05:00Z'),
+    refunds: [{ kind: 'partial', amount: 33.48, reason: 'wrong_item', note: 'Le llegaron mild y las pidió hot', items: [{ qty: 1, name: 'Buffalo Wings' }], via: 'tablet', created_at: '2026-11-14T20:31:00Z' }],
+  }),
   'reprint': input({}, { kind: 'reprint', reprintedAt: new Date('2026-11-14T20:10:00Z') }),
   'allergy': input({ notes: 'Please hurry. Peanut allergy, no nuts at all!' }),
   'spanish-accents': input({ customer_name: 'Ñoño Pérez' }, {
@@ -124,6 +136,49 @@ describe('toTicketData', () => {
     expect(toTicketData(CASES['online-unpaid-verify']).payment.kind).toBe('verify');
     // Efectivo marcado pagado (raro, pero manda payment_status) → PAID.
     expect(toTicketData(input({ payment_status: 'paid' })).payment.kind).toBe('paid');
+  });
+
+  it('cancelado / reembolsado nunca sale "verificar pago" (Pedro 2026-12-17)', () => {
+    const a = toTicketData(CASES['cancelled-refunded']);
+    expect(a.cancelled).toBe(true);
+    expect(a.payment).toEqual({ kind: 'refunded', amount: 61.86 });
+    const b = toTicketData(CASES['cancelled-cash']);
+    expect(b.cancelled).toBe(true);
+    expect(b.payment.kind).toBe('no_charge');
+    // Entregado y reembolsado entero (sin cancelar): REEMBOLSADO, sin la franja.
+    const c = toTicketData(input({ status: 'delivered', payment_method: 'online', payment_status: 'refunded', refunded_amount: 0 }));
+    expect(c.cancelled).toBeUndefined();
+    expect(c.payment).toEqual({ kind: 'refunded', amount: 61.86 });
+    // Devolvieron un plato (parcial): sigue pagado por lo que quedó, nunca "verificar pago".
+    const p = toTicketData(input({ status: 'delivered', payment_method: 'online', payment_status: 'partially_refunded', refunded_amount: 10 }));
+    expect(p.payment).toEqual({ kind: 'paid', amount: 51.86 });
+    expect(p.cancelled).toBeUndefined();
+    // Cuadro del motivo: la devolución guardada, en el idioma del ticket.
+    expect(a.voids).toEqual([{ kind: 'cancel', amount: 61.86, reason: 'Customer asked to cancel', via: 'counter', at: expect.stringContaining('Nov 14') }]);
+    // Cancelado en efectivo (sin fila de devolución): el motivo del pedido.
+    expect(b.voids).toEqual([{ kind: 'cancel', amount: 0, reason: 'Too many orders' }]);
+    // Devolución parcial: platos, nota escrita, desde dónde.
+    const q = toTicketData(CASES['partial-refund']);
+    expect(q.payment).toEqual({ kind: 'paid', amount: 28.38 });
+    expect(q.voids?.[0]).toMatchObject({ kind: 'partial', amount: 33.48, items: ['1 × Buffalo Wings'], note: 'Le llegaron mild y las pidió hot', via: 'tablet' });
+    expect(buildTicketHTML(q)).toContain('Le llegaron mild');
+    // Pedido normal: sin franja ni cuadro.
+    expect(toTicketData(CASES['delivery-paid']).voids).toBeUndefined();
+    expect(toTicketData(CASES['delivery-paid']).cancelled).toBeUndefined();
+  });
+
+  it('app Android (no conoce refunded): el texto de la caja gruesa ya dice cancelado', () => {
+    const d = toTicketData(CASES['cancelled-refunded']);
+    const tx = ticketTextFor(d, '$61.86');
+    expect(tx.v5.verifyPayment).toBe('ORDER CANCELLED - REFUNDED $61.86 - Do not charge the customer');
+    expect(tx.payment).toBe(tx.v5.verifyPayment);
+    // El cuadro del motivo en una línea para la app (va dentro de la nota del pedido).
+    expect(ticketTextFor(toTicketData(CASES['partial-refund']), '$28.38').voidLines)
+      .toEqual([expect.stringMatching(/^REFUND \$33\.48 - Reason: .+ - 1 x Buffalo Wings - Le llegaron mild y las pidió hot - Nov 14.* from the tablet$/)]);
+    const es = ticketTextFor(toTicketData(input({ status: 'cancelled' }, { restaurant: { ...BUCCANEER, locale: 'es' } })), '$61.86');
+    expect(es.v5.verifyPayment).toBe('PEDIDO CANCELADO - No cobrar al cliente');
+    // Nunca "no preparar": se puede cancelar con la comida ya hecha o entregada (Pedro 2026-12-17).
+    expect(JSON.stringify(tx)).not.toMatch(/DO NOT MAKE/);
   });
 
   it('número corto idéntico al de email, KDS y seguimiento (CA-12)', () => {

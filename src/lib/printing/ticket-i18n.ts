@@ -4,6 +4,7 @@
  * Mayúsculas donde el staff tiene que leer de un vistazo.
  */
 import type { TicketChannel } from './channel';
+import type { TicketPaymentKind, TicketVoid } from './ticket-data';
 
 export type TicketLocale = 'en' | 'es';
 
@@ -67,6 +68,18 @@ export interface TicketStrings {
   cashWho: Record<'delivery' | 'pickup' | 'dine_in', string>;
   paidTitle: string;
   doNotCharge: string;
+  /** Franja negra arriba en un pedido cancelado. */
+  cancelledBanner: string;
+  /** Cobro de un pedido devuelto: "REFUNDED $3.49". */
+  refundedTitle: (amount: string) => string;
+  /** Cobro de un pedido cancelado sin plata que devolver. */
+  noChargeTitle: string;
+  /** Cuadro del motivo: título de una cancelación. */
+  voidCancelTitle: string;
+  /** Cuadro del motivo: título de una devolución parcial ("REFUND $10.00"). */
+  voidPartialTitle: (amount: string) => string;
+  reasonLabel: string;
+  voidVia: Record<'counter' | 'tablet', string>;
   /** Hoja con el QR de la tienda (kind 'qr', desde el Counter). */
   qrScan: string;
   qrHint: string;
@@ -121,6 +134,13 @@ const en: TicketStrings = {
   cashWho: { delivery: 'Driver collects at the door', pickup: 'Customer pays at pickup', dine_in: 'Customer pays at the table' },
   paidTitle: 'PAID ONLINE',
   doNotCharge: 'Do not charge the customer',
+  cancelledBanner: 'ORDER CANCELLED',
+  refundedTitle: (a) => `REFUNDED ${a}`,
+  noChargeTitle: 'DO NOT CHARGE',
+  voidCancelTitle: 'CANCELLATION',
+  voidPartialTitle: (a) => `REFUND ${a}`,
+  reasonLabel: 'Reason',
+  voidVia: { counter: 'from the Counter', tablet: 'from the tablet' },
   qrScan: 'SCAN TO ORDER',
   qrHint: 'Order from your phone',
 };
@@ -174,6 +194,13 @@ const es: TicketStrings = {
   cashWho: { delivery: 'Cobra el repartidor', pickup: 'Paga al recoger', dine_in: 'Paga en la mesa' },
   paidTitle: 'PAGADO EN LÍNEA',
   doNotCharge: 'No cobrar al cliente',
+  cancelledBanner: 'PEDIDO CANCELADO',
+  refundedTitle: (a) => `REEMBOLSADO ${a}`,
+  noChargeTitle: 'NO COBRAR',
+  voidCancelTitle: 'CANCELACIÓN',
+  voidPartialTitle: (a) => `DEVOLUCIÓN ${a}`,
+  reasonLabel: 'Motivo',
+  voidVia: { counter: 'desde el Counter', tablet: 'desde la tablet' },
   qrScan: 'ESCANEA PARA PEDIR',
   qrHint: 'Pide desde tu celular',
 };
@@ -209,6 +236,11 @@ export interface TicketText {
   driverScan: string;
   poweredBy: string;
   /**
+   * Cuadro del motivo en una línea por cancelación/devolución, sin "—" ni "×".
+   * La app Android de hoy no lo conoce: PrinterService lo suma a la nota del pedido.
+   */
+  voidLines: string[];
+  /**
    * Ticket v5 para la app Android ≥ 1.0.6 (versionCode 7): los textos del diseño de las
    * franjas, ya resueltos. Las claves de arriba se quedan para la 1.0.5, que dibuja el v3.
    */
@@ -243,12 +275,17 @@ export interface TicketTextV5 {
 
 export function ticketTextFor(
   d: { locale: TicketLocale; channel: TicketChannel; orderType: 'delivery' | 'pickup' | 'dine_in'; includeUtensils: boolean; itemCount: number;
-       payment: { kind: 'paid' | 'collect_cash' | 'verify' }; restaurant: { taxLabel: string; name: string; currency?: string };
+       payment: { kind: TicketPaymentKind }; cancelled?: boolean; voids?: TicketVoid[]; restaurant: { taxLabel: string; name: string; currency?: string };
        placedFull: string; dueFull?: string; placedShort?: string },
   paymentAmount: string,
 ): TicketText {
   const t = ticketStrings(d.locale);
   const ascii = (s: string) => s.replace(/—/g, '-');
+  // La app Android (1.0.5 / 1.0.6) no conoce 'refunded' ni 'no_charge': cae en la caja
+  // gruesa de "verificar pago" e imprime este texto. Así sale bien sin actualizar el APK.
+  const voidText = d.payment.kind === 'refunded'
+    ? `${d.cancelled ? `${t.cancelledBanner} - ` : ''}${t.refundedTitle(paymentAmount)} - ${t.doNotCharge}`
+    : d.payment.kind === 'no_charge' ? `${t.cancelledBanner} - ${t.doNotCharge}` : null;
   return {
     channelLine: `${t.channel[d.channel]} · ${t.orderType[d.orderType]}`,
     ready: t.ready,
@@ -264,7 +301,7 @@ export function ticketTextFor(
     discount: t.discount,
     tip: t.tip[d.orderType],
     total: t.total,
-    payment: ascii(d.payment.kind === 'paid' ? t.paid : d.payment.kind === 'collect_cash' ? t.collectCash(paymentAmount) : t.verifyPayment),
+    payment: ascii(voidText ?? (d.payment.kind === 'paid' ? t.paid : d.payment.kind === 'collect_cash' ? t.collectCash(paymentAmount) : t.verifyPayment)),
     table: t.table,
     placed: t.placed,
     placedLine: `${t.placedAt} ${d.placedFull}`,
@@ -273,6 +310,13 @@ export function ticketTextFor(
     orderDirect: t.orderDirect,
     driverScan: t.driverScan,
     poweredBy: t.poweredBy,
+    voidLines: (d.voids ?? []).map((v) => ascii([
+      v.kind === 'cancel' ? t.voidCancelTitle : t.voidPartialTitle(`${currencySymbol(d.restaurant.currency)}${v.amount.toFixed(2)}`),
+      `${t.reasonLabel}: ${v.reason}`,
+      ...(v.items ?? []),
+      ...(v.note ? [v.note] : []),
+      [v.at, v.via ? t.voidVia[v.via] : ''].filter(Boolean).join(' '),
+    ].filter(Boolean).join(' - ').replace(/×/g, 'x'))),
     v5: {
       orderVia: t.orderVia[d.channel],
       orderType: t.orderType[d.orderType],
@@ -292,7 +336,7 @@ export function ticketTextFor(
       cashWho: t.cashWho[d.orderType],
       paidTitle: t.paidTitle,
       doNotCharge: t.doNotCharge,
-      verifyPayment: ascii(t.verifyPayment),
+      verifyPayment: ascii(voidText ?? t.verifyPayment),
       placedLine: `${t.placed} ${d.placedShort ?? d.placedFull}`,
       currencySymbol: currencySymbol(d.restaurant.currency),
     },

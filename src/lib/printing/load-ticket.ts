@@ -11,14 +11,14 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createLogger } from '@/lib/logger';
 import {
   toTicketData, type TicketData, type TicketKind, type TicketItemRow,
-  type TicketOrderRow, type TicketRestaurantRow,
+  type TicketOrderRow, type TicketRestaurantRow, type TicketRefundRow,
 } from './ticket-data';
 import type { TestTicketData, QrTicketData } from './render-ticket';
 
 const logger = createLogger('printing');
 
 const ORDER_COLUMNS =
-  'order_number, customer_name, customer_phone, customer_id, order_type, payment_method, payment_status, total, ' +
+  'order_number, customer_name, customer_phone, customer_id, order_type, status, payment_method, payment_status, refunded_amount, cancellation_reason, total, ' +
   'tax_amount, delivery_fee, discount_amount, tip_amount, delivery_address, delivery_instructions, driver_tracking_token, table_name, ' +
   'include_utensils, scheduled_for, estimated_ready_minutes, prepared_at, created_at, notes, unavailable_items';
 
@@ -65,9 +65,23 @@ export async function loadTicketData(args: {
     else if (count) customerOrders = count;
   }
 
+  // Cuadro del motivo: las devoluciones de este pedido (si las hay). Si falla,
+  // el ticket sale igual, con el motivo de cancelación del pedido.
+  let refunds: TicketRefundRow[] | undefined;
+  if (order.status === 'cancelled' || Number(order.refunded_amount ?? 0) > 0) {
+    const { data, error } = await db.from('order_refunds')
+      .select('kind, amount, reason, note, items, via, created_at')
+      .eq('order_id', args.orderId)
+      .eq('restaurant_id', args.restaurantId)
+      .order('created_at', { ascending: true });
+    if (error) logger.error('ticket refunds load failed', { orderId: args.orderId, code: error.code });
+    else refunds = (data ?? []) as TicketRefundRow[];
+  }
+
   return toTicketData({
     kind: args.kind,
     order,
+    refunds,
     customerOrders,
     restaurant: restaurantRes.data as unknown as TicketRestaurantRow,
     items: (itemsRes.data ?? []) as unknown as TicketItemRow[],

@@ -201,6 +201,12 @@ function OrderTicket({ d }: { d: TicketData }) {
         </div>
       ) : null}
 
+      {d.cancelled ? (
+        <div style={{ display: 'flex', justifyContent: 'center', background: BLACK, color: WHITE, margin: `0 ${PAD - 6}px 8px`, padding: '10px 12px', fontSize: 34, fontWeight: 900, lineHeight: 1.2 }}>
+          {t.cancelledBanner}
+        </div>
+      ) : null}
+
       {/* 2. Franja negra fina: tipo + hora. Si no entra en una línea (español, programado),
           la hora baja a la segunda línea y sigue pegada a la derecha. */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', background: BLACK, color: WHITE, padding: `6px ${PAD + 4}px`, margin: `0 ${PAD - 6}px` }}>
@@ -343,11 +349,27 @@ function OrderTicket({ d }: { d: TicketData }) {
           <Txt size={34} weight={900}>{t.paidTitle}</Txt>
           <Txt size={22} style={{ marginTop: 2 }}>{t.doNotCharge}</Txt>
         </div>
+      ) : d.payment.kind === 'refunded' || d.payment.kind === 'no_charge' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', border: `6px solid ${BLACK}`, margin: `16px ${PAD}px 0`, padding: '8px 14px' }}>
+          <Txt size={30} weight={900}>{d.payment.kind === 'refunded' ? t.refundedTitle(money(d.payment.amount)) : t.noChargeTitle}</Txt>
+          {d.payment.kind === 'refunded' ? <Txt size={22} style={{ marginTop: 2 }}>{t.doNotCharge}</Txt> : null}
+        </div>
       ) : (
         <div style={{ display: 'flex', border: `6px solid ${BLACK}`, margin: `16px ${PAD}px 0`, padding: '8px 14px', fontSize: 30, fontWeight: 900, lineHeight: 1.2 }}>
           {t.verifyPayment}
         </div>
       )}
+
+      {/* 9b. Cuadro del motivo (Pedro 2026-12-17): qué se canceló o devolvió, por qué y cuándo. */}
+      {(d.voids ?? []).map((v, i) => (
+        <div key={`void-${i}`} style={{ display: 'flex', flexDirection: 'column', border: `3px solid ${BLACK}`, margin: `14px ${PAD}px 0`, padding: '6px 10px' }}>
+          <Txt size={20} weight={900} style={{ letterSpacing: 1 }}>{v.kind === 'cancel' ? t.voidCancelTitle : t.voidPartialTitle(money(v.amount))}</Txt>
+          <Txt size={26} weight={900}>{`${t.reasonLabel}: ${v.reason}`}</Txt>
+          {(v.items ?? []).map((it, j) => <Txt key={j} size={24} style={{ marginTop: 2 }}>{it}</Txt>)}
+          {v.note ? <Txt size={24} style={{ marginTop: 2 }}>{`“${v.note}”`}</Txt> : null}
+          {v.at || v.via ? <Txt size={20} style={{ marginTop: 4 }}>{[v.at, v.via ? t.voidVia[v.via] : ''].filter(Boolean).join(' · ')}</Txt> : null}
+        </div>
+      ))}
 
       {/* 10. Pie: cuándo entró y el número largo; gracias y "pide directo" para el cliente. */}
       <Rule px={2} my={16} />
