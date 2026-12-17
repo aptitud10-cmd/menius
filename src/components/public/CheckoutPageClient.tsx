@@ -566,10 +566,17 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
       // tracker must not land on an empty /checkout — it goes to the menu.
       router.replace(href);
     }, 0);
-    // Si el salto tarda (teléfono lento, red mala), a los 6 s aparece un
-    // enlace normal al seguimiento para no dejar a nadie esperando sin salida.
+    // Si el salto interno no terminó en 4 s, se abre el seguimiento como página
+    // normal. En Android, después de Google Pay, router.replace se quedó colgado
+    // más de 5 min (17-dic, pedido cobrado en 3 s); una carga normal no depende
+    // del router y el seguimiento responde en menos de 1 s. Si el salto interno
+    // termina antes, esta pantalla se desmonta y el limpiador cancela el plan B.
+    const hard = setTimeout(() => window.location.replace(href), 4000);
+    // Si también eso tarda (red mala), a los 6 s aparece un enlace normal al
+    // seguimiento para no dejar a nadie esperando sin salida.
     const slow = setTimeout(() => setSlowTrackNav(true), 6000);
     return () => {
+      clearTimeout(hard);
       clearTimeout(slow);
       if (trackRedirectTimer.current) {
         clearTimeout(trackRedirectTimer.current);
