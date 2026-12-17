@@ -49,8 +49,11 @@ function mock(state: string, type: string, order?: string) {
     delivery_photo_url: null, authorized: true, auto_closed: false, live_topic: null,
     table_name: type === 'dine_in' ? '12' : null,
     order_items: [
-      { id: 'a', qty: 2, unit_price: 9.5, line_total: 19, notes: 'sin cebolla', product_name: 'Cheeseburger Deluxe', variant_name: null },
-      { id: 'b', qty: 1, unit_price: 5.5, line_total: 5.5, notes: null, product_name: 'Chocolate Shake', variant_name: null },
+      { id: 'a', qty: 2, unit_price: 9.5, line_total: 19, notes: 'sin cebolla', product_name: 'Twin Cheeseburger Deluxe', variant_name: null,
+        modifiers: [{ name: 'French fries' }],
+        image_url: 'https://hdlhmqvbaxzhmhtablwt.supabase.co/storage/v1/object/public/product-images/opt/a1f5af6a-1805-49d2-b494-f074ac657357/twin-cheeseburger-deluxe-1796209568783-lg.jpg' },
+      { id: 'b', qty: 1, unit_price: 5.5, line_total: 5.5, notes: null, product_name: 'Double Rich Milk Shake', variant_name: 'Chocolate',
+        image_url: 'https://hdlhmqvbaxzhmhtablwt.supabase.co/storage/v1/object/public/product-images/opt/a1f5af6a-1805-49d2-b494-f074ac657357/double-rich-milk-shake-1795266186174-lg.jpg' },
     ],
   };
   const s: Record<string, Record<string, unknown>> = {
@@ -59,11 +62,13 @@ function mock(state: string, type: string, order?: string) {
     almost: { status: 'almost_ready' },
     paid: { payment_method: 'online', payment_status: 'paid', tip_amount: 4, total: 28.5 },
     preparing: {},
-    late: { prepared_at: ago(22) },
+    // ?counter=: recién aceptado con 12 min, para probar el anillo y el −5 / +5 del Counter.
+    fresh: { created_at: ago(3), updated_at: ago(2), prepared_at: ago(2), estimated_ready_minutes: 12 },
+    late: { created_at: ago(23), prepared_at: ago(22) },
     ready: { status: 'ready', updated_at: ago(1) },
     // Pickup: pasó la franja prometida (15 min que cargó el Counter) y nadie tocó "Listo".
     due: { prepared_at: ago(21.5), created_at: ago(22.5) },
-    on_the_way: { status: 'out_for_delivery', driver_name: 'Carlos', driver_phone: '+17185550100', driver_assigned_at: ago(6), driver_picked_up_at: ago(5), driver_lat: 40.7570, driver_lng: -73.8700, driver_updated_at: ago(0.1) },
+    on_the_way: { status: 'out_for_delivery', driver_name: 'Carlos', driver_phone: '+17185550100', driver_assigned_at: ago(6), driver_picked_up_at: ago(5), driver_lat: 40.761064, driver_lng: -73.864415, driver_updated_at: ago(0.1) },
     at_door: { status: 'out_for_delivery', driver_name: 'Carlos', driver_picked_up_at: ago(9), driver_at_door_at: ago(0.5), driver_lat: 40.7489, driver_lng: -73.8606 },
     delivered: { status: 'delivered', driver_name: 'Carlos', driver_picked_up_at: ago(8), driver_at_door_at: ago(5), driver_delivered_at: ago(4), updated_at: ago(4) },
     picked_up: { status: 'delivered', updated_at: ago(2) },
@@ -79,9 +84,9 @@ function mock(state: string, type: string, order?: string) {
     unavailable_card: { payment_method: 'online', payment_status: 'paid', unavailable_items: [{ name: 'Western Omelette', variant: null, qty: 1, amount: 15.95, refund: 'card', at: ago(2) }] },
     salio: { status: 'out_for_delivery', updated_at: ago(3) },
     // El repartidor abrió Maps: su GPS no llega hace 6 min y ya pasó la hora estimada.
-    stale: { status: 'out_for_delivery', driver_name: 'Carlos', driver_assigned_at: ago(31), driver_picked_up_at: ago(30), driver_lat: 40.7530, driver_lng: -73.8650, driver_updated_at: ago(6) },
+    stale: { status: 'out_for_delivery', driver_name: 'Carlos', driver_assigned_at: ago(31), driver_picked_up_at: ago(30), driver_lat: 40.758282, driver_lng: -73.861079, driver_updated_at: ago(6) },
     // Ruta: el repartidor entrega 1 pedido antes del tuyo.
-    route: { status: 'out_for_delivery', driver_name: 'Carlos', driver_phone: '+17185550100', driver_assigned_at: ago(6), driver_picked_up_at: ago(5), driver_lat: 40.7570, driver_lng: -73.8700, driver_updated_at: ago(0.1), stops_ahead: 1 },
+    route: { status: 'out_for_delivery', driver_name: 'Carlos', driver_phone: '+17185550100', driver_assigned_at: ago(6), driver_picked_up_at: ago(5), driver_lat: 40.761064, driver_lng: -73.864415, driver_updated_at: ago(0.1), stops_ahead: 1 },
   };
   if (order === '2') base.order_items = ORDER_2;
   if (order === '3') base.order_items = ORDER_3;
@@ -115,13 +120,32 @@ const SEQS: Record<string, Step[]> = {
   ],
 };
 
+// ?counter=pickup | delivery: el pedido avanza solo cuando tocas "Siguiente" (como el Counter)
+// y los botones −5 / +5 cambian la hora en vivo, igual que en la tablet.
+const MANUAL: Record<string, Step[]> = {
+  pickup: [
+    { s: 'fresh', ms: 0, es: 'En cocina · 12 min', en: 'Cooking · 12 min' },
+    { s: 'ready', ms: 0, es: 'El Counter toca Listo', en: 'Counter taps Ready' },
+    { s: 'picked_up', ms: 0, es: 'Recogido', en: 'Picked up' },
+  ],
+  delivery: [
+    { s: 'fresh', ms: 0, es: 'En cocina · 12 min', en: 'Cooking · 12 min' },
+    { s: 'ready', ms: 0, es: 'Listo · espera al repartidor', en: 'Ready · waiting for the driver' },
+    { s: 'on_the_way', ms: 0, es: 'En camino', en: 'On the way' },
+    { s: 'at_door', ms: 0, es: 'En la puerta', en: 'At the door' },
+    { s: 'delivered', ms: 0, es: 'Entregado', en: 'Delivered' },
+  ],
+};
+
 // Colores de prueba: el de la maqueta aprobada (rosa del menú real de Buccaneer) y casos borde.
 const BRANDS: Record<string, string | null> = { pink: '#B8336A', navy: '#1B2A4A', red: '#A3271C', light: '#F4D58D', none: null };
 
-export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang, brand = 'pink', slug, order: orderVariant, name, from, logo, seq: seqParam }: {
+export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang, brand = 'pink', slug, order: orderVariant, name, from, logo, seq: seqParam, counter }: {
   state: string; type: string; lang: 'es' | 'en'; brand?: string;
   /** ?seq=delivery | pickup: recorre la secuencia completa sola (ver SEQS). */
   seq?: string;
+  /** ?counter=pickup | delivery: avance a mano + botones −5 / +5 (ver MANUAL). */
+  counter?: string;
   /** ?slug=none: tienda SIN override (ticket encendido solo aquí, empaque por defecto = kraft con el nombre). */
   slug?: string;
   order?: string;
@@ -132,8 +156,9 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
   /** ?logo=broken: la bolsa imprime el logo (print 'logo') pero el logo no carga → se imprime el nombre. */
   logo?: string;
 }) {
-  const seq = seqParam && seqParam in SEQS ? SEQS[seqParam] : null;
-  const type = seq ? (seqParam as string) : typeParam;
+  const manual = counter && counter in MANUAL ? MANUAL[counter] : null;
+  const seq = manual ?? (seqParam && seqParam in SEQS ? SEQS[seqParam] : null);
+  const type = manual ? (counter as string) : seq ? (seqParam as string) : typeParam;
   const state = seq ? seq[0].s : stateParam;
   // Se instala ANTES de que los efectos del tracker corran (los efectos de los
   // hijos van primero): el sondeo recibe el mismo pedido de ejemplo.
@@ -150,7 +175,38 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
       }
       return orig(input, init);
     };
-    const w = window as unknown as { __previewGo?: () => void; __previewSet?: (st: string) => void };
+    // En camino: el "GPS" del repartidor avanza por la ruta real (la misma consulta de calles
+    // que usa el mapa), una posición cada 3 s, como llegaría del teléfono del repartidor.
+    let simTimer: number | undefined;
+    const simulateRide = () => {
+      window.clearInterval(simTimer);
+      const startLat = Number(current.driver_lat), startLng = Number(current.driver_lng);
+      if (!startLat || !current.delivery_lat) return;
+      const q = new URLSearchParams({ fromLat: String(startLat), fromLng: String(startLng), toLat: String(current.delivery_lat), toLng: String(current.delivery_lng) });
+      orig(`/api/public/directions?${q}`).then((r) => (r.ok ? r.json() : null)).then((j: { routeCoords?: [number, number][] } | null) => {
+        const route = j?.routeCoords;
+        if (!route || route.length < 2) return;
+        // Exactamente 40 m por posición sobre la ruta (dobla en las esquinas), hasta la puerta.
+        const seg = route.slice(1).map((b, j) => Math.hypot((b[0] - route[j][0]) * 84500, (b[1] - route[j][1]) * 111320));
+        const total = seg.reduce((a, d) => a + d, 0);
+        let along = 0;
+        simTimer = window.setInterval(() => {
+          if (current.status !== 'out_for_delivery' || current.driver_at_door_at) { window.clearInterval(simTimer); return; }
+          along = Math.min(total, along + 40);
+          let j = 0, acc = 0;
+          while (j < seg.length - 1 && acc + seg[j] < along) acc += seg[j++];
+          const f = seg[j] > 0 ? Math.min(1, (along - acc) / seg[j]) : 1;
+          const [a, b] = [route[j], route[j + 1]];
+          current = { ...current, driver_lat: a[1] + (b[1] - a[1]) * f, driver_lng: a[0] + (b[0] - a[0]) * f, driver_updated_at: new Date().toISOString() };
+          document.dispatchEvent(new Event('visibilitychange'));
+          if (along >= total) window.clearInterval(simTimer);
+        }, 3000);
+      }).catch(() => {});
+    };
+    if (state === 'on_the_way' || state === 'route') setTimeout(simulateRide, 1500);
+    const w = window as unknown as { __previewGo?: () => void; __previewSet?: (st: string) => void; __previewEta?: (d: number) => number };
+    // Minutos que puso el "Counter" con −5 / +5 (se conservan al pasar de estado).
+    let eta: number | null = null;
     // En secuencia, las horas son las del momento real de cada paso (si no, "Salió" quedaría antes que "Listo").
     const stamps: Record<string, string> = {};
     w.__previewSet = (st) => {
@@ -162,9 +218,20 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
         if (stamps.on_the_way) { m.driver_assigned_at = stamps.on_the_way; m.driver_picked_up_at = stamps.on_the_way; }
         if (stamps.at_door) m.driver_at_door_at = stamps.at_door;
         if (st === 'delivered') m.driver_delivered_at = now;
+        // Los estados siguientes conservan la aceptación de "fresh" (si no, la hora saltaría).
+        if (manual && st !== 'fresh') { m.created_at = current.created_at; m.prepared_at = current.prepared_at; }
       }
+      if (eta != null) m.estimated_ready_minutes = eta;
       current = m;
       document.dispatchEvent(new Event('visibilitychange'));
+      if (st === 'on_the_way' || st === 'route') setTimeout(simulateRide, 1500);
+    };
+    w.__previewEta = (d) => {
+      const base = Number(current.estimated_ready_minutes) || 12;
+      eta = Math.max(1, base + d);
+      current = { ...current, estimated_ready_minutes: eta };
+      document.dispatchEvent(new Event('visibilitychange'));
+      return eta;
     };
     w.__previewGo = () => { current = target; document.dispatchEvent(new Event('visibilitychange')); };
     return o;
@@ -197,6 +264,7 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
       restaurantAddress="37-15 Junction Blvd, Corona, NY 11368"
       restaurantLat={40.76322}
       restaurantLng={-73.87624}
+      restaurantTimeZone="America/New_York"
       restaurantPhone="+17185550199"
       restaurantLogo={brokenLogo ? '/preview-missing-logo.png' : plain ? null : 'https://hdlhmqvbaxzhmhtablwt.supabase.co/storage/v1/object/public/product-images/6f18a1cf-991c-4855-ba4b-d10a6a501cc8/buccaneer-logo-pirata-1794852719786__lg.jpg'}
       orderNumber="ORD-261110-042"
@@ -213,10 +281,17 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
         <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 9999, display: 'flex', justifyContent: 'center', padding: '0 12px max(12px, env(safe-area-inset-bottom))', pointerEvents: 'none' }}>
           <div style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 10, maxWidth: 460, width: '100%', background: 'rgba(17,17,17,.92)', color: '#fff', borderRadius: 14, padding: '10px 12px', font: '500 13px/1.3 system-ui, sans-serif', boxShadow: '0 6px 24px rgba(0,0,0,.25)' }}>
             <span style={{ fontVariantNumeric: 'tabular-nums', opacity: .6 }}>{step + 1}/{seq.length}</span>
-            <span style={{ flex: 1 }}>{lang === 'en' ? seq[step].en : seq[step].es}</span>
+            <span style={{ flex: 1, minWidth: 0 }}>{lang === 'en' ? seq[step].en : seq[step].es}</span>
+            {manual && step === 0 && [-5, 5].map((d) => (
+              <button key={d} type="button" aria-label={d < 0 ? '−5 min' : '+5 min'}
+                onClick={() => (window as unknown as { __previewEta?: (d: number) => number }).__previewEta?.(d)}
+                style={{ background: d < 0 ? '#05C8A7' : 'rgba(255,255,255,.14)', color: d < 0 ? '#04241E' : '#fff', fontWeight: 700, borderRadius: 8, padding: '6px 10px' }}>
+                {d < 0 ? '−5' : '+5'}
+              </button>
+            ))}
             {step < seq.length - 1 && (
               <>
-                <button type="button" onClick={() => setPaused((p) => !p)} style={{ background: 'rgba(255,255,255,.14)', borderRadius: 8, padding: '6px 10px' }}>{paused ? '▶' : '❚❚'}</button>
+                {!manual && <button type="button" onClick={() => setPaused((p) => !p)} style={{ background: 'rgba(255,255,255,.14)', borderRadius: 8, padding: '6px 10px' }}>{paused ? '▶' : '❚❚'}</button>}
                 <button type="button" onClick={() => setStep((n) => Math.min(n + 1, seq.length - 1))} style={{ background: 'rgba(255,255,255,.14)', borderRadius: 8, padding: '6px 10px' }}>{lang === 'en' ? 'Next' : 'Siguiente'}</button>
               </>
             )}

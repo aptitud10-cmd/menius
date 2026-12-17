@@ -33,7 +33,7 @@ export default async function OrderTrackingPage(props: PageProps) {
   const paidSuccess = searchParams.paid === 'true';
   const token = searchParams.t ?? null;
 
-  let restaurant: { id: string; name: string; slug: string; currency: string | null; address: string | null; locale: string | null; phone: string | null; latitude: number | null; longitude: number | null; logo_url: string | null; brand_color: string | null; google_business_url: string | null; inStorePay: InStorePayConfig | null } | null = null;
+  let restaurant: { id: string; name: string; slug: string; currency: string | null; address: string | null; locale: string | null; phone: string | null; latitude: number | null; longitude: number | null; logo_url: string | null; brand_color: string | null; google_business_url: string | null; timezone: string | null; inStorePay: InStorePayConfig | null } | null = null;
   let initialOrder: any = null;
 
   try {
@@ -42,7 +42,7 @@ export default async function OrderTrackingPage(props: PageProps) {
     // Fetch restaurant first so we have the UUID needed for the order RPC.
     // brand_color llega con la migración 20261116: si todavía no se corrió, se
     // reintenta sin esa columna en vez de romper el seguimiento (error 42703).
-    const RESTAURANT_SELECT = 'id, name, slug, currency, locale, address, phone, latitude, longitude, logo_url, google_business_url, stripe_account_id, stripe_onboarding_complete, config_overrides, country_code';
+    const RESTAURANT_SELECT = 'id, name, slug, currency, locale, address, phone, latitude, longitude, logo_url, google_business_url, stripe_account_id, stripe_onboarding_complete, config_overrides, country_code, timezone';
     let restRes = await adminDb.from('restaurants').select(`${RESTAURANT_SELECT}, brand_color`).eq('slug', params.slug).maybeSingle();
     if (restRes.error && (restRes.error as { code?: string }).code === '42703') {
       restRes = await adminDb.from('restaurants').select(RESTAURANT_SELECT).eq('slug', params.slug).maybeSingle() as typeof restRes;
@@ -63,6 +63,7 @@ export default async function OrderTrackingPage(props: PageProps) {
         longitude: (restaurantData as any).longitude ?? null,
         brand_color: (restaurantData as any).brand_color ?? null,
         google_business_url: (restaurantData as any).google_business_url ?? null,
+        timezone: (restaurantData as any).timezone ?? null,
         inStorePay: inStorePayConfig(restaurantData as InStorePaySource),
       };
 
@@ -212,6 +213,7 @@ export default async function OrderTrackingPage(props: PageProps) {
       restaurantPhone={restaurant.phone ?? undefined}
       restaurantLogo={restaurant.logo_url ?? null}
       brandColor={restaurant.brand_color}
+      restaurantTimeZone={restaurant.timezone ?? null}
       googleReviewUrl={restaurant.google_business_url}
       orderNumber={params.orderNumber}
       trackingToken={token ?? undefined}

@@ -49,6 +49,9 @@ export async function broadcastOrderUpdate(
         'apikey': key,
         'Authorization': `Bearer ${key}`,
       },
+      // Lo esperan los webhooks de pago y el cron: si Supabase tarda, no los cuelga (el
+      // seguimiento igual se entera por el sondeo de 5 s).
+      signal: AbortSignal.timeout(2000),
       body: JSON.stringify({
         messages: [
           {
@@ -102,6 +105,7 @@ export async function broadcastDriverLocation(
         'apikey': key,
         'Authorization': `Bearer ${key}`,
       },
+      signal: AbortSignal.timeout(2000),
       body: JSON.stringify({
         messages: [
           {

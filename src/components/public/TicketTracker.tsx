@@ -220,10 +220,12 @@ export function TicketMap({ children, liveLabel, live }: { children: ReactNode; 
   return (
     <div className={s.mapBox}>
       {children}
-      <span className={s.tag}>
-        {live && <i aria-hidden />}
-        {liveLabel}
-      </span>
+      {liveLabel && (
+        <span className={s.tag}>
+          {live && <i aria-hidden />}
+          {liveLabel}
+        </span>
+      )}
     </div>
   );
 }

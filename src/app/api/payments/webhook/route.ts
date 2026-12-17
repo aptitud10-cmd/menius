@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 
 import { afterResponse } from "@/lib/server/after-response";
+import { broadcastOrderUpdate } from '@/lib/realtime/broadcast-order';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createLogger } from '@/lib/logger';
 import { NextRequest, NextResponse } from 'next/server';
@@ -71,6 +72,9 @@ async function updateOrderPayment(orderId: string, status: 'paid' | 'failed', st
     // cobrado quedaba invisible y monitor-orders lo cancelaba a las 25 h.
     throw new Error(`Failed to update order ${orderId} payment status to ${status}: ${error.message}`);
   }
+
+  // El seguimiento del cliente pasa de "pagando" al pedido al instante (antes, el sondeo).
+  if (data) await broadcastOrderUpdate(orderId, String(data.status ?? ''));
 
   if (!data) {
     logger.info('Order already in target payment status, skipping notifications', { orderId, status });
@@ -436,6 +440,7 @@ export async function POST(request: NextRequest) {
               .eq('status', 'pending')
               .neq('payment_status', 'paid');
             if (cancelErr) logger.warn('Could not cancel expired unpaid order', { orderId, error: cancelErr.message });
+            else await broadcastOrderUpdate(orderId, 'cancelled');
             logger.info('Checkout session expired', { orderId });
           }
           break;

@@ -490,19 +490,23 @@
 .tag {
   position: absolute;
   left: 8px;
-  top: 8px;
+  bottom: 8px; /* abajo: arriba tapaba el pin del local */
   z-index: 5;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--tk-tink);
+  background: var(--tk-tink, #161513);
   color: #fff;
   border-radius: 6px;
   padding: 5px 8px;
-  font: 700 10.5px/1 var(--tk-jbmono), ui-monospace, monospace;
+  /* fuera del ticket (todas las tiendas) .root no define estas variables */
+  font: 700 10.5px/1.25 var(--tk-jbmono, ui-monospace), ui-monospace, monospace;
   letter-spacing: 0.08em;
+  /* Nunca encima del logo de Mapbox (abajo a la derecha, ~90px): Mapbox exige que se vea. */
+  max-width: calc(100% - 112px);
 }
 .tag i {
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;

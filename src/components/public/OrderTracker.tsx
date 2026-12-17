@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
-import { CheckCircle2, Check, Clock, Bell, XCircle, ArrowLeft, Star, Utensils, ShoppingBag, Truck, CreditCard, Banknote, Phone, MapPin, ChevronRight, RotateCw, Ban } from 'lucide-react';
+import { CheckCircle2, Check, Clock, Bell, XCircle, ArrowLeft, Star, Utensils, ShoppingBag, Truck, CreditCard, Banknote, Phone, MapPin, ChevronRight, RotateCw, Ban, X } from 'lucide-react';
 import { parseUnavailable } from '@/lib/orders/item-unavailable';
 import { useCartStore } from '@/store/cartStore';
 import { readPendingPayment, clearPendingPayment } from '@/lib/pending-payment';
@@ -27,7 +27,9 @@ import { supabaseLoader } from '@/lib/image-loader';
 import { TicketCard, TicketMap, TicketNoGps, TicketWindow, cookingHeadline, ticketFontVars, type TicketStamp } from './TicketTracker';
 import { AddToAppleWallet } from './AddToAppleWallet';
 import { useInMeniusApp, postToMeniusApp } from '@/lib/native-app';
-import { houseNumberOf, boxingCopy, planScene, type KitchenSceneId } from '@/lib/kitchen-scene';
+import { boxingCopy, planScene } from '@/lib/kitchen-scene';
+import { LiveBadge, LiveBar, EtaRing, LiveEta, LiveFeed, LiveItems, LivePlace, liveCss as L, type LiveSeg, type LiveLabel } from './TrackerLive';
+import { useBackToClose } from '@/hooks/use-back-to-close';
 
 // Datos "de máquina" (n.º de pedido, horas de los pasos, "Actualizado…") van
 // en Inter con cifras tabulares: la DM Mono con cero tachado se leía como una
@@ -69,16 +71,16 @@ const TRACKER_CSS = `
 
 const DeliveryMap = dynamic(
   () => import('./DeliveryMap').then((m) => m.DeliveryMap),
-  { ssr: false, loading: () => <div className="w-full h-48 rounded-2xl bg-gray-100 animate-pulse" /> }
+  // Sin color propio: el cuadro que lo contiene pone el fondo (oscuro en la pantalla en vivo,
+  // donde un gris claro de carga se veía como un destello antes del mapa).
+  { ssr: false, loading: () => <div className="w-full h-(--map-h,12rem)" /> }
 );
 
-// La escena de cocina (dibujo + fuentes, ~21 KB gzip) va en su propio chunk: solo lo baja una
-// tienda con trackerTicket. Con SSR el primer cuadro llega en el HTML (sin salto); el placeholder
-// (mismo alto que .view) solo se ve en una navegación en el cliente mientras baja el chunk.
-const KitchenScene = dynamic(
-  () => import('./KitchenScene').then((m) => m.KitchenScene),
-  { loading: () => <div aria-hidden className="mt-4 rounded-[14px] min-[860px]:rounded-[18px] aspect-[358/236] min-[860px]:aspect-[16/10.4]" style={{ background: '#2a2622' }} /> }
-);
+/** Zona IANA válida o undefined (la del aparato). Una zona mal escrita en la DB tiraba RangeError. */
+function validTimeZone(tz?: string | null): string | undefined {
+  if (!tz) return undefined;
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; } catch { return undefined; }
+}
 
 function getT(locale?: string, orderType?: string) {
   const en = locale === 'en';
@@ -328,6 +330,9 @@ interface OrderTrackerProps {
   restaurantLogo?: string | null;
   /** Color del restaurante (#RRGGBB) para el estado del pedido; sin color → tinta neutra. */
   brandColor?: string | null;
+  /** Zona horaria del restaurante (IANA). Las horas salen en la hora del local: el servidor y el
+   *  celular dibujan la MISMA hora (sin ella el servidor usaba UTC y React redibujaba todo: error #418). */
+  restaurantTimeZone?: string | null;
   /** Enlace de reseña de Google (se ofrece a todos al terminar). */
   googleReviewUrl?: string | null;
   orderNumber: string;
@@ -346,7 +351,7 @@ interface OrderTrackerProps {
   inStorePay?: InStorePayConfig | null;
 }
 
-export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, restaurantAddress, restaurantLat, restaurantLng, restaurantPhone, restaurantLogo, brandColor, googleReviewUrl, orderNumber, trackingToken, currency = 'MXN', locale, showPaidBanner = false, paidParam, initialOrder, previewOverrides, inStorePay = null }: OrderTrackerProps) {
+export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, restaurantAddress, restaurantLat, restaurantLng, restaurantPhone, restaurantLogo, brandColor, restaurantTimeZone, googleReviewUrl, orderNumber, trackingToken, currency = 'MXN', locale, showPaidBanner = false, paidParam, initialOrder, previewOverrides, inStorePay = null }: OrderTrackerProps) {
   const t = getT(locale);
   // Dentro de la app MENIUS los avisos son nativos: sin "Notify me" ni Wallet.
   const inApp = useInMeniusApp();
@@ -361,7 +366,19 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   // si el GPS se corta (pantalla bloqueada), la cuenta sigue bajando en vez de
   // quedarse en "5 min" para siempre.
   const [liveDeliveryEta, setLiveDeliveryEta] = useState<{ min: number; at: number } | null>(null);
-  const onLiveEta = useCallback((m: number | null) => setLiveDeliveryEta(m == null ? null : { min: m, at: Date.now() }), []);
+  // Con cada GPS llega otra vez "N min" (entero, redondeado hacia arriba). Si coincide con la
+  // cuenta que ya corre (menos de 1 min de diferencia), se mantiene el ancla: si no, la hora subía
+  // y volvía cada pocos segundos. Cuando sí cambia, se mueve en minutos enteros, así el punto del
+  // anillo sigue en su sitio.
+  const onLiveEta = useCallback((m: number | null) => setLiveDeliveryEta((prev) => {
+    if (m == null) return null;
+    const n = Date.now();
+    const next = n + m * 60_000;
+    if (!prev) return { min: m, at: n };
+    const prevArr = prev.at + prev.min * 60_000;
+    const shift = Math.trunc((next - prevArr) / 60_000);
+    return shift === 0 ? prev : { min: prev.min + shift, at: prev.at };
+  }), []);
   // Cuándo llegó la última posición del repartidor (para "de hace N min").
   const [lastLocAt, setLastLocAt] = useState<number | null>(null);
   const [etaTick, setEtaTick] = useState(0);
@@ -372,6 +389,42 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   const [isDesktop, setIsDesktop] = useState(false);
   const [copied, setCopied] = useState(false);
   const [itemsOpen, setItemsOpen] = useState(false);
+  // "Ver pedido" (celular): hoja con el detalle. El gesto de atrás la cierra.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetRef = useRef<HTMLDialogElement | null>(null);
+  const closeSheet = useCallback(() => setSheetOpen(false), []);
+  // El mapa (Mapbox GL, ~1 MB + WebGL) se arma cuando el celular queda libre tras el primer
+  // dibujo: antes salía al abrir y en Android de gama media frenaba la pantalla entera.
+  const [mapIdle, setMapIdle] = useState(false);
+  useEffect(() => {
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(() => setMapIdle(true), { timeout: 1500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const id = setTimeout(() => setMapIdle(true), 600);
+    return () => clearTimeout(id);
+  }, []);
+  useBackToClose(sheetOpen, closeSheet);
+  useEffect(() => {
+    const d = sheetRef.current;
+    if (!d) return;
+    if (sheetOpen && !d.open) {
+      d.showModal();
+      // El foco va a la hoja (no a la X): sin el anillo azul de foco al abrir con el dedo.
+      d.focus({ preventScroll: true });
+    }
+    else if (!sheetOpen && d.open) d.close();
+  }, [sheetOpen]);
+  // iPad girado a escritorio con la hoja abierta: el <dialog> se desmonta y sheetOpen
+  // quedaba en true (el botón "Ver pedido" dejaba de responder).
+  const [sheetDesktop, setSheetDesktop] = useState(isDesktop);
+  if (sheetDesktop !== isDesktop) { setSheetDesktop(isDesktop); if (isDesktop) setSheetOpen(false); }
+  // El Counter cambió la hora (+5 / −5): se le cuenta al cliente en vivo.
+  const etaSeenRef = useRef<{ eta: number | null; status: string | null }>({
+    eta: Number(initialOrder?.estimated_ready_minutes) || null, status: initialOrder?.status ?? null,
+  });
+  const [etaAdj, setEtaAdj] = useState<{ at: number; delta: number } | null>(null);
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 860px)');
     const sync = () => setIsDesktop(mq.matches);
@@ -419,6 +472,14 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       }
       const orderData = await res.json();
       if (orderData && !orderData.error) {
+        const cookingSt = ['confirmed', 'preparing', 'almost_ready'];
+        const seen = etaSeenRef.current;
+        const nextEta = Number(orderData.estimated_ready_minutes) || null;
+        if (seen.eta != null && nextEta != null && nextEta !== seen.eta
+          && cookingSt.includes(seen.status ?? '') && cookingSt.includes(orderData.status)) {
+          setEtaAdj({ at: Date.now(), delta: nextEta - seen.eta });
+        }
+        etaSeenRef.current = { eta: nextEta, status: orderData.status ?? null };
         setOrder(orderData);
         setLastFetchAt(Date.now());
         setError('');
@@ -619,6 +680,10 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   const onTheWay = isDelivery && isActive && (Boolean(o.driver_picked_up_at) || o.status === 'out_for_delivery');
   const atDoor = onTheWay && Boolean(o.driver_at_door_at);
   const awaitingPayment = isAwaitingOnlinePayment(o);
+  // Pedido en curso: una sola pantalla con la hora, la barra en vivo y la escena (2026-12-16).
+  const liveMode = isActive && !awaitingPayment;
+  // Una sola pantalla también al terminar (entregado / recogido / servido): sin el recibo largo.
+  const oneScreen = liveMode || isComplete;
   const refunded = isCancelled && o.payment_status === 'refunded';
   const autoClosed = Boolean(o.auto_closed);
   // Pickup dado por retirado tras 30 min en Listo: no hay hora real de retiro.
@@ -627,7 +692,8 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   const shortNum = shortOrderNumber(o.order_number as string | null | undefined);
   const driverName = String(o.driver_name ?? '').trim().split(' ')[0] || null;
   const customerFirst = String(o.customer_name ?? '').trim().split(' ')[0] || null;
-  const fmtClock = (ms: number) => new Date(ms).toLocaleTimeString(dateLocale, { hour: 'numeric', minute: '2-digit' });
+  const tz = validTimeZone(restaurantTimeZone);
+  const fmtClock = (ms: number) => new Date(ms).toLocaleTimeString(dateLocale, { hour: 'numeric', minute: '2-digit', timeZone: tz });
   const now = Date.now() + etaTick * 0;
   const cashDue = o.payment_method === 'cash' && o.payment_status !== 'paid';
   const paidOnline = o.payment_status === 'paid' && o.payment_method !== 'cash';
@@ -668,7 +734,8 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
 
   // Cocina: desde que el restaurante ACEPTÓ (prepared_at), igual que el email.
   const acceptedMs = tsMs(o.prepared_at);
-  const kitchenStartMs = Number.isFinite(acceptedMs) ? acceptedMs : Date.parse(o.updated_at ?? o.created_at);
+  // Sin hora de aceptado: la del pago/creación (updated_at se mueve con cada cambio y corría la hora).
+  const kitchenStartMs = Number.isFinite(acceptedMs) ? acceptedMs : createdMs;
   const readyMs = Number(o.estimated_ready_minutes) > 0 && Number.isFinite(kitchenStartMs)
     ? kitchenStartMs + Number(o.estimated_ready_minutes) * 60_000 : null;
   // Pickup: el mostrador casi nunca toca "Listo" a tiempo (lo toca al entregar, junto con
@@ -689,15 +756,21 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   // Ruta: el repartidor entrega N pedidos antes del tuyo (solo el número llega).
   const stopsAhead = onTheWay && !atDoor ? Math.max(0, Number(o.stops_ahead) || 0) : 0;
   let arrivalMs: number | null = null;
+  // La hora se arrastra con el reloj (sale "desde ahora"): no hay un destino fijo que el
+  // anillo pueda contar; con anillo quedaba clavado en "1 min" y el punto retrocedía.
+  let arrivalFloats = false;
   if (isDelivery && isActive && !atDoor) {
     if (onTheWay) {
-      if (liveDeliveryEta != null) arrivalMs = Math.max(liveDeliveryEta.at + liveDeliveryEta.min * 60_000, now + 60_000);
+      let raw: number;
+      if (liveDeliveryEta != null) raw = liveDeliveryEta.at + liveDeliveryEta.min * 60_000;
       else {
         const left = Date.parse(o.driver_picked_up_at ?? o.updated_at);
-        arrivalMs = Math.max((Number.isFinite(left) ? left : now) + travelMs, now + 60_000);
+        raw = (Number.isFinite(left) ? left : now) + travelMs;
       }
-      arrivalMs += stopsAhead * MINUTES_PER_STOP_AHEAD * 60_000;
+      arrivalFloats = raw < now + 60_000;
+      arrivalMs = Math.max(raw, now + 60_000) + stopsAhead * MINUTES_PER_STOP_AHEAD * 60_000;
     } else if (readyMs != null && !isPending) {
+      arrivalFloats = o.status === 'ready' || readyMs < now;
       const leave = o.status === 'ready' ? now : Math.max(readyMs, now);
       arrivalMs = leave + travelMs;
     }
@@ -793,7 +866,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     if (pickupDue) {
       const due = pickupDueMs != null ? fmtClock(pickupDueMs) : '';
       return [en ? 'Should be ready' : 'Ya debería estar listo',
-        `${en ? `They timed it for ${endDot(due)} Head to the counter and give your name.` : `Lo calcularon para las ${endDot(due)} Pasa al mostrador y da tu nombre.`}${cashDue ? (en ? ` You pay ${amount} in cash.` : ` Pagas ${amount} en efectivo.`) : paidOnline ? (en ? ' Already paid.' : ' Ya está pagado.') : ''}`];
+        `${liveMode ? (en ? 'Head to the counter and give your name.' : 'Pasa al mostrador y da tu nombre.') : en ? `They timed it for ${endDot(due)} Head to the counter and give your name.` : `Lo calcularon para las ${endDot(due)} Pasa al mostrador y da tu nombre.`}${cashDue ? (en ? ` You pay ${amount} in cash.` : ` Pagas ${amount} en efectivo.`) : paidOnline ? (en ? ' Already paid.' : ' Ya está pagado.') : ''}`];
     }
     if (kitchenLate) return [en ? 'Running a little late' : 'Va con un poco de demora', isDelivery
       ? (en ? "Sorry for the wait. We'll let you know as soon as it leaves." : 'Perdón por la espera. Te avisamos apenas salga.')
@@ -805,7 +878,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     if (isDelivery && o.status === 'ready') return [en ? 'Ready — leaving soon' : 'Listo, sale en breve', en ? 'It leaves with the driver in a moment.' : 'Sale con el repartidor en un momento.'];
     if (almost) return [en ? 'Almost ready' : 'Casi listo', isPickup ? (en ? `Good time to head to ${R}.` : `Buen momento para salir hacia ${R}.`) : (en ? "It's finishing in the kitchen." : 'Está terminando en la cocina.')];
     // confirmed / preparing
-    const acc = acceptedAt ? (en ? `${R} accepted it at ${endDot(acceptedAt)} ` : `${R} lo aceptó a las ${endDot(acceptedAt)} `) : '';
+    const acc = acceptedAt && !liveMode ? (en ? `${R} accepted it at ${endDot(acceptedAt)} ` : `${R} lo aceptó a las ${endDot(acceptedAt)} `) : '';
     if (isDineIn) return [en ? 'In the kitchen' : 'En la cocina', en ? `They'll bring it to ${tableLabel}.` : `Te lo llevan a ${tableLabel}.`];
     if (isDelivery) return [en ? 'In the kitchen' : 'En la cocina', acc + (en ? "We'll let you know when it leaves." : 'Te avisamos cuando salga.')];
     return [en ? 'In the kitchen' : 'En la cocina', acc + (en ? "We'll let you know when it's at the counter." : 'Te avisamos cuando esté en el mostrador.')];
@@ -823,6 +896,14 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     category: typeof it.category_name === 'string' ? it.category_name : null,
     total: Number(it.line_total ?? it.unit_price) || 0,
     img: typeof it.image_url === 'string' && it.image_url ? supabaseLoader({ src: it.image_url, width: 128 }) : null,
+    // Una línea gris bajo el nombre: lo que eligió (variante, opciones, nota), para que confirme que es lo suyo.
+    sub: [
+      typeof it.variant_name === 'string' ? it.variant_name : null,
+      ...(Array.isArray(it.lines)
+        ? (it.lines as { text: string }[]).map((l) => l.text)
+        : Array.isArray(it.modifiers) ? (it.modifiers as { name: string }[]).map((m) => m.name) : []),
+      typeof it.notes === 'string' ? it.notes : null,
+    ].filter((x): x is string => Boolean(x && String(x).trim())).join(' · ') || null,
   }));
   // Solo bebidas: no hay bolsa ni cajas (van en un portavasos), así que el texto no habla de empacar ni de embolsar.
   const drinksOnly = planScene(ticketItems).drinksOnly;
@@ -858,7 +939,8 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
 
   // ── Un solo dato gigante ──
   type Anchor = { lbl: string; val: string; suf?: string; ctx?: React.ReactNode; muted?: boolean; words?: boolean } | { code: true; lbl: string; val: string; ctx: string } | null;
-  const freshNode = (
+  // En la pantalla en vivo la frescura va arriba ("En vivo · hace 5 s"), no repetida en la hora.
+  const freshNode = liveMode ? null : (
     <span className="inline-flex items-center gap-1.5 text-[12px]" style={{ fontFamily: K.mono, color: K.faint }}>
       {!offline && <i className="block w-[7px] h-[7px] rounded-full" style={{ background: K.brand }} aria-hidden />}
       {freshLabel}
@@ -873,8 +955,8 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       const tomorrow = new Date(now + 86_400_000);
       const day = sd.toDateString() === new Date(now).toDateString() ? (en ? 'today' : 'hoy')
         : sd.toDateString() === tomorrow.toDateString() ? (en ? 'tomorrow' : 'mañana')
-        : sd.toLocaleDateString(dateLocale, { weekday: 'short' });
-      const full = new Date(scheduledMs).toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long' });
+        : sd.toLocaleDateString(dateLocale, { weekday: 'short', timeZone: tz });
+      const full = new Date(scheduledMs).toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz });
       return { lbl: isDelivery ? (en ? 'Arrives' : 'Llega') : isPickup ? (en ? 'Ready for pickup' : 'Listo para recoger') : (en ? 'Ready' : 'Listo'),
         val: `${day.charAt(0).toUpperCase()}${day.slice(1).replace('.', '')} ${c.hm}`, suf: c.suf,
         ctx: <span>{full.charAt(0).toUpperCase() + full.slice(1)}{restaurantPhone ? (en ? ` · to change it, call ${R}` : ` · para cambiarlo, llama a ${R}`) : ''}</span> };
@@ -926,25 +1008,28 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
           return { lbl: en ? 'Arrives' : 'Llega', val: en ? 'Soon' : 'Pronto', words: true, ctx: locNode };
         }
         const mins = Math.max(1, Math.round((arrivalMs - now) / 60_000));
+        // En vivo los minutos van en el anillo: acá, la hora.
+        if (liveMode) { const c = clock(arrivalMs); return { lbl: en ? 'Arrives around' : 'Llega cerca de las', val: c.hm, suf: c.suf, ctx: gpsStale ? locNode : undefined }; }
         return { lbl: en ? 'Arrives in' : 'Llega en', val: `~${mins} min`, ctx: <><span>{en ? `Around ${fmtClock(arrivalMs)}` : `Cerca de las ${fmtClock(arrivalMs)}`}</span>{locNode}</> };
       }
       if (arrivalMs != null && readyMs != null) {
         // Late: the biggest thing on screen was a time that no longer holds.
         // Say what we know; the old window goes small and struck through.
-        if (kitchenLate) { const r = range(win5(readyMs + travelMs)); return { lbl: en ? 'Arrives' : 'Llega', val: en ? 'A little later' : 'Un poco más tarde', words: true, ctx: <>{lateChip}<span>{en ? 'Was ' : 'Era '}<s>{r.val}{r.suf ? ` ${r.suf}` : ''}</s></span>{freshNode}</> }; }
+        if (kitchenLate) { const r = range(win5(readyMs + travelMs)); return { lbl: en ? 'Arrives' : 'Llega', val: en ? 'A little later' : 'Un poco más tarde', words: true, ctx: liveMode ? <span>{en ? 'Earlier: ' : 'Antes: '}{r.val}{r.suf ? ` ${r.suf}` : ''}</span> : <>{lateChip}<span>{en ? 'Was ' : 'Era '}<s>{r.val}{r.suf ? ` ${r.suf}` : ''}</s></span>{freshNode}</> }; }
         const r = range(win5(arrivalMs));
         return { lbl: en ? 'Arrives between' : 'Llega entre', val: r.val, suf: r.suf, ctx: <><span>{en ? `Includes the ride from ${R}` : `Incluye el viaje desde ${R}`}</span>{freshNode}</> };
       }
       return null;
     }
     if (isPickup && readyMs != null) {
-      if (kitchenLate) { const r = range(win5(readyMs)); return { lbl: en ? 'Ready' : 'Listo', val: en ? 'In a few more minutes' : 'En unos minutos más', words: true, ctx: <>{lateChip}<span>{en ? 'Was ' : 'Era '}<s>{r.val}{r.suf ? ` ${r.suf}` : ''}</s></span>{freshNode}</> }; }
+      if (kitchenLate) { const r = range(win5(readyMs)); return { lbl: en ? 'Ready' : 'Listo', val: en ? 'In a few more minutes' : 'En unos minutos más', words: true, ctx: liveMode ? <span>{en ? 'Earlier: ' : 'Antes: '}{r.val}{r.suf ? ` ${r.suf}` : ''}</span> : <>{lateChip}<span>{en ? 'Was ' : 'Era '}<s>{r.val}{r.suf ? ` ${r.suf}` : ''}</s></span>{freshNode}</> }; }
       if (almost) { const c = clock(Math.max(readyMs, now)); return { lbl: en ? 'Ready at' : 'Estará listo a las', val: c.hm, suf: c.suf, ctx: freshNode }; }
       const r = range(win5(readyMs));
       return { lbl: en ? 'Ready for pickup between' : 'Listo para recoger entre', val: r.val, suf: r.suf, ctx: freshNode };
     }
     if (isDineIn && readyMs != null && ['confirmed', 'preparing', 'almost_ready'].includes(o.status)) {
       const mins = Math.max(1, Math.round((readyMs - now) / 60_000));
+      if (liveMode) { const c = clock(readyMs); return { lbl: en ? 'At your table around' : 'Llega a tu mesa cerca de las', val: c.hm, suf: c.suf }; }
       return { lbl: en ? 'At your table in' : 'Llega a tu mesa en', val: `~${mins} min`, ctx: <span>{en ? 'Estimated by the kitchen' : 'Estimado por la cocina'}</span> };
     }
     return null;
@@ -1007,68 +1092,42 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     <svg className={`mt-ok ${freshOrder ? 'draw' : ''} w-10 h-10 mb-2.5`} viewBox="0 0 52 52" aria-hidden><circle cx="26" cy="26" r="26" /><path d="M16 27l7 7 13-15" /></svg>
   ) : null;
 
-  // ── Escena de cocina (ticket, abg5): una por estado real. Sin escena cuando el
-  // estado es un aviso (cancelado, programado, sin pagar, sin aceptar a tiempo,
-  // cerrado solo): ahí una animación mentiría.
-  const kitchenScene = ((): KitchenSceneId | null => {
-    if (!ticket || awaitingPayment || isCancelled || scheduled || waiting) return null;
-    if (isComplete) {
-      if (autoClosed || isDineIn) return null;
-      return isPickup ? 'home' : isDelivery ? 'handed' : null;
-    }
-    if (isPending) return 'wait';
-    if (isDineIn) return ['confirmed', 'preparing'].includes(o.status) ? 'kitchen' : null;
-    if (atDoor) return 'door';
-    if (onTheWay) return 'curb';
-    if (o.status === 'ready' || pickupDue) return 'up';
-    if (almost) return 'plating';
-    if (['confirmed', 'preparing'].includes(o.status)) return 'kitchen';
-    return null;
-  })();
-  // Mapa en vivo del viaje (ticket): con GPS se monta dentro del cuadro de la escena.
+  // ── Mapa del pedido (camino 1, Pedro 2026-12-16: fuera los dibujos animados) ──
+  // Una sola zona que no cambia de forma (patrón Uber/DoorDash): desde que se pide, la ruta
+  // por las calles del local a la casa (domicilio) o dónde está el local (recoger). Cuando el
+  // repartidor sale, aparece su punto con la inicial en el MISMO mapa: no se desmonta ni salta.
   const locStale = (locAgeMin != null && locAgeMin >= 2) || offline;
-  const liveLabel = locStale ? (en ? `Location from ${fmtClock(Number.isFinite(locMs) ? locMs : now)}` : `Ubicación de las ${fmtClock(Number.isFinite(locMs) ? locMs : now)}`) : (en ? 'LIVE GPS' : 'GPS EN VIVO');
-  const liveMap = ticket && isDelivery && onTheWay && !atDoor && hasDriverGps ? (
+  const driverLive = isDelivery && onTheWay && hasDriverGps;
+  const driverWho = driverName ?? (en ? 'Your driver' : 'Tu repartidor');
+  const liveLabel = driverLive
+    ? (locStale ? (en ? `Location from ${fmtClock(Number.isFinite(locMs) ? locMs : now)}` : `Ubicación de las ${fmtClock(Number.isFinite(locMs) ? locMs : now)}`) : (en ? 'LIVE GPS' : 'GPS EN VIVO'))
+    : onTheWay ? (en ? `${driverWho}: no location yet` : `${driverWho}: aún sin ubicación`)
+    : '';
+  // Mapa solo a domicilio y desde que el local ACEPTA (Uber/DoorDash): antes de aceptar no hay
+  // viaje que mostrar, y para recoger el mapa con un solo pin no decía nada (va la tarjeta del local).
+  const hasPlace = (restaurantLat != null && restaurantLng != null) || Boolean(restaurantAddress);
+  const mapShown = (ticket || liveMode) && isActive && isDelivery && !isPending && hasPlace;
+  const liveMap = !mapShown ? null : !mapIdle ? <div className="w-full h-(--map-h,16rem)" /> : (
     <DeliveryMap
       restaurantAddress={restaurantAddress}
-      deliveryAddress={o.delivery_address}
+      deliveryAddress={isDelivery ? o.delivery_address : null}
       restaurantName={restaurantName}
-      driverLat={liveDriverCoords?.lat ?? o.driver_lat ?? null}
-      driverLng={liveDriverCoords?.lng ?? o.driver_lng ?? null}
-      deliveryLat={o.delivery_lat ?? null}
-      deliveryLng={o.delivery_lng ?? null}
+      driverLat={driverLive ? (liveDriverCoords?.lat ?? o.driver_lat ?? null) : null}
+      driverLng={driverLive ? (liveDriverCoords?.lng ?? o.driver_lng ?? null) : null}
+      deliveryLat={isDelivery ? (o.delivery_lat ?? null) : null}
+      deliveryLng={isDelivery ? (o.delivery_lng ?? null) : null}
       restaurantLat={restaurantLat}
       restaurantLng={restaurantLng}
       locale={locale}
       onEtaUpdate={onLiveEta}
       dark
-      driverBike
+      driverInitial={(driverName ?? '').charAt(0).toUpperCase() || null}
+      trail={liveMode}
+      arrived={atDoor}
+      // A domicilio, abrir tu propia casa en Maps no sirve.
+      mapsLink={false}
     />
-  ) : null;
-  const mapInScene = kitchenScene === 'curb' && liveMap != null;
-  const sceneBlock = kitchenScene ? (
-    <KitchenScene
-      scene={kitchenScene}
-      map={mapInScene ? <TicketMap live={!locStale} liveLabel={liveLabel}>{liveMap}</TicketMap> : undefined}
-      delivery={isDelivery}
-      items={ticketItems.map((it) => ({ name: it.name, qty: it.qty, category: it.category }))}
-      packaging={storeOv.trackerPackaging}
-      restaurantName={R}
-      logoUrl={restaurantLogo ?? null}
-      customerName={customerFirst}
-      orderNum={shortNum}
-      en={en}
-      acceptedAt={Number.isFinite(acceptedMs) ? hm(acceptedMs) : undefined}
-      readyAt={Number.isFinite(readyAtMs) ? hm(readyAtMs) : undefined}
-      dueAt={pickupDue && pickupDueMs != null ? hm(pickupDueMs) : undefined}
-      // Pickup dado por retirado solo (pickup_done): no hubo toque real, el sello va sin hora.
-      pickedAt={isPickup && isComplete && !pickupDone && Number.isFinite(closedMs) ? hm(closedMs) : undefined}
-      driverName={driverName}
-      houseNumber={isDelivery ? houseNumberOf(o.delivery_address) : null}
-      // Visita #10 (cliente que repite, todo más corto): gancho listo, apagado en esta fase.
-      calm={false}
-    />
-  ) : null;
+  );
 
   const heroBlock = (
     <section className="grid">
@@ -1100,7 +1159,6 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       {!inApp && isActive && !awaitingPayment && !isDineIn && !pickupReady && o.authorized && trackingToken && (
         <AddToAppleWallet orderNumber={orderNumber} restaurantId={restaurantId} token={trackingToken} en={en} color={K.sub} />
       )}
-      {sceneBlock}
       {!inApp && isActive && !awaitingPayment && !isDineIn && !pickupReady && !onTheWay && o.authorized && trackingToken && (
         <PushSubscriptionPrompt orderId={o.id} token={trackingToken} locale={locale} orderType={o.order_type} desktop={isDesktop} />
       )}
@@ -1176,7 +1234,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     // Con GPS el mapa va DENTRO del cuadro de la escena (abg5: la bici arranca y el mapa
     // ocupa el mismo cuadro); sin GPS el ticket explica que aparecerá ahí arriba.
     const trip = isDelivery && onTheWay && !atDoor ? (
-      mapInScene ? null : hasDriverGps ? (
+      hasDriverGps ? (
         <TicketMap live={!locStale} liveLabel={liveLabel}>{liveMap}</TicketMap>
       ) : (
         <TicketNoGps initial={R.trim().charAt(0).toUpperCase() || 'R'} text={en ? `${driverName ?? 'Your driver'}'s location shows up in the picture above when ${driverName ? 'they share' : 'it is shared'} it.` : 'La ubicación del repartidor aparece en el dibujo de arriba cuando la comparte.'} />
@@ -1519,6 +1577,176 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     </div>
   );
 
+  // ───────────── Pantalla en vivo (maqueta 66AguFrGCFm5z4R2vcD49P, Pedro 2026-12-16) ─────────────
+  // Hora + anillo, barra verde que avanza con el tiempo real, la última novedad y la
+  // escena o el mapa, todo en el alto de la pantalla. El detalle va en "Ver pedido".
+  const cookingNow = ['confirmed', 'preparing', 'almost_ready'].includes(o.status);
+  const ringSpec = ((): { start: number; target: number; tone: 'green' | 'amber' } | null => {
+    if (!liveMode || isPending || scheduled || offline || kitchenLate) return null;
+    if (!Number.isFinite(kitchenStartMs)) return null;
+    if (isDelivery) {
+      if (atDoor || arrivalMs == null || arrivalFloats) return null;
+      if (onTheWay) return { start: Number.isFinite(pickedMs) ? pickedMs : kitchenStartMs, target: arrivalMs, tone: 'amber' };
+      return { start: kitchenStartMs, target: arrivalMs, tone: 'amber' };
+    }
+    if ((isPickup || isDineIn) && cookingNow && !pickupDue && readyMs != null) return { start: kitchenStartMs, target: readyMs, tone: 'green' };
+    return null;
+  })();
+  // Hora nueva tras el ajuste del Counter (la que se le dice al cliente).
+  const adjTargetMs = isDelivery ? arrivalMs : readyMs;
+  const adjFresh = etaAdj != null && cookingNow;
+  const etaFlash = adjFresh && now - etaAdj.at < 60_000 ? { key: etaAdj.at, faster: etaAdj.delta < 0 } : null;
+
+  // Barra: 3 tramos entre 4 hitos.
+  const assignedMs = tsMs(o.driver_assigned_at);
+  const kStart = Number.isFinite(kitchenStartMs) ? kitchenStartMs : createdMs;
+  const liveSegs: LiveSeg[] = [
+    { from: createdMs, to: Number.isFinite(createdMs) ? createdMs + 4 * 60_000 : null },
+    { from: kStart, to: readyMs ?? kStart + 15 * 60_000 },
+    isDelivery
+      ? (atDoor ? { from: Number.isFinite(pickedMs) ? pickedMs : now, to: null, wait: true, fixed: 1 }
+        : onTheWay ? { from: Number.isFinite(pickedMs) ? pickedMs : now, to: arrivalMs }
+        // Listo en el local, esperando al repartidor: cocina completa, el viaje aún no empieza.
+        : { from: now, to: null, wait: true, fixed: 0 })
+      : { from: Number.isFinite(readyAtMs) ? readyAtMs : now, to: null, wait: true, fixed: 0 },
+  ];
+  const liveCur = isComplete ? 3 : isPending ? 0
+    : isDelivery ? (onTheWay || o.status === 'ready' ? 2 : 1)
+    : isPickup ? (o.status === 'ready' || pickupDue ? 2 : 1)
+    : (o.status === 'ready' ? 2 : 1);
+  // Solo horas de lo que ya pasó: la hora esperada vive en el recuadro negro (no repetirla).
+  const at = (ms: number) => (Number.isFinite(ms) ? hm(ms) : '');
+  const liveLabels: LiveLabel[] = [
+    { text: en ? 'Sent' : 'Enviado', time: at(createdMs) },
+    { text: en ? 'Cooking' : 'En cocina', time: isPending ? '' : at(acceptedMs) },
+    isDelivery
+      ? (atDoor ? { text: en ? 'At your door' : 'En tu puerta', time: at(doorMs) }
+        : o.status === 'ready' && !onTheWay ? { text: en ? 'Ready' : 'Listo', time: at(readyAtMs) }
+        : { text: en ? 'On the way' : 'En camino', time: onTheWay || isComplete ? at(pickedMs) : '' })
+      : isPickup
+        ? { text: en ? 'Ready' : 'Listo', time: o.status === 'ready' ? at(readyAtMs) : '' }
+        : { text: en ? 'To your table' : 'A tu mesa', time: o.status === 'ready' ? at(readyAtMs) : '' },
+    isDelivery
+      ? { text: en ? 'Delivered' : 'Entregado', time: isComplete ? at(closedMs) : '' }
+      : { text: isPickup ? (en ? 'Picked up' : 'Recogido') : (en ? 'Served' : 'Servido'), time: isComplete ? at(closedMs) : '' },
+  ];
+
+  // La última novedad real, con su hora.
+  type FeedEv = { at: number; text: string; tone?: 'fast' | 'slow' };
+  const feedEvs: FeedEv[] = [];
+  const pushEv = (ms: number, text: string, tone?: FeedEv['tone']) => { if (Number.isFinite(ms)) feedEvs.push({ at: ms, text, tone }); };
+  const who = driverName ?? (en ? 'Your driver' : 'Tu repartidor');
+  pushEv(createdMs, scheduled ? (en ? 'Order scheduled' : 'Pedido programado') : isDineIn ? (en ? 'Order sent to the kitchen' : 'Pedido enviado a la cocina') : (en ? `Order sent to ${R}` : `Pedido enviado a ${R}`));
+  if (!isPending) pushEv(acceptedMs, isDineIn ? (en ? 'The kitchen accepted your order' : 'La cocina aceptó tu pedido') : (en ? `${R} accepted your order` : `${R} aceptó tu pedido`));
+  if (isDelivery && driverName) pushEv(assignedMs, en ? `${driverName} will bring your order` : `${driverName} va a llevar tu pedido`);
+  if (o.status === 'ready') pushEv(readyAtMs, isPickup ? (en ? 'Your order is at the counter' : 'Tu pedido está en el mostrador') : isDineIn ? (en ? `On its way to ${tableLabel}` : `Va en camino a ${tableLabel}`) : (en ? 'Your order is ready' : 'Tu pedido está listo'));
+  if (onTheWay) pushEv(Number.isFinite(pickedMs) ? pickedMs : tsMs(o.updated_at), en ? `${who} left with your order` : `${who} salió con tu pedido`);
+  if (atDoor) pushEv(doorMs, en ? `${who} is at your door` : `${who} llegó a tu puerta`);
+  if (adjFresh && adjTargetMs != null) {
+    pushEv(etaAdj.at, etaAdj.delta < 0
+      // Sin hora: la hora nueva ya está en el recuadro negro (y ahí va en franja de 10 min; dos horas distintas confunden).
+      ? (en ? `Running faster! ${-etaAdj.delta} min sooner` : `¡Va más rápido! ${-etaAdj.delta} min antes`)
+      : (en ? `${R} needs ${etaAdj.delta} more min` : `${R} necesita ${etaAdj.delta} min más`), etaAdj.delta < 0 ? 'fast' : 'slow');
+  }
+  const newest = feedEvs.reduce<FeedEv | null>((a, e) => (a == null || e.at >= a.at ? e : a), null);
+  // Solo lo que la barra no dice ya (el ajuste del Counter, quién lo lleva): repetir la misma hora 3 veces es ruido.
+  const lastEv = !isComplete && newest && (newest.tone || (newest.at === assignedMs && !onTheWay)) ? newest : null;
+
+  // Sin mapa (mesa, pedido terminado): la foto de la entrega si la hay (Toast) o lo que pidió.
+  const photoVisual = isComplete && o.delivery_photo_url ? photoBlock : null;
+  // Celular sin mapa (recoger, o antes de que acepten): lo que pidió llena el cuadro.
+  // En la compu no: la columna de al lado ya trae "Tu pedido" (salía dos veces).
+  const itemsVisual = ticketItems.length > 0 && (isDineIn || isComplete || !isDesktop) ? (
+    <LiveItems title={en ? 'Your order' : 'Tu pedido'} items={ticketItems}
+      more={(n) => (en ? `and ${n} more` : `y ${n} más`)} />
+  ) : null;
+  // Celular, ya entregado: "¿Llegó todo bien?" (lleva a la reseña de Google) en el cuadro grande,
+  // a la vista; en el pie no cabía acostado. La lista y la foto siguen en "Ver pedido".
+  // Encima, lo que pidió: sin eso quedaba un hueco vacío de media pantalla.
+  // "¿Llegó todo bien?" arriba (es lo que se le pide) y los platos debajo: el aire que sobre queda al final.
+  const feedbackVisual = !isDesktop && feedbackBlock ? <><div className={L.visScroll}>{feedbackBlock}</div>{itemsVisual}</> : null;
+  const liveVisual = liveMap ? <TicketMap live={driverLive && !locStale} liveLabel={liveLabel}>{liveMap}</TicketMap> : feedbackVisual ?? photoVisual ?? itemsVisual;
+  const sumName = customerFirst ?? (en ? 'Your order' : 'Tu pedido');
+  const sumItems = `${itemCount} ${en ? (itemCount === 1 ? 'item' : 'items') : (itemCount === 1 ? 'plato' : 'platos')}`;
+  const sumPay = paidOnline ? (en ? 'paid' : 'pagado') : cashDue ? (en ? 'cash' : 'efectivo') : '';
+  const openSheet = () => { setItemsOpen(true); setSheetOpen(true); };
+  // Celular sin mapa: qué tiene que hacer el cliente, junto al estado (Baymard: instrucciones de recogida/entrega).
+  const placeCard = !liveMode || isDesktop || !isActive ? null
+    : isPickup && restaurantAddress ? (
+      <LivePlace label={en ? 'Pick up at' : 'Recoger en'} address={restaurantAddress}
+        // Listo: el recuadro negro ya dice "Al llegar, muestra esto #042 · Ana".
+        hint={pickupReady ? null : en ? `Give ${customerFirst ? `“${customerFirst}”` : 'your name'} or #${shortNum} at the counter` : `Al llegar, da ${customerFirst ? `«${customerFirst}»` : 'tu nombre'} o el #${shortNum}`}
+        href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(restaurantAddress)}`}
+        cta={en ? 'Directions' : 'Cómo llegar'} />
+    ) : isDelivery && !mapShown && o.delivery_address ? (
+      <LivePlace icon="home" label={en ? 'Deliver to' : 'Entregar en'} address={String(o.delivery_address)} hint={visibleNotes || null} />
+    ) : null;
+  const notifyRow = isActive && !inApp && !isDineIn && !pickupReady && o.authorized && trackingToken ? (
+    <div className="flex flex-wrap items-center gap-x-4 [&>*]:mt-0! empty:hidden">
+      <AddToAppleWallet orderNumber={orderNumber} restaurantId={restaurantId} token={trackingToken} en={en} color={K.sub} />
+      {!onTheWay && <PushSubscriptionPrompt orderId={o.id} token={trackingToken} locale={locale} orderType={o.order_type} desktop={isDesktop} />}
+    </div>
+  ) : null;
+  const liveStage = (
+    <section className={L.stage} aria-labelledby="mt-headline">
+      <p className={L.metaRow}>
+        <span className={L.metaText}>{en ? 'Order' : 'Pedido'} <b>#{shortNum}</b> · {typeLabel}</span>
+        {!scheduled && isActive && <LiveBadge lastAt={lastFetchAt} offline={offline} en={en} />}
+      </p>
+      <h1 id="mt-headline" className="mt-1 text-[26px] min-[860px]:text-[32px] leading-[1.1] font-bold tracking-[-0.028em]" style={{ textWrap: 'balance' } as React.CSSProperties}>
+        {headline}
+      </h1>
+      {leadShown && <p className={`${L.lead} ${waiting || atDoor ? L.leadFull : ''}`}>{leadShown}</p>}
+      {anchor && (
+        <LiveEta lbl={anchor.lbl} val={anchor.val} ctx={anchor.ctx}
+          suf={'code' in anchor ? undefined : anchor.suf} muted={'code' in anchor ? false : anchor.muted} words={'code' in anchor ? false : anchor.words}
+          ring={ringSpec ? <EtaRing start={ringSpec.start} target={ringSpec.target} en={en} lateTone={ringSpec.tone} /> : undefined}
+          flash={etaFlash} />
+      )}
+      {showSteps && <LiveBar segs={liveSegs} cur={liveCur} labels={liveLabels} en={en} />}
+      {lastEv && <LiveFeed at={hm(lastEv.at)} text={lastEv.text} tone={lastEv.tone} />}
+      {placeCard}
+      {liveVisual ? <div className={`${L.vis} ${liveVisual === itemsVisual ? L.visItems : liveVisual === feedbackVisual ? L.visFeedback : ''}`}>{liveVisual}</div> : <div className={L.visEmpty} />}
+      <div className={L.foot}>
+        {/* Celular: Wallet y avisos van en "Ver pedido" (con navegador de iPhone el botón de
+            Wallet dejaba el mapa en una franja de 96 px). */}
+        {isDesktop && notifyRow}
+        {callState && !isDesktop && (
+          <a href={`tel:${restaurantPhone}`} className={`${ctaCls} ${L.footCall}`} style={{ background: K.btn, color: K.btnFg }}>
+            <Phone className="w-[18px] h-[18px]" aria-hidden />{en ? `Call ${R}` : `Llamar a ${R}`}
+          </a>
+        )}
+        {isDineIn && isActive && callRow}
+        {isComplete && !isDesktop && footerAction}
+        {!isDesktop && (
+          <button type="button" className={L.sum} onClick={openSheet} aria-haspopup="dialog">
+            <span className={L.av} aria-hidden>{sumName.charAt(0).toUpperCase()}</span>
+            <span className={L.sumTxt}>
+              <b>{sumName} · {sumItems}</b>
+              <small>{[amount, sumPay].filter(Boolean).join(' · ')}</small>
+            </span>
+            <em>{en ? 'View order' : 'Ver pedido'}</em>
+          </button>
+        )}
+      </div>
+    </section>
+  );
+  // Lo que no cabe en el recuadro: en el celular, dentro de "Ver pedido"; en la compu, al lado.
+  const liveExtras = (
+    <>
+      {isDesktop && callState && phoneCard}
+      {isComplete && isDesktop && footerAction}
+      {!isDesktop && notifyRow}
+      {(!photoVisual || liveVisual !== photoVisual) && photoBlock}
+      {isDesktop && feedbackBlock}
+      {cashStrip}
+      {detailCard}
+      {!isDineIn && isActive && callRow}
+      {isDineIn && isActive && footerAction}
+      {tailBlock}
+    </>
+  );
+
   const initials = R.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('');
   const rootVars = { '--brand': brand.brand, '--brand-ink': brand.ink, '--brand-soft': brand.soft, background: K.surface, color: K.ink } as React.CSSProperties;
 
@@ -1541,7 +1769,12 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
             )}
             <b className="truncate text-[16.5px] font-semibold tracking-[-0.015em]">{R}</b>
           </div>
-          <span />
+          {/* Llamar al restaurante, siempre a mano en el celular. */}
+          {liveMode && !isDesktop && restaurantPhone ? (
+            <a href={`tel:${restaurantPhone}`} aria-label={en ? `Call ${R}` : `Llamar a ${R}`} className="w-11 h-11 grid place-items-center">
+              <span className="w-9 h-9 rounded-full grid place-items-center" style={{ background: K.card, boxShadow: K.shadow }}><Phone className="w-[17px] h-[17px]" aria-hidden /></span>
+            </a>
+          ) : <span />}
         </div>
         {offline && (
           <div className="max-w-[1060px] mx-auto px-4 min-[860px]:px-10 pb-1.5">
@@ -1555,6 +1788,27 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
         )}
       </header>
 
+      {oneScreen ? (
+        <>
+          <main className="flex-1 w-full max-w-[1060px] mx-auto px-4 min-[860px]:px-10 pt-1 min-[860px]:pt-4 pb-3 min-[860px]:pb-10 flex flex-col min-[860px]:flex-row min-[860px]:items-start gap-4 min-[860px]:gap-14">
+            <div className="flex-1 w-full max-w-[560px] mx-auto min-[860px]:mx-0 flex flex-col min-[860px]:sticky min-[860px]:top-6 min-[860px]:min-h-[min(820px,calc(100dvh-140px))]">
+              {liveStage}
+            </div>
+            {isDesktop && <div className="w-[450px] flex-none flex flex-col gap-3">{liveExtras}</div>}
+          </main>
+          {!isDesktop && (
+            <dialog ref={sheetRef} className={L.sheet} tabIndex={-1} aria-labelledby="mt-sheet-title" onClose={closeSheet}
+              onClick={(e) => { if (e.target === e.currentTarget) closeSheet(); }}>
+              <div className={L.grab} aria-hidden />
+              <div className={L.sheetHead}>
+                <h2 id="mt-sheet-title">{en ? 'Your order' : 'Tu pedido'} · #{shortNum}</h2>
+                <button type="button" className={L.sheetClose} onClick={closeSheet} aria-label={t.closeBanner}><X className="w-[18px] h-[18px]" aria-hidden /></button>
+              </div>
+              <div className={L.sheetBody}>{liveExtras}</div>
+            </dialog>
+          )}
+        </>
+      ) : (
       <main className="flex-1 w-full max-w-[1060px] mx-auto px-4 min-[860px]:px-10 pt-1 min-[860px]:pt-4 pb-0 min-[860px]:pb-10 flex flex-col min-[860px]:flex-row min-[860px]:items-start gap-4 min-[860px]:gap-14">
         <div className="px-1 min-[860px]:px-0 min-[860px]:flex-1 min-[860px]:sticky min-[860px]:top-6 grid gap-0">
           {awaitingPayment ? (
@@ -1583,6 +1837,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
           {isDesktop ? <>{footer}{tailBlock}</> : <>{tailBlock}{footer}</>}
         </div>
       </main>
+      )}
     </div>
   );
 }

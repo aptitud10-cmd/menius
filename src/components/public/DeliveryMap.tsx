@@ -41,9 +41,15 @@ export interface DeliveryMapProps {
   dark?: boolean;
   /** El repartidor se dibuja como la foto del plato principal (no gira). */
   driverImageUrl?: string | null;
-  /** Seguimiento ticket: el repartidor es la e-bike de la escena en un círculo blanco
-   *  (no gira; mira hacia donde avanza). Manda sobre driverImageUrl. */
-  driverBike?: boolean;
+  /** Seguimiento en vivo: el repartidor es un punto con su inicial (Deliveroo: la persona,
+   *  no un dibujo de moto). No gira. Manda sobre driverImageUrl. '' = punto sin letra. */
+  driverInitial?: string | null;
+  /** Seguimiento en vivo: lo que ya recorrió el repartidor en verde y lo que falta en gris. */
+  trail?: boolean;
+  /** "Abrir en Google Maps" debajo del mapa (por defecto sí). */
+  mapsLink?: boolean;
+  /** El repartidor está en la puerta: sin ruta que falte ni pin de la casa debajo del punto. */
+  arrived?: boolean;
 }
 
 // ── Directions — proxied through backend to protect Mapbox quota + Redis cache ─
@@ -87,24 +93,58 @@ function bearingDeg(a: Coords, b: Coords): number {
   return (Math.atan2(y, x) * 180) / Math.PI;
 }
 
-// Flecha hacia el norte; el marcador entero gira con setRotation(rumbo).
-// E-bike del seguimiento ticket (la misma de la escena de la calle, simplificada para 36 px). Mira a la derecha.
-const EBIKE_PIN = `<svg viewBox="0 0 36 27" width="36" height="27" aria-hidden="true" style="display:block"><g fill="none" stroke="#1d1b18" stroke-linecap="round" stroke-linejoin="round">
-<circle cx="7.5" cy="20.5" r="5" fill="#fff" stroke-width="2.2"/><circle cx="28.5" cy="20.5" r="5" fill="#fff" stroke-width="2.2"/>
-<path d="M7.5 20.5L16 21L13.5 13.5M16 21L25.5 14.5L28.5 20.5M13.5 14.5H25" stroke="#1d1b18" stroke-width="3.6"/>
-<path d="M7.5 20.5L16 21L13.5 13.5M16 21L25.5 14.5L28.5 20.5M13.5 14.5H25" stroke="#f2b632" stroke-width="1.6"/>
-<rect x="1.5" y="5.5" width="11" height="9" rx="1.5" fill="#c8152a" stroke-width="1.6"/>
-<path d="M15 12.5L20.5 7" stroke="#1d1b18" stroke-width="5.2"/><path d="M15 12.5L20.5 7" stroke="#4d5a60" stroke-width="2.8"/>
-<path d="M20.5 8L25 12.5" stroke="#1d1b18" stroke-width="3"/>
-<path d="M19 5.5a3.6 3.4 0 0 1 7.2 0Z" fill="#fffdf7" stroke-width="1.5"/>
-<circle cx="30" cy="13.5" r="1.6" fill="#ffd34d" stroke-width="1.1"/>
-</g></svg>`;
-/** Espejo de la bici en el svg interno (Mapbox usa el transform del elemento del marcador para ubicarlo). */
-function faceBike(el: HTMLElement | null, west: boolean) {
-  const svg = el?.firstElementChild;
-  if (svg instanceof SVGElement) svg.style.transform = west ? 'scaleX(-1)' : '';
+type LL = [number, number]; // [lng, lat]
+/** Metros entre dos puntos (aproximación plana: sobra para unas cuadras). */
+function metersBetween(a: LL, b: LL): number {
+  const kx = 111320 * Math.cos((a[1] * Math.PI) / 180);
+  return Math.hypot((a[0] - b[0]) * kx, (a[1] - b[1]) * 111320);
 }
+/** Tramo de la ruta más cercano a p (índice del tramo i→i+1) y distancia en metros. */
+function nearestSegment(route: LL[], p: LL): { seg: number; d: number } {
+  const kx = 111320 * Math.cos((p[1] * Math.PI) / 180), ky = 111320;
+  let best = { seg: 0, d: Infinity };
+  for (let i = 0; i < route.length - 1; i++) {
+    const ax = (route[i][0] - p[0]) * kx, ay = (route[i][1] - p[1]) * ky;
+    const bx = (route[i + 1][0] - p[0]) * kx, by = (route[i + 1][1] - p[1]) * ky;
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+    const d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (d < best.d) best = { seg: i, d };
+  }
+  return best;
+}
+/** Camino de a hasta b por las calles de la ruta (doblando en las esquinas) cuando los dos
+ *  están sobre ella y b va hacia adelante; si no, recto (sin ruta o fuera de ella). */
+function pathAlongRoute(route: LL[] | null, a: LL, b: LL): LL[] {
+  if (!route || route.length < 2) return [a, b];
+  const s = nearestSegment(route, a), e = nearestSegment(route, b);
+  if (s.d > 60 || e.d > 60 || e.seg < s.seg) return [a, b];
+  return [a, ...route.slice(s.seg + 1, e.seg + 1), b];
+}
+/** Punto a la fracción f (0..1) del largo total de un camino. */
+function pointAt(path: LL[], cum: number[], f: number): LL {
+  const total = cum[cum.length - 1];
+  if (total <= 0) return path[path.length - 1];
+  const want = f * total;
+  let i = 1;
+  while (i < cum.length - 1 && cum[i] < want) i++;
+  const seg = cum[i] - cum[i - 1];
+  const t = seg > 0 ? (want - cum[i - 1]) / seg : 1;
+  return [path[i - 1][0] + (path[i][0] - path[i - 1][0]) * t, path[i - 1][1] + (path[i][1] - path[i - 1][1]) * t];
+}
+
+// Flecha hacia el norte; el marcador entero gira con setRotation(rumbo).
+const DOT_STYLE = 'width:36px;height:36px;border-radius:50%;background:#05c8a7;color:#06231d;border:3px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.5);display:grid;place-items:center;font:700 16px/1 system-ui,-apple-system,sans-serif;transition:opacity 0.3s ease;';
 const DRIVER_PIN = `<svg width="18" height="18" viewBox="0 0 24 24" style="fill:var(--brand-ink,#fff)"><path d="M12 2.5l7 18.5-7-4-7 4z"/></svg>`;
+
+/** Muestra la línea de la ruta: continua (ruta real por calles) o punteada (recta de respaldo). */
+function showRoute(map: any, real: boolean) {
+  if (!map.getLayer('route')) return;
+  map.setPaintProperty('route', 'line-dasharray', real ? [1, 0] : [2, 2]);
+  map.setPaintProperty('route', 'line-width', 4);
+  map.setPaintProperty('route', 'line-opacity', 0.9);
+  if (map.getLayer('route-casing')) map.setPaintProperty('route-casing', 'line-opacity', 0.12);
+}
 
 // ── Mapbox Geocoding v6 ──────────────────────────────────────────────────────
 
@@ -113,7 +153,14 @@ const DRIVER_PIN = `<svg width="18" height="18" viewBox="0 0 24 24" style="fill:
  *  left ~56px to fit three pins in and Mapbox zoomed out to the airport. */
 function fitPadding(map: any): number | { top: number; bottom: number; left: number; right: number } {
   const h = map?.getContainer?.()?.clientHeight ?? 0;
-  return h > 0 && h < 220 ? { top: 36, bottom: 20, left: 32, right: 32 } : 60;
+  // Abajo más aire: ahí va la etiqueta "GPS en vivo" (arriba tapaba el pin del local).
+  // Arriba al menos medio pin + aire (el pin del local quedaba pegado al borde).
+  return h > 0 && h < 220 ? { top: 36, bottom: 40, left: 36, right: 36 } : { top: 56, bottom: 64, left: 50, right: 50 };
+}
+
+/** Movimiento reducido (ajuste del celular): el punto y la cámara saltan, sin animar. */
+function reduceMotion(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 function distanceKm(a: Coords, b: Coords): number {
@@ -167,7 +214,7 @@ function OpenInMapsLink({ address, label }: { address: string; label: string }) 
   );
 }
 
-function MapFallback({ deliveryAddress, restaurantAddress, locale }: DeliveryMapProps) {
+function MapFallback({ deliveryAddress, restaurantAddress, locale, mapsLink = true }: DeliveryMapProps) {
   const address = deliveryAddress ?? restaurantAddress;
   if (!address) return null;
   const gmapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(address)}&output=embed&z=15`;
@@ -184,7 +231,7 @@ function MapFallback({ deliveryAddress, restaurantAddress, locale }: DeliveryMap
           title={locale === 'en' ? 'Delivery map' : 'Mapa de entrega'}
         />
       </div>
-      <OpenInMapsLink address={address} label={getTranslations(locale ?? 'es').mapOpenInMaps} />
+      {mapsLink && <OpenInMapsLink address={address} label={getTranslations(locale ?? 'es').mapOpenInMaps} />}
     </div>
   );
 }
@@ -202,55 +249,95 @@ interface LiveMapProps {
   onFail: (reason: string) => void;
   dark?: boolean;
   driverImageUrl?: string | null;
-  driverBike?: boolean;
+  driverInitial?: string | null;
+  trail?: boolean;
+  arrived?: boolean;
 }
+
+const TRAIL_GREEN = '#05C8A7';
 
 /** Si el estilo no cargó en este tiempo, el mapa quedó negro: se pasa al de reserva. */
 const MAP_LOAD_TIMEOUT_MS = 12_000;
 
-function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoords, t, onEtaUpdate, onFail, dark, driverImageUrl, driverBike }: LiveMapProps) {
+function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoords, t, onEtaUpdate, onFail, dark, driverImageUrl, driverInitial, trail, arrived }: LiveMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const driverMarkerRef = useRef<any>(null);
+  const restaurantMarkerRef = useRef<any>(null);
+  const homeMarkerRef = useRef<any>(null);
+  const routeHiddenRef = useRef(false);
+  const arrivedRef = useRef(arrived);
+  useEffect(() => { arrivedRef.current = arrived; }, [arrived]);
   const driverElRef = useRef<HTMLDivElement | null>(null);
   const currentDriverPos = useRef<Coords | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const lastRoutePosRef = useRef<Coords | null>(null);
+  // Recorrido del repartidor (verde): calles del local a su primera posición + cada GPS.
+  // Recorrido verde en pantalla: termina siempre donde está el punto (lo extiende la animación).
+  const trailRef = useRef<[number, number][] | null>(null);
+  const trailAskedRef = useRef(false);
+  // Última ruta por calles repartidor→casa: el marcador y la estela avanzan por ella, no en recta.
+  const routeRef = useRef<LL[] | null>(null);
+  const baseRouteAskedRef = useRef(false);
   const [ready, setReady] = useState(false);
+  // El estilo y las capas (route/trail) existen recién al 'load'; ready llega antes.
+  const [loaded, setLoaded] = useState(false);
+  const loadedRef = useRef(false);
+  useEffect(() => { loadedRef.current = loaded; }, [loaded]);
+  // Duración del próximo movimiento ≈ tiempo real entre las dos últimas posiciones GPS (1,5–6 s).
+  const lastFixAtRef = useRef<number | null>(null);
+  const moveMsRef = useRef(1500);
+  const avgGapRef = useRef<number | null>(null);
 
-  // Smooth linear interpolation between two positions
+  // Movimiento suave entre dos posiciones, por las calles de la ruta cuando se puede.
   const animateMarkerTo = useCallback((target: Coords) => {
     if (!driverMarkerRef.current || !driverElRef.current) return;
 
     const start = currentDriverPos.current ?? target;
     const startTime = performance.now();
-    const duration = 1500; // 1.5s smooth animation
-
-    // La flecha apunta hacia donde va (rumbo). Solo si hubo desplazamiento real
-    // (>~5m), para no girarla por jitter de GPS con el repartidor detenido.
-    // setRotation y no style.transform: Mapbox usa el transform del elemento
-    // para posicionarlo y lo pisaba.
-    const dLat = target.lat - start.lat;
-    const dLng = target.lng - start.lng;
-    if (driverBike) {
-      // La bici no gira: se da vuelta (espejo) cuando avanza hacia el oeste.
-      if (Math.abs(dLng) > 0.00005) faceBike(driverElRef.current, dLng < 0);
-    } else if (!driverImageUrl && (Math.abs(dLat) > 0.00005 || Math.abs(dLng) > 0.00005)) {
-      driverMarkerRef.current.setRotation(bearingDeg(start, target));
-    }
+    const path = pathAlongRoute(routeRef.current, [start.lng, start.lat], [target.lng, target.lat]);
+    const cum = path.reduce<number[]>((acc, p, i) => { acc.push(i === 0 ? 0 : acc[i - 1] + metersBetween(path[i - 1], p)); return acc; }, []);
+    const duration = reduceMotion() ? 0 : moveMsRef.current;
 
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
 
+    // La flecha: rumbo del último tramo de más de 1,5 m. setRotation y no style.transform:
+    // Mapbox usa el transform del elemento para posicionarlo y lo pisaba. El punto con la
+    // inicial y la foto no giran.
+    const isDot = driverInitial !== undefined;
+    // El recorrido verde avanza con el punto, cuadro a cuadro (ni por delante ni con hueco).
+    const base = trailRef.current;
+    const trailSrc = base ? mapRef.current?.getSource('trail') : null;
+    // ~5 por segundo y no 60: cada setData manda la línea entera al worker de Mapbox (batería en
+    // un Android flojo). En 200 ms una moto anda ~2 m: menos de un píxel a este zoom.
+    let trailAt = 0;
+    let prev: LL = [start.lng, start.lat];
+    const turnTo = (lng: number, lat: number) => {
+      if (!isDot && !driverImageUrl && metersBetween(prev, [lng, lat]) > 1.5) {
+        driverMarkerRef.current?.setRotation(bearingDeg({ lat: prev[1], lng: prev[0] }, { lat, lng }));
+        prev = [lng, lat];
+      }
+    };
     const step = (now: number) => {
       const elapsed = now - startTime;
-      const t = Math.min(elapsed / duration, 1);
-      // Ease out cubic for natural deceleration
-      const eased = 1 - Math.pow(1 - t, 3);
-
-      const lat = start.lat + (target.lat - start.lat) * eased;
-      const lng = start.lng + (target.lng - start.lng) * eased;
+      const t = duration > 0 ? Math.min(elapsed / duration, 1) : 1;
+      // Velocidad pareja: dura lo mismo que el intervalo entre posiciones GPS, así llega
+      // cuando aparece la siguiente y sigue sin pararse (antes andaba 1,5 s y frenaba 1,5 s).
+      const [lng, lat] = pointAt(path, cum, t);
 
       driverMarkerRef.current?.setLngLat([lng, lat]);
+      turnTo(lng, lat);
+      if (base && trailSrc && (now - trailAt >= 200 || t >= 1)) {
+        trailAt = now;
+        const d = t * cum[cum.length - 1];
+        let k = 0;
+        while (k < cum.length - 1 && cum[k + 1] <= d) k++;
+        const pts: LL[] = [...base, ...path.slice(1, k + 1), [lng, lat]];
+        trailRef.current = pts;
+        trailSrc.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts } });
+      }
+      // Si llega otra posición a mitad de camino, sigue desde aquí (no vuelve atrás).
+      currentDriverPos.current = { lat, lng };
 
       if (t < 1) {
         animFrameRef.current = requestAnimationFrame(step);
@@ -260,7 +347,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
     };
 
     animFrameRef.current = requestAnimationFrame(step);
-  }, [driverImageUrl, driverBike]);
+  }, [driverImageUrl, driverInitial]);
 
   // Initialize map
   useEffect(() => {
@@ -299,7 +386,8 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
       if (deliveryCoords) points.push([deliveryCoords.lng, deliveryCoords.lat]);
       if (driverCoords) points.push([driverCoords.lng, driverCoords.lat]);
 
-      const routeColor = brandColorOf(containerRef.current);
+      // Con recorrido: lo que falta va en gris y lo recorrido en verde (encima).
+      const routeColor = trail ? (dark ? '#8a8f98' : '#9aa0a6') : brandColorOf(containerRef.current);
       // Antes, si Mapbox fallaba (llave, estilo, sin WebGL) el cliente veía un
       // recuadro negro sin aviso. Ahora cae al mapa de Google y queda en Sentry.
       let map: any;
@@ -313,7 +401,8 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
           : deliveryCoords
           ? [deliveryCoords.lng, deliveryCoords.lat]
           : [restaurantCoords.lng, restaurantCoords.lat],
-        zoom: 14,
+        // Solo el local (para recoger): más cerca, que se vean las calles de alrededor.
+        zoom: deliveryCoords || driverCoords ? 14 : 15.5,
         attributionControl: false,
         logoPosition: 'bottom-right',
         // Mapa fijo: en el celular el dedo que hace scroll lo arrastraba, dos dedos lo
@@ -352,19 +441,21 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
       // Restaurant marker
       const restaurantEl = document.createElement('div');
       restaurantEl.innerHTML = RESTAURANT_PIN;
-      new mapboxgl.Marker({ element: restaurantEl, anchor: 'center' })
+      // Con el repartidor ya en la calle el local sale del encuadre (repartidor + casa):
+      // medio pin cortado en el borde se veía roto. Como Uber, el local deja de mostrarse.
+      restaurantMarkerRef.current = new mapboxgl.Marker({ element: restaurantEl, anchor: 'center' })
         .setLngLat([restaurantCoords.lng, restaurantCoords.lat])
-        .setPopup(new mapboxgl.Popup({ offset: 20 }).setText(restaurantName))
-        .addTo(map);
+        .setPopup(new mapboxgl.Popup({ offset: 20 }).setText(restaurantName));
+      if (!(driverCoords && deliveryCoords)) restaurantMarkerRef.current.addTo(map);
 
       // Delivery address marker
       if (deliveryCoords) {
         const destEl = document.createElement('div');
         destEl.innerHTML = HOME_PIN;
-        new mapboxgl.Marker({ element: destEl, anchor: 'center' })
+        homeMarkerRef.current = new mapboxgl.Marker({ element: destEl, anchor: 'center' })
           .setLngLat([deliveryCoords.lng, deliveryCoords.lat])
-          .setPopup(new mapboxgl.Popup({ offset: 20 }).setText(t.mapDeliveryAddress))
-          .addTo(map);
+          .setPopup(new mapboxgl.Popup({ offset: 20 }).setText(t.mapDeliveryAddress));
+        if (!(arrived && driverCoords)) homeMarkerRef.current.addTo(map);
 
         // Route line — starts as dashed placeholder, upgraded to real road
         // geometry from Mapbox Directions once the driver is active.
@@ -391,7 +482,8 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
             paint: {
               'line-color': routeColor,
               'line-width': 8,
-              'line-opacity': 0.12,
+              // Sin repartidor todavía: escondida hasta que llegue la ruta real (no una recta).
+              'line-opacity': driverCoords ? 0.12 : 0,
             },
           });
           // Main route line — dashed until real geometry arrives
@@ -404,19 +496,31 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
               'line-color': routeColor,
               'line-width': 4,
               'line-dasharray': [2, 2],
-              'line-opacity': 0.9,
+              'line-opacity': driverCoords ? 0.9 : 0,
             },
+          });
+        });
+      }
+
+      if (trail) {
+        map.on('load', () => {
+          map.addSource('trail', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [] } } });
+          map.addLayer({
+            id: 'trail',
+            type: 'line',
+            source: 'trail',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: { 'line-color': TRAIL_GREEN, 'line-width': 5, 'line-opacity': 0.95 },
           });
         });
       }
 
       // Repartidor: círculo con flecha — always created, hidden if no coords yet
       const driverEl = document.createElement('div');
-      if (driverBike) {
-        // La misma e-bike que sale de la fachada en la escena, en un círculo blanco.
-        driverEl.style.cssText = 'width:46px;height:46px;border-radius:50%;background:#fff;border:2.5px solid #161513;box-shadow:0 3px 8px rgba(0,0,0,.28);display:grid;place-items:center;transition:opacity 0.3s ease;';
-        driverEl.innerHTML = EBIKE_PIN;
-        if (driverCoords && deliveryCoords) faceBike(driverEl, deliveryCoords.lng < driverCoords.lng);
+      if (driverInitial !== undefined) {
+        // Punto verde (el mismo verde de la barra y del recorrido) con la inicial del repartidor.
+        driverEl.style.cssText = DOT_STYLE;
+        driverEl.textContent = driverInitial ?? '';
       } else if (driverImageUrl) {
         // Foto del plato: "tu burger viene en camino". Sin flecha, así que no gira.
         driverEl.style.cssText = 'width:46px;height:46px;border-radius:50%;background:#fff;padding:3px;box-shadow:0 0 0 6px color-mix(in srgb, var(--color-brand-500) 28%, transparent),0 4px 14px rgba(0,0,0,.45);transition:opacity 0.3s ease;';
@@ -435,17 +539,19 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
         ? [driverCoords.lng, driverCoords.lat]
         : [restaurantCoords.lng, restaurantCoords.lat];
 
-      driverEl.style.opacity = driverCoords ? '1' : '0';
-
+      // Sin posición todavía no se agrega al mapa: Mapbox v3 le reescribe la opacidad al
+      // marcador, así que esconderlo con opacity:0 no alcanzaba (salía un punto sobre el local).
       const driverMarker = new mapboxgl.Marker({ element: driverEl, anchor: 'center', rotationAlignment: 'map' })
-        .setLngLat(initPos)
-        .addTo(map);
+        .setLngLat(initPos);
+      if (driverCoords) driverMarker.addTo(map);
 
       driverMarkerRef.current = driverMarker;
       // Antes del primer movimiento, la flecha mira hacia la casa del cliente.
-      if (driverCoords && deliveryCoords && !driverImageUrl && !driverBike) driverMarker.setRotation(bearingDeg(driverCoords, deliveryCoords));
+      if (driverCoords && deliveryCoords && !driverImageUrl && driverInitial === undefined) driverMarker.setRotation(bearingDeg(driverCoords, deliveryCoords));
       if (driverCoords) currentDriverPos.current = driverCoords;
 
+      // Después de los 'load' de arriba (ya existen route/trail): recién ahora se puede pedir la ruta.
+      map.on('load', () => { if (!cancelled) setLoaded(true); });
       mapRef.current = map;
       map.resize();
       setReady(true);
@@ -464,7 +570,21 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
     if (!ready || !mapRef.current || !driverMarkerRef.current) return;
     if (driverCoords == null) return;
 
-    if (driverElRef.current) driverElRef.current.style.opacity = '1';
+    // Primera posición con el mapa ya abierto (el repartidor acaba de salir): recién ahora aparece.
+    if (!driverMarkerRef.current.getElement().isConnected) {
+      driverMarkerRef.current.setLngLat([driverCoords.lng, driverCoords.lat]).addTo(mapRef.current);
+      if (deliveryCoords) restaurantMarkerRef.current?.remove();
+    }
+    const nowMs = performance.now();
+    // Intervalo promediado ×1,35: si la próxima posición llega tarde (el GPS no es parejo), la moto
+    // sigue andando en vez de esperar quieta (con ×1,2 y el último intervalo solo, se paraba).
+    if (lastFixAtRef.current != null) {
+      const gap = nowMs - lastFixAtRef.current;
+      avgGapRef.current = avgGapRef.current == null ? gap : avgGapRef.current * 0.6 + gap * 0.4;
+      moveMsRef.current = Math.min(6000, Math.max(1500, Math.max(avgGapRef.current, gap) * 1.35));
+    }
+    lastFixAtRef.current = nowMs;
+    const moveMs = reduceMotion() ? 0 : moveMsRef.current;
     animateMarkerTo(driverCoords);
 
     // Follow the driver keeping the destination in frame: re-fit both (the
@@ -476,22 +596,47 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
           [Math.min(driverCoords.lng, deliveryCoords.lng), Math.min(driverCoords.lat, deliveryCoords.lat)],
           [Math.max(driverCoords.lng, deliveryCoords.lng), Math.max(driverCoords.lat, deliveryCoords.lat)],
         ],
-        { padding: fitPadding(mapRef.current), maxZoom: 15.5, duration: 1000 },
+        // Mismo tiempo y ritmo parejo que la moto: si la cámara llega antes, la moto "salta".
+        { padding: fitPadding(mapRef.current), maxZoom: 15.5, duration: moveMs, easing: (t: number) => t },
       );
     } else {
       mapRef.current.easeTo({
         center: [driverCoords.lng, driverCoords.lat],
-        duration: 1000,
-        easing: (t: number) => t * (2 - t), // ease out quad
+        duration: moveMs,
+        easing: (t: number) => t,
       });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, driverCoords?.lat, driverCoords?.lng]);
 
+  // Recorrido en verde: lo que ya anduvo el repartidor (lo que falta va en gris).
+  useEffect(() => {
+    if (!trail || !ready || !mapRef.current || !driverCoords) return;
+    const map = mapRef.current;
+    const pt: [number, number] = [driverCoords.lng, driverCoords.lat];
+    // Una vez: el camino por calles del local hasta donde está el punto. Desde ahí lo extiende
+    // la animación del punto (animateMarkerTo).
+    if (trailRef.current || trailAskedRef.current) return;
+    trailAskedRef.current = true;
+    fetchDirections(restaurantCoords, { lat: pt[1], lng: pt[0] }).then(({ routeCoords }) => {
+      if (mapRef.current !== map) return;
+      const start: LL[] = routeCoords && routeCoords.length > 1 ? routeCoords : [[restaurantCoords.lng, restaurantCoords.lat]];
+      const cur = currentDriverPos.current;
+      const pts: LL[] = cur ? [...start, ...pathAlongRoute(routeRef.current, start[start.length - 1], [cur.lng, cur.lat]).slice(1)] : start;
+      const draw = () => {
+        trailRef.current = pts;
+        map.getSource('trail')?.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts } });
+      };
+      // Sin capa 'trail' con el estilo ya cargado no hay nada que esperar (once('load') nunca saltaría).
+      if (map.getSource('trail')) draw(); else if (!loadedRef.current) map.once('load', draw);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trail, ready, driverCoords?.lat, driverCoords?.lng]);
+
   // Update route geometry from Mapbox Directions when driver moves >~50m.
   // Replaces the dashed placeholder with the real road path driver→destination.
   useEffect(() => {
-    if (!ready || !mapRef.current || !driverCoords || !deliveryCoords) return;
+    if (!ready || !loaded || !mapRef.current || !driverCoords || !deliveryCoords || arrivedRef.current) return;
 
     const map = mapRef.current;
     if (!map.getSource('route')) return;
@@ -507,7 +652,17 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
     fetchDirections(driverCoords, deliveryCoords).then(({ etaMinutes: eta, routeCoords }) => {
       if (eta !== null) onEtaUpdate?.(eta);
 
-      if (!routeCoords || !map.getSource('route')) return;
+      if (!routeCoords || !map.getSource('route') || arrivedRef.current) return;
+      // La ruta nueva arranca en el GPS; la moto en pantalla va un poco atrás. Se conserva el
+      // tramo de la ruta anterior que le falta recorrer, para que no corte en recta.
+      const prev = routeRef.current, bike = currentDriverPos.current;
+      let merged: LL[] = routeCoords;
+      if (prev && bike) {
+        const s = nearestSegment(prev, [bike.lng, bike.lat]);
+        const e = nearestSegment(prev, routeCoords[0]);
+        if (s.d < 60 && e.d < 60 && e.seg >= s.seg) merged = [...prev.slice(s.seg, e.seg + 1), ...routeCoords];
+      }
+      routeRef.current = merged;
       // Update GeoJSON source with real road geometry
       (map.getSource('route') as any).setData({
         type: 'Feature',
@@ -515,13 +670,80 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
         geometry: { type: 'LineString', coordinates: routeCoords },
       });
       // Switch from dashed to solid once we have real route data
-      if (map.getLayer('route')) {
-        map.setPaintProperty('route', 'line-dasharray', [1, 0]);
-        map.setPaintProperty('route', 'line-width', 4);
-      }
+      showRoute(map, true);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, driverCoords?.lat, driverCoords?.lng]);
+  }, [ready, loaded, driverCoords?.lat, driverCoords?.lng]);
+
+  // Antes de que salga el repartidor: la ruta real por las calles del local a la casa (una
+  // consulta). Antes era una recta punteada por encima de las casas. Si falla, la recta.
+  useEffect(() => {
+    if (!ready || !loaded || !mapRef.current || driverCoords || !deliveryCoords || baseRouteAskedRef.current) return;
+    const map = mapRef.current;
+    if (!map.getSource('route')) return;
+    baseRouteAskedRef.current = true;
+    fetchDirections(restaurantCoords, deliveryCoords).then(({ routeCoords }) => {
+      // Ya salió el repartidor (su ruta manda) o el mapa se desmontó: no pisar nada.
+      if (mapRef.current !== map || !map.getSource('route') || lastRoutePosRef.current) return;
+      if (!routeCoords || routeCoords.length < 2) { showRoute(map, false); return; }
+      routeRef.current = routeCoords;
+      (map.getSource('route') as any).setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: routeCoords } });
+      showRoute(map, true);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, loaded, driverCoords == null]);
+
+  // En la puerta: ya no falta camino (la ruta gris daba la vuelta a la manzana) y la casa
+  // asomaba detrás del punto como un doble aro. Queda el recorrido verde y el repartidor.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !loaded || !map || !deliveryCoords) return;
+    const atDoor = !!arrived && !!driverCoords;
+    if (atDoor) {
+      if (map.getLayer('route')) map.setPaintProperty('route', 'line-opacity', 0);
+      if (map.getLayer('route-casing')) map.setPaintProperty('route-casing', 'line-opacity', 0);
+    } else if (routeHiddenRef.current && map.getLayer('route')) showRoute(map, !!routeRef.current);
+    routeHiddenRef.current = atDoor;
+    const home = homeMarkerRef.current;
+    if (home) {
+      if (atDoor) home.remove();
+      else if (!home.getElement().isConnected) home.addTo(map);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, loaded, arrived, driverCoords == null]);
+
+  // La inicial llega cuando el Counter asigna al repartidor (el mapa ya estaba montado).
+  useEffect(() => {
+    if (driverInitial !== undefined && driverElRef.current) driverElRef.current.textContent = driverInitial ?? '';
+  }, [driverInitial, ready]);
+
+  // El cuadro cambia de alto entre estados (en la puerta aparece el botón de llamar): se
+  // reencuadra al tamaño nuevo. Sin esto la casa quedaba cortada abajo del mapa más bajo.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!ready || !el || typeof ResizeObserver === 'undefined') return;
+    let lastH = el.clientHeight, lastW = el.clientWidth, raf = 0;
+    const ro = new ResizeObserver(() => {
+      if (el.clientHeight === lastH && el.clientWidth === lastW) return;
+      lastH = el.clientHeight; lastW = el.clientWidth;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const map = mapRef.current;
+        if (!map) return;
+        map.resize();
+        const d = currentDriverPos.current;
+        const pts: LL[] = d && deliveryCoords
+          ? [[d.lng, d.lat], [deliveryCoords.lng, deliveryCoords.lat]]
+          : [[restaurantCoords.lng, restaurantCoords.lat], ...(deliveryCoords ? [[deliveryCoords.lng, deliveryCoords.lat] as LL] : [])];
+        if (pts.length < 2) { map.jumpTo({ center: pts[0] }); return; }
+        const lngs = pts.map((q) => q[0]), lats = pts.map((q) => q[1]);
+        map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: fitPadding(map), maxZoom: 15.5, duration: 0 });
+      });
+    });
+    ro.observe(el);
+    return () => { ro.disconnect(); cancelAnimationFrame(raf); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
 
   // Los minutos van en el bloque grande del seguimiento; el mapa no los repite.
   return (
@@ -533,7 +755,7 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
 
 // ── Main export ───────────────────────────────────────────────────────────────
 
-export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName, driverLat, driverLng, deliveryLat, deliveryLng, restaurantLat, restaurantLng, locale, onEtaUpdate, dark, driverImageUrl, driverBike }: DeliveryMapProps) {
+export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName, driverLat, driverLng, deliveryLat, deliveryLng, restaurantLat, restaurantLng, locale, onEtaUpdate, dark, driverImageUrl, driverInitial, trail, mapsLink = true, arrived }: DeliveryMapProps) {
   const t = getTranslations(locale ?? 'es');
   const [restaurantCoords, setRestaurantCoords] = useState<Coords | null>(null);
   const [deliveryCoords, setDeliveryCoords] = useState<Coords | null>(null);
@@ -577,8 +799,11 @@ export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName
   // El ETA en vivo se calcula dentro de LiveMap junto con la ruta (una sola
   // llamada) y sube por onEtaUpdate al bloque grande del seguimiento.
 
-  if (!geocodingDone) {
-    return <div className="w-full h-(--map-h,16rem) animate-pulse" style={{ background: 'var(--tk-surface, #f3f4f6)' }} />;
+  // Sin dirección ni coordenadas no hay nada que buscar: antes quedaba en "cargando" para siempre.
+  const noPlace = !restaurantAddress && restaurantLat == null;
+  if (!geocodingDone && !noPlace) {
+    // Oscuro: sin gris claro de carga (destello antes del mapa); el cuadro ya es oscuro.
+    return <div className={`w-full h-(--map-h,16rem) ${dark ? '' : 'animate-pulse'}`} style={dark ? undefined : { background: 'var(--tk-surface, #f3f4f6)' }} />;
   }
 
   if (!restaurantCoords || !MAPBOX_TOKEN || liveFailed) {
@@ -588,6 +813,7 @@ export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName
         deliveryAddress={deliveryAddress}
         restaurantName={restaurantName}
         locale={locale}
+        mapsLink={mapsLink}
       />
     );
   }
@@ -604,9 +830,11 @@ export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName
         onFail={handleMapFail}
         dark={dark}
         driverImageUrl={driverImageUrl}
-        driverBike={driverBike}
+        driverInitial={driverInitial}
+        trail={trail}
+        arrived={arrived}
       />
-      <OpenInMapsLink address={deliveryAddress ?? restaurantAddress ?? ''} label={t.mapOpenInMaps} />
+      {mapsLink && <OpenInMapsLink address={deliveryAddress ?? restaurantAddress ?? ''} label={t.mapOpenInMaps} />}
     </div>
   );
 }
