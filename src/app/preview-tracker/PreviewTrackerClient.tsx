@@ -72,6 +72,8 @@ function mock(state: string, type: string, order?: string) {
     scheduled: { status: 'pending', scheduled_for: new Date(Date.now() + 3 * 3600_000).toISOString(), prepared_at: null },
     unpaid: { status: 'pending', payment_method: 'online', payment_status: 'pending', prepared_at: null, estimated_ready_minutes: null },
     refunded: { status: 'cancelled', payment_method: 'online', payment_status: 'refunded' },
+    // Devolver una parte sin cancelar (Counter, reembolsos 2026-12-17).
+    part_refund: { status: 'delivered', payment_method: 'online', payment_status: 'paid', total: 28.5, refunded_amount: 4.5, driver_name: 'Carlos', driver_delivered_at: ago(4), updated_at: ago(4) },
     // "No hay" (Counter, tanda 3 Uber): un plato quitado, efectivo y tarjeta.
     unavailable: { unavailable_items: [{ name: 'Western Omelette', variant: null, qty: 1, amount: 15.95, refund: 'none', at: ago(2) }] },
     unavailable_card: { payment_method: 'online', payment_status: 'paid', unavailable_items: [{ name: 'Western Omelette', variant: null, qty: 1, amount: 15.95, refund: 'card', at: ago(2) }] },

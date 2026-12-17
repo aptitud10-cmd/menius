@@ -2,8 +2,8 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getTenant } from '@/lib/auth/get-tenant';
 import { refundStripePayment, paymentBelongsToOrder } from '@/lib/payments/stripe-refund';
+import { authorizeRefund, recordRefund, notifyOwnerOfTabletRefund } from '@/lib/payments/refund-guard';
 import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
 import { broadcastOrderUpdate } from '@/lib/realtime/broadcast-order';
@@ -15,12 +15,15 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export async function POST(req: NextRequest) {
   try {
-    const tenant = await getTenant({ ownerOnly: true });
-    if (!tenant) return NextResponse.json({ error: 'No autenticado', code: 'unauthenticated' satisfies RefundErrorCode }, { status: 401 });
+    const body = await req.json().catch(() => ({}));
+    // Dueño o tablet con el PIN del dueño (lib/payments/refund-guard.ts).
+    const auth = await authorizeRefund(body?.pin, '/api/payments/refund');
+    if (!auth.ok) return auth.response;
+    const tenant = { restaurantId: auth.restaurantId };
 
-    const body = await req.json();
     const { order_id, reason } = body;
-    // Motivo escrito por el restaurante (opcional): se guarda como en una cancelación normal.
+    // Motivo (código de lib/orders/refund-reasons.ts o lo escrito en "Otro"): se
+    // guarda como en una cancelación normal y el correo lo traduce para el cliente.
     const cancellationReason = typeof body.cancellation_reason === 'string'
       ? body.cancellation_reason.trim().slice(0, 300) || null
       : null;
@@ -148,13 +151,27 @@ export async function POST(req: NextRequest) {
 
     await afterCancel(adminDb, order, cancellationReason);
 
+    const refundedNow = (refund.amount ?? 0) / 100;
+    if (refundedNow > 0) {
+      await recordRefund({
+        restaurantId: order.restaurant_id, orderId: order.id, kind: 'cancel', amount: refundedNow,
+        reason: cancellationReason ?? 'other', via: auth.via, stripeRefundId: refund.id,
+      });
+      if (auth.via === 'tablet') {
+        await notifyOwnerOfTabletRefund({
+          restaurantId: order.restaurant_id, orderNumber: order.order_number, customerName: order.customer_name ?? null,
+          amount: refundedNow, cancelled: true, reason: cancellationReason ?? 'other',
+        });
+      }
+    }
+
     logger.info('Order refunded', { orderId: order.id, orderNumber: order.order_number, refundId: refund.id });
 
     return NextResponse.json({
       success: true,
       refund_id: refund.id,
       status: refund.status,
-      amount: Number(order.total),
+      amount: refundedNow || Number(order.total),
     });
   } catch (err: unknown) {
     captureError(err, { route: '/api/payments/refund' });

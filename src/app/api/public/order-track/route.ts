@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
         driver_name, driver_assigned_at,
         driver_lat, driver_lng, driver_picked_up_at, driver_at_door_at, driver_delivered_at, driver_updated_at,
         delivery_photo_url, driver_tracking_token, customer_token, cancellation_reason, batch_id, batch_seq,
-        unavailable_items,
+        unavailable_items, refunded_amount,
         table:table_id(name),
         order_items(
           id, qty, unit_price, line_total, notes, modifier_lines, product_id, variant_id,

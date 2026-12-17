@@ -158,7 +158,7 @@ const PAY_ORDERS: Order[] = [
   order({
     id: 'q3', order_number: 'ORD-261215-006', status: 'cancelled', customer_name: 'John Diaz',
     order_type: 'pickup', total: 12.0, payment_method: 'card', payment_status: 'refunded', refunded_amount: 12,
-    payment_intent_id: 'pi_demo_q3', cancellation_reason: 'Customer asked to cancel', created_at: ago(30), updated_at: ago(25),
+    payment_intent_id: 'pi_demo_q3', cancellation_reason: 'customer_asked', created_at: ago(30), updated_at: ago(25),
     items: [item('q3a', 1, 'BLT Sandwich', 12.0)],
   } as unknown as Parameters<typeof order>[0]),
   order({
@@ -166,6 +166,13 @@ const PAY_ORDERS: Order[] = [
     order_type: 'delivery', delivery_address: '94-02 Ditmars Blvd', total: 31.75, delivery_fee: 2, tip_amount: 4.25,
     payment_method: 'card', payment_status: 'paid', payment_intent_id: 'pi_demo_q4', created_at: ago(9), estimated_ready_minutes: 20,
     items: [item('q4a', 1, 'Philly Cheesesteak', 14.0), item('q4b', 1, 'Fries', 4.5), item('q4c', 1, 'Lemonade', 3.5)],
+  } as unknown as Parameters<typeof order>[0]),
+  // Entregado y pagado con tarjeta, sin devolver: "Reembolsar" (reembolsos 2026-12-17).
+  order({
+    id: 'q5', order_number: 'ORD-261215-008', status: 'delivered', customer_name: 'Rita Gomez',
+    order_type: 'pickup', total: 19.25, tip_amount: 2, payment_method: 'card', payment_status: 'paid',
+    payment_intent_id: 'pi_demo_q5', created_at: ago(70), updated_at: ago(40),
+    items: [item('q5a', 2, 'Pancakes', 6.5), item('q5b', 1, 'Orange Juice', 4.25)],
   } as unknown as Parameters<typeof order>[0]),
 ];
 

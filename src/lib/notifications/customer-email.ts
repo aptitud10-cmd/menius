@@ -16,6 +16,7 @@ import { formatPrice } from '@/lib/utils';
 import { travelMinutes, haversineKm } from '@/lib/orders/eta';
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import { NOT_ACCEPTED_MINS } from '@/lib/orders/order-timeouts';
+import { storedCancelReasonForCustomer } from '@/lib/orders/refund-reasons';
 import { trackerBrand, type TrackerBrand } from '@/lib/tracker-brand';
 
 export interface CustomerEmailItem {
@@ -588,9 +589,11 @@ export function buildCancelledEmail(ctx: CustomerEmailCtx, opts: { reason?: stri
     : opts.refundPending
       ? (en ? `The restaurant will refund your ${total}` : `El restaurante te devolverá ${total}`)
       : (en ? "You weren't charged · You can order again anytime" : 'No se te cobró nada · Puedes volver a pedir cuando quieras');
-  const reason = (opts.reason ?? '').trim();
+  const raw = (opts.reason ?? '').trim();
   // Motivos del sistema: nunca se muestran como "Motivo del restaurante".
-  const notAccepted = reason === 'not_accepted';
+  const notAccepted = raw === 'not_accepted';
+  // Código del Counter → texto en el idioma del cliente; "pedido sospechoso" no se muestra.
+  const reason = raw === 'not_accepted' || raw === 'auto_closed' ? raw : (storedCancelReasonForCustomer(raw, en) ?? '');
   // A paid order gets the refund block below; "you weren't charged" would contradict it.
   const charged = !!(opts.refunded || opts.refundPending);
   const showReason = reason && reason !== 'auto_closed' && !notAccepted;

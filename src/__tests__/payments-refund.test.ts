@@ -15,8 +15,14 @@ vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({ from: mockFrom, rpc: vi.fn() }),
 }));
 
-vi.mock('@/lib/auth/get-tenant', () => ({
-  getTenant: vi.fn().mockResolvedValue({ userId: 'u1', restaurantId: 'r1' }),
+// PIN y registro: lib/payments/refund-guard (tiene su propio test).
+const mockAuth = vi.fn();
+const mockRecord = vi.fn();
+const mockNotifyOwner = vi.fn();
+vi.mock('@/lib/payments/refund-guard', () => ({
+  authorizeRefund: (...a: unknown[]) => mockAuth(...a),
+  recordRefund: (...a: unknown[]) => mockRecord(...a),
+  notifyOwnerOfTabletRefund: (...a: unknown[]) => mockNotifyOwner(...a),
 }));
 
 // ── Stripe mock ───────────────────────────────────────────────────────────────
@@ -55,10 +61,10 @@ const paidOrder = {
   stripe_account_id: 'acct_1' as string | null,
 };
 
-function makeRequest() {
+function makeRequest(extra: Record<string, unknown> = {}) {
   return new NextRequest('http://localhost/api/payments/refund', {
     method: 'POST',
-    body: JSON.stringify({ order_id: ORDER_ID }),
+    body: JSON.stringify({ order_id: ORDER_ID, ...extra }),
     headers: { 'content-type': 'application/json' },
   });
 }
@@ -66,6 +72,7 @@ function makeRequest() {
 describe('POST /api/payments/refund', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuth.mockResolvedValue({ ok: true, restaurantId: 'r1', userId: 'u1', via: 'counter' });
     mockMaybeSingle.mockResolvedValue({ data: paidOrder, error: null });
     mockUpdateEq.mockResolvedValue({ error: null });
     mockPIRetrieve.mockResolvedValue({ id: 'pi_x', metadata: { order_id: ORDER_ID } });
@@ -161,5 +168,27 @@ describe('POST /api/payments/refund', () => {
     expect(mockPIRetrieve.mock.calls[0][2]).toEqual({ stripeAccount: paidOrder.stripe_account_id });
     expect(mockRefundCreate).not.toHaveBeenCalled();
     expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('sin permiso o sin PIN: devuelve lo que dice el guard y no toca nada', async () => {
+    const { NextResponse } = await import('next/server');
+    mockAuth.mockResolvedValueOnce({ ok: false, response: NextResponse.json({ code: 'wrong_pin' }, { status: 401 }) });
+    const res = await POST(makeRequest({ pin: '0000' }));
+    expect(res.status).toBe(401);
+    expect(mockAuth).toHaveBeenCalledWith('0000', '/api/payments/refund');
+    expect(mockRefundCreate).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('anota la devolución con el motivo y, desde la tablet, avisa al dueño', async () => {
+    mockAuth.mockResolvedValueOnce({ ok: true, restaurantId: 'r1', userId: 'u1', via: 'tablet' });
+    mockRefundCreate.mockResolvedValue({ id: 're_9', status: 'succeeded', amount: 3000 });
+    const res = await POST(makeRequest({ cancellation_reason: 'item_out' }));
+    expect(res.status).toBe(200);
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ cancellation_reason: 'item_out' }));
+    expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'cancel', amount: 30, reason: 'item_out', via: 'tablet', stripeRefundId: 're_9',
+    }));
+    expect(mockNotifyOwner).toHaveBeenCalledWith(expect.objectContaining({ amount: 30, cancelled: true }));
   });
 });

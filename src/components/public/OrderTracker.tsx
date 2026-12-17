@@ -1384,6 +1384,24 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       </div>,
     );
   }
+  // Devolución sin cancelar (Counter → "Devolver una parte" o "Reembolsar"):
+  // antes el cliente solo se enteraba por correo (prueba de Pedro 2026-12-16).
+  // Lo de "No había" ya sale arriba, con su plato.
+  const partRefund = isCancelled ? 0 : Math.round((Number(o.refunded_amount ?? 0)
+    - parseUnavailable(o.unavailable_items).filter((r) => r.refund === 'card').reduce((s, r) => s + r.amount, 0)) * 100) / 100;
+  if (partRefund > 0.009) {
+    detailRows.push(
+      <div key="partrefund" className={rowCls}>
+        {rowIcon(<CreditCard className="w-[17px] h-[17px]" />)}
+        <span className="min-w-0">
+          <span className="block text-[12.5px]" style={{ color: K.faint }}>{en ? 'Refund' : 'Reembolso'}</span>
+          <span className="block text-[15.5px] font-medium">{en ? `${R} refunded ${formatPrice(partRefund, currency)} to your card` : `${R} te devolvió ${formatPrice(partRefund, currency)} a tu tarjeta`}</span>
+          <span className="block text-[13px]" style={{ color: K.sub }}>{en ? 'You will see it in 5 to 10 days, depending on your bank' : 'Lo ves en 5 a 10 días, según tu banco'}</span>
+        </span>
+        <span />
+      </div>,
+    );
+  }
   if ((o.order_items?.length ?? 0) > 0) {
     detailRows.push(
       <div key="items">

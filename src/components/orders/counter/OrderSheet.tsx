@@ -12,6 +12,7 @@ import {
 import { KindTag, NewCustomerTag, ReturningTag } from './KindTag';
 import { DriverMapBox, driverPosition, type Coords } from './DriverMap';
 import { shortOrderNumber } from '@/lib/orders/short-number';
+import { storedCancelReasonForStaff } from '@/lib/orders/refund-reasons';
 import { PhotoViewer } from './PhotoViewer';
 import { primaryAction, CustomerFlagLine, AllergyBlock, type PrimaryKind } from './CounterBoard';
 
@@ -23,8 +24,10 @@ export interface SheetMoreActions {
   onHelp?: () => void;
   /** Pickup en curso sin "I'm here": el cliente llegó al mostrador o llamó desde afuera. */
   onCancel?: () => void;
-  /** Reembolso total o parcial sin cancelar (pagado online con Stripe, también entregado). */
+  /** Pedido ya entregado y pagado con Stripe: "Reembolsar" (todo o una parte). */
   onRefund?: () => void;
+  /** Pedido en curso pagado con Stripe: "Devolver una parte" (para todo se cancela). */
+  onPartRefund?: () => void;
 }
 
 export function OrderSheet({
@@ -61,7 +64,8 @@ export function OrderSheet({
   const cancelled = order.status === 'cancelled';
   const cancelReason = (order as { cancellation_reason?: string | null }).cancellation_reason?.trim();
   // Motivos del sistema (no aceptado a tiempo, cierre automático) no se muestran como texto del dueño.
-  const shownReason = cancelReason && !['not_accepted', 'auto_closed'].includes(cancelReason) ? cancelReason : '';
+  const shownReason = cancelReason && !['not_accepted', 'auto_closed'].includes(cancelReason)
+    ? storedCancelReasonForStaff(cancelReason, T.locale.startsWith('en')) : '';
   const isPrep = ['confirmed', 'preparing', 'almost_ready'].includes(order.status);
   const left = minsLeft(order);
   const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
@@ -83,6 +87,7 @@ export function OrderSheet({
   if (more.onAssignDriver) moreItems.push({ label: T.assignDriver, icon: <Bike className="w-5 h-5" />, onClick: more.onAssignDriver });
   if (historySlot) moreItems.push({ label: T.statusHistory, icon: <History className="w-5 h-5" />, onClick: () => setShowHistory((v) => !v) });
   if (more.onRefund) moreItems.push({ label: T.refund, icon: <Undo2 className="w-5 h-5" />, onClick: more.onRefund });
+  if (more.onPartRefund) moreItems.push({ label: T.partRefund, icon: <Undo2 className="w-5 h-5" />, onClick: more.onPartRefund });
   if (more.onHelp) moreItems.push({ label: T.orderHelp, icon: <LifeBuoy className="w-5 h-5" />, onClick: more.onHelp });
   if (more.onCancel) moreItems.push({ label: order.status === 'pending' ? T.rejectOrder : T.cancelOrder, icon: <Ban className="w-5 h-5" />, onClick: more.onCancel, danger: true });
 
@@ -125,9 +130,9 @@ export function OrderSheet({
               {moreOpen && (
                 <>
                   <button type="button" aria-label={T.close} className="fixed inset-0 z-10 cursor-default" onClick={() => setMoreOpen(false)} />
-                  <div className="absolute right-0 top-[60px] z-20 w-[300px] rounded-2xl p-2" style={RAISED}>
+                  <div className="absolute right-0 top-[60px] z-20 w-[300px] max-h-[calc(100dvh-96px)] overflow-y-auto overscroll-contain rounded-2xl p-2" style={RAISED}>
                     {moreItems.map((m, i) => {
-                      const cls = 'w-full h-14 px-3 rounded-xl flex items-center gap-3 text-[17px] font-semibold text-left';
+                      const cls = 'w-full h-14 [@media(max-height:500px)]:h-11 px-3 rounded-xl flex items-center gap-3 text-[17px] font-semibold text-left';
                       const style = { color: m.danger ? C.destructive : C.ink };
                       return m.href ? (
                         <a key={i} href={m.href} className={cls} style={style} onClick={() => setMoreOpen(false)}>{m.icon}{m.label}</a>
@@ -313,6 +318,7 @@ export function OrderSheet({
                   <span className="text-[15px] font-semibold">{T.total}</span>
                   <span className="text-[26px] font-bold tracking-[-0.02em] tabular-nums">{money(Number(order.total), currency)}</span>
                 </div>
+                {/* Solo entregado: en curso, devolver todo es cancelar (prueba de Pedro 2026-12-16). */}
                 {more.onRefund && (
                   <button type="button" onClick={more.onRefund}
                     className="mt-3 h-12 rounded-xl inline-flex items-center justify-center gap-2 font-semibold text-[16px]"

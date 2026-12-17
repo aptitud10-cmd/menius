@@ -40,6 +40,9 @@ import { CounterBoard, orderTime, type PrimaryKind } from './counter/CounterBoar
 import { NewOrdersAlert } from './counter/NewOrdersAlert';
 import { OrderSheet } from './counter/OrderSheet';
 import { UnavailableDialog } from './counter/UnavailableDialog';
+import { CounterModal, ModalHeader, ModalButton, ReasonOption } from './counter/modal';
+import { CancelPaidDialog, RefundDialog, isClosedForRefund } from './counter/RefundFlows';
+import { cancelReasonsFor, cancelReasonLabel, storedCancelReasonForStaff, storedRefundReasonForStaff } from '@/lib/orders/refund-reasons';
 import { OwnerPanelButton } from './counter/OwnerPanelButton';
 import { DriverInbox } from './counter/DriverInbox';
 import { HelpSheet } from './counter/HelpSheet';
@@ -48,8 +51,6 @@ import { DriversMapView, countDriversOut } from './counter/DriverMap';
 import { TodayView } from './counter/TodayView';
 import { MenuView } from './counter/MenuView';
 import { shortOrderNumber } from '@/lib/orders/short-number';
-import { refundErrorText } from '@/lib/payments/payment-errors';
-import { parseUnavailable } from '@/lib/orders/item-unavailable';
 import {
   CounterTopBar, StoreStatusSheet, OrdersListView, CounterToast, DemoBanner,
   type CounterViewMode, type StoreState,
@@ -128,9 +129,7 @@ function getT(locale?: string) {
     rejectOrder: en ? 'Reject order'     : 'Rechazar orden',
     confirmCancel: en ? 'Confirm cancel' : 'Confirmar cancelación',
     no:          en ? 'No'               : 'No',
-    reasons:     en
-      ? ['Out of stock', 'Restaurant closed', 'Too busy', 'Address out of zone', 'Other']
-      : ['Sin stock', 'Restaurante cerrado', 'Demasiada demanda', 'Dirección fuera de zona', 'Otro'],
+    // Motivos: lib/orders/refund-reasons.ts (se guarda el código; el cliente lo lee en su idioma).
     rejectReason: en ? 'Select a reason' : 'Elige el motivo',
     // Clientes problema (customer-incidents): marcan al cliente para su próximo pedido.
     incidentTitle: en ? 'Customer problem (flags the customer)' : 'Problema con el cliente (lo marca)',
@@ -219,21 +218,6 @@ type Locale = 'es' | 'en';
 function canRefundAmount(o: Order): boolean {
   const x = o as { payment_status?: string | null; payment_intent_id?: string | null };
   return x.payment_status === 'paid' && o.status !== 'cancelled' && String(x.payment_intent_id ?? '').startsWith('pi_');
-}
-
-/** "No hay" ya bajó el total y devolvió eso a la tarjeta. */
-function unavCardRefunds(o: Order): number {
-  return parseUnavailable((o as { unavailable_items?: unknown }).unavailable_items)
-    .filter((e) => e.refund === 'card').reduce((s, e) => s + e.amount, 0);
-}
-
-/**
- * Lo que queda por devolver: lo cobrado (total + lo quitado por "No hay") menos
- * lo ya devuelto. Solo para mostrar: el servidor lo vuelve a calcular con Stripe.
- */
-function refundableLeft(o: Order): number {
-  const refunded = Number((o as { refunded_amount?: number | null }).refunded_amount ?? 0);
-  return Math.max(0, Math.round((Number(o.total) + unavCardRefunds(o) - refunded) * 100) / 100);
 }
 
 function fmt(amount: number, currency: string) {
@@ -521,20 +505,16 @@ export function CounterView({
 
   // ── Cancel/reject ──
   const [cancelModal, setCancelModal] = useState<{ orderId: string; type: 'reject' | 'cancel' } | null>(null);
-  // Set when the server rejects a plain cancel because the order is paid —
-  // the modal then offers "refund & cancel" via /api/payments/refund.
-  const [refundRequired, setRefundRequired] = useState(false);
+  // Código de motivo (lib/orders/refund-reasons), 'other' (+ cancelOther escrito) o 'incident:…'.
   const [cancelReason, setCancelReason] = useState('');
+  const [cancelOther, setCancelOther] = useState('');
+  // Pedido pagado: "Cancelar y devolver $X" con resumen y PIN (RefundFlows, reembolsos 2026-12-17).
+  const [cancelPaid, setCancelPaid] = useState<{ order: Order; reject: boolean } | null>(null);
 
   // ── Driver modal ──
   // outWith: el repartidor que ya salió con el pedido (pasárselo a otro le corta el QR).
-  // Reembolso sin cancelar (total o parcial), también de pedidos entregados.
+  // Devolver una parte (en curso) o reembolsar (entregado), sin cancelar.
   const [refundFor, setRefundFor] = useState<Order | null>(null);
-  const [refundOther, setRefundOther] = useState(false);
-  const [refundAmt, setRefundAmt] = useState('');
-  const [refunding, setRefunding] = useState(false);
-  // Uno por cada vez que se abre el modal: un reintento (wifi cortado) no devuelve dos veces.
-  const [refundReq, setRefundReq] = useState('');
   const [driverModal, setDriverModal] = useState<{ orderId: string; address?: string; trackingToken?: string; outWith?: string | null } | null>(null);
   const [confirmReassign, setConfirmReassign] = useState(false);
   // QR del repartidor en pantalla (app Android); se borra al cambiar de pedido o de token.
@@ -1519,16 +1499,18 @@ export function CounterView({
     markSelf(cancelModal.orderId, 'cancelled');
     try {
       const incident = cancelReason.startsWith('incident:') ? cancelReason.slice(9) : null;
+      const stored = cancelReason === 'other' ? cancelOther.trim() : cancelReason;
       const res = await updateOrderStatus(
         cancelModal.orderId,
         'cancelled',
-        cancelReason || undefined,
+        stored || undefined,
         isOrderIncident(incident) ? { incident } : undefined,
       );
       if (res?.error === 'PAID_ORDER_NEEDS_REFUND') {
-        // Server refuses to cancel a paid order without refunding — switch the
-        // modal to the refund-and-cancel flow instead of a dead-end error.
-        setRefundRequired(true);
+        // Se pagó mientras estaba abierta la ventana: pasa a "Cancelar y devolver".
+        const o = orders.find((x) => x.id === cancelModal.orderId);
+        setCancelModal(null);
+        if (o) setCancelPaid({ order: { ...o, payment_status: 'paid' } as Order, reject: cancelModal.type === 'reject' });
         return;
       }
       if (res?.error) { showError(res.error); return; }
@@ -1540,82 +1522,19 @@ export function CounterView({
     } catch {
       showError(t.en ? 'Unexpected error' : 'Error inesperado');
     } finally { setUpdatingId(null); }
-  }, [cancelModal, cancelReason, t, showNotif, loadCustomerFlags, markSelf]);
+  }, [cancelModal, cancelReason, cancelOther, orders, t, showNotif, loadCustomerFlags, markSelf]);
 
-  const handleRefundAndCancel = useCallback(async () => {
-    if (!cancelModal) return;
-    setUpdatingId(cancelModal.orderId);
-    markSelf(cancelModal.orderId, 'cancelled');
-    try {
-      const res = await fetch('/api/payments/refund', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ order_id: cancelModal.orderId, reason: 'requested_by_customer', cancellation_reason: cancelReason || undefined }),
-      });
-      const data = await res.json().catch(() => ({}));
-      // Translate by the route's stable `code`; its `error` text is Spanish-only.
-      if (!res.ok) { showError(refundErrorText(data.code, t.en ? 'en' : 'es') ?? (t.en ? "The refund didn't go through. Try again." : 'El reembolso no se completó. Inténtalo de nuevo.')); return; }
-      { const id = cancelModal.orderId; setSplashQueue(q => q.filter(x => x.id !== id)); }
-      setCancelModal(null);
-      setCancelReason('');
-      setRefundRequired(false);
-      const manual = data.manual_refund as { provider: string; transaction_id: string | null; amount: number } | undefined;
-      if (manual) {
-        // Wompi / Mercado Pago: no hay reembolso automático; lo hace el restaurante.
-        const tx = manual.transaction_id ? (t.en ? ` (transaction ${manual.transaction_id})` : ` (transacción ${manual.transaction_id})`) : '';
-        const ok = { label: t.en ? 'Got it' : 'Entendido', run: () => { setSuccessToast(null); setToastAction(null); } };
-        showSuccess(t.en
-          ? `Order cancelled. Refund ${fmt(manual.amount, currency)} to the customer from your ${manual.provider} dashboard${tx}.`
-          : `Pedido cancelado. Devuelve ${fmt(manual.amount, currency)} al cliente desde tu panel de ${manual.provider}${tx}.`, ok, 20_000);
-      } else {
-        showSuccess(t.en ? 'Order refunded and cancelled' : 'Orden reembolsada y cancelada');
-      }
-    } catch {
-      showError(t.en ? 'Unexpected error' : 'Error inesperado');
-    } finally { setUpdatingId(null); }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cancelModal, cancelReason, t, currency, markSelf]);
-
-  const handleRefundAmount = async () => {
-    if (!refundFor || refunding) return;
-    const o = refundFor;
-    const max = refundableLeft(o);
-    const amt = refundOther ? Math.round(Number(refundAmt.replace(',', '.')) * 100) / 100 : max;
-    if (refundOther && (!(amt > 0) || amt > max + 0.001)) { showError(T.refundTooMuch(fmt(max, currency))); return; }
-    setRefunding(true);
-    try {
-      const res = await fetch('/api/payments/refund-amount', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(refundOther ? { order_id: o.id, request_id: refundReq, amount: amt } : { order_id: o.id, request_id: refundReq, all: true }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        // Respuesta definitiva (sin saldo, monto, etc.): el próximo intento es
-        // otro reembolso, con otra clave. Solo un corte de red reusa la misma.
-        setRefundReq(crypto.randomUUID());
-        // "Todo" reintentado tras perder la respuesta: ya estaba devuelto entero.
-        if (data.remaining === 0) {
-          updateOrderLocally(o.id, { payment_status: 'refunded' } as Partial<Order>);
-          setRefundFor(null);
-          showSuccess(t.en ? 'This payment was already refunded in full.' : 'Este pago ya estaba devuelto entero.');
-          return;
-        }
-        if (typeof data.remaining === 'number') { showError(T.refundTooMuch(fmt(data.remaining, currency))); return; }
-        showError(refundErrorText(data.code, t.en ? 'en' : 'es') ?? (t.en ? "The refund didn't go through. Try again." : 'El reembolso no se completó. Inténtalo de nuevo.'));
-        return;
-      }
-      // La hoja y la tarjeta se actualizan solas por tiempo real; esto es para no esperar.
-      updateOrderLocally(o.id, {
-        refunded_amount: data.refunded_amount,
-        ...(data.full ? { payment_status: 'refunded' } : {}),
-      } as Partial<Order>);
-      setRefundFor(null);
-      showSuccess(T.refundDone(fmt(typeof data.refunded_now === 'number' ? data.refunded_now : amt, currency)));
-    } catch {
-      showError(t.en ? 'Unexpected error' : 'Error inesperado');
-    } finally { setRefunding(false); }
-  };
+  // Cancelar / rechazar: un pedido pagado va por "Cancelar y devolver" (motivo,
+  // resumen, PIN; Stripe devuelve primero y solo entonces se cancela).
+  const openCancel = useCallback((o: Order, type: 'reject' | 'cancel', preset = '') => {
+    if ((o as { payment_status?: string | null }).payment_status === 'paid' && !isDemoId(o.id)) {
+      setCancelPaid({ order: o, reject: type === 'reject' });
+      return;
+    }
+    setCancelModal({ orderId: o.id, type });
+    setCancelReason(preset);
+    setCancelOther('');
+  }, []);
 
   const handleAssignDriver = useCallback(async () => {
     if (!driverModal) return;
@@ -1948,14 +1867,13 @@ export function CounterView({
           defaultMins={defaultMinsFor}
           autoAcceptSecs={autoAcceptOn && !seededIdsRef.current.has(alertQueue[0].id) ? 30 : null}
           onAccept={(o, m) => handleAccept(o, m)}
-          paused={cancelModal != null}
+          paused={cancelModal != null || cancelPaid != null}
           onReject={(o) => {
             if (isDemoId(o.id)) { setSplashQueue(q => q.filter(x => x.id !== o.id)); markSelf(o.id, 'cancelled'); demoUpdate(o.id, { status: 'cancelled' }); stopRing(); return; }
             // Sale de la alerta recién cuando el rechazo se confirma (handleCancel).
             // Antes salía al tocar "Rechazar": si cerrabas el motivo, el pedido
             // quedaba sin aceptar y sin alerta, y a los 15 min se cancelaba solo.
-            setCancelModal({ orderId: o.id, type: 'reject' });
-            setCancelReason('');
+            openCancel(o, 'reject');
           }}
           onSeeAll={() => { setSplashQueue([]); setView('board'); }}
         />
@@ -2168,16 +2086,18 @@ export function CounterView({
               setAppVersion(getCounterAppBridge()?.getAppVersion?.() ?? null);
               setHelp({ orderNumber: shortOrderNumber(sheetOrder.order_number) });
             },
-            // Pagado con Stripe y no cancelado: devolver todo o una parte sin cancelar.
-            onRefund: canRefundAmount(sheetOrder)
-              ? () => { setRefundFor(sheetOrder); setRefundOther(false); setRefundAmt(''); setRefundReq(crypto.randomUUID()); }
-              : undefined,
+            // Pagado con Stripe: ya entregado → "Reembolsar" (todo o una parte);
+            // en curso → "Devolver una parte" (para todo se cancela).
+            onRefund: canRefundAmount(sheetOrder) && isClosedForRefund(sheetOrder)
+              ? () => setRefundFor(sheetOrder) : undefined,
+            onPartRefund: canRefundAmount(sheetOrder) && !isClosedForRefund(sheetOrder)
+              ? () => setRefundFor(sheetOrder) : undefined,
             // served no se puede cancelar (transición inválida): la mesa ya comió.
             onCancel: !['delivered', 'completed', 'cancelled', 'served'].includes(sheetOrder.status)
-              ? () => { setCancelModal({ orderId: sheetOrder.id, type: sheetOrder.status === 'pending' ? 'reject' : 'cancel' }); setCancelReason(''); }
+              ? () => openCancel(sheetOrder, sheetOrder.status === 'pending' ? 'reject' : 'cancel')
               : undefined,
           }}
-          historySlot={<StatusHistory orderId={sheetOrder.id} t={t} preview={previewModal === 'history' ? PREVIEW_HISTORY : undefined} />}
+          historySlot={<StatusHistory orderId={sheetOrder.id} t={t} currency={currency} preview={previewModal === 'history' ? PREVIEW_HISTORY : undefined} />}
           onUnavailable={(item, name) => setUnavail({ orderId: sheetOrder.id, item, name })}
           map={{ ...boardMap, onFullMap: () => { setSheetId(null); setView('map'); } }}
         />
@@ -2614,8 +2534,7 @@ export function CounterView({
             onClose={() => setUnavail(null)}
             onCancelOrder={() => {
               setUnavail(null);
-              setCancelModal({ orderId: o.id, type: o.status === 'pending' ? 'reject' : 'cancel' });
-              setCancelReason(t.reasons[0] ?? '');
+              openCancel(o, o.status === 'pending' ? 'reject' : 'cancel', 'item_out');
             }}
             onDone={(r, soldOut) => {
               setUnavail(null);
@@ -2698,41 +2617,39 @@ export function CounterView({
         </CounterModal>
       )}
 
-      {/* ══ CANCEL MODAL ══ */}
-      {cancelModal && (
+      {/* ══ CANCEL MODAL (sin pago en línea; lo pagado va por CancelPaidDialog) ══ */}
+      {cancelModal && (() => {
+        const o = orders.find((x) => x.id === cancelModal.orderId);
+        const stored = cancelReason === 'other' ? cancelOther.trim() : cancelReason;
+        const close = () => { setCancelModal(null); setCancelOther(''); };
+        return (
         <CounterModal
           label={cancelModal.type === 'reject' ? t.rejectOrder : t.cancelOrder}
-          onClose={() => { setCancelModal(null); setRefundRequired(false); }}
+          onClose={close}
         >
           <ModalHeader
             title={cancelModal.type === 'reject' ? t.rejectOrder : t.cancelOrder}
             subtitle={t.rejectReason}
-            onClose={() => { setCancelModal(null); setRefundRequired(false); }}
+            onClose={close}
             closeLabel={t.en ? 'Close' : 'Cerrar'}
           />
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 flex flex-col gap-2">
-            {refundRequired && (
-              <p className="mb-1 rounded-xl px-4 py-3 text-[15px] font-semibold leading-snug"
-                style={{ background: C.warnBg, color: C.warnText, boxShadow: `inset 3px 0 0 ${C.warnBar}` }}>
-                {isDevice
-                  ? (t.en
-                    ? 'This order was paid online. Refunds are only made from MENIUS on your phone or computer (Orders).'
-                    : 'Esta orden fue pagada online. Los reembolsos solo se hacen desde MENIUS en tu celular o computadora (Pedidos).')
-                  : (t.en
-                    ? 'This order was paid online. Cancelling it will refund the customer via Stripe.'
-                    : 'Esta orden fue pagada online. Cancelarla reembolsará al cliente vía Stripe.')}
-              </p>
-            )}
-            {t.reasons.map(r => (
-              <ReasonOption key={r} name="cancel-reason" label={r} checked={cancelReason === r} onSelect={() => setCancelReason(r)} />
+            {cancelReasonsFor(o?.order_type).map(r => (
+              <ReasonOption key={r} name="cancel-reason" label={cancelReasonLabel(r, t.en)} checked={cancelReason === r} onSelect={() => setCancelReason(r)} />
             ))}
+            <ReasonOption name="cancel-reason" label={t.en ? 'Other (write it)' : 'Otro (escribir)'} checked={cancelReason === 'other'} onSelect={() => setCancelReason('other')} />
+            {cancelReason === 'other' && (
+              <input autoFocus value={cancelOther} onChange={(e) => setCancelOther(e.target.value)} maxLength={200}
+                placeholder={t.en ? 'Write the reason (the customer reads it)' : 'Escribe el motivo (lo lee el cliente)'}
+                aria-label={t.en ? 'Reason' : 'Motivo'}
+                className={cn(MODAL_INPUT)} style={MODAL_INPUT_STYLE} />
+            )}
             {(() => {
               // Solo para llevar / delivery, y solo si no se pagó online (lo
-              // pagado se reembolsa por el otro camino).
-              const o = orders.find((x) => x.id === cancelModal.orderId);
+              // pagado se cancela por "Cancelar y devolver").
               // Solo cuando ya salió o estaba esperando que lo buscaran: rechazar
               // un pedido nuevo nunca es culpa del cliente.
-              if (!o || refundRequired || !['delivery', 'pickup'].includes(o.order_type ?? '')) return null;
+              if (!o || !['delivery', 'pickup'].includes(o.order_type ?? '')) return null;
               if (!['ready', 'out_for_delivery'].includes(o.status)) return null;
               const opts: [string, string][] = [
                 ['incident:not_received', o.order_type === 'delivery' ? t.incidentNotHome : t.incidentNoShow],
@@ -2749,20 +2666,49 @@ export function CounterView({
             })()}
           </div>
           <div className="px-6 pt-4 pb-6 flex gap-3 shrink-0">
-            <ModalButton tone="fill" onClick={() => { setCancelModal(null); setRefundRequired(false); }} className={refundRequired && isDevice ? 'flex-1' : 'flex-none min-w-[96px]'}>
+            <ModalButton tone="fill" onClick={close} className="flex-none min-w-[96px]">
               {t.no}
             </ModalButton>
-            {refundRequired && isDevice ? null : refundRequired ? (
-              <ModalButton tone="destructive" className="flex-1" onClick={handleRefundAndCancel} disabled={updatingId === cancelModal.orderId}>
-                {t.en ? 'Refund & cancel' : 'Reembolsar y cancelar'}
-              </ModalButton>
-            ) : (
-              <ModalButton tone="destructive" className="flex-1" onClick={handleCancel} disabled={!cancelReason || updatingId === cancelModal.orderId}>
-                {t.confirmCancel}
-              </ModalButton>
-            )}
+            <ModalButton tone="destructive" className="flex-1" onClick={handleCancel} disabled={!stored || updatingId === cancelModal.orderId}>
+              {t.confirmCancel}
+            </ModalButton>
           </div>
         </CounterModal>
+        );
+      })()}
+
+      {/* ══ CANCELAR Y DEVOLVER (pedido pagado) ══ */}
+      {cancelPaid && (
+        <CancelPaidDialog
+          order={orders.find((x) => x.id === cancelPaid.order.id) ?? cancelPaid.order}
+          currency={currency}
+          en={t.en}
+          reject={cancelPaid.reject}
+          onClose={() => setCancelPaid(null)}
+          onBeforeSubmit={() => markSelf(cancelPaid.order.id, 'cancelled')}
+          onDone={(data) => {
+            const id = cancelPaid.order.id;
+            setCancelPaid(null);
+            setSplashQueue(q => q.filter(x => x.id !== id));
+            const manual = data.manual_refund as { provider: string; transaction_id: string | null; amount: number } | undefined;
+            const reason = typeof data.cancellation_reason === 'string' ? data.cancellation_reason : null;
+            updateOrderLocally(id, (manual
+              ? { status: 'cancelled', cancellation_reason: reason }
+              : { status: 'cancelled', payment_status: 'refunded', cancellation_reason: reason }) as Partial<Order>);
+            if (manual) {
+              // Wompi / Mercado Pago: no hay reembolso automático; lo hace el restaurante.
+              const tx = manual.transaction_id ? (t.en ? ` (transaction ${manual.transaction_id})` : ` (transacción ${manual.transaction_id})`) : '';
+              const ok = { label: t.en ? 'Got it' : 'Entendido', run: () => { setSuccessToast(null); setToastAction(null); } };
+              showSuccess(t.en
+                ? `Order cancelled. Refund ${fmt(manual.amount, currency)} to the customer from your ${manual.provider} dashboard${tx}.`
+                : `Pedido cancelado. Devuelve ${fmt(manual.amount, currency)} al cliente desde tu panel de ${manual.provider}${tx}.`, ok, 20_000);
+            } else {
+              showSuccess(t.en
+                ? `Order cancelled · ${fmt(Number(data.amount ?? 0), currency)} back to the card`
+                : `Pedido cancelado · ${fmt(Number(data.amount ?? 0), currency)} devueltos a la tarjeta`);
+            }
+          }}
+        />
       )}
 
       {/* ══ DELIVERY GUARD MODAL ══ */}
@@ -2923,67 +2869,30 @@ export function CounterView({
         </CounterModal>
       )}
 
-      {/* ══ REFUND MODAL (sin cancelar) ══ */}
-      {refundFor && isDevice && (
-        // Tablet vinculada: igual que cancelar con reembolso, solo desde el celular o la compu del dueño.
-        <CounterModal label={T.refundTitle} onClose={() => setRefundFor(null)}>
-          <ModalHeader title={T.refundTitle} onClose={() => setRefundFor(null)} closeLabel={t.en ? 'Close' : 'Cerrar'} />
-          <div className="px-6">
-            <p className="rounded-xl px-4 py-3 text-[15px] font-semibold leading-snug"
-              style={{ background: C.warnBg, color: C.warnText, boxShadow: `inset 3px 0 0 ${C.warnBar}` }}>
-              {t.en
-                ? 'Refunds are only made from MENIUS on your phone or computer (Orders).'
-                : 'Los reembolsos solo se hacen desde MENIUS en tu celular o computadora (Pedidos).'}
-            </p>
-          </div>
-          <div className="px-6 pt-5 pb-6 flex">
-            <ModalButton tone="fill" className="flex-1" onClick={() => setRefundFor(null)}>{t.en ? 'OK' : 'Entendido'}</ModalButton>
-          </div>
-        </CounterModal>
+      {/* ══ DEVOLVER UNA PARTE / REEMBOLSAR (sin cancelar) ══ */}
+      {refundFor && (
+        <RefundDialog
+          order={orders.find((x) => x.id === refundFor.id) ?? refundFor}
+          currency={currency}
+          en={t.en}
+          onClose={() => setRefundFor(null)}
+          onCancelInstead={() => {
+            const o = refundFor;
+            setRefundFor(null);
+            openCancel(o, o.status === 'pending' ? 'reject' : 'cancel');
+          }}
+          onDone={(data) => {
+            const id = refundFor.id;
+            setRefundFor(null);
+            // La hoja y la tarjeta se actualizan solas por tiempo real; esto es para no esperar.
+            updateOrderLocally(id, {
+              refunded_amount: data.refunded_amount,
+              ...(data.full ? { payment_status: 'refunded' } : {}),
+            } as Partial<Order>);
+            showSuccess(T.refundDone(fmt(Number(data.refunded_now ?? 0), currency)));
+          }}
+        />
       )}
-      {refundFor && !isDevice && (() => {
-        const left = refundableLeft(refundFor);
-        const already = Number((refundFor as { refunded_amount?: number | null }).refunded_amount ?? 0);
-        const typed = Math.round(Number(refundAmt.replace(',', '.')) * 100) / 100;
-        const amount = refundOther ? typed : left;
-        const valid = amount > 0 && amount <= left + 0.001;
-        return (
-          <CounterModal label={T.refundTitle} onClose={() => setRefundFor(null)}>
-            <ModalHeader title={T.refundTitle}
-              subtitle={`#${shortOrderNumber(refundFor.order_number)} · ${refundFor.customer_name || '—'} · ${T.refundCharged(fmt(Number(refundFor.total) + unavCardRefunds(refundFor), currency))}${already > 0 ? ` · ${T.refundAlready(fmt(already, currency))}` : ''}`}
-              onClose={() => setRefundFor(null)} closeLabel={t.en ? 'Close' : 'Cerrar'} />
-            <div className="px-6 flex flex-col gap-3">
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl" role="radiogroup" aria-label={T.refundTitle} style={{ background: C.fill }}>
-                {[false, true].map((other) => {
-                  const on = refundOther === other;
-                  return (
-                    <button key={String(other)} type="button" role="radio" aria-checked={on} onClick={() => setRefundOther(other)}
-                      className="h-12 rounded-xl text-[17px]"
-                      style={on ? { background: C.thumb, color: C.ink, boxShadow: C.thumbShadow, fontWeight: 700 } : { color: C.ink, fontWeight: 500 }}>
-                      {other ? T.refundOther : T.refundAll(fmt(left, currency))}
-                    </button>
-                  );
-                })}
-              </div>
-              {refundOther && (
-                <input autoFocus inputMode="decimal" value={refundAmt} onChange={(e) => setRefundAmt(e.target.value)}
-                  placeholder="0.00" aria-label={T.refundOther}
-                  className={cn(MODAL_INPUT, NO_SPIN, 'tabular-nums')} style={MODAL_INPUT_STYLE} />
-              )}
-              {refundOther && refundAmt && !valid && (
-                <p role="alert" className="text-[15px] font-semibold" style={{ color: C.red }}>{T.refundTooMuch(fmt(left, currency))}</p>
-              )}
-              <p className="text-[15px] leading-snug" style={{ color: C.sub }}>{T.refundHint}</p>
-            </div>
-            <div className="px-6 pt-5 pb-6 flex gap-3">
-              <ModalButton tone="fill" className="flex-none min-w-[96px]" onClick={() => setRefundFor(null)}>{t.no}</ModalButton>
-              <ModalButton tone="accent" className="flex-1" onClick={handleRefundAmount} disabled={refunding || !valid}>
-                {refunding ? '…' : T.refundGo(fmt(valid ? amount : left, currency))}
-              </ModalButton>
-            </div>
-          </CounterModal>
-        );
-      })()}
 
       {/* ══ DRIVER MODAL ══ */}
       {driverModal && (
@@ -3144,7 +3053,7 @@ const STATUS_LABEL: Record<string, string> = {
   served: 'Servida', delivered: 'Entregada', completed: 'Completada', cancelled: 'Cancelada',
 };
 
-type StatusHistoryRow = { id: string; from_status: string | null; to_status: string; note: string | null; created_at: string };
+type StatusHistoryRow = { id: string; from_status: string | null; to_status: string; note: string | null; created_at: string; refund?: boolean };
 
 /** Solo para la vista previa de desarrollo (previewModal='history'). */
 const PREVIEW_HISTORY: StatusHistoryRow[] = [
@@ -3153,7 +3062,9 @@ const PREVIEW_HISTORY: StatusHistoryRow[] = [
   { id: 'h3', from_status: 'confirmed', to_status: 'ready', note: null, created_at: new Date(Date.now() - 4 * 60_000).toISOString() },
 ];
 
-function StatusHistory({ orderId, t, preview }: { orderId: string; t: ReturnType<typeof getT>; preview?: StatusHistoryRow[] }) {
+type RefundRow = { kind: string; amount: number; reason: string; note: string | null; items: { name: string; qty: number }[] | null; via: string; created_at: string };
+
+function StatusHistory({ orderId, t, currency, preview }: { orderId: string; t: ReturnType<typeof getT>; currency: string; preview?: StatusHistoryRow[] }) {
   const [open, setOpen] = useState(!!preview);
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<StatusHistoryRow[]>(preview ?? []);
@@ -3162,9 +3073,28 @@ function StatusHistory({ orderId, t, preview }: { orderId: string; t: ReturnType
     if (history.length > 0) { setOpen(o => !o); return; }
     setOpen(true);
     setLoading(true);
-    const res = await fetchOrderStatusHistory(orderId);
+    // Cada devolución (cuánto, motivo, desde dónde) va en el historial: reembolsos 2026-12-17.
+    const [res, refunds] = await Promise.all([
+      fetchOrderStatusHistory(orderId),
+      fetch(`/api/tenant/orders/${orderId}/refunds`, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null)).then((d) => (Array.isArray(d?.refunds) ? d.refunds as RefundRow[] : []))
+        .catch(() => [] as RefundRow[]),
+    ]);
     setLoading(false);
-    if (res.history) setHistory(res.history as typeof history);
+    const rows: StatusHistoryRow[] = (res.history ?? []) as StatusHistoryRow[];
+    const extra: StatusHistoryRow[] = refunds.map((r, i) => {
+      const items = r.items?.length ? r.items.map((x) => `${x.qty}× ${x.name}`).join(', ') : '';
+      const why = [storedRefundReasonForStaff(r.reason, t.en), items, r.via === 'tablet' ? (t.en ? 'from the tablet' : 'desde la tablet') : '']
+        .filter(Boolean).join(' · ');
+      return {
+        id: `refund-${i}`, from_status: null,
+        to_status: `${t.en ? 'Refunded' : 'Devuelto'} ${fmt(Number(r.amount), currency)}`,
+        note: why || null, created_at: r.created_at, refund: true,
+      };
+    });
+    if (rows.length || extra.length) {
+      setHistory([...rows, ...extra].sort((a, b) => a.created_at.localeCompare(b.created_at)));
+    }
   };
 
   return (
@@ -3193,9 +3123,11 @@ function StatusHistory({ orderId, t, preview }: { orderId: string; t: ReturnType
           ) : (
             <ol className="flex flex-col">
               {history.map((row, i) => {
-                const label = t.en
+                const label = row.refund ? row.to_status : t.en
                   ? row.to_status.replace(/_/g, ' ')
                   : (STATUS_LABEL[row.to_status] ?? row.to_status);
+                // Motivo de cancelación guardado como código → texto en el idioma del Counter.
+                const note = row.to_status === 'cancelled' ? storedCancelReasonForStaff(row.note, t.en) : row.note;
                 const ts = new Date(row.created_at).toLocaleTimeString(t.en ? 'en' : 'es', { hour: '2-digit', minute: '2-digit' });
                 const last = i === history.length - 1;
                 return (
@@ -3207,7 +3139,7 @@ function StatusHistory({ orderId, t, preview }: { orderId: string; t: ReturnType
                     <div className={cn('flex-1 min-w-0 flex items-baseline justify-between gap-3', !last && 'pb-3')}>
                       <span className="min-w-0">
                         <span className="text-[16px] font-semibold first-letter:uppercase inline-block">{label}</span>
-                        {row.note && <span className="text-[15px] ml-1.5" style={{ color: C.sub }}>· {row.note}</span>}
+                        {note && <span className="text-[15px] ml-1.5" style={{ color: C.sub }}>· {note}</span>}
                       </span>
                       <span className="text-[15px] tabular-nums shrink-0" style={{ color: C.sub }}>{ts}</span>
                     </div>
@@ -3268,55 +3200,6 @@ const MODAL_INPUT_STYLE = {
   '--tw-ring-color': C.accent,
 } as React.CSSProperties;
 
-function CounterModal({ label, onClose, tall = false, children }: {
-  label: string; onClose: () => void; tall?: boolean; children: React.ReactNode;
-}) {
-  return (
-    // z-65: por encima de la alerta de pedidos nuevos (z-[60]); si no, "Rechazar" desde la
-    // alerta con otro pedido en cola abría el motivo DEBAJO y el rechazo no se podía confirmar.
-    <div className="fixed inset-0 z-65 flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-label={label}
-      style={{ paddingTop: 'max(1rem, env(safe-area-inset-top))', paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
-      <div aria-hidden className="absolute inset-0" style={{ background: C.scrim }} onClick={onClose} />
-      <div className={cn('relative w-full max-w-[480px] rounded-[28px] flex flex-col overflow-hidden', tall ? 'h-[min(720px,100%)]' : 'max-h-full')} style={RAISED}>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function ModalHeader({ title, subtitle, icon, onClose, closeLabel }: {
-  title: string; subtitle?: string; icon?: React.ReactNode; onClose: () => void; closeLabel: string;
-}) {
-  return (
-    <div className="flex items-start gap-3 px-6 pt-6 pb-4 shrink-0">
-      {icon && <span className="flex-none pt-0.5">{icon}</span>}
-      <div className="flex-1 min-w-0">
-        <h2 className="text-[22px] font-bold tracking-[-0.015em] leading-tight">{title}</h2>
-        {subtitle && <p className="mt-1 text-[16px] leading-snug" style={{ color: C.sub }}>{subtitle}</p>}
-      </div>
-      <button type="button" onClick={onClose} aria-label={closeLabel}
-        className="flex-none w-11 h-11 -mt-1.5 -mr-2 rounded-full inline-flex items-center justify-center" style={{ background: C.fill, color: C.ink }}>
-        <X className="w-5 h-5" />
-      </button>
-    </div>
-  );
-}
-
-function ModalButton({ tone, className, children, ...rest }: {
-  tone: 'fill' | 'accent' | 'destructive';
-} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  const look = tone === 'accent' ? { background: C.accent, color: C.onAccent }
-    : tone === 'destructive' ? { background: C.fill, color: C.destructive }
-    : { background: C.fill, color: C.ink };
-  return (
-    <button type="button" {...rest}
-      className={cn('min-h-[52px] px-4 py-2 rounded-2xl text-[17px] font-semibold leading-tight text-center inline-flex items-center justify-center gap-2 transition-transform active:scale-[.98] disabled:opacity-50', className)}
-      style={look}>
-      {children}
-    </button>
-  );
-}
-
 /** Interruptor estilo iOS. Apagado = riel `lineStrong` (≥ 1.5:1 contra el modal en los dos modos). */
 function ToggleRow({ label, desc, on, onChange }: { label: string; desc: string; on: boolean; onChange: () => void }) {
   return (
@@ -3333,19 +3216,6 @@ function ToggleRow({ label, desc, on, onChange }: { label: string; desc: string;
         </span>
       </button>
     </div>
-  );
-}
-
-/** Motivo de rechazo / cancelación: el elegido lleva fondo rojo suave + borde. */
-function ReasonOption({ name, label, checked, onSelect }: { name: string; label: string; checked: boolean; onSelect: () => void }) {
-  return (
-    <label className="flex items-center gap-3 min-h-[52px] px-4 py-2.5 rounded-xl cursor-pointer text-[17px] leading-snug"
-      style={checked
-        ? { background: `color-mix(in srgb, ${C.destructive} 12%, ${C.raised})`, boxShadow: `inset 0 0 0 2px ${C.destructive}`, color: C.ink, fontWeight: 600 }
-        : { background: C.surface, boxShadow: `inset 0 0 0 1px ${C.line}`, color: C.ink }}>
-      <input type="radio" name={name} checked={checked} onChange={onSelect} className="w-5 h-5 flex-none" style={{ accentColor: C.destructive }} />
-      {label}
-    </label>
   );
 }
 

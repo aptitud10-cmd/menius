@@ -111,6 +111,12 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     const items = (itemsData ?? []) as unknown as ItemRow[];
     const item = items.find((i) => i.id === itemId);
     if (!item) return NextResponse.json({ error: 'item_not_found' }, { status: 404 });
+    // Ya se devolvió por "Devolver una parte" (reembolsos 2026-12-17): "No hay"
+    // lo devolvería otra vez. Sin la tabla (migración sin aplicar) sigue como antes.
+    const { data: past } = await db.from('order_refunds').select('items').eq('order_id', orderId);
+    const refundedBefore = (past ?? []).some((r) => Array.isArray(r.items)
+      && (r.items as { id?: unknown }[]).some((it) => it?.id === item.id));
+    if (refundedBefore) return NextResponse.json({ error: 'already_refunded' }, { status: 409, headers: NO_STORE });
     if (Number(item.qty) !== expectedQty) {
       return NextResponse.json({ error: 'changed', qty: Number(item.qty) }, { status: 409, headers: NO_STORE });
     }

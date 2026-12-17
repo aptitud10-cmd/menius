@@ -7,6 +7,8 @@ export interface TenantInfo {
   email?: string;
   /** Sesión de una tablet vinculada con código (solo Counter). */
   isDevice: boolean;
+  /** Tablet vinculada, tenga o no el panel abierto por PIN. */
+  isTablet?: boolean;
 }
 
 export interface GetTenantOptions {
@@ -74,5 +76,6 @@ export async function getTenant(opts: GetTenantOptions = {}): Promise<TenantInfo
     restaurantId,
     email: user.email,
     isDevice,
+    isTablet: device.isTablet,
   };
 }

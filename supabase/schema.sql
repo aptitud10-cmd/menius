@@ -506,6 +506,21 @@ CREATE TABLE public.order_number_counters (
   last_value integer NOT NULL
 );
 
+CREATE TABLE public.order_refunds (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL,
+  order_id uuid NOT NULL,
+  kind text NOT NULL CHECK (kind = ANY (ARRAY['cancel'::text, 'partial'::text])),
+  amount numeric NOT NULL CHECK (amount > (0)::numeric),
+  reason text NOT NULL,
+  note text,
+  items jsonb,
+  via text NOT NULL CHECK (via = ANY (ARRAY['counter'::text, 'tablet'::text])),
+  stripe_refund_id text,
+  request_id text,
+  created_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
 CREATE TABLE public.order_status_history (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   order_id uuid NOT NULL,

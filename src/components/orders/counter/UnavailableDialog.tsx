@@ -66,7 +66,8 @@ export function UnavailableDialog({ T, order, item, name, currency, onClose, onD
         if (!alive) return;
         if (res.ok) setQuote(data as Quote);
         else if (data.error === 'last_item') setLastItem(true);
-        else setError(data.error === 'changed' ? T.unavChanged : data.error === 'awaiting_payment' ? T.unavAwaiting : T.unavFailed);
+        else setError(data.error === 'changed' ? T.unavChanged : data.error === 'awaiting_payment' ? T.unavAwaiting
+          : data.error === 'already_refunded' ? T.unavAlreadyRefunded : T.unavFailed);
       } catch {
         if (alive) setError(T.unavFailed);
       }
@@ -85,6 +86,7 @@ export function UnavailableDialog({ T, order, item, name, currency, onClose, onD
         if (data.error === 'last_item') setLastItem(true);
         else setError(data.error === 'changed' ? T.unavChanged
           : data.error === 'awaiting_payment' ? T.unavAwaiting
+          : data.error === 'already_refunded' ? T.unavAlreadyRefunded
           : String(data.error ?? '').startsWith('stripe') ? T.unavStripe : T.unavFailed);
         return;
       }

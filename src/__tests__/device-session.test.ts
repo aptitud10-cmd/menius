@@ -43,7 +43,7 @@ describe('getTenant — tablet sessions only get the Counter', () => {
   it('owner on their own phone/computer: full tenant', async () => {
     owner();
     rpcs({ data: null, error: null });
-    expect(await getTenant()).toEqual({ userId: 'u1', restaurantId: 'r1', email: 'o@x.com', isDevice: false });
+    expect(await getTenant()).toEqual({ userId: 'u1', restaurantId: 'r1', email: 'o@x.com', isDevice: false, isTablet: false });
     expect(rpc).toHaveBeenCalledWith('current_device_restaurant_id');
   });
 

@@ -91,7 +91,16 @@ export type RefundErrorCode =
   | 'stripe_rejected'
   | 'stripe_failed'
   | 'refund_not_saved'
-  | 'internal_error';
+  | 'internal_error'
+  // PIN del dueño (reembolsos 2026-12-17): el Counter abre el teclado y reintenta.
+  | 'pin_required'
+  | 'wrong_pin'
+  | 'pin_locked'
+  | 'no_pin'
+  // Devolver todo sin cancelar un pedido que sigue en curso: se cancela.
+  | 'use_cancel'
+  // Devolución por plato: ese plato ya se devolvió (o ya no está en el pedido).
+  | 'item_already_refunded';
 
 const REFUND_ERROR_TEXT: Record<RefundErrorCode, Bilingual> = {
   unauthenticated: {
@@ -133,6 +142,30 @@ const REFUND_ERROR_TEXT: Record<RefundErrorCode, Bilingual> = {
   internal_error: {
     es: 'No pudimos procesar el reembolso. Inténtalo de nuevo.',
     en: "We couldn't process the refund. Please try again.",
+  },
+  pin_required: {
+    es: 'Pon el PIN del dueño.',
+    en: "Enter the owner's PIN.",
+  },
+  wrong_pin: {
+    es: 'PIN incorrecto.',
+    en: 'Wrong PIN.',
+  },
+  pin_locked: {
+    es: 'Demasiados intentos con el PIN. Espera unos minutos.',
+    en: 'Too many PIN tries. Wait a few minutes.',
+  },
+  no_pin: {
+    es: 'Todavía no hay PIN. El dueño lo crea en el panel → Counter, desde su celular o computadora.',
+    en: 'There is no PIN yet. The owner creates it in the dashboard → Counter, from their phone or computer.',
+  },
+  use_cancel: {
+    es: 'Para devolver todo, cancela el pedido: así la cocina no lo sigue haciendo.',
+    en: 'To refund everything, cancel the order so the kitchen stops making it.',
+  },
+  item_already_refunded: {
+    es: 'Ese plato ya se devolvió o ya no está en el pedido. Cierra y vuelve a abrir el pedido.',
+    en: 'That item was already refunded or is no longer on the order. Close and reopen the order.',
   },
 };
 

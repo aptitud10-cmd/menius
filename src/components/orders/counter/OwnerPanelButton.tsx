@@ -49,15 +49,30 @@ type PadState =
   | { kind: 'noPin' }
   | { kind: 'error' };
 
+/** Respuesta de onPin: lo mismo que contesta /api/devices/panel, para el mismo teclado. */
+export type PinCheck =
+  | { ok: true }
+  | { ok: false; kind: 'wrong'; left: number }
+  | { ok: false; kind: 'locked'; until: number }
+  | { ok: false; kind: 'noPin' }
+  | { ok: false; kind: 'error' };
+
 /**
  * Teclado del PIN del dueño. Por defecto abre el panel (/app). Con onUnlocked, solo desbloquea
  * (10 min) y avisa: lo usa el cambio de precios del Counter para seguir en la misma pantalla.
+ * Con onPin, el PIN no abre nada: se lo pasa a quien lo pidió (devolver plata, reembolsos
+ * 2026-12-17), que lo manda junto con la acción y contesta si estaba bien.
  */
-export function PinPad({ en, onClose, title, onUnlocked, layer = 'z-70' }: {
+export function PinPad({ en, onClose, title, onUnlocked, onPin, hint, submitLabel, layer = 'z-70' }: {
   en: boolean; onClose: () => void;
   /** Título del teclado (por defecto "Panel del dueño"). */
   title?: string;
   onUnlocked?: () => void;
+  onPin?: (pin: string) => Promise<PinCheck>;
+  /** Texto de arriba mientras no hay error (por defecto "Pon el PIN del dueño"). */
+  hint?: string;
+  /** Botón de confirmar (por defecto "Entrar"). */
+  submitLabel?: string;
   /** Capa (z-index). El de precios va debajo de la alerta de pedidos nuevos (z-60). */
   layer?: string;
 }) {
@@ -81,6 +96,14 @@ export function PinPad({ en, onClose, title, onUnlocked, layer = 'z-70' }: {
   const submit = async () => {
     if (pin.length < 4 || locked || state.kind === 'checking') return;
     setState({ kind: 'checking' });
+    if (onPin) {
+      const r = await onPin(pin).catch((): PinCheck => ({ ok: false, kind: 'error' }));
+      if (r.ok) return;
+      setPin('');
+      if (r.kind === 'locked') setNow(Date.now());
+      setState(r.kind === 'wrong' ? { kind: 'wrong', left: r.left } : r.kind === 'locked' ? { kind: 'locked', until: r.until } : { kind: r.kind });
+      return;
+    }
     try {
       const res = await fetch('/api/devices/panel', {
         method: 'POST',
@@ -112,7 +135,7 @@ export function PinPad({ en, onClose, title, onUnlocked, layer = 'z-70' }: {
     : locked ? (en ? `Too many tries. Try again in ${mmss}` : `Demasiados intentos. Prueba en ${mmss}`)
     : state.kind === 'noPin' ? (en ? 'There is no PIN yet. The owner creates it in the dashboard → Counter, from their phone or computer.' : 'Todavía no hay PIN. El dueño lo crea en el panel → Counter, desde su celular o computadora.')
     : state.kind === 'error' ? (en ? 'Could not check the PIN. Try again.' : 'No se pudo revisar el PIN. Prueba otra vez.')
-    : (en ? 'Enter the owner’s PIN' : 'Pon el PIN del dueño');
+    : hint ?? (en ? 'Enter the owner’s PIN' : 'Pon el PIN del dueño');
   const bad = state.kind === 'wrong' || locked || state.kind === 'error';
 
   const keyBase = 'h-16 rounded-2xl font-semibold flex items-center justify-center select-none active:scale-[0.97] transition-transform disabled:opacity-40';
@@ -122,7 +145,7 @@ export function PinPad({ en, onClose, title, onUnlocked, layer = 'z-70' }: {
   // arriba y dejaba una franja sin velo.
   return (
     <div className={`fixed inset-0 mt-0! ${layer} flex items-center justify-center p-4`} style={{ background: C.scrim }} role="dialog" aria-modal="true" aria-label={title ?? (en ? 'Owner panel PIN' : 'PIN del panel del dueño')}>
-      <div className="w-full max-w-[360px] rounded-[28px] p-5" style={RAISED}>
+      <div className="w-full max-w-[360px] max-h-full overflow-y-auto overscroll-contain rounded-[28px] p-5" style={RAISED}>
         <div className="flex items-center justify-between mb-1">
           <p className="text-[20px] font-bold tracking-[-0.015em]" style={{ color: C.ink }}>{title ?? (en ? 'Owner panel' : 'Panel del dueño')}</p>
           <button type="button" onClick={onClose} aria-label={en ? 'Close' : 'Cerrar'} className="w-11 h-11 -mr-2 rounded-xl flex items-center justify-center" style={{ color: C.sub }}>
@@ -146,7 +169,7 @@ export function PinPad({ en, onClose, title, onUnlocked, layer = 'z-70' }: {
           </button>
           <button type="button" onClick={() => press('0')} disabled={locked} className={key} style={{ background: C.fill, color: C.ink }}>0</button>
           <button type="button" onClick={submit} disabled={locked || pin.length < 4 || state.kind === 'checking'} className={`${keyBase} text-[17px]`} style={{ background: C.accent, color: C.onAccent }}>
-            {state.kind === 'checking' ? '…' : en ? 'Enter' : 'Entrar'}
+            {state.kind === 'checking' ? '…' : submitLabel ?? (en ? 'Enter' : 'Entrar')}
           </button>
         </div>
       </div>
