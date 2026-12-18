@@ -126,8 +126,10 @@ const nextConfig = {
       {
         source: '/:slug/orden/:orderNumber*',
         headers: [
+          // Sin Clear-Site-Data: obligaba a Chrome a vaciar su caché antes de mostrar la
+          // página, y en Android eso tardaba 25-50 s (medido en un Galaxy A57, 2026-12-18).
+          // no-store ya alcanza para no mostrar nunca un seguimiento viejo.
           { key: 'Cache-Control', value: 'no-store, no-cache, must-revalidate' },
-          { key: 'Clear-Site-Data', value: '"cache"' },
         ],
       },
       {
