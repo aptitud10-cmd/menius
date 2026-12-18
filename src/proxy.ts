@@ -120,9 +120,13 @@ async function handle(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
 
-  const isDashboard = path.startsWith('/app') || path.startsWith('/kds') || path.startsWith('/counter');
-  const isAdmin = path.startsWith('/admin');
-  const isOnboarding = path.startsWith('/onboarding');
+  // La sección entera y lo que cuelga de ella, no cualquier ruta que empiece igual:
+  // con startsWith('/app'), /apple-icon (ícono de "Agregar a inicio" del iPhone) y
+  // el menú de una tienda llamada "apple…" mandaban al login.
+  const under = (base: string) => path === base || path.startsWith(`${base}/`);
+  const isDashboard = under('/app') || under('/kds') || under('/counter');
+  const isAdmin = under('/admin');
+  const isOnboarding = under('/onboarding');
   const isAuthPage = path === '/login' || path === '/signup';
   const isAuthCallback = path.startsWith('/auth/callback');
   const needsAuth = isDashboard || isAdmin || isOnboarding || isAuthPage;
