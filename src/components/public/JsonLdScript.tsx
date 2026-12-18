@@ -8,6 +8,17 @@ function absUrl(v: unknown): string | null {
 }
 
 /**
+ * Fotos y logo: además de URLs absolutas, acepta rutas propias ("/seed/banner-default.webp",
+ * la portada de muestra de las tiendas nuevas) y les pone el dominio. Google descarta una
+ * imagen relativa en los datos estructurados.
+ */
+function absAsset(v: unknown): string | null {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (/^\/(?!\/)\S*$/.test(s)) return `${APP_URL}${s}`;
+  return absUrl(s);
+}
+
+/**
  * Rango de precio ($–$$$$) según el plato promedio, en la moneda de la tienda.
  * Antes los cortes eran los de pesos (≤80 = "$"), así que todo diner en USD
  * salía "$" aunque su plato promedio fuera de $18.
@@ -114,8 +125,8 @@ export function JsonLdScript({
       },
     }),
     ...(restaurant.phone && { telephone: restaurant.phone }),
-    ...(restaurant.cover_image_url && { image: restaurant.cover_image_url }),
-    ...(restaurant.logo_url && { logo: restaurant.logo_url }),
+    ...(absAsset(restaurant.cover_image_url) && { image: absAsset(restaurant.cover_image_url) }),
+    ...(absAsset(restaurant.logo_url) && { logo: absAsset(restaurant.logo_url) }),
     ...(sameAs.length > 0 && { sameAs }),
     ...(paymentAccepted && paymentAccepted.length > 0 && { paymentAccepted }),
     ...(priceRange && { priceRange }),
