@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { flushSync } from "react-dom";
 import Image from "next/image";
 import { X, Minus, Plus, Check, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
@@ -589,19 +589,71 @@ export function CustomizationSheet({
     () => posFoldKids(posPlan?.basics ?? [], posLeaveOutIds),
     [posPlan, posLeaveOutIds],
   );
+  /** Pregunta hija → la pregunta de la que cuelga ("Bacon: how crispy?" → "Which meat?"). */
+  const posParentOf = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const [parent, kids] of posKids) for (const k of kids) m.set(k.id, parent);
+    return m;
+  }, [posKids]);
+  /**
+   * La pregunta de arriba de todo de la tarjeta donde va `id` (ella misma si no cuelga de
+   * nadie). Solo sube por preguntas que se pliegan: una de una sola opción ("Make it a
+   * combo") nunca muestra "Done" y su caja quedaría abierta sin forma de cerrarla.
+   */
+  const posRootOf = (id: string) => {
+    let at = id;
+    for (let i = 0; i < 10 && posParentOf.has(at); i++) {
+      const up = posPlan?.basics.find((g) => g.id === posParentOf.get(at));
+      if (!up || !posFoldable(up)) break;
+      at = up.id;
+    }
+    return at;
+  };
+  /** `id` y todas las que cuelgan de ella, en el orden en que se ven. */
+  const posChain = (id: string): ModifierGroup[] => {
+    const root = posPlan?.basics.find((g) => g.id === id);
+    if (!root) return [];
+    const out: ModifierGroup[] = [root];
+    const walk = (gid: string, depth: number) => {
+      if (depth > 10) return;
+      for (const k of posKids.get(gid) ?? []) {
+        out.push(k);
+        walk(k.id, depth + 1);
+      }
+    };
+    walk(id, 0);
+    return out;
+  };
+  const posAnswered = (g: ModifierGroup) =>
+    (selections[g.id] ?? []).length >= Math.max(g.min_select ?? 0, g.is_required ? 1 : 0);
+  /**
+   * La pregunta de la que cuelga `g` está abierta: `g` va abierta debajo, en la misma
+   * caja. Elegir Bacon plegaba todo en "Meat · Bacon, Regular" sin que el cliente viera
+   * "How crispy?", y "Change" la dejaba en una tarjeta aparte (Pedro, 2026-12-18).
+   */
+  const posOpenAbove = (g: ModifierGroup, depth = 0): boolean => {
+    const parent = posParentOf.get(g.id);
+    if (!parent || depth > 10) return false;
+    if (posOpen.has(parent) || posLinger === parent) return true;
+    const pg = posPlan?.basics.find((x) => x.id === parent);
+    return !!pg && posOpenAbove(pg, depth + 1);
+  };
   /** Una sola respuesta entre varias: se pliega al contestarla. Un "Syrup" suelto no. */
   const posFoldable = (g: ModifierGroup) => posBasicIds.has(g.id) && isFoldable(g) && g.options.length > 1;
   const isPosFolded = (g: ModifierGroup) => {
     if (leaveOutKey && posLeaveOutIds.has(g.id)) return !posOpen.has(leaveOutKey);
-    if (!posFoldable(g) || posOpen.has(g.id) || posLinger === g.id) return false;
+    if (!posFoldable(g) || posOpen.has(g.id) || posLinger === g.id || posOpenAbove(g)) return false;
     // "Comes with fried onions" se pliega sin respuesta: lo que trae está en la pregunta.
     return (selections[g.id] ?? []).length > 0 || isAsItComesGroup(g);
   };
   const foldPos = (groupId: string) => {
+    const cardKidIds = posChain(groupId).slice(1).map((g) => g.id);
     setPosOpen((prev) => {
-      if (!prev.has(groupId)) return prev;
+      // Con las de adentro: una hija abierta con su propio "Change" quedaba abierta aparte.
+      const ids = [groupId, ...cardKidIds].filter((id) => prev.has(id));
+      if (ids.length === 0) return prev;
       const next = new Set(prev);
-      next.delete(groupId);
+      for (const id of ids) next.delete(id);
       return next;
     });
     setPosLinger(groupId);
@@ -609,7 +661,10 @@ export function CustomizationSheet({
     posLingerTimer.current = setTimeout(() => {
       // El botón con el foco desaparece al plegarse: el foco pasa a la línea
       // plegada, no al <body> (el Tab siguiente saltaba al menú de atrás).
-      const hadFocus = !!groupRefs.current.get(groupId)?.contains(document.activeElement);
+      // También si estaba en una pregunta de adentro ("How crispy?"), que se pliega con ella.
+      const hadFocus = [groupId, ...cardKidIds].some(
+        (id) => !!groupRefs.current.get(id)?.contains(document.activeElement),
+      );
       setPosLinger(null);
       if (hadFocus) {
         afterReveal(() =>
@@ -635,6 +690,8 @@ export function CustomizationSheet({
         .find(Boolean);
       // Nunca "Done" (está antes de las opciones): un segundo Enter la volvía a cerrar.
       (picked ?? blocks[0]?.querySelector<HTMLElement>("button:not([data-pos-done])"))?.focus({ preventScroll: true });
+      // "Change" en "Meat · Bacon, Crispy": que se vea también la caja de "How crispy?".
+      revealPosCard(groupId);
     });
   };
   /** "Done": vuelve a plegar sin cambiar nada. */
@@ -655,6 +712,8 @@ export function CustomizationSheet({
    * ("Add eggs" → "How do you want your eggs?") y entonces la fila sigue abierta.
    */
   const posAddonTap = useRef<{ root: string; groupId: string; before: string[] } | null>(null);
+  /** El último toque en una pregunta de lo que viene con el plato (se pliega o no después del render). */
+  const posBasicTap = useRef<{ root: string; groupId: string; before: string[] } | null>(null);
   /** Un cierre pendiente por fila: tocar en otra fila no cancela el de esta. */
   const posAddonTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const cancelAddonClose = (root: string) => {
@@ -683,7 +742,8 @@ export function CustomizationSheet({
     }
     const g = posPlan.basics.find((x) => x.id === groupId);
     if (g && isPosFolded(g)) {
-      const key = leaveOutKey && posLeaveOutIds.has(groupId) ? leaveOutKey : groupId;
+      // Una pregunta de adentro ("How crispy?") se abre con la de arriba, en su caja.
+      const key = leaveOutKey && posLeaveOutIds.has(groupId) ? leaveOutKey : posRootOf(groupId);
       setPosOpen((prev) => new Set(prev).add(key));
       return true;
     }
@@ -1111,6 +1171,34 @@ export function CustomizationSheet({
     container.scrollBy({ top: by, behavior: reduceMotion ? "auto" : "smooth" });
   };
 
+  /**
+   * Deja a la vista la caja de "How crispy?" por encima del "Done" pegajoso, sin subir
+   * su título más allá del encabezado: el "Done" tapaba las opciones de cocción y el
+   * cliente no sabía que tenía que elegir. En un celular acostado no entra con
+   * "Which meat?": manda la caja (Bacon ya se ve marcado en ella).
+   */
+  const revealPosCard = (rootId: string) => {
+    const container = bodyScrollRef.current;
+    const inner = container?.querySelector<HTMLElement>(`[data-pos-inner="${rootId}"]`);
+    if (!container || !inner) return;
+    const box = container.getBoundingClientRect();
+    // El "Done" de esta tarjeta (va en la misma envoltura que la caja).
+    const doneBar = inner.parentElement?.querySelector<HTMLElement>("[data-pos-done]")?.parentElement;
+    const doneH = doneBar ? doneBar.getBoundingClientRect().height : 0;
+    const innerBox = inner.getBoundingClientRect();
+    const overflow = innerBox.bottom - (box.bottom - doneH - 8);
+    const minTop = box.top + COMPACT_HEADER_PX + 8;
+    // Si la caja no entra entera (celular acostado), mandan las opciones, no el título.
+    const room = box.bottom - doneH - 8 - minTop;
+    const options = inner.querySelector<HTMLElement>('[role="group"], [role="radiogroup"]');
+    const anchor = innerBox.height > room && options ? options.getBoundingClientRect().top : innerBox.top;
+    const headroom = anchor - minTop;
+    const by = Math.min(overflow, headroom);
+    if (by <= 0) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    container.scrollBy({ top: by, behavior: reduceMotion ? "auto" : "smooth" });
+  };
+
   /** Cierra una fila de Add-ons (sola al contestarla, o con "Done"). */
   const closeAddonRow = (root: string, delay: number) => {
     cancelAddonClose(root);
@@ -1178,6 +1266,29 @@ export function CustomizationSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selections]);
 
+  /**
+   * Lo mismo arriba, en lo que viene con el plato: contestar pliega la tarjeta, salvo que
+   * la respuesta traiga una pregunta adentro ("Bacon" → "Bacon: how crispy?"). Antes del
+   * pintado: si no, "Done" se asomaba un cuadro al elegir Ham.
+   */
+  useLayoutEffect(() => {
+    const tap = posBasicTap.current;
+    posBasicTap.current = null;
+    if (!tap || !posPlan) return;
+    const fresh = (posKids.get(tap.groupId) ?? []).find((k) => !tap.before.includes(k.id));
+    if (fresh) {
+      afterReveal(() => revealPosCard(tap.root));
+      return;
+    }
+    const chain = posChain(tap.root);
+    if (!chain.every(posAnswered)) return;
+    // Queda una pregunta sin tocar después de la tocada: sigue abierta, a la vista.
+    const at = chain.findIndex((g) => g.id === tap.groupId);
+    if (chain.slice(at + 1).some((g) => (selections[g.id] ?? []).length === 0)) return;
+    foldPos(tap.root);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selections]);
+
   // Once the line is in the cart, any further change means the diner is
   // building a different one: flip the CTA back to "Add · $X" so it can be
   // added again instead of being stuck on "View cart".
@@ -1206,7 +1317,28 @@ export function CustomizationSheet({
     const posKeep =
       posFoldable(group) && already && group.options.some((o) => o.is_default);
     // Lo de "Ingredients" no: se puede sacar más de una cosa, se cierra con "Done".
-    if (posFoldable(group) && !posLeaveOutIds.has(group.id)) foldPos(group.id);
+    if (posFoldable(group) && !posLeaveOutIds.has(group.id)) {
+      // Se pliega la tarjeta entera ("Which meat?" con su "How crispy?" adentro). Si la de
+      // arriba ya estaba plegada (una hija suelta tras "Done"), solo esta, como siempre:
+      // desplegar la de arriba hacía saltar la pantalla justo donde se tocó.
+      const top = posRootOf(group.id);
+      const topGroup = posPlan?.basics.find((g) => g.id === top);
+      const root = top !== group.id && topGroup && isPosFolded(topGroup) ? group.id : top;
+      if (posKeep) {
+        // Volver a tocar lo marcado ("Regular") es "así está bien".
+        if (posChain(root).every(posAnswered)) foldPos(root);
+        return;
+      }
+      // Se decide después del render: elegir Bacon muestra "How crispy?" adentro y
+      // entonces la tarjeta sigue abierta. Hasta entonces se queda abierta.
+      // Una tarjeta abierta a la vez, como "Change" (dos "Done" pegajosos confundían).
+      setPosOpen((prev) => (prev.size === 1 && prev.has(root) ? prev : new Set([root])));
+      posBasicTap.current = {
+        root,
+        groupId: group.id,
+        before: (posKids.get(group.id) ?? []).map((k) => k.id),
+      };
+    }
     if (posKeep) return;
     const addonRoot = posPlan?.addonRootOf.get(group.id);
     if (addonRoot) cancelAddonClose(addonRoot);
@@ -2532,18 +2664,41 @@ export function CustomizationSheet({
             );
           }
           if (posMergedAway.has(group.id)) return null;
+          // Una pregunta de adentro con la de arriba abierta va en la caja de esa (abajo).
+          if (posParentOf.has(group.id)) {
+            const root = posRootOf(group.id);
+            if (root !== group.id && (posOpen.has(root) || posLinger === root)) return null;
+          }
           if (isPosFolded(group)) return renderPosFolded(group);
           const reopened =
             posOpen.has(group.id) &&
             posFoldable(group) &&
             ((selections[group.id] ?? []).length > 0 || isAsItComesGroup(group));
-          return reopened ? (
+          // "Which meat? → Bacon" y debajo "Bacon: how crispy?", en una misma caja hasta
+          // contestarla o tocar "Done" (Pedro, 2026-12-18).
+          // Mismo plan de dibujo que la lista (una pregunta suelta que va como fila de otra
+          // lista sigue ahí), y solo las que pertenecen a esta tarjeta.
+          const inner =
+            posOpen.has(group.id) || posLinger === group.id
+              ? posChain(group.id)
+                  .slice(1)
+                  .filter((k) => posRootOf(k.id) === group.id && !posLayout.absorbed.has(k.id))
+              : [];
+          if (!reopened && inner.length === 0) return renderGroupBlock(group, posLayout);
+          return (
             <div key={group.id}>
               {renderGroupBlock(group, posLayout)}
-              {renderPosDone(group.id, null)}
+              {inner.length > 0 && (
+                <div
+                  data-pos-inner={group.id}
+                  role="group"
+                  aria-labelledby={`cs-group-${group.id}`}
+                  className="mx-5 mt-3 rounded-2xl bg-brand-wash ring-1 ring-inset ring-brand-line px-4 pb-4 [&>div:first-child>div>div:first-child]:border-t-0 [&>div:first-child>div>div:first-child]:pt-0">
+                  {inner.map((k) => renderGroupBlock(k, posLayout, true))}
+                </div>
+              )}
+              {reopened && renderPosDone(group.id, null)}
             </div>
-          ) : (
-            renderGroupBlock(group, posLayout)
           );
         })}
         {posPlan.addons.length > 0 && (
