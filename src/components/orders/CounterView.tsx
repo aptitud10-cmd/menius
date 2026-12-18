@@ -48,7 +48,7 @@ import { OwnerPanelButton } from './counter/OwnerPanelButton';
 import { DriverInbox } from './counter/DriverInbox';
 import { HelpSheet } from './counter/HelpSheet';
 import { DriversSheet } from './counter/DriversSheet';
-import { DriversMapView, countDriversOut } from './counter/DriverMap';
+import { DriversMapView, DriverFocusView, countDriversOut } from './counter/DriverMap';
 import { TodayView } from './counter/TodayView';
 import { MenuView } from './counter/MenuView';
 import { shortOrderNumber } from '@/lib/orders/short-number';
@@ -617,6 +617,8 @@ export function CounterView({
     return () => { alive = false; };
   }, []);
   const [sheetId, setSheetId] = useState<string | null>(null);
+  // Mapa grande del repartidor (id del pedido desde el que se tocó).
+  const [driverFocusId, setDriverFocusId] = useState<string | null>(null);
   const [statusOpen, setStatusOpen] = useState(false);
   // Ayuda: null = cerrada; orderNumber cuando se abre desde un pedido.
   const [help, setHelp] = useState<{ orderNumber: string | null } | null>(null);
@@ -1755,6 +1757,7 @@ export function CounterView({
       : { kind: 'open' };
 
   const sheetOrder = sheetId ? ordersView.find(o => o.id === sheetId) ?? null : null;
+  const driverFocusOrder = driverFocusId ? ordersView.find(o => o.id === driverFocusId) ?? null : null;
   const busyIds = useMemo(() => new Set(updatingId ? [updatingId] : []), [updatingId]);
 
   // ── Tab change helper ──
@@ -1996,6 +1999,7 @@ export function CounterView({
             void handleAdjustEta(o, m);
           }}
           map={boardMap}
+          onOpenDriver={(o) => setDriverFocusId(o.id)}
           // Se va con el primer pedido real y no vuelve (sawOrder), ni mientras corre el falso.
           firstOrder={neverOrdered && restaurantSlug && !sawOrder && !demo.active
             ? {
@@ -2110,7 +2114,25 @@ export function CounterView({
           }}
           historySlot={<StatusHistory orderId={sheetOrder.id} t={t} currency={currency} preview={previewModal === 'history' ? PREVIEW_HISTORY : undefined} />}
           onUnavailable={(item, name) => setUnavail({ orderId: sheetOrder.id, item, name })}
-          map={{ ...boardMap, onFullMap: () => { setSheetId(null); setView('map'); } }}
+          map={{ ...boardMap, routeStop: routeStops.get(sheetOrder.id), onOpenDriver: () => setDriverFocusId(sheetOrder.id) }}
+        />
+      )}
+
+      {/* Al tocar al repartidor (tarjeta o pedido abierto): su mapa grande, encima de todo. */}
+      {driverFocusOrder && (
+        <DriverFocusView
+          T={T}
+          order={driverFocusOrder}
+          orders={ordersView}
+          currency={currency}
+          restaurant={boardMap.restaurant}
+          dark={boardMap.dark}
+          miles={boardMap.miles}
+          routeStops={routeStops}
+          driversOut={driversOut}
+          onBack={() => setDriverFocusId(null)}
+          onOpenOrder={(o) => { setDriverFocusId(null); setSheetId(o.id); }}
+          onAllDrivers={() => { setDriverFocusId(null); setSheetId(null); setView('map'); }}
         />
       )}
 

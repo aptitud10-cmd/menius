@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AlertOctagon, AlertTriangle, Ban, Banknote, CheckCircle2, Clock, ExternalLink, Minus, Navigation, Plus, ShoppingBag, Undo2 } from 'lucide-react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { AlertOctagon, AlertTriangle, Ban, Banknote, CheckCircle2, ChevronRight, Clock, ExternalLink, Minus, Navigation, Plus, ShoppingBag, Undo2 } from 'lucide-react';
 import type { Order } from '@/types';
 import { cn } from '@/lib/utils';
 import { KindTag, NewCustomerTag, ReturningTag } from './KindTag';
-import { DriverMiniMap, driverPosition, type Coords } from './DriverMap';
+import { DriverAvatar, driverPosition, driverStatus, useDestinations, useRoutes, type Coords } from './DriverMap';
 import { customerFlagLabel, type CustomerFlag } from '@/lib/customer-incidents';
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import {
@@ -91,32 +91,76 @@ export function orderTime(order: Order, T: CounterText): { text: string; level: 
 /** A tiempo: texto gris al lado del nombre, como siempre. */
 function TimeText({ info }: { info: ReturnType<typeof orderTime> }) {
   return (
-    <span className="tabular-nums font-semibold text-[16px] whitespace-nowrap" style={{ color: info.ink ? C.ink : C.sub }}>
+    <span className="tabular-nums text-[14px] whitespace-nowrap" style={{ color: info.ink ? C.ink : C.sub, fontWeight: info.ink ? 500 : 400 }}>
       {info.text}
     </span>
   );
 }
 
-/** Por vencer (ámbar con borde) o atrasado (rojo relleno): ficha en su propia fila. */
+/**
+ * Por vencer: texto ámbar con reloj, sin relleno (estilo "fino", 2026-12-17). Atrasado: sigue
+ * siendo una ficha roja rellena, junto con la barra roja de la tarjeta: es lo que no se puede pasar.
+ */
 function TimeChip({ info }: { info: ReturnType<typeof orderTime> }) {
   const late = info.level === 'late';
   const Icon = late ? AlertTriangle : Clock;
   return (
     // max-w-full y baja de línea: en la columna Listos angosta (~960 px) se montaba sobre el
     // botón, y cortado con "…" escondía los minutos.
-    <span className="self-start max-w-full inline-flex items-center gap-1.5 min-h-9 py-1 px-3 rounded-[18px] tabular-nums text-[18px] leading-tight font-bold"
-      style={late
-        ? { background: C.critical, color: C.onCritical }
-        : { background: C.warnBg, color: C.warnText, boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${C.warnText} 35%, transparent)` }}>
-      <Icon className="w-[18px] h-[18px] flex-none" strokeWidth={2.4} aria-hidden />
+    <span className={cn('self-start max-w-full inline-flex items-center gap-1.5 tabular-nums leading-tight',
+      late ? 'min-h-8 py-1 px-2.5 rounded-lg text-[15px] font-semibold' : 'text-[15px] font-medium')}
+      style={late ? { background: C.critical, color: C.onCritical } : { color: C.warnText }}>
+      <Icon className="w-4 h-4 flex-none" strokeWidth={2} aria-hidden />
       {/* La última palabra pegada a la anterior: baja "88 min" junto, nunca "min" solo. */}
       <span className="min-w-0">{(info.text.charAt(0).toUpperCase() + info.text.slice(1)).replace(/ (\S+)$/, '\u00a0$1')}</span>
     </span>
   );
 }
 
+/**
+ * Estado del pedido como etiqueta con contorno (Nuevo verde, Preparando azul, Listo violeta),
+ * como la tablet de Uber. Va arriba a la izquierda de cada tarjeta.
+ */
+export function StatusTag({ order, T }: { order: Order; T: CounterText }) {
+  const picked = !!(order as Order & { driver_picked_up_at?: string | null }).driver_picked_up_at;
+  const s = order.status;
+  const [text, color] =
+    s === 'cancelled' ? [T.stCancelled, C.red]
+    : s === 'delivered' || s === 'completed' ? [T.stDone, C.sub]
+    : s === 'pending' ? (order.scheduled_for ? [T.stScheduled, C.sub] : [T.stNew, C.accentText])
+    : s === 'out_for_delivery' || picked ? [order.driver_at_door_at ? T.driverAtDoor : T.driverOnWay, C.sub]
+    : s === 'ready' ? [T.stReady, C.violet]
+    : s === 'served' ? [T.stServed, C.sub]
+    : [T.stPrep, C.blue];
+  return (
+    <span className="inline-flex items-center h-6 px-2 rounded-md text-[13px] font-medium whitespace-nowrap"
+      style={{ color, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 45%, transparent)` }}>
+      {text}
+    </span>
+  );
+}
+
+/** Tarjeta del tablero: blanca, borde fino, esquinas de 12 px. */
+const CARD = 'relative shrink-0 rounded-xl overflow-hidden flex flex-col text-left cursor-pointer outline-hidden focus-visible:ring-4 focus-visible:ring-black/20';
+function cardStyle() {
+  return { background: C.surface, boxShadow: `inset 0 0 0 1px ${C.cardEdge}` };
+}
+
+/** Barra roja de un pedido atrasado, encima de la cabecera gris (una sombra interna quedaba tapada). */
+function LateBar() {
+  return <span aria-hidden className="absolute left-0 inset-y-0 w-1 z-10 pointer-events-none" style={{ background: C.critical }} />;
+}
+
+/** Botones de la tarjeta: Aceptar (verde), la acción de la cocina (negro) y el resto con contorno. */
+const BTN = 'h-12 rounded-[10px] text-[16px] font-medium transition-transform active:scale-[.98] disabled:opacity-50';
+function btnStyle(kind: PrimaryKind | 'outline') {
+  if (kind === 'accept') return { background: C.accent, color: C.onAccent };
+  if (kind === 'ready' || kind === 'serve') return { background: C.inverse, color: C.onInverse };
+  return { background: C.surface, color: C.ink, boxShadow: `inset 0 0 0 1px ${C.lineStrong}` };
+}
+
 /** Barra roja de 6 px a la izquierda de un pedido atrasado. critical (no red): en Oscuro red es rosado y el blanco no se lee. */
-const LATE_BAR = `inset 6px 0 0 ${C.critical}`;
+const LATE_BAR = `inset 4px 0 0 ${C.critical}`;
 
 /** Pickup en Listo desde hace ≥30 min y sin pago online (eso va por reembolso). */
 export function canMarkNoShow(order: Order): boolean {
@@ -169,8 +213,8 @@ function DriverLine({ order, T, routeStop }: { order: Order; T: CounterText; rou
   // Sin relleno: en camino / en la puerta en azul con ícono; esperando, en gris;
   // problema del repartidor, en rojo con alerta.
   return (
-    <p className="flex items-center gap-2 text-[16px] font-semibold leading-snug" style={{ color: issue ? C.red : moving ? C.blue : C.sub }}>
-      {issue ? <AlertTriangle className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />
+    <p className="flex items-center gap-2 text-[15px] font-medium leading-snug" style={{ color: issue ? C.red : moving ? C.blue : C.sub }}>
+      {issue ? <AlertTriangle className="w-4 h-4 flex-none" strokeWidth={2} aria-hidden />
         : moving && <Navigation className="w-4 h-4 flex-none" fill="currentColor" aria-hidden />}
       <span className="min-w-0">{text}</span>
     </p>
@@ -185,12 +229,13 @@ export function CustomerFlagLine({ order, T, size = 'md' }: { order: Order; T: C
   const flag = (order as Order & { customer_flag?: CustomerFlag | null }).customer_flag;
   if (!flag || flag.incident_count <= 0 || order.status === 'cancelled') return null;
   const lg = size === 'lg';
+  // En la tarjeta: una línea ámbar sin relleno. En el pedido abierto: caja suave.
   return (
     <p className={lg
-      ? 'flex items-center gap-2.5 rounded-xl px-4 py-3 text-[18px] min-[880px]:text-[19px] font-semibold leading-snug'
-      : 'flex items-center gap-2 rounded-xl px-3 py-2.5 text-[16px] font-semibold leading-snug'}
-      style={{ background: C.warnBg, color: C.warnText, boxShadow: `inset ${lg ? 4 : 3}px 0 0 ${C.warnBar}` }}>
-      <AlertTriangle className={lg ? 'w-[22px] h-[22px] flex-none' : 'w-[18px] h-[18px] flex-none'} strokeWidth={2.4} aria-hidden />
+      ? 'flex items-center gap-2.5 rounded-[10px] px-4 py-3 text-[16px] font-medium leading-snug'
+      : 'flex items-center gap-2 text-[15px] font-medium leading-snug'}
+      style={lg ? { background: C.warnBg, color: C.warnText } : { color: C.warnText }}>
+      <AlertTriangle className={lg ? 'w-5 h-5 flex-none' : 'w-4 h-4 flex-none'} strokeWidth={2} aria-hidden />
       <span className="min-w-0">{customerFlagLabel(flag, T.locale.startsWith('en'))}</span>
     </p>
   );
@@ -203,10 +248,10 @@ export function CustomerFlagLine({ order, T, size = 'md' }: { order: Order; T: C
 export function AllergyBlock({ T, text, size = 'md' }: { T: CounterText; text: string; size?: 'md' | 'lg' }) {
   const lg = size === 'lg';
   return (
-    <p className={cn('flex items-start gap-2 rounded-xl font-semibold leading-snug', lg ? 'px-4 py-3 text-[19px]' : 'px-3 py-2.5 text-[17px]')}
+    <p className={cn('flex items-start gap-2 rounded-[10px] font-medium leading-snug', lg ? 'px-4 py-3 text-[17px]' : 'px-3 py-2 text-[15px]')}
       style={{ background: C.critical, color: C.onCritical }}>
-      <AlertOctagon className={cn('flex-none mt-px', lg ? 'w-[22px] h-[22px]' : 'w-[19px] h-[19px]')} strokeWidth={2.4} aria-hidden />
-      <span className="min-w-0"><b className="font-bold">{T.allergy}:</b> {stripNoteLabel(text)}</span>
+      <AlertOctagon className={cn('flex-none mt-0.5', lg ? 'w-5 h-5' : 'w-[18px] h-[18px]')} strokeWidth={2.2} aria-hidden />
+      <span className="min-w-0"><b className="font-semibold">{T.allergy}:</b> {stripNoteLabel(text)}</span>
     </p>
   );
 }
@@ -225,17 +270,17 @@ function CardItems({ order, T, max = 3 }: { order: Order; T: CounterText; max?: 
   const shown = items.slice(0, max);
   const rest = items.length - shown.length;
   return (
-    <ul className="flex flex-col gap-2 pt-3 border-t" style={{ borderColor: C.line }}>
+    <ul className="flex flex-col gap-2.5">
       {shown.map((it, i) => {
         const opts = [...it.lines.map((l) => l.text), ...it.extras.map((e) => `+ ${e.name}`)];
         const note = it.notes && !isAllergyText(it.notes) ? stripNoteLabel(it.notes) : null;
         return (
-          <li key={i} className="grid grid-cols-[24px_1fr] gap-x-2.5">
-            <span className="text-[18px] font-bold tabular-nums leading-snug" style={{ color: C.ink }}>{it.qty}</span>
+          <li key={i} className="grid grid-cols-[22px_1fr] gap-x-1.5">
+            <span className="text-[16px] tabular-nums leading-snug" style={{ color: C.sub }}>{it.qty}</span>
             <div className="min-w-0">
-              <p className="text-[18px] font-semibold leading-snug" style={{ color: C.ink }}>{it.name}{it.variant ? ` · ${it.variant}` : ''}</p>
+              <p className="text-[16px] font-medium leading-snug" style={{ color: C.ink }}>{it.name}{it.variant ? ` · ${it.variant}` : ''}</p>
               {(opts.length > 0 || note) && (
-                <p className="text-[16px] font-medium leading-snug line-clamp-2" style={{ color: C.sub }}>
+                <p className="mt-0.5 text-[14px] leading-snug line-clamp-2" style={{ color: C.sub }}>
                   {opts.join(' · ')}
                   {note && <>{opts.length > 0 ? ' · ' : ''}<span style={{ color: C.warnText }}>{note}</span></>}
                 </p>
@@ -244,7 +289,7 @@ function CardItems({ order, T, max = 3 }: { order: Order; T: CounterText; max?: 
           </li>
         );
       })}
-      {rest > 0 && <li className="pl-[34px] text-[16px] font-semibold" style={{ color: C.sub }}>{T.moreItems(rest)}</li>}
+      {rest > 0 && <li className="pl-7 text-[14px]" style={{ color: C.sub }}>{T.moreItems(rest)}</li>}
     </ul>
   );
 }
@@ -288,78 +333,137 @@ function EtaStepper({ order, T, busy, onAdjust }: {
     }, 1200);
   };
   const color = showLate ? C.red : shown <= 3 ? C.warnText : C.ink;
-  const stepBtn = 'h-full grid place-items-center rounded-xl disabled:opacity-30 active:scale-95 transition-transform';
+  const stepBtn = 'h-full grid place-items-center rounded-[10px] disabled:opacity-30 active:scale-95 transition-transform';
   return (
-    <div className="flex-[3_1_210px] min-w-0 h-[52px] rounded-xl grid grid-cols-[52px_1fr_52px] items-center" style={{ background: C.fill }}
+    <div className="w-full h-12 rounded-[10px] grid grid-cols-[56px_1fr_56px] items-center" style={{ boxShadow: `inset 0 0 0 1px ${C.lineStrong}` }}
       onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <button type="button" aria-label={T.lessTime} disabled={busy || shown <= 5} onClick={() => bump(-5)} className={stepBtn} style={{ color: C.ink }}>
-        <Minus className="w-6 h-6" strokeWidth={2.6} />
+        <Minus className="w-5 h-5" strokeWidth={2} />
       </button>
       <span className="text-center leading-none" role="status" aria-live="polite">
-        <span className="block text-[13px] font-semibold" style={{ color: showLate ? C.red : C.sub }}>{showLate ? T.lateLabel : T.readyInLabel}</span>
-        <span className="block mt-0.5 text-[20px] font-bold tabular-nums" style={{ color }}>{T.min(Math.abs(shown))}</span>
+        <span className="block text-[12px]" style={{ color: showLate ? C.red : C.sub }}>{showLate ? T.lateLabel : T.readyInLabel}</span>
+        <span className="block mt-1 text-[16px] font-medium tabular-nums" style={{ color }}>{T.min(Math.abs(shown))}</span>
       </span>
       <button type="button" aria-label={T.moreTime} disabled={busy} onClick={() => bump(5)} className={stepBtn} style={{ color: C.ink }}>
-        <Plus className="w-6 h-6" strokeWidth={2.6} />
+        <Plus className="w-5 h-5" strokeWidth={2} />
       </button>
     </div>
   );
 }
 
 /**
- * Delivery en la calle con GPS: tarjeta con mini mapa, repartidor y minutos para
- * llegar (la tarjeta del repartidor de la tablet de Uber, pero yendo a entregar).
+ * Fila del repartidor con GPS (como la tablet de Uber): iniciales, nombre y cuándo llega, con
+ * una flecha. Sin mapa en la tarjeta: al tocarla se abre el mapa grande del repartidor
+ * (Pedro 2026-12-17). Antes iba un mini mapa en cada tarjeta.
  */
-function OnTheWayCard({ order, T, currency, busy, onOpen, onPrimary, map, routeStop }: {
+export function DriverRow({ order, T, map, routeStop, onOpenDriver, aside }: {
+  order: Order; T: CounterText; map: BoardMap; routeStop?: { stop: number; of: number };
+  onOpenDriver?: () => void;
+  /** A la derecha del nombre (lo cobrado en el pedido abierto). */
+  aside?: ReactNode;
+}) {
+  const driver = driverPosition(order);
+  const dest = useDestinations([order], map.restaurant)[order.id] ?? null;
+  const route = useRoutes([{ id: order.id, from: driver, to: dest }])[order.id];
+  const st = driverStatus(order, route, T, map.miles, false);
+  const full = order.driver_name ?? T.driver;
+  const first = order.driver_name ? shortName(order.driver_name, order.driver_name).split(' ')[0] : T.driver;
+  const body = (
+    <>
+      <DriverAvatar name={full} size={36} />
+      <span className="flex-1 min-w-0 text-[15px] leading-snug">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 truncate font-medium" style={{ color: C.ink }}>
+            {first} <span aria-hidden style={{ color: C.faint }}>·</span> <span style={{ color: st.tone === 'warn' ? C.warnText : C.blue }}>{st.text}</span>
+          </span>
+          {aside}
+        </span>
+        {routeStop && <span className="block text-[14px]" style={{ color: C.sub }}>{cap(T.routeStop(routeStop.stop, routeStop.of))}</span>}
+      </span>
+      {onOpenDriver && <ChevronRight className="w-5 h-5 flex-none" style={{ color: C.sub }} strokeWidth={2} aria-hidden />}
+    </>
+  );
+  return onOpenDriver ? (
+    <button type="button" aria-label={T.seeDriver(first)}
+      onClick={(e) => { e.stopPropagation(); onOpenDriver(); }}
+      className="w-full min-h-14 px-4 py-2.5 flex items-center gap-3 text-left active:opacity-70">
+      {body}
+    </button>
+  ) : (
+    <div className="w-full min-h-14 px-4 py-2.5 flex items-center gap-3">{body}</div>
+  );
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * Columna Listos de la tablet acostada (estilo "fino", 2026-12-17): cabecera con el estado,
+ * el tiempo y lo que hay que cobrar, el repartidor (con su mapa al tocarlo) y la acción con contorno.
+ */
+function ReadyCard({ order, T, currency, busy, onOpen, onPrimary, onNoShow, map, routeStop, onOpenDriver }: {
   order: Order; T: CounterText; currency: string; busy: boolean;
-  onOpen: () => void; onPrimary: (kind: PrimaryKind) => void; map: BoardMap;
-  routeStop?: { stop: number; of: number };
+  onOpen: () => void; onPrimary: (kind: PrimaryKind) => void; onNoShow?: () => void;
+  map?: BoardMap; routeStop?: { stop: number; of: number }; onOpenDriver?: () => void;
 }) {
   const action = primaryAction(order, T, 0);
+  const allergies = orderAllergies(order);
+  const time = orderTime(order, T);
   const info = driverInfo(order, T, routeStop);
   const pay = payState(order);
+  const gps = !!map && !!driverPosition(order);
+  const collect = collectsAtCounter(order) && order.status === 'ready';
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
+    <div role="button" tabIndex={0} data-order-id={order.id} onClick={onOpen}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
-      className="relative shrink-0 rounded-[22px] px-5 pt-[18px] pb-5 flex flex-col gap-3 text-left cursor-pointer outline-hidden focus-visible:ring-4 focus-visible:ring-black/20"
-      style={{ background: C.surface }}
-    >
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="font-bold text-[22px] leading-tight tracking-[-0.015em] truncate" style={{ color: C.ink }}>
-          {shortName(order.customer_name, '—')}
-        </span>
-        {/* En la puerta ya lo dice la fila del repartidor. */}
-        {!order.driver_at_door_at && (
-          <span className="font-semibold text-[16px] whitespace-nowrap" style={{ color: C.sub }}>{T.driverOnWay}</span>
-        )}
-      </div>
-      <div className="flex items-center gap-x-2 min-w-0 text-[16px] font-medium" style={{ color: C.sub }}>
-        <KindTag order={order} T={T} />
-        <span className="tabular-nums flex-none">#{shortOrderNumber(order.order_number)}</span>
-        {order.delivery_address && (
-          <span className="min-w-0 truncate"><span aria-hidden style={{ color: C.faint }}>·</span> {order.delivery_address}</span>
-        )}
-      </div>
-      <DriverMiniMap order={order} T={T} restaurant={map.restaurant} dark={map.dark} miles={map.miles} routeStop={routeStop}
-        aside={
-          <span className="flex-none tabular-nums text-[16px] font-medium" style={{ color: C.sub }}>
-            {pay.kind === 'cash' ? `${T.cash} ${money(Number(order.total), currency)}` : payLabel(order, T, currency)}
+      className={CARD} style={cardStyle()}>
+      {time.level === 'late' && <LateBar />}
+      <div className="px-4 pt-3 pb-2.5" style={{ background: C.cardHead, boxShadow: `inset 0 -1px 0 ${C.line}` }}>
+        <div className="flex items-center justify-between gap-3">
+          <StatusTag order={order} T={T} />
+          <span className="min-w-0 flex items-center gap-1.5 text-[14px] whitespace-nowrap" style={{ color: C.sub }}>
+            <KindTag order={order} T={T} quiet /> <span className="tabular-nums">· #{shortOrderNumber(order.order_number)}</span>
           </span>
-        } />
-      {info?.issue && <DriverLine order={order} T={T} />}
-      {action && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={(e) => { e.stopPropagation(); onPrimary(action.kind); }}
-          className="mt-0.5 h-[52px] rounded-xl font-semibold text-[18px] transition-transform active:scale-[.98] disabled:opacity-50"
-          style={{ background: C.fill, color: C.ink }}
-        >
-          {action.label}
-        </button>
+        </div>
+        <div className="mt-1.5 flex items-baseline justify-between gap-3">
+          <span className="min-w-0 truncate text-[19px] font-medium tracking-[-0.015em]" style={{ color: C.ink }}>{shortName(order.customer_name, '—')}</span>
+          {order.order_type === 'delivery' && (
+            <span className="flex-none tabular-nums text-[14px] font-medium" style={{ color: C.ink }}>
+              {pay.kind === 'cash' ? `${T.cash} ${money(Number(order.total), currency)}` : payLabel(order, T, currency)}
+            </span>
+          )}
+        </div>
+      </div>
+      {!(gps && !info?.issue) && (
+        <div className="px-4 pt-2.5 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            {time.level === 'plain'
+              ? <span className="text-[15px] tabular-nums" style={{ color: C.sub }}>{cap(time.text)}</span>
+              : <TimeChip info={time} />}
+            {collect && <span className="text-[15px] font-medium tabular-nums" style={{ color: C.ink }}>{T.collect(money(Number(order.total), currency))}</span>}
+          </div>
+          {info && <DriverLine order={order} T={T} routeStop={routeStop} />}
+        </div>
+      )}
+      {allergies.length > 0 && <div className="px-4 pt-2.5"><AllergyBlock T={T} text={allergies[0]} /></div>}
+      {gps && map && (
+        <DriverRow order={order} T={T} map={map} routeStop={routeStop} onOpenDriver={onOpenDriver} />
+      )}
+      {(action || (onNoShow && canMarkNoShow(order))) && (
+        <div className={cn('px-4 pb-3.5 flex items-center gap-3', gps ? 'pt-0' : 'pt-3')}>
+          {action && (
+            <button type="button" disabled={busy} onClick={(e) => { e.stopPropagation(); onPrimary(action.kind); }}
+              className={cn(BTN, 'flex-1 h-11 text-[15px]')} style={btnStyle('outline')}>
+              {action.label}
+            </button>
+          )}
+          {/* Secundario y callado a propósito: cancela la venta y marca al cliente. Se deshace desde el aviso. */}
+          {onNoShow && canMarkNoShow(order) && (
+            <button type="button" disabled={busy} onClick={(e) => { e.stopPropagation(); onNoShow(); }}
+              className="h-11 px-1 text-[14px] underline underline-offset-4 decoration-1 whitespace-nowrap disabled:opacity-50" style={{ color: C.sub }}>
+              {T.noShow}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -373,16 +477,16 @@ function OnTheWayCard({ order, T, currency, busy, onOpen, onPrimary, map, routeS
 export function PayChip({ order, T, currency }: { order: Order; T: CounterText; currency: string }) {
   const p = payState(order);
   const cancelled = order.status === 'cancelled';
-  const icon = cancelled ? <Ban className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />
-    : p.kind === 'refunded' || p.kind === 'partial' ? <Undo2 className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />
-    : p.kind === 'cash' ? <Banknote className="w-4 h-4 flex-none" strokeWidth={2.2} aria-hidden />
-    : <CheckCircle2 className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />;
+  const icon = cancelled ? <Ban className="w-4 h-4 flex-none" strokeWidth={1.8} aria-hidden />
+    : p.kind === 'refunded' || p.kind === 'partial' ? <Undo2 className="w-4 h-4 flex-none" strokeWidth={1.8} aria-hidden />
+    : p.kind === 'cash' ? <Banknote className="w-4 h-4 flex-none" strokeWidth={1.8} aria-hidden />
+    : <CheckCircle2 className="w-4 h-4 flex-none" strokeWidth={1.8} aria-hidden />;
   const text = cancelled
     // Cancelado pero todavía cobrado (el reembolso automático no salió o está pendiente): que se vea.
     ? [T.payCancelled, p.kind === 'refunded' || p.kind === 'partial' ? payLabel(order, T, currency) : p.kind === 'online' ? T.payStillCharged : null].filter(Boolean).join(' · ')
     : payLabel(order, T, currency);
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap font-semibold" style={{ color: cancelled ? C.red : C.sub }}>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap" style={{ color: cancelled ? C.red : C.sub, fontWeight: cancelled ? 500 : undefined }}>
       {icon}{text}
     </span>
   );
@@ -396,7 +500,7 @@ export function OrderCard({
   /** Solo en el tablero: "No vino a buscarlo" en un pickup envejecido. */
   onNoShow?: () => void;
   routeStop?: { stop: number; of: number };
-  /** Columna Preparando: − / + del tiempo al lado del botón (total de minutos desde la aceptación). */
+  /** Columna Preparando: − / + del tiempo arriba del botón (total de minutos desde la aceptación). */
   onAdjustEta?: (o: Order, totalMins: number) => void;
   /** Solo el tablero (Nuevos y Preparando): los platos en la tarjeta. Historial y Programados, no. */
   showItems?: boolean;
@@ -410,6 +514,11 @@ export function OrderCard({
   const time = stepper
     ? { text: T.minAgo(minsSince(arrivedAt(order))), level: (minsLeft(order) ?? 0) < 0 ? 'late' as const : 'plain' as const }
     : orderTime(order, T);
+  const flag = (order as Order & { customer_flag?: CustomerFlag | null }).customer_flag;
+  const hasFlag = !!flag && flag.incident_count > 0 && order.status !== 'cancelled';
+  const driver = driverInfo(order, T, routeStop);
+  const items = showItems && (order.items ?? []).length > 0;
+  const body = (time.level !== 'plain' && !stepper) || hasFlag || !!driver || items || allergies.length > 0;
 
   return (
     <div
@@ -417,92 +526,80 @@ export function OrderCard({
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
-      className={cn(
-        // shrink-0: en la columna con scroll, el WebView de la tablet (Tab A11) encogía
-        // las tarjetas a ~28 px y el botón quedaba encima de la siguiente.
-        'relative shrink-0 rounded-[22px] px-5 pt-[18px] pb-5 flex flex-col gap-3 text-left cursor-pointer outline-hidden',
-        'focus-visible:ring-4 focus-visible:ring-black/20',
-      )}
-      // Siempre la misma superficie: lo "nuevo" lo dicen el botón Aceptar y el contador de la columna.
-      style={{ background: C.surface, boxShadow: time.level === 'late' ? LATE_BAR : undefined }}
+      // shrink-0 (en CARD): en la columna con scroll, el WebView de la tablet (Tab A11) encogía
+      // las tarjetas a ~28 px y el botón quedaba encima de la siguiente.
+      className={CARD}
+      style={cardStyle()}
     >
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="font-bold text-[22px] leading-tight tracking-[-0.015em] truncate" style={{ color: C.ink }}>
-          {shortName(order.customer_name, '—')}
-        </span>
-        {(time.level === 'plain' || stepper) && <TimeText info={{ ...time, level: 'plain' }} />}
+      {time.level === 'late' && <LateBar />}
+      {/* Cabecera gris: estado y tipo; nombre, número y cuánto hace. */}
+      <div className="px-4 pt-3.5 pb-3" style={{ background: C.cardHead, boxShadow: `inset 0 -1px 0 ${C.line}` }}>
+        <div className="flex items-center justify-between gap-3">
+          <StatusTag order={order} T={T} />
+          <KindTag order={order} T={T} quiet />
+        </div>
+        <div className="mt-2 flex items-baseline justify-between gap-3">
+          <span className="min-w-0 truncate text-[21px] font-medium leading-tight tracking-[-0.015em]" style={{ color: C.ink }}>
+            {shortName(order.customer_name, '—')}
+          </span>
+          <span className="flex-none text-[14px] tabular-nums whitespace-nowrap" style={{ color: C.sub }}>
+            #{shortNum}{(time.level === 'plain' || stepper) && <> · <TimeText info={{ ...time, level: 'plain' }} /></>}
+          </span>
+        </div>
       </div>
 
-      {/* El total va fijo a la derecha (sin "·"): así la fila no se parte por un total
-          largo en el celular, y si algo baja de línea nunca empieza con un punto suelto. */}
-      <div className="flex items-start justify-between gap-3 text-[16px] max-[479px]:text-[15px] font-medium" style={{ color: C.sub }}>
-        {/* En el celular la fila puede partirse: sin "·" (separa el espacio), para que
-            ninguna línea empiece con un punto suelto. */}
-        <div className="min-w-0 flex items-center gap-x-2 max-[479px]:gap-x-2.5 gap-y-0.5 flex-wrap">
-          <KindTag order={order} T={T} />
-          <span className="tabular-nums">#{shortNum}</span>
-          <span className="inline-flex items-center gap-2 whitespace-nowrap"><span aria-hidden className="max-[479px]:hidden" style={{ color: C.faint }}>·</span>{T.items(itemCount(order))}</span>
+      {/* Datos en una fila: productos, pago, cliente nuevo / repite y el total de un nuevo. */}
+      {/* Los datos se acomodan en su propio bloque: el total queda arriba a la derecha (antes bajaba solo a otra línea). */}
+      <div className="px-4 py-2.5 flex items-start gap-3 text-[14px]" style={{ color: C.sub, boxShadow: body || action ? `inset 0 -1px 0 ${C.line}` : undefined }}>
+        <div className="flex-1 min-w-0 flex items-center gap-x-3.5 gap-y-1 flex-wrap">
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><ShoppingBag className="w-4 h-4" strokeWidth={1.8} aria-hidden />{T.items(itemCount(order))}</span>
+          <PayChip order={order} T={T} currency={currency} />
           <NewCustomerTag order={order} T={T} />
           <ReturningTag order={order} T={T} />
-          <PayChip order={order} T={T} currency={currency} />
         </div>
         {isNew && (
-          <span className="shrink-0 tabular-nums font-semibold whitespace-nowrap" style={{ color: C.ink }}>{money(Number(order.total), currency)}</span>
+          <span className="flex-none tabular-nums font-medium whitespace-nowrap" style={{ color: C.ink }}>{money(Number(order.total), currency)}</span>
         )}
       </div>
 
-      {time.level !== 'plain' && !stepper && <TimeChip info={time} />}
+      {body && (
+        <div className="px-4 pt-3 flex flex-col gap-2.5">
+          {time.level !== 'plain' && !stepper && <TimeChip info={time} />}
+          <CustomerFlagLine order={order} T={T} />
+          <DriverLine order={order} T={T} routeStop={routeStop} />
+          {showItems && <CardItems order={order} T={T} />}
+          {allergies.length > 0 && <AllergyBlock T={T} text={allergies[0]} />}
+        </div>
+      )}
 
-      <CustomerFlagLine order={order} T={T} />
-      <DriverLine order={order} T={T} routeStop={routeStop} />
-
-      {showItems && <CardItems order={order} T={T} />}
-
-      {allergies.length > 0 && <AllergyBlock T={T} text={allergies[0]} />}
-
-      {action && stepper && onAdjustEta && (
-        // En columna angosta el botón baja a su propia fila: apretado, el + quedaba debajo de "Listo".
-        <div className="mt-0.5 flex flex-wrap gap-3">
-          <EtaStepper order={order} T={T} busy={busy} onAdjust={onAdjustEta} />
+      {action && (
+        <div className="px-4 pt-3 pb-4 flex flex-col gap-2.5">
+          {stepper && onAdjustEta && <EtaStepper order={order} T={T} busy={busy} onAdjust={onAdjustEta} />}
           <button
             type="button"
             disabled={busy}
             onClick={(e) => { e.stopPropagation(); onPrimary(action.kind); }}
-            className="flex-[1_0_132px] px-4 h-[52px] rounded-xl font-semibold text-[18px] transition-transform active:scale-[.98] disabled:opacity-50"
-            style={{ background: C.fill, color: C.ink }}
+            className={BTN}
+            style={btnStyle(action.kind === 'accept' || action.kind === 'ready' || action.kind === 'serve' ? action.kind : 'outline')}
           >
             {action.label}
           </button>
+          {/* Secundario y callado a propósito: cancela la venta y marca al cliente,
+              así que no pesa lo mismo que "Recogido". Se deshace desde el aviso. */}
+          {onNoShow && canMarkNoShow(order) && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={(e) => { e.stopPropagation(); onNoShow(); }}
+              className="-mb-1 h-11 self-center px-3 text-[14px] underline underline-offset-4 decoration-1 disabled:opacity-50"
+              style={{ color: C.sub }}
+            >
+              {T.noShow}
+            </button>
+          )}
         </div>
       )}
-
-      {action && !stepper && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={(e) => { e.stopPropagation(); onPrimary(action.kind); }}
-          className="mt-0.5 h-[52px] rounded-xl font-semibold text-[18px] transition-transform active:scale-[.98] disabled:opacity-50"
-          style={action.kind === 'accept'
-            ? { background: C.accent, color: C.onAccent }
-            : { background: C.fill, color: C.ink }}
-        >
-          {action.label}
-        </button>
-      )}
-
-      {/* Secundario y callado a propósito: cancela la venta y marca al cliente,
-          así que no pesa lo mismo que "Recogido". Se deshace desde el aviso. */}
-      {onNoShow && canMarkNoShow(order) && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={(e) => { e.stopPropagation(); onNoShow(); }}
-          className="-mt-1 -mb-2 h-11 self-center px-3 text-[16px] font-medium underline underline-offset-4 decoration-1 disabled:opacity-50"
-          style={{ color: C.sub }}
-        >
-          {T.noShow}
-        </button>
-      )}
+      {!action && body && <div className="h-3.5" />}
     </div>
   );
 }
@@ -537,8 +634,10 @@ type BoardProps = {
   routeStops?: Map<string, { stop: number; of: number }>;
   /** − / + del tiempo en las tarjetas de Preparando (tablet acostada). */
   onAdjustEta?: (o: Order, totalMins: number) => void;
-  /** Mapa del repartidor en la tarjeta del pedido en camino. */
+  /** Coordenadas del local, tema y unidades para la fila del repartidor. */
   map?: BoardMap;
+  /** Tocar al repartidor: abre su mapa grande con las paradas. */
+  onOpenDriver?: (o: Order) => void;
   /** Restaurante que nunca recibió un pedido: el tablero vacío invita a hacer uno (#17). */
   firstOrder?: FirstOrder;
 };
@@ -621,8 +720,8 @@ function CompactRow({ order, T, currency, busy, fresh, tight, onOpen, onPrimary,
       data-order-id={order.id}
       onClick={onOpen}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
-      className={cn('flex items-center pr-3 py-3 min-h-[80px] cursor-pointer outline-hidden focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-black/20',
-        tight ? 'gap-2.5 pl-4' : 'gap-3.5 max-[479px]:gap-2.5 pl-5 max-[479px]:pl-4')}
+      className={cn('flex items-center pr-3 py-3 min-h-[76px] cursor-pointer outline-hidden focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-black/20',
+        tight ? 'gap-2.5 pl-4' : 'gap-3.5 max-[479px]:gap-2.5 pl-4')}
       style={{
         background: fresh ? `color-mix(in srgb, ${C.accent} 12%, ${C.surface})` : C.surface, transition: 'background-color .6s',
         boxShadow: time.level === 'late' ? LATE_BAR : undefined,
@@ -630,32 +729,33 @@ function CompactRow({ order, T, currency, busy, fresh, tight, onOpen, onPrimary,
     >
       <div className="flex-1 min-w-0">
         {fresh && (
-          <p className="mb-0.5 text-[12px] font-bold uppercase tracking-[.06em]" style={{ color: C.accentText }}>✓ {fresh}</p>
+          <p className="mb-0.5 text-[12px] font-semibold uppercase tracking-[.06em]" style={{ color: C.accentText }}>✓ {fresh}</p>
         )}
         <div className="flex items-baseline gap-3">
-          <span className="min-w-0 truncate font-bold text-[20px] max-[479px]:text-[18px] leading-tight tracking-[-0.015em]" style={{ color: C.ink }}>
+          <span className="min-w-0 truncate font-medium text-[19px] max-[479px]:text-[18px] leading-tight tracking-[-0.015em]" style={{ color: C.ink }}>
             {shortName(order.customer_name, '—')}
           </span>
           {time.level === 'plain' && <span className="ml-auto shrink-0"><TimeText info={time} /></span>}
         </div>
-        <div className="mt-1 flex items-center gap-x-2.5 gap-y-1 flex-wrap text-[16px] font-medium" style={{ color: C.sub }}>
-          <KindTag order={order} T={T} />
+        <div className="mt-1 flex items-center gap-x-2.5 gap-y-1 flex-wrap text-[14px]" style={{ color: C.sub }}>
+          <StatusTag order={order} T={T} />
+          <KindTag order={order} T={T} quiet />
           <span className="tabular-nums">#{shortOrderNumber(order.order_number)}</span>
           <NewCustomerTag order={order} T={T} />
           <ReturningTag order={order} T={T} />
           {allergies.length > 0 && (
             // La alergia no se apaga al aceptar: sigue en rojo sólido.
-            <span className="max-w-full truncate rounded-lg px-2 py-0.5 text-[15px] font-bold" style={{ background: C.critical, color: C.onCritical }}>
+            <span className="max-w-full truncate rounded-md px-2 py-0.5 text-[14px] font-medium" style={{ background: C.critical, color: C.onCritical }}>
               {T.allergy}: {stripNoteLabel(allergies[0])}
             </span>
           )}
           {collectsAtCounter(order) && order.status === 'ready' && (
-            <span className="rounded-lg px-2 py-px text-[15px] font-bold whitespace-nowrap" style={{ color: C.ink, boxShadow: `inset 0 0 0 2px ${C.ink}` }}>
+            <span className="text-[14px] font-medium whitespace-nowrap" style={{ color: C.ink }}>
               {T.collect(money(Number(order.total), currency))}
             </span>
           )}
           {driver && (
-            <span className="min-w-0 truncate font-semibold" style={{ color: driver.issue ? C.red : driver.moving ? C.blue : C.sub }}>{driver.text}</span>
+            <span className="min-w-0 truncate font-medium" style={{ color: driver.issue ? C.red : driver.moving ? C.blue : C.sub }}>{driver.text}</span>
           )}
         </div>
         {time.level !== 'plain' && <div className="mt-1.5 flex min-w-0"><TimeChip info={time} /></div>}
@@ -664,7 +764,7 @@ function CompactRow({ order, T, currency, busy, fresh, tight, onOpen, onPrimary,
             type="button"
             disabled={busy}
             onClick={(e) => { e.stopPropagation(); onNoShow(); }}
-            className="mt-1 h-9 -ml-1 px-1 text-[15px] font-medium underline underline-offset-4 decoration-1 disabled:opacity-50"
+            className="mt-1 h-11 -ml-1 px-1 text-[14px] underline underline-offset-4 decoration-1 disabled:opacity-50"
             style={{ color: C.sub }}
           >
             {T.noShow}
@@ -676,9 +776,9 @@ function CompactRow({ order, T, currency, busy, fresh, tight, onOpen, onPrimary,
           type="button"
           disabled={busy}
           onClick={(e) => { e.stopPropagation(); onPrimary(action.kind); }}
-          className={cn('flex-none h-14 rounded-xl font-semibold transition-transform active:scale-[.97] disabled:opacity-50',
-            tight ? 'w-[104px] text-[16px]' : 'w-[128px] max-[479px]:w-[104px] text-[17px] max-[479px]:text-[16px]')}
-          style={{ background: C.fill, color: C.ink }}
+          className={cn('flex-none h-12 rounded-[10px] font-medium transition-transform active:scale-[.97] disabled:opacity-50',
+            tight ? 'w-[104px] text-[15px]' : 'w-[124px] max-[479px]:w-[104px] text-[16px] max-[479px]:text-[15px]')}
+          style={btnStyle(action.kind === 'ready' || action.kind === 'serve' ? action.kind : 'outline')}
         >
           {action.label}
         </button>
@@ -763,14 +863,9 @@ function NarrowList({ T, currency, newOrders, prepOrders, readyOrders, busyIds, 
           <p className="px-4 py-16 text-center text-[17px] font-medium" style={{ color: C.sub }}>{T.emptyAll}</p>
         ) : sections.map((sec) => sec.orders.length === 0 ? null : (
           <section key={sec.key} aria-label={sec.title}>
-            <h2 className="flex items-center gap-2 px-1.5 pt-4 pb-2.5 text-[14px] font-bold uppercase tracking-[.07em]" style={{ color: C.sub }}>
+            <h2 className="flex items-baseline gap-2 px-1 pt-4 pb-2.5 text-[16px] font-medium" style={{ color: C.ink }}>
               {sec.title}
-              {sec.key === 'new' ? (
-                <span className="tabular-nums min-w-[24px] h-[24px] px-1.5 rounded-full text-[14px] font-semibold inline-flex items-center justify-center"
-                  style={{ background: C.accent, color: C.onAccent }}>{sec.orders.length}</span>
-              ) : (
-                <span className="tabular-nums" style={{ color: C.ink }}>{sec.orders.length}</span>
-              )}
+              <span className="tabular-nums font-normal" style={{ color: sec.key === 'new' ? C.accentText : C.sub }}>{sec.orders.length}</span>
             </h2>
             {sec.key === 'new' ? (
               <div className="flex flex-col gap-3">
@@ -789,7 +884,7 @@ function NarrowList({ T, currency, newOrders, prepOrders, readyOrders, busyIds, 
                 ))}
               </div>
             ) : (
-              <div className="rounded-[22px] overflow-hidden flex flex-col gap-px" style={{ background: C.line }}>
+              <div className="rounded-xl overflow-hidden flex flex-col gap-px" style={{ background: C.cardEdge, boxShadow: `0 0 0 1px ${C.cardEdge}` }}>
                 {sec.orders.map((o) => (
                   <CompactRow
                     key={o.id}
@@ -813,7 +908,7 @@ function NarrowList({ T, currency, newOrders, prepOrders, readyOrders, busyIds, 
         <button
           type="button"
           onClick={() => { scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); setUnseen(0); }}
-          className="absolute left-1/2 -translate-x-1/2 top-3 h-11 px-5 rounded-full text-[16px] font-bold shadow-lg"
+          className="absolute left-1/2 -translate-x-1/2 top-3 h-11 px-5 rounded-full text-[16px] font-medium shadow-lg"
           style={{ background: C.accent, color: C.onAccent }}
         >
           ↑ {T.newAbove(unseen)}
@@ -857,22 +952,19 @@ export function CounterBoard(props: BoardProps) {
         readyOrders: props.readyOrders.filter((o) => flagged.has(o.id)),
       }
     : props;
-  const chip = 'h-11 pl-4 pr-3 rounded-full inline-flex items-center gap-2 text-[16px] font-semibold whitespace-nowrap';
+  const chip = 'h-11 px-4 rounded-full inline-flex items-center gap-1.5 text-[15px] font-medium whitespace-nowrap';
   return (
     <div className="flex-1 min-h-0 flex flex-col" style={{ background: C.bg }}>
       {flagged.size > 0 && (
-        <div role="radiogroup" aria-label={T.attnFilter} className="flex-none flex items-center gap-2 px-4 min-[880px]:px-5 pt-1 pb-1.5 overflow-x-auto scrollbar-none">
+        <div role="radiogroup" aria-label={T.attnFilter} className="flex-none flex items-center gap-1.5 px-4 min-[880px]:px-5 pt-2.5 pb-1 overflow-x-auto scrollbar-none">
           <button type="button" role="radio" aria-checked={!active} onClick={() => setOnlyAttention(false)} className={chip}
-            style={!active ? { background: C.inverse, color: C.onInverse } : { background: C.fill, color: C.ink }}>
-            {T.attnAll}
-            <span className="tabular-nums font-medium" style={{ opacity: 0.75 }}>{total}</span>
+            style={!active ? { background: C.inverse, color: C.onInverse } : { color: C.ink }}>
+            {T.attnAll} <span className="tabular-nums">({total})</span>
           </button>
           <button type="button" role="radio" aria-checked={active} onClick={() => setOnlyAttention(true)} className={chip}
-            style={active ? { background: C.inverse, color: C.onInverse } : { background: C.warnBg, color: C.warnText, boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${C.warnText} 35%, transparent)` }}>
-            <AlertTriangle className="w-[18px] h-[18px] flex-none" strokeWidth={2.4} aria-hidden />
-            {T.attnOnly}
-            <span className="tabular-nums min-w-[24px] h-[24px] px-1.5 rounded-full text-[14px] font-bold inline-flex items-center justify-center"
-              style={{ background: C.critical, color: C.onCritical }}>{flagged.size}</span>
+            style={active ? { background: C.inverse, color: C.onInverse } : { color: C.warnText }}>
+            <AlertTriangle className="w-4 h-4 flex-none" strokeWidth={2} aria-hidden />
+            {T.attnOnly} <span className="tabular-nums">({flagged.size})</span>
           </button>
         </div>
       )}
@@ -884,7 +976,7 @@ export function CounterBoard(props: BoardProps) {
 }
 
 /** Tablet acostada (≥880 px): las 3 columnas de siempre. */
-function WideBoard({ T, currency, newOrders, prepOrders, readyOrders, busyIds, acceptMinsFor, onOpen, onPrimary, onNoShow, routeStops, onAdjustEta, map }: BoardProps) {
+function WideBoard({ T, currency, newOrders, prepOrders, readyOrders, busyIds, acceptMinsFor, onOpen, onPrimary, onNoShow, routeStops, onAdjustEta, map, onOpenDriver }: BoardProps) {
   const cols: { key: ColKey; title: string; empty: string; orders: Order[] }[] = [
     { key: 'new', title: T.colNew, empty: T.emptyNew, orders: newOrders },
     { key: 'prep', title: T.colPrep, empty: T.emptyPrep, orders: prepOrders },
@@ -893,23 +985,17 @@ function WideBoard({ T, currency, newOrders, prepOrders, readyOrders, busyIds, a
 
   return (
     <div className="flex-1 min-h-0 flex flex-col" style={{ background: C.bg }}>
-      <div className="flex-1 min-h-0 grid grid-cols-3 gap-5 px-5 pt-2">
+      <div className="flex-1 min-h-0 grid grid-cols-3 gap-5 px-5 pt-3">
         {cols.map((c) => (
           <section key={c.key} aria-label={c.title} className="min-h-0 flex flex-col">
-            <header className="flex items-baseline gap-2.5 px-1 pb-3.5">
-              <h2 className="text-[24px] font-bold tracking-[-0.02em]" style={{ color: C.ink }}>{c.title}</h2>
-              {c.key === 'new' && c.orders.length > 0 ? (
-                <span className="self-center tabular-nums min-w-[26px] h-[26px] px-2 rounded-full text-[16px] font-semibold inline-flex items-center justify-center"
-                  style={{ background: C.accent, color: C.onAccent }}>
-                  {c.orders.length}
-                </span>
-              ) : (
-                <span className="tabular-nums text-[24px] font-medium tracking-[-0.02em]" style={{ color: C.sub }}>{c.orders.length}</span>
-              )}
+            <header className="flex items-baseline gap-2 px-0.5 pb-3">
+              <h2 className="text-[17px] font-medium" style={{ color: C.ink }}>{c.title}</h2>
+              {/* Nuevos con pedidos: el número en verde (lo nuevo es lo único con color en la columna). */}
+              <span className="tabular-nums text-[17px]" style={{ color: c.key === 'new' && c.orders.length > 0 ? C.accentText : C.sub, fontWeight: c.key === 'new' && c.orders.length > 0 ? 500 : 400 }}>{c.orders.length}</span>
             </header>
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col gap-3 pb-4">
               {c.orders.length === 0 ? (
-                <p className="px-4 py-10 text-center text-[17px] font-medium" style={{ color: C.sub }}>
+                <p className="px-4 py-10 text-center text-[16px]" style={{ color: C.sub }}>
                   {c.empty}
                 </p>
               ) : c.key !== 'ready' ? (
@@ -931,9 +1017,9 @@ function WideBoard({ T, currency, newOrders, prepOrders, readyOrders, busyIds, a
                   />
                 ))
               ) : (
-                // Listos: compactos, cada uno en su tarjeta; el delivery en la calle con GPS, con su mapa.
-                c.orders.map((o) => (map && driverPosition(o) ? (
-                  <OnTheWayCard
+                // Listos: tarjeta corta; el delivery en la calle con GPS lleva la fila del repartidor.
+                c.orders.map((o) => (
+                  <ReadyCard
                     key={o.id}
                     order={o}
                     T={T}
@@ -941,24 +1027,12 @@ function WideBoard({ T, currency, newOrders, prepOrders, readyOrders, busyIds, a
                     busy={busyIds.has(o.id)}
                     onOpen={() => onOpen(o)}
                     onPrimary={(kind) => onPrimary(o, kind)}
+                    onNoShow={onNoShow ? () => onNoShow(o) : undefined}
                     map={map}
                     routeStop={routeStops?.get(o.id)}
+                    onOpenDriver={onOpenDriver ? () => onOpenDriver(o) : undefined}
                   />
-                ) : (
-                  <div key={o.id} className="shrink-0 rounded-[22px] overflow-hidden">
-                    <CompactRow
-                      order={o}
-                      T={T}
-                      currency={currency}
-                      busy={busyIds.has(o.id)}
-                      tight
-                      onOpen={() => onOpen(o)}
-                      onPrimary={(kind) => onPrimary(o, kind)}
-                      onNoShow={onNoShow ? () => onNoShow(o) : undefined}
-                      routeStop={routeStops?.get(o.id)}
-                    />
-                  </div>
-                )))
+                ))
               )}
             </div>
           </section>

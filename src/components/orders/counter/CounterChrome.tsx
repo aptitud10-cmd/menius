@@ -22,13 +22,13 @@ export function StatusPill({ state, T, onClick }: { state: StoreState; T: Counte
     reconnecting: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: T.reconnecting },
     paused: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: state.kind === 'paused' ? (state.missed ? T.pausedMissed : T.paused(state.minsLeft)) : '' },
     busy: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: state.kind === 'busy' ? T.busy(state.extra) : '' },
-    open: { bg: C.fill, fg: C.ink, dot: C.status, text: T.receiving },
+    open: { bg: 'transparent', fg: C.ink, dot: C.status, text: T.receiving },
   }[state.kind];
   return (
     <button type="button" onClick={onClick}
-      className="h-11 flex-none sm:flex-initial min-w-0 pl-4 pr-[18px] rounded-full inline-flex items-center gap-2.5 font-semibold text-[16px] whitespace-nowrap"
+      className={`h-11 flex-none sm:flex-initial min-w-0 rounded-full inline-flex items-center gap-2 text-[15px] whitespace-nowrap ${state.kind === 'open' ? 'px-2 font-normal' : 'pl-3.5 pr-4 font-medium'}`}
       style={{ background: look.bg, color: look.fg }}>
-      <span className="flex-none w-2.5 h-2.5 rounded-full" style={{ background: look.dot }} />
+      <span className="flex-none w-2 h-2 rounded-full" style={{ background: look.dot }} />
       {state.kind === 'open' ? (
         <>
           <span className="md:hidden">{T.receivingShort}</span>
@@ -57,66 +57,67 @@ export function CounterTopBar({
 }) {
   // En celular y tablet vertical los botones son solo ícono (48 px); el nombre
   // de la tienda sale desde 768 px: antes no cabían y "Menú" quedaba cortado fuera de la pantalla.
-  const btn = 'flex-none h-11 min-w-11 px-3 xl:pl-4 xl:pr-[18px] rounded-full inline-flex items-center justify-center gap-2 font-semibold text-[16px] whitespace-nowrap';
-  const idle = { background: C.fill, color: C.ink };
-  const active = { background: C.inverse, color: C.onInverse };
+  // Botones de texto con ícono, sin pastilla (estilo "fino", 2026-12-17); la vista abierta, en gris.
+  const btn = 'flex-none h-11 min-w-11 px-2.5 xl:px-3 rounded-lg inline-flex items-center justify-center gap-2 font-medium text-[15px] whitespace-nowrap';
+  const idle = { color: C.ink };
+  const active = { background: C.fill, color: C.ink };
   return (
     // Bajo 640 px, si los botones no entran (pestaña abierta + Programados + Hoy), la barra se desliza
     // de costado en vez de encimar la píldora con los botones.
-    <header className="flex-none flex items-center gap-2 sm:gap-3 px-3 sm:px-5 min-h-[72px] max-sm:overflow-x-auto scrollbar-none" style={{ background: C.bg, paddingTop: 'env(safe-area-inset-top)' }}>
+    <header className="flex-none flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 min-h-[64px] max-sm:overflow-x-auto scrollbar-none" style={{ background: C.surface, boxShadow: `inset 0 -1px 0 ${C.cardEdge}`, paddingTop: 'env(safe-area-inset-top)' }}>
       {view !== 'board' ? (
         <button type="button" onClick={() => onView('board')} className={btn} style={idle} aria-label={T.backToBoard}>
-          <ArrowLeft className="w-5 h-5" strokeWidth={2.2} /> <span className="hidden md:inline">{T.backToBoard}</span>
+          <ArrowLeft className="w-5 h-5" strokeWidth={1.8} /> <span className="hidden md:inline">{T.backToBoard}</span>
         </button>
       ) : (
-        <span className="hidden md:inline font-bold text-[22px] tracking-[-0.015em] truncate max-w-[260px] mr-1.5" style={{ color: C.ink }}>{restaurantName}</span>
+        <span className="hidden md:inline font-semibold text-[17px] tracking-[-0.01em] truncate max-w-[260px] mr-1" style={{ color: C.ink }}>{restaurantName}</span>
       )}
       <StatusPill state={state} T={T} onClick={onStatus} />
       <span className="flex-1 min-w-0" />
       <Clock locale={T.locale} />
       {(driversOut > 0 || view === 'map') && (
-        // Oscuro aunque no esté abierto: es lo único "en vivo" de la barra (maqueta 2026-12-12).
+        // Lo único "en vivo" de la barra: el número va en una bolita oscura (maqueta 2026-12-17).
         <button type="button" onClick={() => onView('map')} className={btn} aria-label={`${T.mapTab} ${driversOut}`}
-          style={{ background: C.inverse, color: C.onInverse, boxShadow: view === 'map' ? `0 0 0 3px ${C.bg}, 0 0 0 5px ${C.inverse}` : undefined }}>
-          <MapIcon className="w-5 h-5" strokeWidth={2.2} />
+          style={view === 'map' ? active : idle}>
+          <MapIcon className="w-5 h-5" strokeWidth={1.8} />
           <span className="hidden xl:inline">{T.mapTab}</span>
           {driversOut > 0 && (
-            <span className="tabular-nums min-w-[26px] h-[26px] px-1.5 rounded-full text-[15px] font-bold inline-flex items-center justify-center"
-              style={{ background: C.onInverse, color: C.inverse }}>{driversOut}</span>
+            <span className="tabular-nums min-w-[22px] h-[22px] px-1.5 rounded-full text-[13px] font-semibold inline-flex items-center justify-center"
+              style={{ background: C.inverse, color: C.onInverse }}>{driversOut}</span>
           )}
         </button>
       )}
       {(scheduledCount > 0 || view === 'scheduled') && (
         <button type="button" onClick={() => onView('scheduled')} className={btn} aria-label={`${T.scheduled} ${scheduledCount}`}
           style={view === 'scheduled' ? active : idle}>
-          <CalendarClock className="w-5 h-5" strokeWidth={2.2} />
+          <CalendarClock className="w-5 h-5" strokeWidth={1.8} />
           <span className="hidden xl:inline">{T.scheduled}</span>
-          <span className="tabular-nums">{scheduledCount}</span>
+          <span className="tabular-nums font-normal" style={{ color: C.sub }}>{scheduledCount}</span>
         </button>
       )}
       {showToday && (
         <button type="button" onClick={() => onView('today')} className={btn} aria-label={T.locale.startsWith('en') ? 'Today' : 'Hoy'}
           style={view === 'today' ? active : idle}>
-          <Sun className="w-5 h-5" strokeWidth={2.2} /> <span className="hidden xl:inline">{T.locale.startsWith('en') ? 'Today' : 'Hoy'}</span>
+          <Sun className="w-5 h-5" strokeWidth={1.8} /> <span className="hidden xl:inline">{T.locale.startsWith('en') ? 'Today' : 'Hoy'}</span>
         </button>
       )}
       {/* Menú: marcar "se acabó" a pantalla completa (antes era una caja de 256 px en el panel lateral). */}
       <button type="button" onClick={() => onView('menu')} className={btn} aria-label={T.menuTab}
         style={view === 'menu' ? active : idle}>
-        <BookOpen className="w-5 h-5" strokeWidth={2.2} /> <span className="hidden xl:inline">{T.menuTab}</span>
+        <BookOpen className="w-5 h-5" strokeWidth={1.8} /> <span className="hidden xl:inline">{T.menuTab}</span>
       </button>
       <button type="button" onClick={() => onView('history')} className={btn} aria-label={T.history}
         style={view === 'history' ? active : idle}>
-        <History className="w-5 h-5" strokeWidth={2.2} /> <span className="hidden xl:inline">{T.history}</span>
+        <History className="w-5 h-5" strokeWidth={1.8} /> <span className="hidden xl:inline">{T.history}</span>
       </button>
       {onCustomize && (
         <button type="button" onClick={onCustomize} className={btn} style={idle} aria-label={T.customize}>
-          <Palette className="w-5 h-5" strokeWidth={2.2} /> <span className="hidden xl:inline">{T.customize}</span>
+          <Palette className="w-5 h-5" strokeWidth={1.8} /> <span className="hidden xl:inline">{T.customize}</span>
         </button>
       )}
       {/* Era "Menú" con hamburguesa; ahora "Menú" es la carta, y esto es el panel de ajustes. */}
       <button type="button" onClick={onMenu} className={btn} style={idle} aria-label={T.settings}>
-        <Settings className="w-5 h-5" strokeWidth={2.2} /> <span className="hidden xl:inline">{T.settings}</span>
+        <Settings className="w-5 h-5" strokeWidth={1.8} /> <span className="hidden xl:inline">{T.settings}</span>
       </button>
     </header>
   );
@@ -139,10 +140,10 @@ function Clock({ locale }: { locale: string }) {
     // En celular no entra junto a la píldora y los botones (se montaba sobre "Open").
     // Desde 600 px sí: una tablet Android de 8" en vertical, donde el APK corre sin la barra del sistema.
     <span className="hidden min-[600px]:flex flex-none items-baseline gap-2 mr-1 sm:mr-2 tabular-nums whitespace-nowrap" style={{ color: C.ink }}>
-      <span className="font-bold text-[20px] sm:text-[22px] tracking-[-0.015em]">
+      <span className="font-medium text-[17px] tracking-[-0.01em]">
         {now.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })}
       </span>
-      <span className="hidden lg:inline font-medium text-[16px]" style={{ color: C.sub }}>
+      <span className="hidden lg:inline text-[15px]" style={{ color: C.sub }}>
         {now.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })}
       </span>
     </span>

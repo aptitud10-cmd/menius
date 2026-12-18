@@ -15,10 +15,11 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle, Map as MapIcon, Phone, Store } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Map as MapIcon, MapPin as MapPinIcon, Phone, Store } from 'lucide-react';
 import type { Order } from '@/types';
 import { prettyPhone } from '@/lib/phone-format';
-import { C, type CounterText, minsSince, shortName } from './ui';
+import { C, type CounterText, minsSince, shortName, money, payState } from './ui';
+import { shortOrderNumber } from '@/lib/orders/short-number';
 
 const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? '';
 
@@ -50,6 +51,11 @@ export function countDriversOut(orders: Order[]): number {
 
 /** Sin GPS nuevo en este tiempo, el punto del mapa es "de hace N min", no en vivo. */
 const STALE_GPS_MINS = 3;
+
+/** Hora en que llega si faltan `mins` minutos ("12:56 PM"). Se repinta con el Counter. */
+function clockIn(mins: number, locale: string): string {
+  return new Date(Date.now() + mins * 60_000).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+}
 
 function cap(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
@@ -274,7 +280,9 @@ function staticUrl(f: Frame, dark: boolean) {
 
 // ── El mapa ────────────────────────────────────────────────────────────────────
 
-export type MapPin = { key: string; at: Coords; kind: 'driver' | 'home' | 'store'; label?: ReactNode; dim?: boolean };
+export type MapPin = { key: string; at: Coords; kind: 'driver' | 'home' | 'store'; label?: ReactNode; dim?: boolean;
+  /** Parada numerada de la ruta del repartidor (la próxima, rellena). */
+  stop?: { n: number; next: boolean } };
 export type MapRoute = { key: string; coords: [number, number][]; dim?: boolean };
 
 /**
@@ -287,14 +295,17 @@ export function StaticMap({ pins, routes = [], dark, pad = 32 }: {
   pins: MapPin[]; routes?: MapRoute[]; dark: boolean; pad?: number;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  // Caja más grande que el límite de Mapbox: se pide un encuadre achicado y se estira
+  // (la imagen viene @2x, así que se sigue viendo nítida) en vez de dejar franjas grises.
+  const [size, setSize] = useState<{ w: number; h: number; k: number } | null>(null);
   useEffect(() => {
     const el = boxRef.current;
     if (!el) return;
     const ro = new ResizeObserver(([e]) => {
-      const w = Math.min(MAX_SIDE, Math.round(e.contentRect.width));
-      const h = Math.min(MAX_SIDE, Math.round(e.contentRect.height));
-      setSize((s) => (s && s.w === w && s.h === h ? s : { w, h }));
+      const W = Math.round(e.contentRect.width), H = Math.round(e.contentRect.height);
+      const k = Math.max(1, W / MAX_SIDE, H / MAX_SIDE);
+      const w = Math.round(W / k), h = Math.round(H / k);
+      setSize((s) => (s && s.w === w && s.h === h && s.k === k ? s : { w, h, k }));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -343,16 +354,17 @@ export function StaticMap({ pins, routes = [], dark, pad = 32 }: {
   // Mientras carga la primera imagen, los puntos ya se ven sobre el gris.
   const frame = shown && target && shown.frame.w === target.w && shown.frame.h === target.h ? shown.frame : target;
   const img = shown && frame === shown.frame ? shown.url : null;
+  const k = size?.k ?? 1;
 
   return (
     <div ref={boxRef} className="relative w-full h-full overflow-hidden" style={{ background: C.fill }}>
       {frame && (
         // key por encuadre: con imagen nueva los puntos saltan junto con ella; dentro del
         // mismo encuadre, el repartidor se desliza de un ping al otro.
-        <div key={`${frame.lng},${frame.lat},${frame.zoom},${frame.w},${frame.h}`} className="absolute left-1/2 top-1/2" style={{ width: frame.w, height: frame.h, transform: 'translate(-50%,-50%)' }}>
+        <div key={`${frame.lng},${frame.lat},${frame.zoom},${frame.w},${frame.h}`} className="absolute left-1/2 top-1/2" style={{ width: frame.w * k, height: frame.h * k, transform: 'translate(-50%,-50%)' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {img && <img src={img} alt="" draggable={false} className="absolute inset-0 w-full h-full select-none" />}
-          <svg className="absolute inset-0" width={frame.w} height={frame.h} aria-hidden>
+          <svg className="absolute inset-0" width={frame.w * k} height={frame.h * k} viewBox={`0 0 ${frame.w} ${frame.h}`} aria-hidden>
             {routes.map((r) => (
               <polyline key={r.key} fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth={5}
                 style={{ stroke: C.blue, opacity: r.dim ? 0.35 : 0.95 }}
@@ -363,8 +375,8 @@ export function StaticMap({ pins, routes = [], dark, pad = 32 }: {
           {[...pins].sort((a, b) => Number(a.kind === 'driver') - Number(b.kind === 'driver')).map((p) => {
             const s = toScreen(frame, p.at);
             return (
-              <div key={p.key} className="absolute" style={{ left: s.x, top: s.y, transform: 'translate(-50%,-50%)', opacity: p.dim ? 0.55 : 1, transition: p.kind === 'driver' ? 'left 1.2s ease-out, top 1.2s ease-out' : undefined }}>
-                <PinMark kind={p.kind} />
+              <div key={p.key} className="absolute" style={{ left: s.x * k, top: s.y * k, transform: 'translate(-50%,-50%)', opacity: p.dim ? 0.55 : 1, transition: p.kind === 'driver' ? 'left 1.2s ease-out, top 1.2s ease-out' : undefined }}>
+                <PinMark kind={p.kind} stop={p.stop} />
                 {p.label && (
                   <span className="absolute left-1/2 bottom-[calc(100%+8px)] -translate-x-1/2 whitespace-nowrap rounded-xl px-3 py-1.5 text-[16px] font-semibold shadow-md"
                     style={{ background: C.surface, color: C.ink }}>
@@ -380,7 +392,15 @@ export function StaticMap({ pins, routes = [], dark, pad = 32 }: {
   );
 }
 
-function PinMark({ kind }: { kind: MapPin['kind'] }) {
+function PinMark({ kind, stop }: { kind: MapPin['kind']; stop?: MapPin['stop'] }) {
+  if (kind === 'home' && stop) {
+    return (
+      <span className="w-7 h-7 rounded-full grid place-items-center text-[14px] font-semibold shadow-md"
+        style={stop.next ? { background: C.inverse, color: C.onInverse } : { background: C.surface, color: C.ink, boxShadow: `inset 0 0 0 2px ${C.ink}, 0 2px 6px rgba(0,0,0,.2)` }}>
+        {stop.n}
+      </span>
+    );
+  }
   if (kind === 'store') {
     return (
       <span className="w-9 h-9 rounded-xl grid place-items-center shadow-md" style={{ background: C.inverse, color: C.onInverse }}>
@@ -403,25 +423,14 @@ export function DriverAvatar({ name, free, size = 44 }: { name: string; free?: b
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const ini = ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
   return (
-    <span className="flex-none rounded-full grid place-items-center font-bold"
-      style={{ width: size, height: size, fontSize: size * 0.38, background: free ? C.fill : C.inverse, color: free ? C.sub : C.onInverse }}>
+    // Iniciales sobre azul suave (los repartidores no tienen foto en MENIUS).
+    <span className="flex-none rounded-full grid place-items-center font-semibold"
+      style={{ width: size, height: size, fontSize: size * 0.36, background: free ? C.fill : `color-mix(in srgb, ${C.blue} 14%, ${C.surface})`, color: free ? C.sub : C.blue }}>
       {ini}
     </span>
   );
 }
 
-/**
- * Teléfono del repartidor, para marcarlo desde el teléfono del local: la tablet no
- * tiene línea (por eso no es un botón "Llamar", igual que el del cliente en OrderSheet).
- */
-function DriverPhoneRow({ phone }: { phone: string }) {
-  return (
-    <p className="h-12 px-3 rounded-xl flex items-center gap-2 text-[17px] font-semibold tabular-nums select-text" style={{ background: C.fill, color: C.ink }}>
-      <Phone className="w-[18px] h-[18px] flex-none" style={{ color: C.sub }} aria-hidden />
-      {prettyPhone(phone)}
-    </p>
-  );
-}
 
 function pinsFor(order: Order, driver: Coords | null, dest: Coords | null, restaurant: Coords | null, label?: ReactNode, dim?: boolean): MapPin[] {
   const out: MapPin[] = [];
@@ -433,91 +442,185 @@ function pinsFor(order: Order, driver: Coords | null, dest: Coords | null, resta
 
 // ── Mapa dentro del pedido abierto (reemplaza la caja de la dirección) ─────────
 
-export function DriverMapBox({ order, T, restaurant, dark, miles, onFullMap, issue }: {
+export function DriverMapBox({ order, T, restaurant, dark, miles, onOpenDriver, routeStop, issue }: {
   order: Order; T: CounterText; restaurant: Coords | null; dark: boolean; miles: boolean;
-  onFullMap?: () => void; issue?: string;
-}) {
-  const driver = driverPosition(order);
-  const dest = useDestinations([order], restaurant)[order.id] ?? null;
-  const route = useRoutes([{ id: order.id, from: driver, to: dest }])[order.id];
-  const st = driverStatus(order, route, T, miles);
-  const name = order.driver_name ?? T.driver;
-  const left = order.driver_picked_up_at
-    ? T.leftAt(new Date(order.driver_picked_up_at).toLocaleTimeString(T.locale, { hour: 'numeric', minute: '2-digit' }))
-    : null;
-  return (
-    <section className="rounded-[22px] overflow-hidden flex flex-col" style={{ background: C.surface }}>
-      {driver && (
-        <div className="h-[190px]">
-          <StaticMap dark={dark} pad={30} pins={pinsFor(order, driver, dest, restaurant)}
-            routes={route?.coords ? [{ key: order.id, coords: route.coords }] : []} />
-        </div>
-      )}
-      <div className="p-4 flex flex-col gap-2.5">
-        <div className="flex items-center gap-3">
-          <DriverAvatar name={name} />
-          <div className="min-w-0">
-            <p className="text-[18px] font-bold leading-tight truncate">{name}</p>
-            <p className="text-[16px] font-semibold leading-snug" style={{ color: st.tone === 'warn' ? C.warnText : C.blue }}>{cap(st.text)}</p>
-          </div>
-        </div>
-        <p className="text-[15px] font-medium leading-snug select-text" style={{ color: C.sub }}>
-          {[order.delivery_address, left].filter(Boolean).join(' · ')}
-        </p>
-        {issue && (
-          <p role="status" className="flex items-center gap-2 text-[15px] font-semibold" style={{ color: C.red }}>
-            <AlertTriangle className="w-4 h-4 flex-none" strokeWidth={2.4} aria-hidden />{issue}
-          </p>
-        )}
-        {order.driver_phone && <DriverPhoneRow phone={order.driver_phone} />}
-        {onFullMap && (
-          <button type="button" onClick={onFullMap} className="h-12 rounded-xl inline-flex items-center justify-center gap-2 font-semibold text-[16px]" style={{ background: C.fill, color: C.ink }}>
-            <MapIcon className="w-5 h-5" strokeWidth={2.2} aria-hidden /> {T.fullMap}
-          </button>
-        )}
-      </div>
-    </section>
-  );
-}
-
-// ── Mini mapa de la tarjeta del tablero ────────────────────────────────────────
-
-export function DriverMiniMap({ order, T, restaurant, dark, miles, aside, routeStop }: {
-  order: Order; T: CounterText; restaurant: Coords | null; dark: boolean; miles: boolean;
-  /** A la derecha de la fila del repartidor (p. ej. "Efectivo $29.40"). */
-  aside?: ReactNode;
-  /** Ruta agrupada: "Parada 2 de 3" después del estado. */
+  /** Tocar al repartidor o el mapa: su mapa grande con las paradas. */
+  onOpenDriver?: () => void;
   routeStop?: { stop: number; of: number };
+  issue?: string;
 }) {
   const driver = driverPosition(order);
   const dest = useDestinations([order], restaurant)[order.id] ?? null;
   const route = useRoutes([{ id: order.id, from: driver, to: dest }])[order.id];
   const st = driverStatus(order, route, T, miles, false);
-  const name = order.driver_name ? shortName(order.driver_name, order.driver_name).split(' ')[0] : T.driver;
+  const name = order.driver_name ?? T.driver;
+  const left = order.driver_picked_up_at
+    ? T.leftAt(new Date(order.driver_picked_up_at).toLocaleTimeString(T.locale, { hour: 'numeric', minute: '2-digit' }))
+    : null;
+  const dist = route?.km != null ? `${(miles ? route.km * 0.621371 : route.km).toFixed(1)} ${miles ? 'mi' : 'km'}` : null;
+  // El teléfono va en la tarjeta del repartidor: abajo, junto a la dirección, se confundía con el del cliente.
+  const sub = [dist, routeStop ? T.routeStop(routeStop.stop, routeStop.of) : null, order.driver_phone ? prettyPhone(order.driver_phone) : null].filter(Boolean).join(' · ');
+  const Row = onOpenDriver ? 'button' : 'div';
   return (
-    <>
-      {driver && (
-        <div className="h-[150px] rounded-2xl overflow-hidden">
-          <StaticMap dark={dark} pad={26} pins={pinsFor(order, driver, dest, restaurant)}
-            routes={route?.coords ? [{ key: order.id, coords: route.coords }] : []} />
-        </div>
-      )}
-      {/* Nombre y lo cobrado arriba; el estado en su propia línea: en una columna angosta
-          "Llega en 8 min" es lo que no se puede cortar. */}
-      <div className="flex items-center gap-2.5 min-w-0">
-        <DriverAvatar name={order.driver_name ?? T.driver} size={40} />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="min-w-0 truncate text-[17px] font-bold leading-snug" style={{ color: C.ink }}>{name}</span>
-            {aside}
-          </div>
-          <p className="text-[16px] font-semibold leading-snug">
-            <span style={{ color: st.tone === 'warn' ? C.warnText : C.blue }}>{cap(st.text)}</span>
-            {routeStop && <span style={{ color: C.sub }}> · {T.routeStop(routeStop.stop, routeStop.of)}</span>}
-          </p>
-        </div>
+    <section className="flex flex-col">
+      {left && <p className="text-[13px]" style={{ color: C.sub }}>{cap(left)}</p>}
+      <p className="text-[22px] font-medium tracking-[-0.02em] leading-tight" style={{ color: st.tone === 'warn' ? C.warnText : C.blue }}>{cap(st.text)}</p>
+      {/* Como la tablet de Uber: la tarjeta del repartidor y el mapa debajo; las dos llevan a su mapa grande. */}
+      <div className="relative mt-3 rounded-xl overflow-hidden" style={{ background: C.surface }}>
+        <Row {...(onOpenDriver ? { type: 'button' as const, onClick: onOpenDriver, 'aria-label': T.seeDriver(name.split(/\s+/)[0]) } : {})}
+          className="w-full min-h-[68px] px-3.5 py-3 flex items-center gap-3 text-left">
+          <DriverAvatar name={name} size={44} />
+          <span className="flex-1 min-w-0">
+            <span className="block text-[16px] font-medium leading-tight truncate" style={{ color: C.ink }}>{name}</span>
+            {sub && <span className="block text-[14px] leading-snug" style={{ color: C.sub }}>{sub}</span>}
+          </span>
+          {onOpenDriver && <ChevronRight className="w-5 h-5 flex-none" style={{ color: C.sub }} strokeWidth={2} aria-hidden />}
+        </Row>
+        {driver && (
+          <Row {...(onOpenDriver ? { type: 'button' as const, onClick: onOpenDriver, tabIndex: -1, 'aria-hidden': true } : {})}
+            className="block w-full h-[200px] min-[1600px]:h-[260px]" style={{ boxShadow: `inset 0 1px 0 ${C.cardEdge}` }}>
+            <StaticMap dark={dark} pad={36} pins={pinsFor(order, driver, dest, restaurant)}
+              routes={route?.coords ? [{ key: order.id, coords: route.coords }] : []} />
+          </Row>
+        )}
+        {/* El borde encima del mapa (con inset en la caja, la imagen lo tapaba). */}
+        <span aria-hidden className="pointer-events-none absolute inset-0 rounded-xl" style={{ boxShadow: `inset 0 0 0 1px ${C.cardEdge}` }} />
       </div>
-    </>
+      {order.delivery_address && (
+        <p className="mt-3 flex gap-2 text-[15px] leading-snug select-text" style={{ color: C.ink }}>
+          <MapPinIcon className="w-[18px] h-[18px] flex-none mt-0.5" style={{ color: C.sub }} strokeWidth={1.8} aria-hidden />
+          <span className="min-w-0">{order.delivery_address}</span>
+        </p>
+      )}
+      {issue && (
+        <p role="status" className="mt-2 flex items-center gap-2 text-[15px] font-medium" style={{ color: C.red }}>
+          <AlertTriangle className="w-4 h-4 flex-none" strokeWidth={2} aria-hidden />{issue}
+        </p>
+      )}
+    </section>
+  );
+}
+
+// ── Al tocar al repartidor: su mapa grande con las paradas ──────────────────────
+
+/** Mismo repartidor: por id si lo tiene, si no por nombre. */
+function sameDriver(a: Order, b: Order): boolean {
+  if (a.driver_id && b.driver_id) return a.driver_id === b.driver_id;
+  return !!a.driver_name && a.driver_name === b.driver_name;
+}
+
+/**
+ * Pantalla del repartidor (maqueta 2026-12-17, como la tablet de Uber al tocar la tarjeta del
+ * repartidor): mapa grande con el local, el repartidor y sus paradas numeradas; a la derecha
+ * su teléfono, cuándo llega a la próxima parada y la lista de paradas. Solo la próxima tiene
+ * ruta y hora: para las siguientes no hay ruta de varias paradas y no se inventa una hora.
+ */
+export function DriverFocusView({ T, order, orders, currency, restaurant, dark, miles, routeStops, onBack, onOpenOrder, onAllDrivers, driversOut }: {
+  T: CounterText; order: Order; orders: Order[]; currency: string;
+  restaurant: Coords | null; dark: boolean; miles: boolean;
+  routeStops?: Map<string, { stop: number; of: number }>;
+  onBack: () => void; onOpenOrder: (o: Order) => void; onAllDrivers: () => void; driversOut: number;
+}) {
+  const list = useMemo(() => {
+    const mine = orders.filter((o) => isDriverOut(o) && (o.id === order.id || sameDriver(o, order)));
+    const rank = (o: Order) => routeStops?.get(o.id)?.stop ?? 99;
+    return mine.sort((a, b) => rank(a) - rank(b) || String(a.driver_picked_up_at ?? '').localeCompare(String(b.driver_picked_up_at ?? '')));
+  }, [orders, order, routeStops]);
+  const dests = useDestinations(list, restaurant);
+  // La posición más reciente de las paradas (la app la manda a todos sus pedidos).
+  const posOrder = [...list].filter((o) => driverPosition(o))
+    .sort((a, b) => String((b as DriverOrder).driver_updated_at ?? '').localeCompare(String((a as DriverOrder).driver_updated_at ?? '')))[0];
+  const pos = posOrder ? driverPosition(posOrder) : null;
+  const next = list.find((o) => !o.driver_at_door_at) ?? list[0];
+  const routes = useRoutes(next ? [{ id: next.id, from: pos, to: dests[next.id] ?? null }] : []);
+  const route = next ? routes[next.id] : null;
+  const st = next ? driverStatus(next, route, T, miles, false) : null;
+  const src = list[0] ?? order;
+  const name = src.driver_name ?? T.driver;
+  const first = name.split(/\s+/)[0];
+  const pickedAt = list.map((o) => o.driver_picked_up_at).filter(Boolean).sort()[0];
+  const dist = route?.km != null ? `${(miles ? route.km * 0.621371 : route.km).toFixed(1)} ${miles ? 'mi' : 'km'}` : null;
+  const etaClock = st?.eta != null ? clockIn(st.eta, T.locale) : null;
+
+  const pins: MapPin[] = [];
+  if (restaurant) pins.push({ key: 'store', at: restaurant, kind: 'store' });
+  list.forEach((o, i) => {
+    const d = dests[o.id];
+    if (d) pins.push({ key: `home-${o.id}`, at: d, kind: 'home', stop: { n: i + 1, next: o.id === next?.id } });
+  });
+  if (pos) pins.push({ key: 'drv', at: pos, kind: 'driver', label: <>{first}{st?.eta != null && <span style={{ color: C.blue }}> · {T.min(st.eta)}</span>}</> });
+  const lines: MapRoute[] = next && pos && route?.coords ? [{ key: next.id, coords: route.coords }] : [];
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col min-[640px]:landscape:grid min-[640px]:landscape:grid-cols-[minmax(0,1fr)_340px] min-[880px]:grid min-[880px]:grid-cols-[minmax(0,1fr)_400px]" role="dialog" aria-modal="true" aria-label={name}
+      style={{ background: C.surface, color: C.ink }}>
+      {/* Celular acostado: mapa y panel lado a lado (apilados, el panel quedaba en 170 px). */}
+      <div className="relative h-[42vh] min-h-[220px] flex-none min-[640px]:landscape:h-auto min-[640px]:landscape:min-h-0 min-[880px]:h-auto min-[880px]:min-h-0">
+        {pins.length > 0 ? <StaticMap dark={dark} pad={84} pins={pins} routes={lines} /> : <div className="w-full h-full" style={{ background: C.fill }} />}
+        <button type="button" onClick={onBack}
+          className="absolute left-4 h-11 pl-2.5 pr-4 rounded-full inline-flex items-center gap-1.5 text-[15px] font-medium shadow-md"
+          style={{ top: 'max(16px, calc(env(safe-area-inset-top) + 8px))', background: C.surface, color: C.ink, boxShadow: `0 0 0 1px ${C.cardEdge}, 0 2px 10px rgba(0,0,0,.12)` }}>
+          <ChevronLeft className="w-5 h-5" strokeWidth={2} aria-hidden />
+          {shortName(order.customer_name, '—')} · #{shortOrderNumber(order.order_number)}
+        </button>
+      </div>
+      <aside className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 min-[880px]:px-6 pt-5 min-[880px]:pt-7 flex flex-col border-t min-[640px]:landscape:border-t-0 min-[640px]:landscape:border-l min-[880px]:border-t-0 min-[880px]:border-l"
+        style={{ borderColor: C.line, paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+        <div className="flex items-center gap-3.5">
+          <DriverAvatar name={name} size={56} />
+          <div className="min-w-0">
+            <h2 className="text-[22px] font-medium tracking-[-0.02em] leading-tight truncate">{name}</h2>
+            {src.driver_phone && (
+              <p className="mt-0.5 flex items-center gap-1.5 text-[16px] tabular-nums select-text" style={{ color: C.ink }}>
+                <Phone className="w-4 h-4 flex-none" style={{ color: C.sub }} strokeWidth={1.8} aria-hidden />{prettyPhone(src.driver_phone)}
+              </p>
+            )}
+          </div>
+        </div>
+        {list.length === 0 ? (
+          <p className="mt-6 text-[16px]" style={{ color: C.sub }}>{T.noDriversOut}</p>
+        ) : (
+          <>
+            <p className="mt-6 text-[14px]" style={{ color: C.sub }}>
+              {[pickedAt ? T.pickedUpAt(new Date(pickedAt).toLocaleTimeString(T.locale, { hour: 'numeric', minute: '2-digit' })) : null, T.ordersN(list.length)].filter(Boolean).join(' · ')}
+            </p>
+            {st && <p className="mt-0.5 text-[24px] font-medium tracking-[-0.02em] leading-tight" style={{ color: st.tone === 'warn' ? C.warnText : C.blue }}>{cap(st.text)}</p>}
+            {dist && <p className="mt-0.5 text-[15px]" style={{ color: C.sub }}>{dist}</p>}
+            <h3 className="mt-6 text-[13px]" style={{ color: C.sub }}>{T.stops}</h3>
+            <ol className="mt-1.5 flex flex-col">
+              {list.map((o, i) => {
+                const isNext = o.id === next?.id;
+                const cash = payState(o).kind === 'cash';
+                return (
+                  <li key={o.id} className="border-t last:border-b" style={{ borderColor: C.line }}>
+                    <button type="button" onClick={() => onOpenOrder(o)} className="w-full py-3.5 grid grid-cols-[30px_minmax(0,1fr)_auto] gap-x-2.5 items-start text-left">
+                      <span className="w-6 h-6 mt-px rounded-full grid place-items-center text-[13px] font-semibold"
+                        style={isNext ? { background: C.inverse, color: C.onInverse } : { color: C.ink, boxShadow: `inset 0 0 0 1.5px ${C.ink}` }}>{i + 1}</span>
+                      <span className="min-w-0">
+                        <span className="block text-[16px] font-medium truncate">{shortName(o.customer_name, '—')} · #{shortOrderNumber(o.order_number)}</span>
+                        <span className="block text-[14px] leading-snug" style={{ color: C.sub }}>
+                          {[o.delivery_address, cash ? `${T.cash} ${money(Number(o.total), currency)}` : null].filter(Boolean).join(' · ')}
+                        </span>
+                      </span>
+                      <span className="text-[15px] tabular-nums whitespace-nowrap" style={{ color: isNext ? C.blue : C.sub }}>
+                        {isNext ? (o.driver_at_door_at ? T.driverAtDoor : etaClock ?? T.nextStop) : ''}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </>
+        )}
+        <div className="mt-auto pt-6">
+          <button type="button" onClick={onAllDrivers}
+            className="w-full h-12 rounded-[10px] inline-flex items-center justify-center gap-2 text-[16px] font-medium"
+            style={{ color: C.ink, boxShadow: `inset 0 0 0 1px ${C.lineStrong}` }}>
+            <MapIcon className="w-5 h-5" strokeWidth={1.8} aria-hidden />{T.allDriversOut(driversOut)}
+          </button>
+        </div>
+      </aside>
+    </div>
   );
 }
 

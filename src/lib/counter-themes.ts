@@ -63,6 +63,10 @@ export interface ThemeTokens {
   raisedEdge: string;
   /** Velo detrás de modales y hojas. */
   scrim: string;
+  /** Borde de 1 px de las tarjetas del tablero (estilo "fino", 2026-12-17). */
+  cardEdge: string;
+  /** Cabecera de la tarjeta (estado, tipo, nombre): un gris apenas más oscuro que la tarjeta. */
+  cardHead: string;
 }
 
 export type ThemeToken = keyof ThemeTokens;
@@ -109,6 +113,8 @@ export const LIGHT_TOKENS: ThemeTokens = {
   raised: '#FFFFFF',
   raisedEdge: 'rgba(0,0,0,0)',
   scrim: 'rgba(0,0,0,.4)',
+  cardEdge: '#E4E4E8',
+  cardHead: '#F7F7F9',
 };
 
 export const DARK_TOKENS: ThemeTokens = {
@@ -146,6 +152,8 @@ export const DARK_TOKENS: ThemeTokens = {
   raised: '#1A222B',
   raisedEdge: '#34404D',
   scrim: 'rgba(0,0,0,.66)',
+  cardEdge: '#252E38',
+  cardHead: '#18202A',
 };
 
 export const SCREEN_THEMES: ScreenTheme[] = [

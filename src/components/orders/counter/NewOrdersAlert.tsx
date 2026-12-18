@@ -141,21 +141,21 @@ function AlertBody({
       {/* Pedido */}
       <div className="min-h-0 flex flex-col gap-3.5">
         <div className="flex items-center gap-3">
-          <span className="inline-flex items-center h-10 px-[18px] rounded-full text-[19px] font-semibold tabular-nums"
+          <span className="inline-flex items-center h-9 px-4 rounded-full text-[17px] font-medium tabular-nums"
             style={flashing
               ? { background: C.onAccent, color: C.accent, transition: 'background-color .4s, color .4s' }
               : { background: C.accent, color: C.onAccent, transition: 'background-color .4s, color .4s' }}>
             {T.newOrders(total)}
           </span>
-          {total > 1 && <span className="text-[19px] font-medium tabular-nums" style={onBg(C.sub)}>{T.ofN(index, total)}</span>}
+          {total > 1 && <span className="text-[17px] tabular-nums" style={onBg(C.sub)}>{T.ofN(index, total)}</span>}
         </div>
 
-        <h1 className="mt-1 font-bold leading-[1.05] tracking-[-0.03em] text-[40px] min-[880px]:text-[56px] wrap-break-word" style={onBg(C.ink)}>
+        <h1 className="mt-1 font-semibold leading-[1.05] tracking-[-0.025em] text-[36px] min-[880px]:text-[48px] wrap-break-word" style={onBg(C.ink)}>
           {order.customer_name || '—'}
         </h1>
-        {order.customer_order_count === 1 && <div className="-mt-1"><NewCustomerTag order={order} T={T} size="lg" /></div>}
+        {order.customer_order_count === 1 && <div className="-mt-1"><NewCustomerTag order={order} T={T} size="lg" color={flashing ? C.onAccent : undefined} /></div>}
 
-        <div className="flex items-center gap-x-2.5 gap-y-1 flex-wrap text-[19px] min-[880px]:text-[22px] font-medium" style={onBg(C.ink)}>
+        <div className="flex items-center gap-x-2.5 gap-y-1 flex-wrap text-[19px] min-[880px]:text-[22px]" style={onBg(C.ink)}>
           <KindTag order={order} T={T} size="lg" color={flashing ? C.onAccent : undefined} />
           <span className="tabular-nums">{money(Number(order.total), currency)}</span>
           <span aria-hidden style={onBg(C.faint)}>·</span>
@@ -167,7 +167,7 @@ function AlertBody({
           </p>
         )}
         {order.delivery_address && (
-          <p className="-mt-1 text-[18px] min-[880px]:text-[20px] font-medium leading-snug" style={onBg(C.sub)}>{order.delivery_address}</p>
+          <p className="-mt-1 text-[18px] min-[880px]:text-[20px] leading-snug" style={onBg(C.sub)}>{order.delivery_address}</p>
         )}
 
         {/* "Ojo: su último pedido no lo recibió": se decide aceptar acá, no en la tarjeta. */}
@@ -176,17 +176,17 @@ function AlertBody({
         {order.notes?.trim() && (isAllergyText(order.notes)
           ? <AllergyBlock T={T} text={order.notes} size="lg" />
           : (
-            <p className="text-[18px] min-[880px]:text-[19px] font-semibold rounded-xl px-4 py-2.5 leading-snug" style={{ background: C.surface, color: C.ink }}>
-              <span className="font-medium" style={{ color: C.sub }}>{T.orderNote}:</span> {stripNoteLabel(order.notes)}
+            <p className="text-[18px] min-[880px]:text-[19px] font-medium rounded-xl px-4 py-2.5 leading-snug" style={{ background: C.surface, color: C.ink, boxShadow: `inset 0 0 0 1px ${C.cardEdge}` }}>
+              <span className="font-normal" style={{ color: C.sub }}>{T.orderNote}:</span> {stripNoteLabel(order.notes)}
             </p>
           ))}
 
-        <ul className="mt-1.5 min-h-0 overflow-y-auto overscroll-contain rounded-[22px] px-5 min-[880px]:px-6 pt-1.5 flex flex-col" style={{ background: C.surface }}>
+        <ul className="mt-1.5 min-h-0 overflow-y-auto overscroll-contain rounded-2xl px-5 min-[880px]:px-6 pt-1.5 flex flex-col" style={{ background: C.surface, boxShadow: `inset 0 0 0 1px ${C.cardEdge}` }}>
           {items.map((it, i) => (
             <li key={i} className={`py-3.5 ${i > 0 ? 'border-t' : ''}`} style={{ borderColor: C.line }}>
-              <p className="flex items-baseline justify-between gap-4 text-[20px] min-[880px]:text-[24px] font-semibold tracking-[-0.015em] leading-snug">
+              <p className="flex items-baseline justify-between gap-4 text-[20px] min-[880px]:text-[22px] font-medium tracking-[-0.01em] leading-snug">
                 <span className="min-w-0"><span className="tabular-nums" style={{ color: C.sub }}>{it.qty}×</span> {it.name}{it.variant ? ` · ${it.variant}` : ''}</span>
-                <span className="tabular-nums font-medium tracking-normal text-[17px] min-[880px]:text-[19px] shrink-0" style={{ color: C.sub }}>
+                <span className="tabular-nums font-normal tracking-normal text-[17px] min-[880px]:text-[19px] shrink-0" style={{ color: C.sub }}>
                   {money(it.lines.length + it.extras.length > 0 ? it.basePrice : it.lineTotal, currency)}
                 </span>
               </p>
@@ -203,8 +203,8 @@ function AlertBody({
                   <span><b className="font-bold">{T.allergy}:</b> {stripNoteLabel(it.notes)}</span>
                 </p>
               ) : (
-                <p className="mt-1 ml-8 min-[880px]:ml-10 text-[17px] min-[880px]:text-[19px] font-semibold" style={{ color: C.ink }}>
-                  <span className="font-medium" style={{ color: C.sub }}>{T.note}:</span> {stripNoteLabel(it.notes)}
+                <p className="mt-1 ml-8 min-[880px]:ml-10 text-[17px] min-[880px]:text-[19px] font-medium" style={{ color: C.ink }}>
+                  <span className="font-normal" style={{ color: C.sub }}>{T.note}:</span> {stripNoteLabel(it.notes)}
                 </p>
               ))}
             </li>
@@ -216,9 +216,9 @@ function AlertBody({
       </div>
 
       {/* Decisión */}
-      <div className="self-end min-[880px]:self-start rounded-[28px] p-5 min-[880px]:p-6 flex flex-col gap-4 min-[880px]:gap-[18px] min-h-0" style={{ background: C.surface, color: C.ink }}>
-        <p className="text-[17px] min-[880px]:text-[19px] font-semibold tracking-[-0.01em]">{T.readyQuestion}</p>
-        <div className="grid grid-cols-5 gap-0.5 p-1 rounded-2xl" role="radiogroup" aria-label={T.readyQuestion} style={{ background: C.fill }}>
+      <div className="self-end min-[880px]:self-start rounded-2xl p-5 min-[880px]:p-6 flex flex-col gap-4 min-[880px]:gap-[18px] min-h-0" style={{ background: C.surface, color: C.ink, boxShadow: `inset 0 0 0 1px ${C.cardEdge}` }}>
+        <p className="text-[17px] min-[880px]:text-[19px] font-medium">{T.readyQuestion}</p>
+        <div className="grid grid-cols-5 gap-0.5 p-1 rounded-xl" role="radiogroup" aria-label={T.readyQuestion} style={{ background: C.fill }}>
           {choices.slice(0, 5).map((c) => {
             const on = mins === c;
             return (
@@ -228,13 +228,13 @@ function AlertBody({
                 role="radio"
                 aria-checked={on}
                 onClick={() => { setMins(c); setLeft(autoAcceptSecs); }}
-                className="h-16 min-[880px]:h-[72px] rounded-xl flex flex-col items-center justify-center text-[24px] min-[880px]:text-[26px] tracking-[-0.02em] tabular-nums leading-none"
+                className="h-16 min-[880px]:h-[72px] rounded-[10px] flex flex-col items-center justify-center text-[24px] min-[880px]:text-[26px] tracking-[-0.02em] tabular-nums leading-none"
                 style={on
-                  ? { background: C.thumb, color: C.ink, boxShadow: C.thumbShadow, fontWeight: 700 }
-                  : { color: C.ink, fontWeight: 500 }}
+                  ? { background: C.thumb, color: C.ink, boxShadow: C.thumbShadow, fontWeight: 600 }
+                  : { color: C.ink, fontWeight: 400 }}
               >
                 {c}
-                <span className="text-[13px] font-medium tracking-normal mt-1" style={{ color: on ? C.ink : C.sub }}>min</span>
+                <span className="text-[13px] font-normal tracking-normal mt-1" style={{ color: on ? C.ink : C.sub }}>min</span>
               </button>
             );
           })}
@@ -243,7 +243,7 @@ function AlertBody({
         <button
           type="button"
           onClick={() => { if (!fired) { setFired(true); onAccept(order, mins); } }}
-          className="mt-1.5 h-[80px] min-[880px]:h-[92px] rounded-[20px] font-semibold text-[26px] min-[880px]:text-[28px] tracking-[-0.015em] transition-transform active:scale-[.98]"
+          className="mt-1.5 h-[80px] min-[880px]:h-[88px] rounded-xl font-medium text-[24px] min-[880px]:text-[26px] tracking-[-0.01em] transition-transform active:scale-[.98]"
           style={{ background: C.accent, color: C.onAccent }}
         >
           {T.acceptMin(mins)}
@@ -254,11 +254,11 @@ function AlertBody({
 
         <div className="grid grid-cols-2 gap-3">
           <button type="button" onClick={onSeeAll}
-            className="h-14 min-[880px]:h-[60px] rounded-2xl font-semibold text-[17px] min-[880px]:text-[18px]" style={{ background: C.fill, color: C.ink }}>
+            className="h-14 min-[880px]:h-[60px] rounded-xl font-medium text-[17px] min-[880px]:text-[18px]" style={{ background: C.surface, color: C.ink, boxShadow: `inset 0 0 0 1px ${C.lineStrong}` }}>
             {T.seeAll}
           </button>
           <button type="button" onClick={() => onReject(order)}
-            className="h-14 min-[880px]:h-[60px] rounded-2xl font-semibold text-[17px] min-[880px]:text-[18px]" style={{ background: C.fill, color: C.destructive }}>
+            className="h-14 min-[880px]:h-[60px] rounded-xl font-medium text-[17px] min-[880px]:text-[18px]" style={{ background: C.surface, color: C.destructive, boxShadow: `inset 0 0 0 1px ${C.lineStrong}` }}>
             {T.reject}
           </button>
         </div>

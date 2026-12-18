@@ -40,6 +40,8 @@ function checks(t: ThemeTokens): [string, number, number][] {
     ['warnText/warnBg', contrast(t.warnText, t.warnBg), 4.5],
     // Toast, banner demo, vista activa.
     ['onInverse/inverse', contrast(t.onInverse, t.inverse), 4.5],
+    // Cabecera de la tarjeta del tablero: nombre, número, estado y tipo de pedido.
+    ...(['ink', 'sub', 'accentText', 'blue', 'violet', 'warnText', 'red'] as const).map((k): [string, number, number] => [`${k}/cardHead`, contrast(t[k], t.cardHead), 4.5]),
   ];
 }
 
