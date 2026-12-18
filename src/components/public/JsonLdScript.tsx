@@ -119,12 +119,25 @@ export function JsonLdScript({
     ...(sameAs.length > 0 && { sameAs }),
     ...(paymentAccepted && paymentAccepted.length > 0 && { paymentAccepted }),
     ...(priceRange && { priceRange }),
-    // Use explicit cuisine_type if available; otherwise derive from top categories
-    ...(restaurant.cuisine_type
-      ? { servesCuisine: restaurant.cuisine_type }
-      : categories && categories.length > 0
-        ? { servesCuisine: categories.slice(0, 3).map((c: any) => c.name).join(', ') }
-        : {}),
+    // Solo el tipo de cocina que cargó el dueño. Antes, sin él, se armaba con los
+    // nombres de las primeras categorías ("Breakfast, Lunch, Dinner"), que no son
+    // cocinas y confunden a Google y a las IA.
+    ...(restaurant.cuisine_type && { servesCuisine: restaurant.cuisine_type }),
+    // Zona de reparto: círculo alrededor del local con el radio que configuró el
+    // dueño. Solo si hace domicilio y hay ubicación y radio.
+    ...(restaurant.order_types_enabled?.includes('delivery') &&
+      restaurant.latitude && restaurant.longitude &&
+      Number(restaurant.delivery_radius_km) > 0 && {
+        areaServed: {
+          '@type': 'GeoCircle',
+          geoMidpoint: {
+            '@type': 'GeoCoordinates',
+            latitude: restaurant.latitude,
+            longitude: restaurant.longitude,
+          },
+          geoRadius: Math.round(Number(restaurant.delivery_radius_km) * 1000),
+        },
+      }),
     acceptsReservations: restaurant.reservations_enabled === true,
     // Pedir en línea: el botón de acción apunta a esta misma página.
     potentialAction: {
