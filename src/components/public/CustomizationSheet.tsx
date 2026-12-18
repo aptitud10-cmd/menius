@@ -683,6 +683,18 @@ export function CustomizationSheet({
         (id) => !!groupRefs.current.get(id)?.contains(document.activeElement),
       );
       setPosLinger(null);
+      // La caja abierta puede medir más que la pantalla: al plegarse, lo de abajo subía y
+      // el cliente quedaba en "Add anything" sin ver lo que eligió. Si la tarjeta plegada
+      // queda por arriba de la vista, se vuelve a ella.
+      afterReveal(() => {
+        const container = bodyScrollRef.current;
+        const card = groupRefs.current.get(groupId);
+        if (!container || !card) return;
+        const by = card.getBoundingClientRect().top - container.getBoundingClientRect().top - COMPACT_HEADER_PX - 8;
+        if (by >= -8) return;
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        container.scrollBy({ top: by, behavior: reduceMotion ? "auto" : "smooth" });
+      });
       if (hadFocus) {
         afterReveal(() =>
           groupRefs.current.get(groupId)?.querySelector<HTMLElement>("[data-pos-fold]")?.focus({ preventScroll: true }),
@@ -731,6 +743,27 @@ export function CustomizationSheet({
   const posAddonTap = useRef<{ root: string; groupId: string; before: string[] } | null>(null);
   /** El último toque en una pregunta de lo que viene con el plato (se pliega o no después del render). */
   const posBasicTap = useRef<{ root: string; groupId: string; before: string[] } | null>(null);
+  /** Preguntas de lo que viene con el plato que el cliente ya tocó (una marcada de fábrica no cuenta). */
+  const posTouched = useRef(new Set<string>());
+  /**
+   * Después de `groupId`, en su tarjeta, queda una pregunta que el cliente no tocó. En el
+   * Fisherman's Platter "Which vegetable?" llega con Corn marcado: tocar Mashed plegaba la
+   * caja entera sin dejar elegir la verdura (Pedro, 2026-12-18).
+   */
+  const posUntouchedAfter = (root: string, groupId: string) => {
+    const chain = posChain(root);
+    const at = chain.findIndex((g) => g.id === groupId);
+    // Solo las que se dibujan en esta caja: una nieta con tarjeta propia, o una pregunta
+    // dibujada como fila de otra lista, la dejaban abierta para siempre.
+    const card = posRootOf(root);
+    return (
+      chain
+        .slice(at + 1)
+        .filter((g) => posRootOf(g.id) === card && !posLayout.absorbed.has(g.id))
+        .find((g) => (selections[g.id] ?? []).length === 0 || (posFoldable(g) && !posTouched.current.has(g.id)))
+        ?.id ?? null
+    );
+  };
   /** Un cierre pendiente por fila: tocar en otra fila no cancela el de esta. */
   const posAddonTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const cancelAddonClose = (root: string) => {
@@ -1194,16 +1227,19 @@ export function CustomizationSheet({
    * cliente no sabía que tenía que elegir. En un celular acostado no entra con
    * "Which meat?": manda la caja (Bacon ya se ve marcado en ella).
    */
-  const revealPosCard = (rootId: string) => {
+  const revealPosCard = (rootId: string, nextId?: string) => {
     const container = bodyScrollRef.current;
     // Sin caja adentro ("Regular or Deluxe?"), la pregunta misma: con la tarjeta al pie de
     // la pantalla, "Change" la abría con las opciones tapadas por el "Done".
-    const inner =
+    const card =
       container?.querySelector<HTMLElement>(`[data-pos-inner="${rootId}"]`) ?? groupRefs.current.get(rootId);
+    // La que sigue sin tocar ("Which vegetable?" tras elegir la papa): en un celular
+    // acostado la caja entera no entra y quedaba fuera de la pantalla.
+    const inner = (nextId && groupRefs.current.get(nextId)) || card;
     if (!container || !inner) return;
     const box = container.getBoundingClientRect();
     // El "Done" de esta tarjeta (va en la misma envoltura que la caja).
-    const doneBar = inner.parentElement?.querySelector<HTMLElement>("[data-pos-done]")?.parentElement;
+    const doneBar = card?.parentElement?.querySelector<HTMLElement>("[data-pos-done]")?.parentElement;
     const doneH = doneBar ? doneBar.getBoundingClientRect().height : 0;
     const innerBox = inner.getBoundingClientRect();
     const overflow = innerBox.bottom - (box.bottom - doneH - 8);
@@ -1303,8 +1339,11 @@ export function CustomizationSheet({
     const chain = posChain(tap.root);
     if (!chain.every(posAnswered)) return;
     // Queda una pregunta sin tocar después de la tocada: sigue abierta, a la vista.
-    const at = chain.findIndex((g) => g.id === tap.groupId);
-    if (chain.slice(at + 1).some((g) => (selections[g.id] ?? []).length === 0)) return;
+    const next = posUntouchedAfter(tap.root, tap.groupId);
+    if (next) {
+      afterReveal(() => revealPosCard(tap.root, next));
+      return;
+    }
     foldPos(tap.root);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selections]);
@@ -1344,9 +1383,13 @@ export function CustomizationSheet({
       const top = posRootOf(group.id);
       const topGroup = posPlan?.basics.find((g) => g.id === top);
       const root = top !== group.id && topGroup && isPosFolded(topGroup) ? group.id : top;
+      posTouched.current.add(group.id);
       if (posKeep) {
         // Volver a tocar lo marcado ("Regular") es "así está bien".
-        if (posChain(root).every(posAnswered)) foldPos(root);
+        if (!posChain(root).every(posAnswered)) return;
+        const next = posUntouchedAfter(root, group.id);
+        if (next) afterReveal(() => revealPosCard(root, next));
+        else foldPos(root);
         return;
       }
       // Se decide después del render: elegir Bacon muestra "How crispy?" adentro y
