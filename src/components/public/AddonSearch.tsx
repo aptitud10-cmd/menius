@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Search, X, Plus, Check, ArrowUp, Loader2, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { tName } from "@/lib/i18n";
@@ -54,6 +54,8 @@ interface AddonSearchProps {
   pendingSides?: PendingSide[];
   /** Side sin preguntas: 1 → 2 → 3 → se quita. */
   onSideTap?: (product: Product) => void;
+  /** Deja a la vista la pregunta de un side recién abierta (la ficha sabe desplazarse). */
+  onRevealPanel?: (el: HTMLElement) => void;
   /** Side con su pregunta contestada acá mismo (Tossed Salad → Ranch). */
   onSideChosen?: (product: Product, selections: ModifierSelection[], chosen: ModifierOption[]) => void;
 }
@@ -95,6 +97,7 @@ export function AddonSearch({
   showAll = false,
   sides = null,
   pendingSides = [],
+  onRevealPanel,
   onSideTap,
   onSideChosen,
 }: AddonSearchProps) {
@@ -115,6 +118,18 @@ export function AddonSearch({
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const resultsId = useId();
+  // La pregunta de un side ("Bacon: how crispy?") va debajo de todo su grupo: tocar
+  // "Side of Bacon" la abría fuera de la pantalla y parecía que no pasaba nada.
+  // Lo desplaza la ficha (sin scrollIntoView: en iOS movía también el menú de atrás).
+  const sidePickId = pick?.target === "side" ? pick.product.id : null;
+  // Una vez lista y en cada pregunta nueva, no también mientras carga (dos tirones).
+  const sidePickStep = pick?.target === "side" && pick.status !== "loading" ? (pick.step?.group.id ?? pick.status) : null;
+  useEffect(() => {
+    if (!sidePickId || !sidePickStep) return;
+    const el = document.getElementById(`${resultsId}-side-${sidePickId}`);
+    if (el) onRevealPanel?.(el);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sidePickId, sidePickStep, resultsId]);
 
   const results = useMemo(
     () => searchAddons(query, group, otherGroups, Infinity),

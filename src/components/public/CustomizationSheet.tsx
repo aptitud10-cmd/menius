@@ -634,15 +634,32 @@ export function CustomizationSheet({
   const posOpenAbove = (g: ModifierGroup, depth = 0): boolean => {
     const parent = posParentOf.get(g.id);
     if (!parent || depth > 10) return false;
-    if (posOpen.has(parent) || posLinger === parent) return true;
+    if (posCardOpen(parent)) return true;
     const pg = posPlan?.basics.find((x) => x.id === parent);
     return !!pg && posOpenAbove(pg, depth + 1);
   };
+  /**
+   * Tarjeta con una pregunta de adentro sin contestar: "Soup or salad?" llega con Soup
+   * marcado y se plegaba sola, con "Which soup?" suelta debajo y sin caja. Va abierta,
+   * con la de adentro en su caja, hasta contestarla.
+   */
+  const posPending = (id: string) => {
+    if (posRootOf(id) !== id) return false;
+    const g = posPlan?.basics.find((x) => x.id === id);
+    if (!g || !posFoldable(g)) return false;
+    // Solo las de su caja que se pliegan al contestarlas: una "Choose 2" adentro sacaba la
+    // tarjeta de golpe al primer toque, con la pregunta saltando bajo el dedo.
+    return posChain(id)
+      .slice(1)
+      .some((k) => posRootOf(k.id) === id && posFoldable(k) && !posAnswered(k));
+  };
+  /** Abierta con "Change", recién contestada (el ✓ un momento) o con algo pendiente adentro. */
+  const posCardOpen = (id: string) => posOpen.has(id) || posLinger === id || posPending(id);
   /** Una sola respuesta entre varias: se pliega al contestarla. Un "Syrup" suelto no. */
   const posFoldable = (g: ModifierGroup) => posBasicIds.has(g.id) && isFoldable(g) && g.options.length > 1;
   const isPosFolded = (g: ModifierGroup) => {
     if (leaveOutKey && posLeaveOutIds.has(g.id)) return !posOpen.has(leaveOutKey);
-    if (!posFoldable(g) || posOpen.has(g.id) || posLinger === g.id || posOpenAbove(g)) return false;
+    if (!posFoldable(g) || posCardOpen(g.id) || posOpenAbove(g)) return false;
     // "Comes with fried onions" se pliega sin respuesta: lo que trae está en la pregunta.
     return (selections[g.id] ?? []).length > 0 || isAsItComesGroup(g);
   };
@@ -1179,7 +1196,10 @@ export function CustomizationSheet({
    */
   const revealPosCard = (rootId: string) => {
     const container = bodyScrollRef.current;
-    const inner = container?.querySelector<HTMLElement>(`[data-pos-inner="${rootId}"]`);
+    // Sin caja adentro ("Regular or Deluxe?"), la pregunta misma: con la tarjeta al pie de
+    // la pantalla, "Change" la abría con las opciones tapadas por el "Done".
+    const inner =
+      container?.querySelector<HTMLElement>(`[data-pos-inner="${rootId}"]`) ?? groupRefs.current.get(rootId);
     if (!container || !inner) return;
     const box = container.getBoundingClientRect();
     // El "Done" de esta tarjeta (va en la misma envoltura que la caja).
@@ -2667,7 +2687,7 @@ export function CustomizationSheet({
           // Una pregunta de adentro con la de arriba abierta va en la caja de esa (abajo).
           if (posParentOf.has(group.id)) {
             const root = posRootOf(group.id);
-            if (root !== group.id && (posOpen.has(root) || posLinger === root)) return null;
+            if (root !== group.id && posCardOpen(root)) return null;
           }
           if (isPosFolded(group)) return renderPosFolded(group);
           const reopened =
@@ -2679,7 +2699,7 @@ export function CustomizationSheet({
           // Mismo plan de dibujo que la lista (una pregunta suelta que va como fila de otra
           // lista sigue ahí), y solo las que pertenecen a esta tarjeta.
           const inner =
-            posOpen.has(group.id) || posLinger === group.id
+            posCardOpen(group.id)
               ? posChain(group.id)
                   .slice(1)
                   .filter((k) => posRootOf(k.id) === group.id && !posLayout.absorbed.has(k.id))
@@ -2697,7 +2717,8 @@ export function CustomizationSheet({
                   {inner.map((k) => renderGroupBlock(k, posLayout, true))}
                 </div>
               )}
-              {reopened && renderPosDone(group.id, null)}
+              {/* Sin "Done" mientras falte algo adentro: no cerraba nada (Soup → Salad sin dressing). */}
+              {reopened && !posPending(group.id) && renderPosDone(group.id, null)}
             </div>
           );
         })}
@@ -2805,6 +2826,7 @@ export function CustomizationSheet({
               sides={sides}
               pendingSides={pendingSides}
               onSideTap={tapSide}
+              onRevealPanel={(el) => revealAddonRow(el.parentElement ?? el)}
               onSideChosen={chooseSide}
             />
           </div>
