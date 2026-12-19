@@ -4,6 +4,7 @@
 // públicas, cuando la página terminó de cargar. Un error en esos primeros
 // segundos de una página pública no se reporta: es el precio, chico.
 import { SENTRY_DATA_COLLECTION } from './sentry.data-collection';
+import { afterPageLoad } from './src/lib/after-page-load';
 type SentryModule = typeof import('@sentry/nextjs');
 
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
@@ -144,14 +145,8 @@ if (dsn) {
   if (isStaffPage) {
     startSentry();
   } else {
-    const whenIdle = () => {
-      if (typeof window.requestIdleCallback === 'function') {
-        window.requestIdleCallback(startSentry, { timeout: 3000 });
-      } else {
-        window.setTimeout(startSentry, 1500);
-      }
-    };
-    if (document.readyState === 'complete') whenIdle();
-    else window.addEventListener('load', whenIdle, { once: true });
+    // Después de la carga + 2 s: el `load` solo llegaba antes de que se pintara
+    // la portada del menú, y Sentry (~150 KB comprimidos) bajaba junto con ella.
+    afterPageLoad(startSentry);
   }
 }

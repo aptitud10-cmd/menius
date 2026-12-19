@@ -11,6 +11,8 @@
  * interactive. Events fired before it lands are queued, not dropped.
  */
 
+import { afterPageLoad } from '@/lib/after-page-load';
+
 type PostHog = typeof import('posthog-js').default;
 
 let posthogInstance: PostHog | null = null;
@@ -52,7 +54,11 @@ export function isTrackedPath(pathname: string | null | undefined): boolean {
 export function initAnalytics() {
   if (loadPromise || !POSTHOG_KEY || typeof window === 'undefined') return;
 
-  loadPromise = import('posthog-js')
+  // Después de que la página cargó y quedó libre: en el menú, la librería
+  // (~120 KB comprimidos) bajaba junto con la foto de portada y la atrasaba.
+  // Los eventos de antes quedan en la cola.
+  loadPromise = new Promise<void>((resolve) => { afterPageLoad(resolve); })
+    .then(() => import('posthog-js'))
     .then((mod) => {
       const ph = mod.default;
       ph.init(POSTHOG_KEY, {
@@ -66,6 +72,8 @@ export function initAnalytics() {
         autocapture: false,
         // Sentry already records sessions.
         disable_session_recording: true,
+        // No usamos encuestas: sin esto baja surveys.js (~50 KB comprimidos).
+        disable_surveys: true,
         // No cookies (the cookie policy says MENIUS sets no analytics
         // cookies). sessionStorage lives in the tab, so one visit is still one
         // funnel, also after coming back from paying on Stripe.

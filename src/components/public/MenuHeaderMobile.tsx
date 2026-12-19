@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { Search, ArrowLeft, LayoutDashboard, ReceiptText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { loadSupabaseBrowser } from '@/lib/supabase/browser-lazy';
+import { afterPageLoad } from '@/lib/after-page-load';
 import { getTranslations } from '@/lib/translations';
 import { LanguageMenu } from './LanguageMenu';
 import { HeaderCartButton } from './HeaderCartButton';
@@ -45,9 +46,14 @@ export const MenuHeaderMobile = memo(function MenuHeaderMobile({
   onOpenCart,
 }: MenuHeaderProps) {
   const [isOwner, setIsOwner] = useState(false);
-  useEffect(() => {
-    checkIsLoggedIn().then((loggedIn) => { if (loggedIn) setIsOwner(true); });
-  }, []);
+  // Después de la carga: saber si hay sesión baja Supabase (~70 KB comprimidos),
+  // y el botón del panel es solo para el dueño.
+  useEffect(
+    () => afterPageLoad(() => {
+      checkIsLoggedIn().then((loggedIn) => { if (loggedIn) setIsOwner(true); });
+    }),
+    [],
+  );
 
   const t = getTranslations(locale);
   const showName = !hasCover || isScrolled;

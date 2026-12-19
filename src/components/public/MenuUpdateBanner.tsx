@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 import { loadSupabaseBrowser } from '@/lib/supabase/browser-lazy';
+import { afterPageLoad } from '@/lib/after-page-load';
 import { getTranslations } from '@/lib/translations';
 import { uniqueTopic } from '@/lib/supabase/realtime-topic';
 
@@ -27,6 +28,8 @@ export function MenuUpdateBanner({ restaurantId, locale, initialPausedUntil = nu
 
     let cancelled = false;
     let off: (() => void) | null = null;
+    // Después de la carga: no compite con la foto de portada.
+    const cancelOpen = afterPageLoad(() => {
     void loadSupabaseBrowser().then((supabase) => {
     if (cancelled) return;
     const channel = supabase
@@ -56,8 +59,9 @@ export function MenuUpdateBanner({ restaurantId, locale, initialPausedUntil = nu
       .subscribe();
     off = () => { void supabase.removeChannel(channel); };
     }).catch(() => { /* sin red */ });
+    });
 
-    return () => { cancelled = true; off?.(); };
+    return () => { cancelled = true; cancelOpen(); off?.(); };
   }, [restaurantId]);
 
   const handleRefresh = useCallback(() => {

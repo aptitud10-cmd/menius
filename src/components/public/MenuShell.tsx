@@ -44,6 +44,7 @@ import { trackStoreEvent } from "@/lib/store-traffic";
 import { useCheckoutStore } from "@/lib/store/checkoutStore";
 // Supabase se carga después de pintar (no va en el JS inicial del menú).
 import { loadSupabaseBrowser, type BrowserSupabase } from "@/lib/supabase/browser-lazy";
+import { afterPageLoad } from "@/lib/after-page-load";
 import type { RealtimePostgresChangesPayload, RealtimeChannel } from "@supabase/supabase-js";
 import { supabaseLoader } from "@/lib/image-loader";
 import { wheelToHorizontal } from "@/lib/wheel-to-horizontal";
@@ -670,6 +671,9 @@ export function MenuShell({
 
     let cancelled = false;
     let off: (() => void) | null = null;
+    // Después de la carga: Supabase (~70 KB comprimidos) competía con la foto
+    // de portada. Los badges de la primera pantalla ya vienen del servidor.
+    const cancelOpen = afterPageLoad(() => {
     void loadSupabaseBrowser().then((supabase) => {
     if (cancelled) return;
     const channel = supabase
@@ -723,9 +727,11 @@ export function MenuShell({
       .subscribe();
     off = () => { void supabase.removeChannel(channel); };
     }).catch(() => { /* sin red: los badges se actualizan al recargar */ });
+    });
 
     return () => {
       cancelled = true;
+      cancelOpen();
       off?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -774,18 +780,11 @@ export function MenuShell({
       }).catch(() => { /* sin red: la pausa se ve al recargar */ });
     };
 
-    const hasIdle = typeof window.requestIdleCallback === "function";
-    const idleId = hasIdle
-      ? window.requestIdleCallback(open, { timeout: 5000 })
-      : window.setTimeout(open, 2500);
+    const cancelOpen = afterPageLoad(open, 5000);
 
     return () => {
       cancelled = true;
-      if (hasIdle) {
-        window.cancelIdleCallback(idleId as number);
-      } else {
-        window.clearTimeout(idleId as number);
-      }
+      cancelOpen();
       if (channel && client) void client.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
