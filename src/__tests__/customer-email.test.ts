@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildReceiptEmail, buildEtaEmail, buildReadyEmail, buildOnTheWayEmail, buildCancelledEmail, buildReviewEmail, buildItemUnavailableEmail, buildRefundEmail,
-  customerEmailKind, shortOrderNumber, cleanSenderName, windowLabel, prettyPhone, type CustomerEmailCtx,
+  customerEmailKind, shortOrderNumber, cleanSenderName, windowLabel, prettyPhone, placedLabel, type CustomerEmailCtx,
 } from '@/lib/notifications/customer-email';
+import { formatCardLabel } from '@/lib/payments/card-label';
 
 const base: CustomerEmailCtx = {
   locale: 'en',
@@ -60,6 +61,40 @@ describe('customer emails', () => {
     const e = buildReceiptEmail({ ...base, paid: true });
     expect(e.subject).toBe('Order #014 paid — Buccaneer Diner');
     expect(e.html).toContain('Paid online');
+  });
+
+  it('receipt like Lyft: date on top, card and total, help and receipt number', () => {
+    // 7:50 PM en Nueva York del 19-dic-2026 (UTC-5).
+    const placedAt = new Date(Date.UTC(2026, 11, 20, 0, 50)).toISOString();
+    const e = buildReceiptEmail({ ...base, paid: true, placedAt, cardLabel: 'Visa •••• 4242 · Apple Pay', canReply: true });
+    expect(placedLabel({ ...base, placedAt })).toBe('Pickup order · Dec 19, 2026 at 7:50 PM');
+    expect(e.html).toContain('Pickup order · Dec 19, 2026 at 7:50 PM');
+    expect(e.html).toContain('Visa •••• 4242 · Apple Pay');
+    expect(e.html).not.toContain('Paid online');
+    // El total aparece una vez, grande arriba; el desglose no repite "Total".
+    expect(e.html).not.toMatch(/>Total</);
+    expect(e.html).toContain('$56.78');
+    expect(e.html).toContain('Get help');
+    expect(e.html).toContain('Call the restaurant');
+    expect(e.html).toContain('Receipt ORD-261110-014');
+    const es = buildReceiptEmail({ ...base, locale: 'es', placedAt });
+    expect(es.html).toMatch(/Pedido para recoger · 19 dic 2026, 7:50/);
+    expect(es.html).toContain('Pagas al recoger · Efectivo');
+    expect(placedLabel({ ...base, placedAt: null })).toBeNull();
+  });
+
+  it('order number stays readable in dark mode when the store has no brand color', () => {
+    expect(buildReceiptEmail(base).html).toMatch(/<span class="ink" style="[^"]*font-size:30px[^"]*">#014</);
+    // A blue that reads on white and on the dark card (4.1 and 4.3): keeps its color.
+    expect(buildReceiptEmail({ ...base, restaurant: { ...base.restaurant, brandColor: '#2F7DE1' } }).html).toMatch(/<span style="[^"]*font-size:30px[^"]*">#014</);
+  });
+
+  it('card label: brand, last 4 and wallet', () => {
+    expect(formatCardLabel({ brand: 'visa', last4: '4242', wallet: 'apple_pay' })).toBe('Visa •••• 4242 · Apple Pay');
+    expect(formatCardLabel({ brand: 'amex', last4: '0005', wallet: null })).toBe('American Express •••• 0005');
+    expect(formatCardLabel({ brand: 'cartes_bancaires', last4: null })).toBe('Cartes_bancaires');
+    expect(formatCardLabel({ brand: null, last4: null, wallet: 'google_pay' })).toBe('Google Pay');
+    expect(formatCardLabel({})).toBeNull();
   });
 
   it('pickup eta uses the same 10-minute window as the tracker, in the restaurant timezone', () => {

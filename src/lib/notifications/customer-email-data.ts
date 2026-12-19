@@ -145,6 +145,7 @@ export async function loadCustomerEmailOrder(orderId: string): Promise<CustomerE
     deliveryAddress: (o.delivery_address as string | null) ?? null,
     tableName: (o.table_name as string | null) ?? null,
     canReply: !!replyTo,
+    placedAt: (o.created_at as string | null) ?? null,
   };
 
   return {

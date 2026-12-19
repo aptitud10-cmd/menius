@@ -18,6 +18,7 @@ import { shortOrderNumber } from '@/lib/orders/short-number';
 import { NOT_ACCEPTED_MINS } from '@/lib/orders/order-timeouts';
 import { storedCancelReasonForCustomer } from '@/lib/orders/refund-reasons';
 import { trackerBrand, type TrackerBrand } from '@/lib/tracker-brand';
+import { contrast } from '@/lib/color-contrast';
 
 export interface CustomerEmailItem {
   qty: number;
@@ -67,6 +68,10 @@ export interface CustomerEmailCtx {
   tableName?: string | null;
   /** Hay un email válido del restaurante como reply-to: se puede responder. */
   canReply?: boolean;
+  /** orders.created_at: fecha y hora arriba del recibo. */
+  placedAt?: string | null;
+  /** "Visa •••• 4242 · Apple Pay", leído del cobro en Stripe (lib/payments/card-label). */
+  cardLabel?: string | null;
 }
 
 export interface BuiltEmail {
@@ -252,19 +257,24 @@ function hero(b: TrackerBrand, label: string, big: string, sub: string, opts?: {
 }
 
 function orderNumberBlock(ctx: CustomerEmailCtx, b: TrackerBrand): string {
-  return `<div><span style="font-family:${BODY};font-size:30px;font-weight:700;letter-spacing:-0.5px;color:${b.brand};">#${esc(shortOrderNumber(ctx.orderNumber))}</span></div>`;
+  // Brand too dark for the dark-mode card (the neutral fallback is #1D1D1F):
+  // class "ink" lets Apple Mail / Outlook repaint the number light.
+  const cls = contrast(b.brand, '#161B19') < 3 ? ' class="ink"' : '';
+  return `<div><span${cls} style="font-family:${BODY};font-size:30px;font-weight:700;letter-spacing:-0.5px;color:${b.brand};">#${esc(shortOrderNumber(ctx.orderNumber))}</span></div>`;
 }
 
-function itemsBlock(ctx: CustomerEmailCtx): string {
+function itemsBlock(ctx: CustomerEmailCtx, topLine = true): string {
   const rows = ctx.items.map((i) => `<tr>
 <td class="sub" valign="top" style="width:30px;padding:5px 0;font-family:${BODY};font-size:14px;color:${T.sub};">${Number(i.qty) || 1}×</td>
 <td class="ink" valign="top" style="padding:5px 8px 5px 0;font-family:${BODY};font-size:14px;color:${T.ink};">${esc(i.name)}${i.detail ? `<br><span class="sub" style="font-size:12.5px;color:${T.sub};">${esc(i.detail)}</span>` : ''}</td>
 <td class="ink" valign="top" align="right" style="padding:5px 0;font-family:${BODY};font-size:14px;color:${T.ink};white-space:nowrap;">${money(ctx, i.lineTotal)}</td>
 </tr>`).join('');
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="line" style="border-top:1px solid ${T.line};"><tr><td style="padding-top:10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table></td></tr></table>`;
+  // topLine false: right under payRow, which already draws the line.
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="line" style="${topLine ? `border-top:1px solid ${T.line};` : ''}"><tr><td style="padding-top:${topLine ? 10 : 0}px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table></td></tr></table>`;
 }
 
-function totalsBlock(ctx: CustomerEmailCtx): string {
+/** withTotal false: the receipt shows the total big in payRow, like a Lyft receipt. */
+function totalsBlock(ctx: CustomerEmailCtx, withTotal = true): string {
   const en = isEn(ctx.locale);
   const subtotal = ctx.items.reduce((s, i) => s + (Number(i.lineTotal) || 0), 0);
   const line = (k: string, v: string) => `<tr><td class="sub" style="padding:2px 0;font-family:${BODY};font-size:14px;color:${T.sub};">${k}</td><td class="sub" align="right" style="padding:2px 0;font-family:${BODY};font-size:14px;color:${T.sub};white-space:nowrap;">${v}</td></tr>`;
@@ -283,7 +293,7 @@ function totalsBlock(ctx: CustomerEmailCtx): string {
       : ctx.orderType === 'pickup' ? (en ? 'Staff tip' : 'Propina para el equipo') : (en ? 'Tip' : 'Propina');
     rows.push(line(tipLabel, money(ctx, ctx.tip)));
   }
-  rows.push(`<tr><td class="ink" style="padding-top:6px;font-family:${BODY};font-size:17px;font-weight:800;color:${T.ink};">Total</td><td class="ink" align="right" style="padding-top:6px;font-family:${BODY};font-size:17px;font-weight:800;color:${T.ink};white-space:nowrap;">${money(ctx, ctx.total)}</td></tr>`);
+  if (withTotal) rows.push(`<tr><td class="ink" style="padding-top:6px;font-family:${BODY};font-size:17px;font-weight:800;color:${T.ink};">Total</td><td class="ink" align="right" style="padding-top:6px;font-family:${BODY};font-size:17px;font-weight:800;color:${T.ink};white-space:nowrap;">${money(ctx, ctx.total)}</td></tr>`);
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="line" style="border-top:1px solid ${T.line};"><tr><td style="padding-top:10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows.join('')}</table></td></tr></table>`;
 }
 
@@ -320,6 +330,60 @@ export function prettyPhone(phone: string): string {
   const d = phone.replace(/\D/g, '');
   const us = d.length === 11 && d.startsWith('1') ? d.slice(1) : d.length === 10 ? d : null;
   return us ? `(${us.slice(0, 3)}) ${us.slice(3, 6)}-${us.slice(6)}` : phone;
+}
+
+/** "Pickup order · Dec 19, 2026 at 7:50 PM", in the restaurant's zone. */
+export function placedLabel(ctx: CustomerEmailCtx): string | null {
+  const ms = ctx.placedAt ? Date.parse(ctx.placedAt) : NaN;
+  if (!Number.isFinite(ms)) return null;
+  const en = isEn(ctx.locale);
+  const tz = ctx.restaurant.timezone || 'America/New_York';
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
+  let date: string;
+  try {
+    date = new Date(ms).toLocaleDateString(en ? 'en-US' : 'es-MX', { ...opts, timeZone: tz });
+  } catch {
+    date = new Date(ms).toLocaleDateString(en ? 'en-US' : 'es-MX', opts);
+  }
+  const kind = ctx.orderType === 'delivery'
+    ? (en ? 'Delivery order' : 'Pedido a domicilio')
+    : ctx.orderType === 'dine_in' ? (en ? 'Dine-in order' : 'Pedido en mesa') : (en ? 'Pickup order' : 'Pedido para recoger');
+  return `${kind} · ${date}${en ? ' at ' : ', '}${fmtClock(ms, ctx.locale, tz)}`;
+}
+
+function kicker(text: string): string {
+  return `<div class="sub" style="font-family:${BODY};font-size:11.5px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:${T.sub};padding-bottom:8px;">${esc(text)}</div>`;
+}
+
+/** How it was paid and the total, big — the top of a Lyft receipt. */
+function payRow(ctx: CustomerEmailCtx): string {
+  const en = isEn(ctx.locale);
+  const state = ctx.paid ? (en ? 'Paid' : 'Pagado') : (en ? 'To pay' : 'A pagar');
+  const how = ctx.paid ? (ctx.cardLabel || (en ? 'Paid online' : 'Pagado en línea')) : payLine(ctx);
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="line" style="border-top:1px solid ${T.line};border-bottom:1px solid ${T.line};"><tr>
+<td valign="middle" style="padding:14px 0;">
+<div class="sub" style="font-family:${BODY};font-size:11.5px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:${T.sub};">${state}</div>
+<div class="ink" style="font-family:${BODY};font-size:15px;line-height:1.35;font-weight:600;color:${T.ink};padding-top:2px;">${esc(how)}</div>
+</td>
+<td valign="middle" align="right" class="ink" style="padding:14px 0 14px 12px;font-family:${BODY};font-size:32px;line-height:1;font-weight:800;letter-spacing:-1px;color:${T.ink};white-space:nowrap;">${money(ctx, ctx.total)}</td>
+</tr></table>`;
+}
+
+/** "Get help" rows like Lyft's: what the diner can do if something is wrong. */
+function helpBlock(ctx: CustomerEmailCtx): string {
+  const en = isEn(ctx.locale);
+  const r = ctx.restaurant;
+  // Two cells, not float: Outlook ignores float.
+  const row = (href: string, label: string, value?: string) => `<tr><td class="line" style="border-top:1px solid ${T.line};padding:12px 0;"><a href="${esc(href)}" class="ink" style="display:block;font-family:${BODY};font-size:15px;font-weight:600;color:${T.ink};text-decoration:none;">${esc(label)}${value ? ` <span class="sub" style="font-weight:400;color:${T.sub};">${esc(value)}</span>` : ''}</a></td><td class="line" align="right" style="border-top:1px solid ${T.line};padding:12px 0 12px 8px;width:16px;"><a href="${esc(href)}" class="sub" style="font-family:${BODY};font-size:18px;line-height:1;color:${T.sub};text-decoration:none;">&rsaquo;</a></td></tr>`;
+  const rows = [
+    r.phone ? row(telHref(r.phone), en ? 'Call the restaurant' : 'Llamar al restaurante', prettyPhone(r.phone)) : '',
+    row(ctx.trackingUrl, en ? 'View your order' : 'Ver mi pedido'),
+  ].join('');
+  const reply = ctx.canReply
+    ? `<tr><td colspan="2" class="line" style="border-top:1px solid ${T.line};padding:12px 0 0;">${para(en ? 'Something wrong? Reply to this email to reach the restaurant.' : '¿Algo salió mal? Responde este email para hablar con el restaurante.', 'sub', 14)}</td></tr>`
+    : '';
+  return `<div class="ink" style="font-family:${BODY};font-size:17px;font-weight:700;color:${T.ink};padding-bottom:4px;">${en ? 'Get help' : 'Ayuda'}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}${reply}</table>`;
 }
 
 function footer(ctx: CustomerEmailCtx, extra?: string): string {
@@ -423,7 +487,7 @@ export function buildReceiptEmail(ctx: CustomerEmailCtx): BuiltEmail {
   const subject = ctx.paid
     ? (en ? `Order #${n} paid — ${ctx.restaurant.name}` : `Pedido #${n} pagado — ${ctx.restaurant.name}`)
     : (en ? `Order #${n} received — ${ctx.restaurant.name}` : `Pedido #${n} recibido — ${ctx.restaurant.name}`);
-  const preheader = `${typeLabel(ctx)} · ${payLine(ctx)} · ${total}`;
+  const preheader = `${typeLabel(ctx)} · ${(ctx.paid && ctx.cardLabel) || payLine(ctx)} · ${total}`;
   const what = ctx.orderType === 'delivery'
     ? (en ? 'the delivery time' : 'la hora de entrega')
     : (en ? 'the pickup time' : 'la hora para recoger');
@@ -436,17 +500,22 @@ export function buildReceiptEmail(ctx: CustomerEmailCtx): BuiltEmail {
     ? (en ? "The kitchen will start on it in a moment." : 'La cocina lo empieza en un momento.')
     : (en ? `The restaurant will confirm it in a moment and we'll email you ${what}.` : `El restaurante lo confirma en un momento y te mandamos ${what} por email.`);
   const place = placeLine(ctx);
+  const placed = placedLabel(ctx);
   const b = trackerBrand(ctx.restaurant.brandColor);
+  // Like a Lyft receipt: when and what kind on top, then how it was paid and the
+  // total big, the breakdown, where, and help at the end.
   const blocks = [
-    pill(ctx.paid ? (en ? 'Paid' : 'Pagado') : (en ? 'Received' : 'Recibido'), b),
-    `${heading(name ? (en ? `Thanks, ${esc(name)}. We got your order.` : `Gracias, ${esc(name)}. Recibimos tu pedido.`) : (en ? 'Thanks. We got your order.' : 'Gracias. Recibimos tu pedido.'))}<div style="height:6px;line-height:6px;">&nbsp;</div>${para(esc(sub))}`,
+    `${placed ? kicker(placed) : ''}${heading(name ? (en ? `Thanks, ${esc(name)}. We got your order.` : `Gracias, ${esc(name)}. Recibimos tu pedido.`) : (en ? 'Thanks. We got your order.' : 'Gracias. Recibimos tu pedido.'))}<div style="height:6px;line-height:6px;">&nbsp;</div>${para(esc(sub))}`,
     orderNumberBlock(ctx, b),
     button(ctx.trackingUrl, en ? 'Track your order' : 'Seguir mi pedido'),
-    itemsBlock(ctx),
-    totalsBlock(ctx),
-    infoBlock([...(place ? [place] : []), { k: en ? 'Payment' : 'Pago', v: esc(payLine(ctx)) }]),
+    payRow(ctx),
+    itemsBlock(ctx, false),
+    totalsBlock(ctx, false),
+    place ? infoBlock([place]) : '',
+    helpBlock(ctx),
   ];
-  return { subject, preheader, html: layout(ctx, { preheader, title: subject, blocks }) };
+  const receiptNo = `${en ? 'Receipt' : 'Recibo'} ${esc(ctx.orderNumber)}`;
+  return { subject, preheader, html: layout(ctx, { preheader, title: subject, blocks, footerExtra: receiptNo }) };
 }
 
 // ── 2. Hora exacta (al aceptar; y si la cocina se atrasa) ──────────────────

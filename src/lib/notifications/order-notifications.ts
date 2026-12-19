@@ -8,6 +8,7 @@ import {
   deliveryTravelMinutes, customerEmailKind, arrivalWindow, type CustomerEmailKind,
 } from './customer-email';
 import { loadCustomerEmailOrder, sendCustomerEmail } from './customer-email-data';
+import { readCardLabel } from '@/lib/payments/card-label';
 import { formatPrice } from '@/lib/utils';
 import { createLogger } from '@/lib/logger';
 import { orderItemModLines, withTitle } from '@/lib/modifier-lines';
@@ -575,7 +576,9 @@ export async function sendPaymentConfirmedNotifications(orderId: string) {
     jobs.push((async () => {
       const full = await loadOrder();
       if (!full?.customerEmail) return false;
-      const ok = await sendCustomerEmail(full, buildReceiptEmail({ ...full.ctx, paid: true }));
+      // "Visa •••• 4242 · Apple Pay" arriba del recibo; null (Wompi, MP, error) → "Pagado en línea".
+      const cardLabel = await readCardLabel(orderId);
+      const ok = await sendCustomerEmail(full, buildReceiptEmail({ ...full.ctx, paid: true, cardLabel }));
       await logNotification(orderId, full.restaurantId, 'email_receipt', { channel: 'email', success: ok });
       return ok;
     })());
