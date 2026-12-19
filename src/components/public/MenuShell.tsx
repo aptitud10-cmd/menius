@@ -107,7 +107,7 @@ import { ReviewsSheet } from "./ReviewsSheet";
 import { DietIcon } from "./DietIcon";
 import { prettyPhone, telHref } from "@/lib/phone-format";
 import { usablePaymentMethods } from "@/lib/payments/online-ready";
-import { DEEP_LINK_ATTR } from "./DeepLinkGuard";
+import { DEEP_LINK_ATTR, DEEP_LINK_CLOSED_FLAG, DEEP_LINK_ITEM_ATTR } from "./DeepLinkGuard";
 import { ActiveOrderPill } from "./ActiveOrderPill";
 import { uniqueTopic } from '@/lib/supabase/realtime-topic';
 import { inMeniusApp, postToMeniusApp } from '@/lib/native-app';
@@ -152,6 +152,8 @@ interface CustomizationTarget {
   editIndex: number | null;
   /** Opened from the "Goes well with" line: closing it moves on to the next one. */
   fromQueue?: boolean;
+  /** Enlace ?item=: aparece ya abierta, debajo de la ficha provisional. */
+  appearInPlace?: boolean;
 }
 
 /**
@@ -179,11 +181,37 @@ const SUGGESTIONS_AFTER_OPEN_MS = 500;
 /** Shows the menu DeepLinkGuard hid while a ?category= / ?item= link lands. */
 function revealDeepLink() {
   const root = document.documentElement;
-  if (!root.hasAttribute(DEEP_LINK_ATTR)) return;
   // Sin fundido (quitado 2026-12-14): toda la página pasaba por opacidad 0
   // sobre blanco al llegar desde el sitio con ?category= — el destello que
-  // Pedro veía entre el sitio y el menú. Cambia en un solo cuadro.
+  // Pedro veía entre el sitio y el menú. Cambia en un solo cuadro (el menú y,
+  // con ?item=, la ficha provisional se van juntos).
   root.removeAttribute(DEEP_LINK_ATTR);
+  root.removeAttribute(DEEP_LINK_ITEM_ATTR);
+}
+
+/**
+ * Resolves once the open sheet shows its photo (the 640 px copy or the full
+ * one, already faded in) — or right away if the dish has none — or after
+ * `capMs`. The ?item= placeholder comes off then, so the swap shows the whole
+ * dish in one step instead of a grey square and then the photo.
+ */
+function whenSheetPhotoShown(capMs = 1500): Promise<void> {
+  return new Promise((resolve) => {
+    const start = performance.now();
+    const done = () => requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    const tick = (now: number) => {
+      const dialog = document.querySelector('[role="dialog"][aria-modal="true"]');
+      const shown =
+        dialog &&
+        (!dialog.querySelector("img") ||
+          Array.from(dialog.querySelectorAll("img")).some(
+            (img) => img.complete && img.naturalWidth > 0 && getComputedStyle(img).opacity === "1",
+          ));
+      if (shown || now - start >= capMs) done();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
 }
 
 /**
@@ -1210,7 +1238,7 @@ export function MenuShell({
   );
 
   const handleProductSelect = useCallback(
-    (product: Product) => {
+    (product: Product, appearInPlace = false) => {
       trackEvent("product_viewed", {
         product_id: product.id,
         product_name: product.name,
@@ -1222,7 +1250,7 @@ export function MenuShell({
       // Options start loading on the tap, in parallel with the sheet opening —
       // not after it mounts (the sheet reuses this same request).
       if (product.has_modifiers) prefetchProductModifiers(product.id);
-      setCustomization({ product, editIndex: null });
+      setCustomization({ product, editIndex: null, appearInPlace });
     },
     [restaurant.id],
   );
@@ -2258,6 +2286,8 @@ export function MenuShell({
   // site, Instagram, WhatsApp). Runs once; the params are stripped afterwards
   // so a later reload or back-navigation behaves like a normal visit.
   const deepLinkDoneRef = useRef(false);
+  /** A ?item= sheet is on its way: the menu stays hidden until it is on screen. */
+  const deepLinkSheetRef = useRef(false);
   const [deepLinkSection, setDeepLinkSection] = useState<string | null>(null);
   useEffect(() => {
     if (!mainMounted || deepLinkDoneRef.current) return;
@@ -2305,16 +2335,34 @@ export function MenuShell({
     // where the card says when it's served, instead of opening a sheet the
     // checkout would reject.
     if (product && product.in_stock !== false) {
-      // The sheet opens once its code and the dish's options are in and the
-      // page has gone quiet (whenMenuSettled), so it rises as smoothly as a
-      // tap instead of through the page load. The waits run in parallel.
+      // Mientras tanto el menú sigue escondido detrás de la ficha provisional.
+      deepLinkSheetRef.current = true;
+      const finish = () => {
+        deepLinkSheetRef.current = false;
+        revealDeepLink();
+      };
+      // The sheet opens once its code and the dish's options are in (in
+      // parallel), so it shows complete instead of filling in.
       const options = product.has_modifiers
         ? Promise.race([fetchProductModifiers(product.id).then(() => {}, () => {}), delay(1500)])
         : null;
-      void Promise.all([preloadCustomizationSheet(), options, whenMenuSettled()]).then(() => {
-        // The customer already opened something while the menu settled.
-        if (customizationRef.current) return;
-        handleProductSelect(product);
+      void Promise.all([preloadCustomizationSheet(), options]).then(async () => {
+        const closed = (window as unknown as Record<string, unknown>)[DEEP_LINK_CLOSED_FLAG];
+        // The customer already opened something, or closed the placeholder.
+        if (customizationRef.current || closed) return finish();
+        if (document.documentElement.hasAttribute(DEEP_LINK_ITEM_ATTR)) {
+          // La real se abre debajo de la provisional, ya en su lugar (sin
+          // subir: la provisional ya subió), y la provisional se va junto con
+          // el menú escondido cuando la foto está: un solo cambio en pantalla.
+          handleProductSelect(product, true);
+          await whenSheetPhotoShown();
+        } else {
+          // La provisional se quitó sola (6 s): sube como un toque, con la
+          // página ya quieta para que no salga a saltos (whenMenuSettled).
+          await whenMenuSettled();
+          if (!customizationRef.current) handleProductSelect(product);
+        }
+        finish();
       });
     }
 
@@ -2340,8 +2388,9 @@ export function MenuShell({
         menuPosReadyRef.current = true;
         setDeepLinkSection(null);
         // After scrollToSection's correction frame and the compact header swap
-        // (its IntersectionObserver fires a beat after the scroll).
-        setTimeout(revealDeepLink, 120);
+        // (its IntersectionObserver fires a beat after the scroll). With a
+        // ?item= sheet on its way, the menu shows when the sheet does.
+        if (!deepLinkSheetRef.current) setTimeout(revealDeepLink, 120);
       });
     });
     return () => {
@@ -5092,6 +5141,7 @@ export function MenuShell({
                 key={`${customization.product.id}-${customization.editIndex ?? "new"}`}
                 product={customization.product}
                 editIndex={customization.editIndex}
+                appearInPlace={customization.appearInPlace}
                 onClose={handleCloseCustomization}
                 onViewCart={handleViewCartFromCustomization}
                 onAddToCart={(name, sideCount = 0) => {

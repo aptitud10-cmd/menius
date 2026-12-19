@@ -98,6 +98,11 @@ interface CustomizationSheetProps {
   onUnqueueNext?: (product: Product) => void;
   /** Platos de las categorías de sides (store override sidesTab), activos y en stock. */
   sideProducts?: Product[];
+  /**
+   * Aparece ya abierta, sin subir ni fundido: la que abre un enlace ?item=
+   * reemplaza en su lugar a la ficha provisional de DeepLinkGuard.
+   */
+  appearInPlace?: boolean;
 }
 
 /** Empty default for sheets opened outside the menu (product editor preview). */
@@ -194,6 +199,7 @@ export function CustomizationSheet({
   onQueueNext,
   onUnqueueNext,
   sideProducts,
+  appearInPlace = false,
 }: CustomizationSheetProps) {
   const displayName = tName(product, locale, defaultLocale);
   const displayDesc = tDesc(product, locale, defaultLocale);
@@ -3374,7 +3380,7 @@ export function CustomizationSheet({
       {isDesktop ? (
         <motion.div
           className="absolute inset-0 bg-black/40"
-          initial={{ opacity: 0 }}
+          initial={appearInPlace ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.12 }}
@@ -3403,7 +3409,7 @@ export function CustomizationSheet({
               : "w-[min(600px,calc(100vw-64px))] max-h-[min(720px,calc(100dvh-56px))]",
           )}
           style={{ x: "-50%", y: "-50%" }}
-          initial={{ opacity: 0, scale: 0.97 }}
+          initial={appearInPlace ? false : { opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.97 }}
           transition={springTransition}
@@ -3425,7 +3431,7 @@ export function CustomizationSheet({
           // creaba y tiraba su capa en cada arrastre/cierre, repintando las
           // fotos → destellos (Pedro 2026-12-14). Así la capa vive todo el rato.
           style={{ minHeight: "min(60dvh, 100dvh)", y: sheetY, willChange: "transform" }}
-          initial={{ y: "100%" }}
+          initial={appearInPlace ? false : { y: "100%" }}
           animate={{ y: 0 }}
           // Salida en px, no "100%": después de un arrastre la hoja está en px
           // y en iPhone la conversión px → % se trababa (Pedro 2026-12-14: se
