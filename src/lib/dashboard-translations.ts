@@ -1194,6 +1194,7 @@ export interface DashboardTranslations {
   billing_viewAll: string;
   billing_invoice: string;
   billing_downloadPdf: string;
+  billing_viewReceipt: string;
   billing_redirecting: string;
   billing_manageSubscription: string;
   billing_updatePayment: string;
@@ -2664,6 +2665,7 @@ const es: DashboardTranslations = {
   billing_viewAll: "Ver todas",
   billing_invoice: "Factura",
   billing_downloadPdf: "Descargar PDF",
+  billing_viewReceipt: "Ver recibo",
   billing_redirecting: "Redirigiendo...",
   billing_manageSubscription: "Gestionar suscripción",
   billing_updatePayment: "Actualizar pago",
@@ -4142,6 +4144,7 @@ const en: DashboardTranslations = {
   billing_viewAll: "View all",
   billing_invoice: "Invoice",
   billing_downloadPdf: "Download PDF",
+  billing_viewReceipt: "View receipt",
   billing_redirecting: "Redirecting...",
   billing_manageSubscription: "Manage subscription",
   billing_updatePayment: "Update payment",

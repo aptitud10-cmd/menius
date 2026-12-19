@@ -102,6 +102,9 @@ export async function POST(request: NextRequest) {
         () => stripe.customers.create({
           email: userEmail,
           name: restaurant?.name ?? '',
+          // Idioma de los recibos y facturas que Stripe manda por correo; sin
+          // esto salen en inglés también para los restaurantes en español.
+          preferred_locales: [locale === 'en' ? 'en' : 'es-419'],
           metadata: { restaurant_id: tenant.restaurantId, user_id: tenant.userId },
         }),
         { context: 'create-customer' },

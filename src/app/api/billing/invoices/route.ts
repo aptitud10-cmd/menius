@@ -35,6 +35,9 @@ export async function GET() {
       status: inv.status,
       created: inv.created,
       invoice_pdf: inv.invoice_pdf,
+      // Página de Stripe con "Paid" y "Download receipt": el invoice_pdf de una
+      // factura ya cobrada sigue diciendo "Amount due".
+      hosted_invoice_url: inv.hosted_invoice_url ?? null,
     }));
 
     return NextResponse.json({ invoices });

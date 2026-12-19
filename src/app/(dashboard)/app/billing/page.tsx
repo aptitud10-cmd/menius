@@ -54,6 +54,7 @@ interface Invoice {
   status: string | null;
   created: number;
   invoice_pdf: string | null;
+  hosted_invoice_url?: string | null;
 }
 
 interface UsageData {
@@ -793,13 +794,14 @@ export default function BillingPage() {
                   )}>
                     {st.label}
                   </span>
-                  {inv.invoice_pdf && (
+                  {(inv.invoice_pdf || inv.hosted_invoice_url) && (
                     <a
-                      href={inv.invoice_pdf}
+                      href={(inv.status === 'paid' && inv.hosted_invoice_url) || inv.invoice_pdf || inv.hosted_invoice_url || undefined}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-                      title={t.billing_downloadPdf}
+                      title={inv.status === 'paid' && inv.hosted_invoice_url ? t.billing_viewReceipt : t.billing_downloadPdf}
+                      aria-label={inv.status === 'paid' && inv.hosted_invoice_url ? t.billing_viewReceipt : t.billing_downloadPdf}
                     >
                       <Download className="w-4 h-4" />
                     </a>
