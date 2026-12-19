@@ -722,8 +722,9 @@ export function CustomizationSheet({
         .find(Boolean);
       // Nunca "Done" (está antes de las opciones): un segundo Enter la volvía a cerrar.
       (picked ?? blocks[0]?.querySelector<HTMLElement>("button:not([data-pos-done])"))?.focus({ preventScroll: true });
-      // "Change" en "Meat · Bacon, Crispy": que se vea también la caja de "How crispy?".
-      revealPosCard(groupId);
+      // "Change" baja hasta la caja de adentro ("How crispy?", papa y verdura) sin sacar
+      // de la pantalla la pregunta que se abrió.
+      revealPosCard(groupId, undefined, true);
     });
   };
   /** "Done": vuelve a plegar sin cambiar nada. */
@@ -1243,10 +1244,10 @@ export function CustomizationSheet({
   /**
    * Deja a la vista la caja de "How crispy?" por encima del "Done" pegajoso, sin subir
    * su título más allá del encabezado: el "Done" tapaba las opciones de cocción y el
-   * cliente no sabía que tenía que elegir. En un celular acostado no entra con
-   * "Which meat?": manda la caja (Bacon ya se ve marcado en ella).
+   * cliente no sabía que tenía que elegir. Con keepRoot (desde "Change") manda la
+   * pregunta de arriba: en un celular acostado la caja puede quedar más abajo.
    */
-  const revealPosCard = (rootId: string, nextId?: string) => {
+  const revealPosCard = (rootId: string, nextId?: string, keepRoot = false) => {
     const container = bodyScrollRef.current;
     // Sin caja adentro ("Regular or Deluxe?"), la pregunta misma: con la tarjeta al pie de
     // la pantalla, "Change" la abría con las opciones tapadas por el "Done".
@@ -1267,7 +1268,19 @@ export function CustomizationSheet({
     const room = box.bottom - doneH - 8 - minTop;
     const options = inner.querySelector<HTMLElement>('[role="group"], [role="radiogroup"]');
     const anchor = innerBox.height > room && options ? options.getBoundingClientRect().top : innerBox.top;
-    const headroom = anchor - minTop;
+    let headroom = anchor - minTop;
+    // "Change" abre la pregunta de arriba: esa manda. Bajar hasta la caja de papa y verdura
+    // dejaba "Potato & vegetable, linguine or rice?" fuera de la pantalla y no se veía
+    // Rice (Pedro, 2026-12-19). Su título si entra con sus opciones; si no, las opciones.
+    const root = keepRoot ? groupRefs.current.get(rootId) : undefined;
+    if (root && root !== card) {
+      const rootTop = root.getBoundingClientRect().top;
+      const rootOptions = root
+        .querySelector<HTMLElement>('[role="group"], [role="radiogroup"]')
+        ?.getBoundingClientRect();
+      const limit = rootOptions && rootOptions.bottom - rootTop > room ? rootOptions.top : rootTop;
+      headroom = Math.min(headroom, limit - minTop);
+    }
     const by = Math.min(overflow, headroom);
     if (by <= 0) return;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
