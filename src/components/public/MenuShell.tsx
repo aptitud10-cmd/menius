@@ -71,7 +71,7 @@ import { CartPanel } from "./CartPanel";
 import { AddedToOrderCard } from "./AddedToOrderCard";
 import dynamic from "next/dynamic";
 import type { CustomizationSheet as CustomizationSheetComponent } from "./CustomizationSheet";
-import { prefetchProductModifiers } from "@/lib/product-modifiers-cache";
+import { fetchProductModifiers, prefetchProductModifiers } from "@/lib/product-modifiers-cache";
 const CustomizationSheet = dynamic(
   () => import("./CustomizationSheet").then((m) => m.CustomizationSheet),
   { ssr: false },
@@ -184,6 +184,35 @@ function revealDeepLink() {
   // Pedro veía entre el sitio y el menú. Cambia en un solo cuadro.
   root.removeAttribute(DEEP_LINK_ATTR);
 }
+
+/**
+ * Resolves once the deep-linked menu is on screen and the page has gone quiet:
+ * `calmFrames` frames in a row none longer than `maxGapMs`, or after `capMs`.
+ *
+ * A ?item= link opened its sheet ~2 s into the visit, in the middle of the
+ * page load (hydration, chunks, analytics, data): those 100–240 ms tasks froze
+ * the sheet's rise for whole frames — it went up in 2–3 jumps instead of ~30
+ * frames (measured 2026-12-19, Chromium iPhone 13, CPU x4: worst frame
+ * 160–210 ms vs 22 ms when the same dish is tapped). Pedro: "tiembla, sale
+ * pausado", unlike the cart sheet.
+ */
+function whenMenuSettled(calmFrames = 6, maxGapMs = 25, capMs = 2500): Promise<void> {
+  return new Promise((resolve) => {
+    const start = performance.now();
+    let last = start;
+    let calm = 0;
+    const tick = (now: number) => {
+      const hidden = document.documentElement.hasAttribute(DEEP_LINK_ATTR);
+      calm = !hidden && now - last <= maxGapMs ? calm + 1 : 0;
+      last = now;
+      if (calm >= calmFrames || now - start >= capMs) resolve();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** The header cart button that is on screen (tablet and desktop headers both render one). */
 const getCartPill = () =>
@@ -2276,7 +2305,19 @@ export function MenuShell({
     // Sold out or outside its hours (Oatmeal at 3 PM): land on its section,
     // where the card says when it's served, instead of opening a sheet the
     // checkout would reject.
-    if (product && product.in_stock !== false) handleProductSelect(product);
+    if (product && product.in_stock !== false) {
+      // The sheet opens once its code and the dish's options are in and the
+      // page has gone quiet (whenMenuSettled), so it rises as smoothly as a
+      // tap instead of through the page load. The waits run in parallel.
+      const options = product.has_modifiers
+        ? Promise.race([fetchProductModifiers(product.id).then(() => {}, () => {}), delay(1500)])
+        : null;
+      void Promise.all([preloadCustomizationSheet(), options, whenMenuSettled()]).then(() => {
+        // The customer already opened something while the menu settled.
+        if (customizationRef.current) return;
+        handleProductSelect(product);
+      });
+    }
 
     params.delete("item");
     params.delete("category");
