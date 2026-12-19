@@ -3394,7 +3394,12 @@ export function MenuShell({
                 src={restaurant.cover_image_url}
                 alt={restaurant.name}
                 fill
-                sizes="(max-width: 1440px) 100vw, 1440px"
+                // En celular la portada nunca pide más que la versión de 1080:
+                // con "100vw" un teléfono 3× (390 px → 1170) saltaba a la de
+                // 1920 (124 KB contra 58 KB en Buccaneer) y en una red lenta
+                // llegaba última (LCP 5,5 s → 3,7 s medido). Abajo de 360 px
+                // se sigue pidiendo por ancho, como antes.
+                sizes="(max-width: 359px) 100vw, (max-width: 767px) 360px, (max-width: 1440px) 100vw, 1440px"
                 className="object-cover animate-cover-zoom"
                 priority
                 quality={60}
