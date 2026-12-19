@@ -709,6 +709,9 @@ export function CustomizationSheet({
    */
   const unfoldPos = (groupId: string) => {
     resetAdded();
+    // Lo tocado la vez anterior no cuenta: con papa y verdura ya elegidas, "Change" → Baked
+    // plegaba la caja sin dejar cambiar la verdura (Pedro, 2026-12-19).
+    forgetTouched(posChain(groupId).map((g) => g.id));
     setPosOpen(new Set([groupId]));
     afterReveal(() => {
       // "Ingredients" abre varios bloques: lo elegido puede estar en cualquiera.
@@ -743,8 +746,14 @@ export function CustomizationSheet({
   const posAddonTap = useRef<{ root: string; groupId: string; before: string[] } | null>(null);
   /** El último toque en una pregunta de lo que viene con el plato (se pliega o no después del render). */
   const posBasicTap = useRef<{ root: string; groupId: string; before: string[] } | null>(null);
-  /** Preguntas de lo que viene con el plato que el cliente ya tocó (una marcada de fábrica no cuenta). */
+  /**
+   * Preguntas que el cliente ya tocó desde que abrió su tarjeta o su fila de Add-ons (una
+   * marcada de fábrica, o contestada la vez anterior, no cuenta).
+   */
   const posTouched = useRef(new Set<string>());
+  const forgetTouched = (ids: string[]) => {
+    for (const id of ids) posTouched.current.delete(id);
+  };
   /**
    * Después de `groupId`, en su tarjeta, queda una pregunta que el cliente no tocó. En el
    * Fisherman's Platter "Which vegetable?" llega con Corn marcado: tocar Mashed plegaba la
@@ -763,6 +772,13 @@ export function CustomizationSheet({
         .find((g) => (selections[g.id] ?? []).length === 0 || (posFoldable(g) && !posTouched.current.has(g.id)))
         ?.id ?? null
     );
+  };
+  /** Lo mismo en una fila de Add-ons: "2 Eggs, Scrambled" → queda "Cheese on your eggs". */
+  const addonUntouchedAfter = (rowGroups: ModifierGroup[], groupId: string) => {
+    const at = rowGroups.findIndex((g) => g.id === groupId);
+    return rowGroups
+      .slice(at + 1)
+      .some((g) => (selections[g.id] ?? []).length === 0 || (isFoldable(g) && !posTouched.current.has(g.id)));
   };
   /** Un cierre pendiente por fila: tocar en otra fila no cancela el de esta. */
   const posAddonTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -787,6 +803,8 @@ export function CustomizationSheet({
     const root = posPlan.addonRootOf.get(groupId);
     if (root) {
       if (posAddonOpen.has(root)) return false;
+      // Abierta desde el buscador: como al tocar su encabezado (ver forgetTouched).
+      forgetTouched([...posPlan.addonRootOf].filter(([, r]) => r === root).map(([id]) => id));
       setPosAddonOpen((prev) => new Set(prev).add(root));
       return true;
     }
@@ -794,6 +812,7 @@ export function CustomizationSheet({
     if (g && isPosFolded(g)) {
       // Una pregunta de adentro ("How crispy?") se abre con la de arriba, en su caja.
       const key = leaveOutKey && posLeaveOutIds.has(groupId) ? leaveOutKey : posRootOf(groupId);
+      forgetTouched(posChain(key).map((x) => x.id));
       setPosOpen((prev) => new Set(prev).add(key));
       return true;
     }
@@ -1313,8 +1332,9 @@ export function CustomizationSheet({
     if (!answered || !tapped || !full(tapped) || (!isFoldable(entry.group) && !full(entry.group))) return;
     // Queda una pregunta después de la tocada ("Scrambled" → "Cheese on your eggs"):
     // cerrar ahí la escondía sin que nadie la viera. La fila sigue abierta y la muestra.
-    const tappedAt = rowGroups.indexOf(tapped);
-    if (rowGroups.slice(tappedAt + 1).some((g) => count(g) === 0)) {
+    // También si ya estaba contestada de antes: abrir la fila otra vez para cambiar la
+    // cocción cerraba antes de poder cambiar el queso.
+    if (addonUntouchedAfter(rowGroups, tapped.id)) {
       afterReveal(() => revealAddonRow(row));
       return;
     }
@@ -1404,7 +1424,10 @@ export function CustomizationSheet({
     }
     if (posKeep) return;
     const addonRoot = posPlan?.addonRootOf.get(group.id);
-    if (addonRoot) cancelAddonClose(addonRoot);
+    if (addonRoot) {
+      cancelAddonClose(addonRoot);
+      posTouched.current.add(group.id);
+    }
     // "Bacon: how crispy?" llega con "Regular" marcado: tocar Crispy cerraba la
     // fila, pero tocar Regular no hacía nada y el cliente no sabía si había
     // quedado (Pedro, 2026-12-08). Volver a tocar lo marcado de una pregunta de
@@ -1416,12 +1439,16 @@ export function CustomizationSheet({
       (group.selection_type === "single" || group.max_select === 1)
     ) {
       const entry = posPlan?.addons.find((a) => a.group.id === addonRoot);
+      const rowGroups = entry ? [entry.group, ...entry.children] : [];
       const rowDone =
         !!entry &&
-        [entry.group, ...entry.children].every(
+        rowGroups.every(
           (g) => (selections[g.id] ?? []).length >= Math.max(g.min_select ?? 0, g.is_required ? 1 : 0),
         );
-      if (rowDone) closeAddonRow(addonRoot, 300);
+      if (!rowDone) return;
+      if (addonUntouchedAfter(rowGroups, group.id))
+        afterReveal(() => revealAddonRow(groupRefs.current.get(addonRoot)));
+      else closeAddonRow(addonRoot, 300);
       return;
     }
     // Solo si el toque cambia algo: uno que no hace nada (un grupo de varias ya en
@@ -2605,6 +2632,12 @@ export function CustomizationSheet({
               aria-controls={open ? panelId : undefined}
               onClick={() => {
                 cancelAddonClose(group.id);
+                // Se abre otra vez: lo tocado la vez anterior no cuenta (ver forgetTouched).
+                if (!open && posPlan)
+                  forgetTouched([
+                    group.id,
+                    ...[...posPlan.addonRootOf].filter(([, r]) => r === group.id).map(([id]) => id),
+                  ]);
                 setPosAddonOpen((prev) => {
                   const next = new Set(prev);
                   if (next.has(group.id)) next.delete(group.id);
