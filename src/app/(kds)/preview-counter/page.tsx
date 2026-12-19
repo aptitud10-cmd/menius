@@ -20,11 +20,13 @@ function item(id: string, qty: number, name: string, price: number, opts: {
   lines?: [string, number?, boolean?, boolean?][];
   notes?: string;
   variant?: string;
+  /** Minutos de cocina del plato (products.prep_time_minutes): el tiempo sugerido del aviso. */
+  prep?: number;
 } = {}) {
   return {
     id, order_id: '', product_id: id, variant_id: null, qty,
     unit_price: price, line_total: price * qty, notes: opts.notes ?? '',
-    product: { id, name },
+    product: { id, name, prep_time_minutes: opts.prep ?? null },
     variant: opts.variant ? { name: opts.variant } : null,
     order_item_extras: [],
     order_item_modifiers: (opts.mods ?? []).map(([g, o, d]) => ({ group_name: g, option_name: o, price_delta: d ?? 0 })),
@@ -176,6 +178,28 @@ const PAY_ORDERS: Order[] = [
   } as unknown as Parameters<typeof order>[0]),
 ];
 
+// ?alert=ticket: el peor caso del aviso de pedido nuevo (maqueta B, 2026-12-18): cliente
+// que repite con una entrega fallida, alergia del pedido + alergia en un plato de abajo,
+// nota, 5 platos y delivery con distancia. Va primero en la cola, con o2 detrás.
+const ALERT_ORDER = order({
+  customer_flag: { incident_count: 1, last_incident: 'not_received', last_incident_at: ago(60 * 24 * 9) },
+  id: 'oA', customer_order_count: 4, order_number: 'ORD-261218-042', status: 'pending', customer_name: 'Maria Gonzalez',
+  customer_phone: '+1 718 555 0142', order_type: 'delivery', delivery_address: '32-15 94th St, East Elmhurst, NY',
+  delivery_lat: 40.7591, delivery_lng: -73.8767, delivery_fee: 2.45,
+  payment_method: 'cash', total: 54.3, created_at: ago(1), notes: 'ALLERGY: peanuts',
+  items: [
+    item('a1', 1, 'Cheeseburger Deluxe', 16.95 + 0.75, { prep: 15, lines: [
+      ['French Fries'], ['No Lettuce'], ['Medium'], ['Cheese: American'], ['Extra BBQ on the side', 0.75],
+    ] }),
+    item('a2', 2, 'Assorted Sodas & Diet Sodas', 3.55, { prep: 2, lines: [['Pepsi']], notes: 'No ice please' }),
+    item('a3', 1, 'Two Eggs, Any Style', 9.65 + 1.5, { prep: 10, lines: [
+      ['Eggs: Over Hard'], ['with Swiss cheese', 1.5, true], ['Toast: Rye'], ['Home Fries'],
+    ] }),
+    item('a4', 1, 'Buttermilk Pancakes', 8.95 + 2, { prep: 12, lines: [['Blueberries', 2]], notes: 'ALLERGY: tree nuts' }),
+    item('a5', 1, 'Rice Pudding', 4.95, { prep: 1 }),
+  ],
+} as unknown as Parameters<typeof order>[0]);
+
 // ?rush=N: N pedidos de hora pico (mitad nuevos, el resto preparando/listos) para
 // ver cómo se lee el Counter con la cola llena.
 const RUSH_NAMES = ['Carlos Medina', 'Jenny Wu', 'Peter Novak', 'Sofia Reyes', 'Dan Murphy', 'Aisha Khan', 'Bill Russo', 'Nina Patel', 'Omar Haddad', 'Lucy Chen', 'Frank Dolan', 'Grace Kim', 'Hector Vega', 'Iris Moore', 'Jack Byrne', 'Kara Singh', 'Leo Santos', 'Mia Rossi', 'Ned Fox', 'Olga Ivanova'];
@@ -210,7 +234,7 @@ export default async function PreviewCounterPage(
     <CounterView
       initialOrders={searchParams.empty ? [] : searchParams.rush ? rushOrders(Math.min(40, Number(searchParams.rush) || 12))
         // ORDERS se arma al cargar el módulo: el GPS de ejemplo se estampa al pedir la página (si no, "GPS de hace N min").
-        : (searchParams.pay ? [...PAY_ORDERS, ...ORDERS] : ORDERS).map((o) => (o.driver_lat != null ? { ...o, driver_updated_at: new Date().toISOString() } as Order : o))}
+        : (searchParams.pay ? [...PAY_ORDERS, ...ORDERS] : searchParams.alert === 'ticket' ? [ALERT_ORDER, ...ORDERS] : ORDERS).map((o) => (o.driver_lat != null ? { ...o, driver_updated_at: new Date().toISOString() } as Order : o))}
       restaurantId={RID}
       restaurantName={searchParams.name?.slice(0, 40) || 'Buccaneer Diner'}
       currency="USD"
@@ -231,7 +255,7 @@ export default async function PreviewCounterPage(
       initialPausedUntil={searchParams.paused ? new Date(Date.now() + (searchParams.paused === 'missed' ? 23.9 * 3_600_000 : 45 * 60_000)).toISOString() : undefined}
       initialPausedReason={searchParams.paused === 'missed' ? 'missed_order' : null}
       initialBusy={searchParams.busy ? { extra: Number(searchParams.busy) || 0, until: new Date(Date.now() + 45 * 60_000).toISOString() } : undefined}
-      previewAlertIds={searchParams.alert ? ['o1', 'o2'] : undefined}
+      previewAlertIds={searchParams.alert === 'ticket' ? ['oA', 'o2'] : searchParams.alert ? ['o1', 'o2'] : undefined}
       previewShiftReport={searchParams.z ? {
         totalOrders: 23, totalRevenue: 612.4, totalCash: 401.15, totalCard: 211.25,
         expectedCash: 501.15, cashDifference: -3.0, openingCash: 100, closingCash: 498.15,

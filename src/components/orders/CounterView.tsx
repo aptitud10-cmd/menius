@@ -1870,6 +1870,8 @@ export function CounterView({
           currency={currency}
           defaultMins={defaultMinsFor}
           autoAcceptSecs={autoAcceptOn && !seededIdsRef.current.has(alertQueue[0].id) ? 30 : null}
+          busyExtra={busyExtra}
+          map={boardMap}
           onAccept={(o, m) => handleAccept(o, m)}
           paused={cancelModal != null || cancelPaid != null}
           onReject={(o) => {
