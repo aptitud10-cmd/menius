@@ -384,9 +384,9 @@ const es: LandingV2Copy = {
   example: 'Ejemplo',
   meta: {
     title: 'Pedidos en línea sin comisión para restaurantes',
-    description: `Tu propia página de pedidos, una tablet que suena, tickets impresos y pantalla de cocina. ${pro} al mes, 0% de comisión. Prueba gratis de ${TRIAL_DAYS} días.`,
+    description: `Tu propia página de pedidos, una tablet que suena, tickets impresos y pantalla de cocina. En EE. UU., US$${PRO_MONTHLY} al mes, 0% de comisión. Prueba gratis de ${TRIAL_DAYS} días.`,
     ogAlt: 'MENIUS — Pedidos en línea sin comisión para restaurantes',
-    schemaDescription: `Pedidos en línea sin comisión para restaurantes independientes: tu propia página de pedidos, la app Counter para tablet, tickets impresos, pantalla de cocina y seguimiento del delivery en vivo. ${pro} al mes, 0% de comisión de MENIUS.`,
+    schemaDescription: `Pedidos en línea sin comisión para restaurantes independientes: tu propia página de pedidos, la app Counter para tablet, tickets impresos, pantalla de cocina y seguimiento del delivery en vivo. En EE. UU., US$${PRO_MONTHLY} al mes, 0% de comisión de MENIUS.`,
     siteDescription: 'Pedidos en línea sin comisión para restaurantes',
   },
   nav: {

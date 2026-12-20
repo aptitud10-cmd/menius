@@ -168,7 +168,8 @@ html:has(.lv2p), body:has(.lv2p) { background-color: #F6F1E7; }
 .lv2.lv2p .doc-prose h3 { font-family: var(--sans); font-size: 19px; font-weight: 650; line-height: 1.35; color: var(--ink); margin: 30px 0 8px; letter-spacing: -0.005em; }
 .lv2.lv2p .doc-prose p + p, .lv2.lv2p .doc-prose ul + p, .lv2.lv2p .doc-prose p + ul, .lv2.lv2p .doc-prose .tbl + h3, .lv2.lv2p .doc-prose p + .tbl { margin-top: 14px; }
 .lv2.lv2p .doc-prose strong { color: var(--ink); font-weight: 600; }
-.lv2.lv2p .doc-prose a { color: var(--ink); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+/* :not(.btn): sin esto el botón verde del final (.doc-end) salía con letra negra */
+.lv2.lv2p .doc-prose a:not(.btn) { color: var(--ink); font-weight: 600; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 .lv2.lv2p .doc-prose ul { list-style: none; display: grid; gap: 10px; }
 .lv2.lv2p .doc-prose li { position: relative; padding-left: 22px; }
 .lv2.lv2p .doc-prose li::before { content: ''; position: absolute; left: 3px; top: .72em; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }

@@ -68,7 +68,8 @@ html:has(.lv3), body:has(.lv3) { background-color: #F6F1E7; }
 
 /* ── nav ── */
 /* — v3: sin padding-top de safe-area: <html> ya lo trae en todo el sitio (globals.css) */
-.lv3 .nav{position:sticky;top:0;z-index:40;background:rgba(246,241,231,.92);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid transparent}
+/* Fondo sólido (2026-12-20): con .92 + blur el texto de abajo se leía a través del encabezado (el blur no se aplicaba dentro de .root-scroll) */
+.lv3 .nav{position:sticky;top:0;z-index:40;background:#F6F1E7;border-bottom:1px solid transparent}
 .lv3 .nav.scrolled{border-bottom-color:var(--line)}
 .lv3 .nav .wrap{display:flex;align-items:center;gap:28px;height:68px}
 /* — v3: 700 y no 800: la maqueta solo cargaba Inter 400–700, así que se veía en 700 */
@@ -389,7 +390,8 @@ html:has(.lv3), body:has(.lv3) { background-color: #F6F1E7; }
   .lv3 .hero-grid,.lv3 .zero-grid,.lv3 .calc-grid,.lv3 .story-head,.lv3 .vs-head,.lv3 .invest-grid,.lv3 .faq-grid,.lv3 .site-grid{gap:40px}
 }
 @media (max-width:900px){
-  .lv3 .hero-grid,.lv3 .zero-grid,.lv3 .calc-grid,.lv3 .story-head,.lv3 .vs-head,.lv3 .invest-grid,.lv3 .faq-grid,.lv3 .site-grid{grid-template-columns:1fr;gap:44px}
+  /* minmax(0,1fr): con 1fr la tabla "Por pedido" ensanchaba la calculadora a 332 px en un celular de 320 */
+  .lv3 .hero-grid,.lv3 .zero-grid,.lv3 .calc-grid,.lv3 .story-head,.lv3 .vs-head,.lv3 .invest-grid,.lv3 .faq-grid,.lv3 .site-grid{grid-template-columns:minmax(0,1fr);gap:44px}
   .lv3 .shot{max-width:none}
   .lv3 .zero-grid .price,.lv3 .calc-grid .result{max-width:560px}
   .lv3 .step-h{grid-template-columns:1fr;gap:14px}
@@ -477,6 +479,30 @@ html:has(.lv3), body:has(.lv3) { background-color: #F6F1E7; }
 }
 @media (max-width:380px){
   .lv3 .sentence{font-size:27px}
+}
+/* Celulares angostos: en español "Menú" se cortaba (≤359), quedaba pegado al borde (360–374), la barra fija ocupaba 5 líneas
+   y la tabla "Por pedido" quedaba más ancha que la barra negra de abajo (las cifras del total no se parten) */
+@media (max-width:374px){
+  .lv3 .nav .wrap{padding:0 16px}
+  .lv3 .logo{font-size:17px}
+  .lv3 .nav-right{gap:6px}
+  .lv3 .nav .btn{padding:0 11px;font-size:13.5px}
+  .lv3 .menu-btn{padding:0 11px;font-size:14px}
+  .lv3 .cmp{font-size:12.5px}
+  .lv3 .cmp th{font-size:9.5px;letter-spacing:.03em}
+  .lv3 .cmp th+th,.lv3 .cmp td+td{padding-left:8px}
+  .lv3 .cmp tfoot td{font-size:15px}
+  .lv3 .cmp tfoot td:first-child{font-size:11px}
+}
+@media (max-width:329px){
+  .lv3 .cmp{font-size:12px}
+  .lv3 .cmp th+th,.lv3 .cmp td+td{padding-left:6px}
+  .lv3 .cmp tfoot td{font-size:13.5px}
+}
+@media (max-width:359px){
+  .lv3 .sticky-cta p{font-size:0}
+  .lv3 .sticky-cta p b{font-size:15px}
+  .lv3 .sticky-cta .btn{padding:0 14px}
 }
 
 /* Pantallas grandes (≥1800): toda la página se ensancha y el hero crece, para que no quede chico en un monitor grande */

@@ -407,7 +407,7 @@ const en: LandingV3Copy = {
       setupIncluded: 'Included',
       equipment: 'Tablet + printer, yours',
       equipmentValue: `≈ ${equipment}`,
-      fine: 'Tablet and printer from any seller; the trial doesn’t need them. Setup is billed once, when you subscribe. Plus sales tax.',
+      fine: 'Tablet and printer from any seller; the trial doesn’t need them. Setup is billed once, separately from the plan. Plus sales tax.',
     },
   },
   calc: {
@@ -520,13 +520,13 @@ const en: LandingV3Copy = {
     },
     driver: {
       alt: 'The driver page for order 042: collect $49.14 in cash, address, customer note, items in the bag and I have the order',
-      h4: 'A driver app, included.',
-      p: 'Drivers open each delivery in the MENIUS Driver app or from the ticket’s QR: amount to collect, address, guest notes and bag contents. Up to 4 orders per run, with live tracking for every guest.',
+      h4: 'A driver page, included.',
+      p: 'Drivers open each delivery from the ticket’s QR or a link, with nothing to install: amount to collect, address, guest notes and bag contents. Up to 4 orders per run, with live tracking for every guest.',
       ticks: [
         { b: 'Photo proof of delivery,', t: 'visible on the Counter.' },
         { b: 'Works offline:', t: 'each step syncs when the signal returns.' },
       ],
-      fine: 'From the QR, without the app, live GPS runs while the page is open on the driver’s phone.',
+      fine: 'Live GPS runs while the driver page is open on the driver’s phone.',
     },
     extras: [
       { b: 'AI menu import', t: 'From a photo of your menu.' },
@@ -549,7 +549,7 @@ const en: LandingV3Copy = {
       'Menu, hours, map and phone',
       'Two rounds of revisions',
     ],
-    hosting: 'Hosting included. If you leave, the site is yours.',
+    hosting: 'Hosting included while you’re on Pro. If you leave, we hand the site over to you.',
     domain: 'yourrestaurant.com',
     desktopAlt: 'Example website for The Grill House on a computer',
     phoneAlt: 'The same website on a phone',
@@ -740,13 +740,13 @@ const ES_COMMON = {
     },
     driver: {
       alt: 'La página del repartidor para el pedido 042: cobrar $49.14 en efectivo, dirección, nota del cliente, lo que lleva la bolsa y Ya tengo el pedido',
-      h4: 'App para tus repartidores, incluida.',
-      p: 'El repartidor abre cada entrega en la app MENIUS Driver o desde el QR del ticket: cuánto cobrar, dirección, notas del cliente y qué lleva la bolsa. Hasta 4 pedidos por viaje, con seguimiento en vivo para cada cliente.',
+      h4: 'Página para tus repartidores, incluida.',
+      p: 'El repartidor abre cada entrega desde el QR del ticket o un enlace, sin instalar nada: cuánto cobrar, dirección, notas del cliente y qué lleva la bolsa. Hasta 4 pedidos por viaje, con seguimiento en vivo para cada cliente.',
       ticks: [
         { b: 'Foto como prueba de entrega,', t: 'visible en el Counter.' },
         { b: 'Funciona sin señal:', t: 'cada paso se sincroniza al reconectar.' },
       ],
-      fine: 'Desde el QR, sin la app, el GPS en vivo funciona mientras el repartidor tiene la página abierta en su teléfono.',
+      fine: 'El GPS en vivo funciona mientras el repartidor tiene la página abierta en su teléfono.',
     },
     extras: [
       { b: 'Menú desde una foto, con IA', t: 'Sube tu menú y queda cargado.' },
@@ -768,7 +768,7 @@ const ES_COMMON = {
       'Menú, horario, mapa y teléfono',
       'Dos rondas de cambios',
     ],
-    hosting: 'Hosting incluido. Si te vas, el sitio es tuyo.',
+    hosting: 'Hosting incluido mientras tengas Pro. Si te vas, te entregamos el sitio.',
     domain: 'turestaurante.com',
     desktopAlt: 'Sitio web de ejemplo de The Grill House en una pantalla de escritorio',
     phoneAlt: 'El mismo sitio en un teléfono',
@@ -900,7 +900,7 @@ const esUS: LandingV3Copy = {
       setupIncluded: 'Incluida',
       equipment: 'Tablet e impresora, tuyas',
       equipmentValue: `≈ ${usEs(EQUIPMENT_ESTIMATE)}`,
-      fine: 'La tablet y la impresora, de cualquier vendedor; para la prueba no hacen falta. La configuración se cobra una sola vez, al suscribirte. Más impuestos.',
+      fine: 'La tablet y la impresora, de cualquier vendedor; para la prueba no hacen falta. La configuración se cobra una sola vez, aparte del plan. Más impuestos.',
     },
   },
   calc: {

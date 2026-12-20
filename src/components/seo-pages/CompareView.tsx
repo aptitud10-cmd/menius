@@ -90,8 +90,8 @@ const COMPETITORS: Record<CompareSlug, Competitor> = {
       [
         es ? 'Tablet e impresora' : 'Tablet and printer',
         es
-          ? 'Funciona en el navegador de la tablet, el celular o la computadora que ya tienes. Imprime en una impresora Bluetooth o Star CloudPRNT, comprada donde quieras'
-          : 'Runs in the browser of the tablet, phone or computer you already have. Prints to a Bluetooth or Star CloudPRNT printer you buy anywhere',
+          ? 'Funciona en el navegador de la tablet, el celular o la computadora que ya tienes. Imprime en una impresora Star CloudPRNT, o en una Bluetooth con la app Counter en Android, comprada donde quieras'
+          : 'Runs in the browser of the tablet, phone or computer you already have. Prints to a Star CloudPRNT printer, or to a Bluetooth one with the Counter app on Android, bought anywhere',
         es
           ? 'Owner vende su propio equipo desde su panel, con pantallas de 11" a 27". Sus tablets solo funcionan con impresoras Star Micronics'
           : 'Owner sells its own hardware from its dashboard, with screens from 11" to 27". Its tablets only work with Star Micronics printers',

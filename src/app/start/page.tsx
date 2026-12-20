@@ -81,7 +81,7 @@ const T: Record<LandingV2Locale, {
     bStamp: 'We do it',
     bTitle: 'Professional setup',
     bDesc: 'We load your menu, set up the tablet and printer, and train your staff.',
-    bPoints: ['Every dish, option and price, checked with you', 'Tablet and printer at cost, and they’re yours', 'Training on-site or by video call', 'In 3 to 14 days, depending on your menu'],
+    bPoints: ['Every dish, option and price, checked with you', 'Tablet and printer from any seller; we tell you which models', 'Training on-site or by video call', 'In 3 to 14 days, depending on your menu'],
     bPrice: 'One-time fee by menu size: $299, $499 or $899. Free with the annual plan.',
     bCta: 'See Professional Setup',
     diyTitle: 'Your 5 steps',
@@ -137,7 +137,7 @@ const T: Record<LandingV2Locale, {
           'Bluetooth printer: pair it in Android Settings → Bluetooth, then in the app open Printer and tap Choose paired printer',
           'Star CloudPRNT printer: add it in your dashboard under Settings → Printers',
         ],
-        tip: 'No Android tablet yet? The Counter also works in the browser of any tablet, phone or computer. We can get the tablet and printer for you at cost.',
+        tip: 'No Android tablet yet? The Counter also works in the browser of any tablet, phone or computer. Buy the tablet and printer wherever you like; we tell you which models work.',
       },
       {
         id: 'share',
@@ -155,7 +155,7 @@ const T: Record<LandingV2Locale, {
     setupLead: 'Our team does all of it with you. You keep cooking.',
     setupSteps: [
       { h: 'We load your menu and photos.', p: 'Every dish, option and price, checked with you.' },
-      { h: 'We set up the tablet and printer.', p: 'At cost, and they’re yours to keep.' },
+      { h: 'We set up the tablet and printer.', p: 'You buy them wherever you like; we tell you which models work.' },
       { h: 'We train your staff.', p: 'On-site or by video call, in English or Spanish.' },
       { h: 'You go live.', p: 'In 3 to 14 days, depending on your menu.' },
     ],
@@ -176,7 +176,7 @@ const T: Record<LandingV2Locale, {
     bStamp: 'Lo hacemos nosotros',
     bTitle: 'Setup profesional',
     bDesc: 'Cargamos tu menú, instalamos la tablet y la impresora, y capacitamos a tu equipo.',
-    bPoints: ['Cada plato, opción y precio, revisado contigo', 'Tablet e impresora a precio de costo, y son tuyas', 'Capacitación en tu local o por videollamada', 'Listo en 3 a 14 días, según tu menú'],
+    bPoints: ['Cada plato, opción y precio, revisado contigo', 'Tablet e impresora de cualquier vendedor; te decimos qué modelos', 'Capacitación en tu local o por videollamada', 'Listo en 3 a 14 días, según tu menú'],
     bPrice: 'Pago único según el tamaño de tu menú: $299, $499 o $899. Gratis con el plan anual.',
     bCta: 'Ver el Setup profesional',
     diyTitle: 'Tus 5 pasos',
@@ -232,7 +232,7 @@ const T: Record<LandingV2Locale, {
           'Impresora Bluetooth: emparéjala en Ajustes de Android → Bluetooth y luego, en la app, abre Impresora y toca Elegir impresora emparejada',
           'Impresora Star CloudPRNT: agrégala en tu panel, en Configuración → Impresoras',
         ],
-        tip: '¿Todavía no tienes tablet Android? El Counter también funciona en el navegador de cualquier tablet, celular o computadora. Podemos conseguirte la tablet y la impresora a precio de costo.',
+        tip: '¿Todavía no tienes tablet Android? El Counter también funciona en el navegador de cualquier tablet, celular o computadora. La tablet y la impresora las compras donde quieras; te decimos qué modelos funcionan.',
       },
       {
         id: 'share',
@@ -250,7 +250,7 @@ const T: Record<LandingV2Locale, {
     setupLead: 'Nuestro equipo lo hace todo contigo. Tú sigues cocinando.',
     setupSteps: [
       { h: 'Cargamos tu menú y tus fotos.', p: 'Cada plato, opción y precio, revisado contigo.' },
-      { h: 'Instalamos la tablet y la impresora.', p: 'A precio de costo, y son tuyas.' },
+      { h: 'Instalamos la tablet y la impresora.', p: 'Las compras donde quieras; te decimos qué modelos funcionan.' },
       { h: 'Capacitamos a tu equipo.', p: 'En tu local o por videollamada, en inglés o en español.' },
       { h: 'Empiezas a vender.', p: 'Listo en 3 a 14 días, según tu menú.' },
     ],

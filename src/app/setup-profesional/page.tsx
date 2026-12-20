@@ -6,6 +6,7 @@ import { V2Page } from "@/components/landing-v2/V2Page";
 import { resolveLandingV2Locale } from "@/lib/landing-v2-copy";
 import { supportEmail, supportWhatsAppLink } from "@/lib/support-contact";
 import { PRO_ANNUAL, PRO_MONTHLY, SETUP_TIERS, WEBSITE_ADDON, usd } from "@/lib/pricing";
+import { usEs } from "@/lib/landing-v3-copy";
 import { SetupForm } from "./SetupForm";
 
 export const metadata: Metadata = {
@@ -65,7 +66,7 @@ const t = {
           "Pickup, delivery con tu zona y QR para mesas",
           "Pagos con tarjeta conectados (Stripe)",
           "Tablet de pedidos e impresora configuradas",
-          "Capacitación para tu equipo, en tu local o por videollamada",
+          "Capacitación para tu equipo, en tu local (en EE. UU.) o por videollamada",
         ],
         timeline: "3-5 días hábiles",
         monthly: false,
@@ -122,8 +123,8 @@ const t = {
         monthly: false,
       },
     ],
-    priceOneTime: "USD · pago único",
-    priceMonthly: "USD/mes",
+    priceOneTime: "pago único",
+    priceMonthly: "al mes",
     ctaPrefix: "Solicitar",
     formTitle: "Solicitar Setup Profesional",
     formDesc: "Llena el formulario y te contactamos en menos de 24 horas.",
@@ -152,11 +153,11 @@ const t = {
       },
       {
         q: "¿Tengo que comprar equipo?",
-        a: "No es obligatorio: MENIUS funciona en cualquier tablet, celular o computadora. Si quieres una tablet para el mostrador y una impresora de tickets, las compras tú y son tuyas; te decimos cuáles funcionan y las dejamos instaladas. Para imprimir tickets se usa una tablet Android con la app MENIUS Counter.",
+        a: "No es obligatorio: MENIUS funciona en cualquier tablet, celular o computadora. Si quieres una tablet para el mostrador y una impresora de tickets, las compras tú y son tuyas; te decimos cuáles funcionan y las dejamos instaladas. Para imprimir tickets: una impresora Star CloudPRNT (funciona con cualquier tablet), una impresora Bluetooth con la app MENIUS Counter en Android, o desde el navegador.",
       },
       {
         q: "¿Necesito una suscripción mensual también?",
-        a: `Sí, el servicio de setup es adicional a tu suscripción de MENIUS (plan Pro, ${usd(PRO_MONTHLY)}/mes o ${usd(PRO_ANNUAL)}/año). El setup es un pago único que cubre la configuración inicial completa, y es gratis si eliges el plan anual.`,
+        a: `Sí, el servicio de setup es adicional a tu suscripción de MENIUS (plan Pro, en EE. UU. ${usEs(PRO_MONTHLY)} al mes o ${usEs(PRO_ANNUAL)} al año). El setup es un pago único que cubre la configuración inicial completa, y es gratis si eliges el plan anual.`,
       },
     ],
   },
@@ -290,7 +291,7 @@ const t = {
       },
       {
         q: "Do I need to buy equipment?",
-        a: "It's not required: MENIUS works on any tablet, phone or computer. If you want a counter tablet and a ticket printer, you buy them and they're yours; we tell you which ones work and set them up. Ticket printing uses an Android tablet with the MENIUS Counter app.",
+        a: "It's not required: MENIUS works on any tablet, phone or computer. If you want a counter tablet and a ticket printer, you buy them and they're yours; we tell you which ones work and set them up. To print tickets: a Star CloudPRNT printer (works with any tablet), a Bluetooth printer with the MENIUS Counter app on Android, or from the browser.",
       },
       {
         q: "Do I need a monthly subscription too?",
@@ -311,6 +312,8 @@ export default async function SetupProfesionalPage() {
   const cookieStore = await cookies();
   const locale = resolveLandingV2Locale(cookieStore.get("menius_locale")?.value);
   const s = t[locale];
+  // En español "US$": en Latinoamérica "$" a secas se lee como pesos.
+  const money = locale === "es" ? usEs : usd;
   const tiers = s.packages.filter((p) => p.id !== "sitio-web");
   const site = s.packages.find((p) => p.id === "sitio-web");
   // Contacto: WhatsApp con el mensaje ya escrito, sin mostrar el número.
@@ -360,7 +363,7 @@ export default async function SetupProfesionalPage() {
                   <h3>{pkg.name}</h3>
                   <p className="for">{pkg.desc}</p>
                   <div className="price">
-                    <b>{usd(pkg.price)}</b>
+                    <b>{money(pkg.price)}</b>
                     <span>{pkg.monthly ? s.priceMonthly : s.priceOneTime}</span>
                   </div>
                   <p className="when">{CLOCK}{pkg.timeline}</p>
@@ -399,7 +402,7 @@ export default async function SetupProfesionalPage() {
                   <h3>{site.name}</h3>
                   <p className="for">{site.desc}</p>
                   <div className="price">
-                    <b>{usd(site.price)}</b>
+                    <b>{money(site.price)}</b>
                     <span>{s.priceOneTime}</span>
                   </div>
                   <p className="when">{CLOCK}{site.timeline}</p>

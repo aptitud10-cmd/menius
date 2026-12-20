@@ -10,7 +10,9 @@ export function landingOgImage(locale: LandingV2Locale) {
   const c = getLandingV2Copy(locale);
   const facts =
     locale === 'es'
-      ? [`${usd(PRO_MONTHLY)} al mes`, '0% de comisión de MENIUS', `${TRIAL_DAYS} días gratis`]
+      ? // Sin precio: la imagen de /es la comparten también Latinoamérica y
+        // España, donde "$149" se lee como pesos y el precio es otro.
+        ['0% de comisión de MENIUS', `${TRIAL_DAYS} días gratis`]
       : [`${usd(PRO_MONTHLY)} a month`, '0% MENIUS commission', `${TRIAL_DAYS}-day free trial`];
 
   return new ImageResponse(

@@ -168,6 +168,43 @@ function ContentEs() {
         </table>
       </div>
 
+      <h3>2.4 Chat de Soporte (Crisp)</h3>
+      <p>
+        En la página principal de MENIUS y en el panel de los restaurantes
+        cargamos el chat de soporte de Crisp. Crisp guarda una cookie propia
+        para que la conversación siga abierta si vuelves a la página.
+      </p>
+      <div className="overflow-x-auto rounded-xl border border-white/6">
+        <table>
+          <thead>
+            <tr>
+              <th>Cookie</th>
+              <th>Proveedor</th>
+              <th>Propósito</th>
+              <th>Más información</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <code>crisp-client/session/…</code>
+              </td>
+              <td>Crisp</td>
+              <td>Mantener tu conversación con soporte</td>
+              <td>
+                <a
+                  href="https://crisp.chat/en/privacy/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Crisp Privacy Policy
+                </a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
       <h2>3. Cookies de Análisis y Marketing</h2>
       <p>
         <strong>
@@ -185,13 +222,19 @@ function ContentEs() {
         identificador en el almacenamiento de sesión del navegador, que se borra
         al cerrar la pestaña.
       </p>
+      <p>
+        <strong>Medición de uso.</strong> Usamos PostHog para saber qué páginas
+        se visitan y en qué paso se abandona un pedido. No usa cookies: guarda
+        un identificador en el almacenamiento de sesión del navegador, que se
+        borra al cerrar la pestaña. No lo usamos para publicidad.
+      </p>
 
       <h2>4. Cómo Gestionar las Cookies</h2>
       <p>Puedes controlar las cookies de varias formas:</p>
       <ul>
         <li>
-          <strong>Banner de consentimiento:</strong> al visitar MENIUS por
-          primera vez, puedes aceptar o configurar tus preferencias de cookies.
+          <strong>Aviso de cookies:</strong> la primera vez que visitas MENIUS
+          te mostramos un aviso con un enlace a esta política.
         </li>
         <li>
           <strong>Configuración del navegador:</strong> la mayoría de los
@@ -446,6 +489,43 @@ function ContentEn() {
         </table>
       </div>
 
+      <h3>2.4 Support Chat (Crisp)</h3>
+      <p>
+        On the MENIUS home page and in the restaurant dashboard we load the
+        Crisp support chat. Crisp sets its own cookie so your conversation
+        stays open if you come back to the page.
+      </p>
+      <div className="overflow-x-auto rounded-xl border border-white/6">
+        <table>
+          <thead>
+            <tr>
+              <th>Cookie</th>
+              <th>Provider</th>
+              <th>Purpose</th>
+              <th>More information</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <code>crisp-client/session/…</code>
+              </td>
+              <td>Crisp</td>
+              <td>Keeps your support conversation</td>
+              <td>
+                <a
+                  href="https://crisp.chat/en/privacy/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Crisp Privacy Policy
+                </a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
       <h2>3. Analytics and Marketing Cookies</h2>
       <p>
         <strong>
@@ -461,13 +541,20 @@ function ContentEn() {
         not use cookies: it keeps an identifier in the browser&apos;s session
         storage, which is cleared when you close the tab.
       </p>
+      <p>
+        <strong>Usage measurement.</strong> We use PostHog to see which pages
+        are visited and at which step an order is abandoned. It does not use
+        cookies: it keeps an identifier in the browser&apos;s session storage,
+        which is cleared when you close the tab. We don&apos;t use it for
+        advertising.
+      </p>
 
       <h2>4. How to Manage Cookies</h2>
       <p>You can control cookies in several ways:</p>
       <ul>
         <li>
-          <strong>Consent banner:</strong> when visiting MENIUS for the first
-          time, you can accept or configure your cookie preferences.
+          <strong>Cookie notice:</strong> the first time you visit MENIUS we
+          show a notice with a link to this policy.
         </li>
         <li>
           <strong>Browser settings:</strong> most browsers allow you to block or
@@ -568,11 +655,11 @@ function getHero(locale: LandingV2Locale) {
   if (locale === "en")
     return {
       title: "Cookie Policy",
-      date: "Last updated: April 22, 2026",
+      date: "Last updated: December 20, 2026",
     };
   return {
     title: "Política de Cookies",
-    date: "Última actualización: 22 de abril de 2026",
+    date: "Última actualización: 20 de diciembre de 2026",
   };
 }
 

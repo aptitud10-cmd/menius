@@ -55,7 +55,7 @@ function ContentEs() {
         </li>
         <li>Sistema KDS (Kitchen Display System) para cocinas.</li>
         <li>
-          Seguimiento GPS de repartidores en tiempo real con app offline (PWA).
+          Seguimiento GPS de repartidores en tiempo real con una página web para el repartidor que funciona sin señal.
         </li>
         <li>Sistema de reservaciones de mesa integrado en el menú público.</li>
         <li>
@@ -106,8 +106,10 @@ function ContentEs() {
       <h3>4.1 Planes de Suscripción</h3>
       <p>
         MENIUS ofrece dos planes: el plan <strong>Free</strong> ($0, gratuito
-        y permanente) y el plan <strong>Pro</strong> ($149 USD al mes o $1,490 USD
-        al año). Los detalles de cada plan, incluyendo funciones y límites,
+        y permanente) y el plan <strong>Pro</strong>, al precio del país del
+        restaurante que se muestra en nuestra página de precios y en Facturación
+        antes de suscribirse (en EE. UU., $149 USD al mes o $1,490 USD al año).
+        Los detalles de cada plan, incluyendo funciones y límites,
         están disponibles en nuestra{" "}
         <a href="/#pricing">página de precios</a>. Nos reservamos el derecho de
         modificar los precios con un aviso previo de 30 días.
@@ -435,7 +437,7 @@ function ContentEn() {
         </li>
         <li>Kitchen Display System (KDS) for kitchen teams.</li>
         <li>
-          Real-time driver GPS tracking with offline-capable driver app (PWA).
+          Real-time driver GPS tracking with a driver web page that works offline.
         </li>
         <li>
           Table reservation system integrated directly into the public menu.
@@ -487,8 +489,10 @@ function ContentEn() {
       <h3>4.1 Subscription Plans</h3>
       <p>
         MENIUS offers two plans: the <strong>Free</strong> plan ($0, free and
-        permanent) and the <strong>Pro</strong> plan ($149 USD per month or $1,490
-        USD per year). Details of each plan, including features and limits,
+        permanent) and the <strong>Pro</strong> plan, at the price for the
+        restaurant&apos;s country shown on our pricing page and in Billing before
+        subscribing (in the U.S., $149 USD per month or $1,490 USD per year).
+        Details of each plan, including features and limits,
         are available on our <a href="/#pricing">pricing page</a>. We reserve
         the right to modify prices with 30 days&apos; prior notice.
       </p>
@@ -765,11 +769,11 @@ function getHero(locale: LandingV2Locale) {
   if (locale === "en")
     return {
       title: "Terms & Conditions",
-      date: "Last updated: December 10, 2026",
+      date: "Last updated: December 20, 2026",
     };
   return {
     title: "Términos y Condiciones",
-    date: "Última actualización: 10 de diciembre de 2026",
+    date: "Última actualización: 20 de diciembre de 2026",
   };
 }
 

@@ -102,7 +102,7 @@ const T: Record<LandingV2Locale, {
       },
       {
         q: 'What tablet and printer do I need?',
-        a: 'Any Android tablet with the Counter app from Google Play, plus a thermal printer (Bluetooth or Star CloudPRNT). We can get both for you at cost. On an iPad, a phone or a computer, the Counter also works in the browser.',
+        a: 'Any Android tablet with the Counter app from Google Play, plus a thermal printer (Bluetooth or Star CloudPRNT), bought wherever you like; we tell you which models work. On an iPad, a phone or a computer, the Counter also works in the browser.',
       },
       {
         q: 'Who pays the card fees?',
@@ -210,7 +210,7 @@ const T: Record<LandingV2Locale, {
       },
       {
         q: '¿Qué tablet e impresora necesito?',
-        a: 'Cualquier tablet Android con la app Counter de Google Play, y una impresora térmica (Bluetooth o Star CloudPRNT). Podemos conseguirte las dos a precio de costo. En iPad, celular o computadora, el Counter también funciona desde el navegador.',
+        a: 'Cualquier tablet Android con la app Counter de Google Play, y una impresora térmica (Bluetooth o Star CloudPRNT), compradas donde quieras; te decimos qué modelos funcionan. En iPad, celular o computadora, el Counter también funciona desde el navegador.',
       },
       {
         q: '¿Quién paga la comisión de la tarjeta?',

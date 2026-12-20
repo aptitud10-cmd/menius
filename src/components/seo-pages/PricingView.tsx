@@ -20,13 +20,14 @@ import {
 } from '@/lib/pricing';
 import { comparePath, pricingPath, blogPostPath, type SiteLocale } from '@/lib/blog-slugs';
 import { url } from '@/lib/site-url';
+import { usEs } from '@/lib/landing-v3-copy';
 
 /**
  * /pricing y /es/precios (2026-12-02). Todos los montos salen de pricing.ts y
  * plans.ts: no escribas un precio a mano acá.
  */
 
-const UPDATED = { en: 'Updated December 2, 2026', es: 'Actualizado el 2 de diciembre de 2026' };
+const UPDATED = { en: 'Updated December 20, 2026', es: 'Actualizado el 20 de diciembre de 2026' };
 
 /** El ejemplo de ahorro, con los mismos supuestos que la calculadora de la home. */
 function savingsExample() {
@@ -58,7 +59,7 @@ function faqs(es: boolean): { q: string; a: string }[] {
     ? [
         { q: '¿MENIUS cobra comisión por pedido?', a: `No. MENIUS cobra 0 % por pedido. Solo pagas la tarifa de Stripe por los pagos con tarjeta (${card}). Los pedidos en efectivo no tienen ningún costo.` },
         { q: '¿Mis clientes pagan algún cargo extra?', a: 'No. MENIUS no le agrega cargos de servicio a tus clientes. Pagan la comida, el envío y el impuesto si los cobras, y la propina si quieren.' },
-        { q: '¿Hay contrato?', a: `No. Pro es mes a mes y lo cancelas cuando quieras. El plan anual (${usd(PRO_ANNUAL)}) es opcional e incluye la configuración gratis.` },
+        { q: '¿Hay contrato?', a: `No. Pro es mes a mes y lo cancelas cuando quieras. El plan anual (${usEs(PRO_ANNUAL)}) es opcional e incluye la configuración gratis.` },
         { q: '¿Qué pasa cuando termina la prueba gratis?', a: `Si no activas la suscripción, tu cuenta pasa al plan Free. No te cobramos nada sin que lo pidas: la prueba de ${TRIAL_DAYS} días no pide tarjeta.` },
         { q: '¿Puedo seguir en Uber Eats y DoorDash?', a: 'Sí. Muchos restaurantes siguen en las apps y pasan a sus clientes de siempre a su propia página: el link va en las bolsas, en los tickets y en tu perfil de Google, y esos pedidos no pagan comisión.' },
       ]
@@ -74,10 +75,10 @@ function faqs(es: boolean): { q: string; a: string }[] {
 export function pricingMetadata(locale: SiteLocale): Metadata {
   const es = locale === 'es';
   const title = es
-    ? `Precios de MENIUS: ${usd(PRO_MONTHLY)} al mes, 0 % de comisión`
+    ? `Precios de MENIUS en EE. UU.: ${usEs(PRO_MONTHLY)} al mes, 0 % de comisión`
     : `MENIUS pricing: ${usd(PRO_MONTHLY)} a month, 0% commission`;
   const description = es
-    ? `Pedidos en línea con tu nombre, pantalla de cocina y seguimiento en el mapa para tus repartidores por ${usd(PRO_MONTHLY)} al mes. Sin comisión por pedido, sin cargos a tus clientes y sin contrato.`
+    ? `Pedidos en línea con tu nombre, pantalla de cocina y seguimiento en el mapa para tus repartidores por ${usEs(PRO_MONTHLY)} al mes en EE. UU. Sin comisión por pedido, sin cargos a tus clientes y sin contrato.`
     : `Online ordering under your own name, a kitchen screen and live map tracking for your own drivers, for ${usd(PRO_MONTHLY)} a month. No per-order commission, no fees for your customers, no contract.`;
   return {
     title: { absolute: title },
@@ -92,14 +93,15 @@ export function pricingMetadata(locale: SiteLocale): Metadata {
 
 export function PricingView({ locale }: { locale: SiteLocale }) {
   const es = locale === 'es';
-  const pro = usd(PRO_MONTHLY);
-  const proYear = usd(PRO_ANNUAL);
+  // En español "US$": en Latinoamérica "$" a secas se lee como pesos.
+  const pro = es ? usEs(PRO_MONTHLY) : usd(PRO_MONTHLY);
+  const proYear = es ? usEs(PRO_ANNUAL) : usd(PRO_ANNUAL);
   const card = cardFeeLabel().replace(/ /g, ' ');
   const s = savingsExample();
   const qa = faqs(es);
 
   const answer = es
-    ? `MENIUS Pro cuesta ${pro} al mes (o ${proYear} al año) y no cobra comisión por pedido. Tus clientes no pagan cargos extra. Solo pagas la tarifa estándar de Stripe por cada pago con tarjeta (${card}), como en cualquier terminal. No hay contrato, y puedes probarlo ${TRIAL_DAYS} días gratis, sin tarjeta.`
+    ? `En EE. UU., MENIUS Pro cuesta ${pro} al mes (o ${proYear} al año) y no cobra comisión por pedido. Tus clientes no pagan cargos extra. Solo pagas la tarifa estándar de Stripe por cada pago con tarjeta (${card}), como en cualquier terminal. No hay contrato, y puedes probarlo ${TRIAL_DAYS} días gratis, sin tarjeta.`
     : `MENIUS Pro costs ${pro} a month (or ${proYear} a year) and takes no commission on your orders. Your customers pay no extra fees. The only per-order cost is Stripe’s standard card fee (${card}), the same as any card terminal. There’s no contract, and you can try it free for ${TRIAL_DAYS} days, no card needed.`;
 
   const included = es
@@ -253,8 +255,16 @@ export function PricingView({ locale }: { locale: SiteLocale }) {
       locale={locale}
       alt={pricingPath(es ? 'en' : 'es')}
       label={es ? 'Precios' : 'Pricing'}
-      title={es ? `${pro} al mes. 0 % de comisión.` : `${pro} a month. 0% commission.`}
-      answer={answer}
+      title={es ? `${pro} al mes en EE. UU. 0 % de comisión.` : `${pro} a month. 0% commission.`}
+      answer={
+        es ? (
+          <>
+            {answer} <Link href="/es">¿Estás fuera de EE. UU.? Mira el precio de tu país.</Link>
+          </>
+        ) : (
+          answer
+        )
+      }
       updated={UPDATED[locale]}
       sections={sections}
       jsonLd={[faqLd]}

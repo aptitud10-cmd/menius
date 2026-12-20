@@ -75,10 +75,10 @@ function ContentEs({ className }: { className: string }) {
           limiting), tipo de navegador, dispositivo.
         </li>
       </ul>
-      <h3>2.4 Datos de Repartidores (app MENIUS Driver)</h3>
+      <h3>2.4 Datos de Repartidores</h3>
       <p>
-        Los repartidores de un restaurante usan la app MENIUS Driver (iOS y
-        Android) o la página web del repartidor. El restaurante da de alta al
+        Los repartidores de un restaurante usan la página web del repartidor
+        o, cuando esté disponible, la app MENIUS Driver (iOS y Android). El restaurante da de alta al
         repartidor y vincula su teléfono con un código de un solo uso: el
         repartidor no crea una cuenta ni una contraseña.
       </p>
@@ -515,10 +515,10 @@ function ContentEn({ className }: { className: string }) {
           limiting), browser type, device.
         </li>
       </ul>
-      <h3>2.4 Driver Data (MENIUS Driver app)</h3>
+      <h3>2.4 Driver Data</h3>
       <p>
-        A restaurant&apos;s drivers use the MENIUS Driver app (iOS and
-        Android) or the driver web page. The restaurant adds the driver and
+        A restaurant&apos;s drivers use the driver web page or, once it is
+        available, the MENIUS Driver app (iOS and Android). The restaurant adds the driver and
         links their phone with a one-time code: the driver does not create an
         account or a password.
       </p>

@@ -17,12 +17,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: path ? 0.9 : 1,
       alternates: { languages: { en: url(), es: url("es"), "x-default": url() } },
     })),
-    {
-      url: url("signup"),
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.8,
-    },
+    // /signup no va: tiene noindex y su canonical apunta a la portada.
     // Blog y preguntas frecuentes: una URL por idioma (lib/blog-slugs.ts).
     ...(["en", "es"] as const).flatMap((lc) => [
       {
