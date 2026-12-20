@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Solo MENIUS Counter: se puede elegir como pantalla de inicio de la tablet. Android abre
+  la pantalla de inicio solo al prender (corte de luz, batería, reinicio por actualización)
+  y el botón Inicio vuelve a ella.
+
+  No se pone HOME en MainActivity: Android le da otro tipo de tarea ("home") a lo que abre
+  como inicio y no la reusa desde el ícono, la notificación ni una actualización, así que
+  quedarían dos Counter abiertos (doble sonido, doble ticket). HomeActivity no se ve: solo
+  trae al frente el Counter de siempre y se cierra.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- singleTask: el ícono, la notificación, Play al actualizar y HomeActivity arman el
+             intent distinto; así todos traen el MISMO Counter. Costo: Inicio o la notificación
+             cierran Impresora si estaba abierta. -->
+        <activity
+            android:name=".MainActivity"
+            android:launchMode="singleTask"
+            tools:node="merge" />
+        <activity
+            android:name=".HomeActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="com.menius.counter.home"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

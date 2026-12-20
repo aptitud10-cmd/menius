@@ -184,6 +184,9 @@ class MainActivity : AppCompatActivity() {
                         binding.webView.goBack()
                         return
                     }
+                    // Elegido como pantalla de inicio: cerrarlo solo haría que Android lo
+                    // vuelva a abrir y recargue la página. Atrás no hace nada.
+                    if (isDefaultHome()) return
                     // The Counter is the home screen of a till: never close it on a
                     // single stray tap of the back button.
                     val now = SystemClock.elapsedRealtime()
@@ -196,6 +199,15 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         )
+    }
+
+    /** ¿La tablet tiene el Counter como pantalla de inicio (Ajustes → Apps predeterminadas)? */
+    private fun isDefaultHome(): Boolean {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val info = runCatching {
+            packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+        }.getOrNull()
+        return info?.activityInfo?.packageName == packageName
     }
 
     // ── Full screen ──────────────────────────────────────────────────────────
