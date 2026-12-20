@@ -1,8 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AlertOctagon, AlertTriangle, Banknote, Bike, Clock, CreditCard, MapPin, Repeat, ShoppingBag, Sparkles, UtensilsCrossed } from 'lucide-react';
-import type { Order } from '@/types';
+import { AlertOctagon, AlertTriangle, Ban, Banknote, Bike, Clock, CreditCard, History, MapPin, Repeat, ShoppingBag, Sparkles, UtensilsCrossed } from 'lucide-react';
+import type { Order, OrderItem } from '@/types';
+import { lastOrderDate, lastOrderItemsText, parseLastOrder } from '@/lib/customer-last-order';
+import { parseUnavailable, UNAVAILABLE_EDITABLE } from '@/lib/orders/item-unavailable';
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import { customerFlagLabel, type CustomerFlag } from '@/lib/customer-incidents';
 import { haversineKm, ROAD_FACTOR } from '@/lib/orders/eta';
@@ -11,6 +13,7 @@ import {
   arrivedAt, minsSince, orderKind, kindLabel, type ParsedItem,
 } from './ui';
 import type { BoardMap } from './CounterBoard';
+import { CounterModal, ModalHeader } from './modal';
 
 /**
  * Una sola alerta para todos los pedidos que llegan, con cola: "2 pedidos nuevos ·
@@ -26,7 +29,7 @@ import type { BoardMap } from './CounterBoard';
  */
 export function NewOrdersAlert({
   queue, T, currency, defaultMins, autoAcceptSecs, paused = false, onAccept, onReject, onSeeAll,
-  busyExtra = 0, map,
+  busyExtra = 0, map, onUnavailable,
 }: {
   queue: Order[];
   T: CounterText;
@@ -43,6 +46,8 @@ export function NewOrdersAlert({
   busyExtra?: number;
   /** Coordenadas del local y unidades: distancia del delivery. */
   map?: BoardMap;
+  /** "Quitar…" en cada plato (etapa 2): abre el mismo diálogo que la hoja del pedido. */
+  onUnavailable?: (o: Order, item: OrderItem, name: string) => void;
 }) {
   const order = queue[0];
 
@@ -103,6 +108,7 @@ export function NewOrdersAlert({
         flashing={flash.on}
         busyExtra={busyExtra}
         map={map}
+        onUnavailable={onUnavailable}
       />
     </div>
   );
@@ -142,7 +148,7 @@ function allergyLine(order: Order, items: ParsedItem[]): string | null {
 
 function AlertBody({
   order, index, total, T, currency, initialMins, autoAcceptSecs, paused, onAccept, onReject, onSeeAll, flashing,
-  busyExtra, map,
+  busyExtra, map, onUnavailable,
 }: {
   order: Order; index: number; total: number; T: CounterText; currency: string;
   initialMins: number; autoAcceptSecs: number | null; paused: boolean;
@@ -151,13 +157,22 @@ function AlertBody({
   flashing: boolean;
   busyExtra: number;
   map?: BoardMap;
+  onUnavailable?: (o: Order, item: OrderItem, name: string) => void;
 }) {
   const [mins, setMins] = useState(initialMins);
   const [drainKey, setDrainKey] = useState(0);
   const [fired, setFired] = useState(false);
   /** Hora en que se acepta solo (null = apagado, en pausa o ya aceptado). */
   const [deadline, setDeadline] = useState<number | null>(null);
-  const items = (order.items ?? []).flatMap(parseItems);
+  /** "Falta un plato…" abierto: la cuenta de auto-aceptar se congela como con el rechazo. */
+  const [missingOpen, setMissingOpen] = useState(false);
+  const frozen = paused || missingOpen;
+  // Cada fila sabe de qué plato del pedido viene: "Quitar…" va en la primera (los
+  // acompañamientos que parseItems separa se quitan con ella), como en OrderSheet.
+  const rows = (order.items ?? []).flatMap((src) => parseItems(src).map((it, k) => ({ it, src, main: k === 0 })));
+  const items = rows.map((r) => r.it);
+  const unavail = onUnavailable && (UNAVAILABLE_EDITABLE as readonly string[]).includes(order.status)
+    ? (src: OrderItem, name: string) => onUnavailable(order, src, name) : undefined;
   const paidOnline = (order as { payment_status?: string }).payment_status === 'paid';
   const delivery = order.order_type === 'delivery';
 
@@ -177,7 +192,7 @@ function AlertBody({
   useEffect(() => {
     // Congelada mientras se elige el motivo del rechazo: antes, a los 30 s
     // aceptaba sola el pedido que estabas rechazando.
-    if (autoAcceptSecs == null || fired || paused) { setDeadline(null); return; }
+    if (autoAcceptSecs == null || fired || frozen) { setDeadline(null); return; }
     if (restart.current) { remainMs.current = autoAcceptSecs * 1000; restart.current = false; }
     const ms = Math.max(0, remainMs.current ?? autoAcceptSecs * 1000);
     const end = Date.now() + ms;
@@ -188,7 +203,18 @@ function AlertBody({
       latest.current.onAccept(latest.current.order, latest.current.mins);
     }, ms);
     return () => { clearTimeout(id); remainMs.current = Math.max(0, end - Date.now()); };
-  }, [autoAcceptSecs, fired, paused, runKey]);
+  }, [autoAcceptSecs, fired, frozen, runKey]);
+  // Se quitó un plato (el total cambió): la cuenta de auto-aceptar vuelve a empezar
+  // entera, para que dé tiempo a mirar el pedido nuevo o rechazarlo.
+  const prevTotal = useRef(order.total);
+  useEffect(() => {
+    if (prevTotal.current === order.total) return;
+    prevTotal.current = order.total;
+    if (autoAcceptSecs == null || fired) return;
+    restart.current = true;
+    setRunKey((k) => k + 1);
+    setDrainKey((k) => k + 1);
+  }, [order.total, autoAcceptSecs, fired]);
   const waited = now == null ? 0 : minsSince(arrivedAt(order as Order & { paid_at?: string | null }));
   const cancelWarn = !order.scheduled_for && waited >= CANCEL_WARN_MINS;
 
@@ -242,7 +268,7 @@ function AlertBody({
         </button>
       </div>
 
-      <Ticket order={order} items={items} T={T} currency={currency} dist={dist}
+      <Ticket order={order} rows={rows} T={T} currency={currency} dist={dist}
         payLine={payLine} paySub={paySub} totalStr={totalStr} mounted={now != null} />
 
       {/* Decisión */}
@@ -317,7 +343,7 @@ function AlertBody({
               style={{
                 background: C.onAccent, opacity: 0.62,
                 animation: `counter-drain ${autoAcceptSecs}s linear forwards`,
-                animationPlayState: paused ? 'paused' : 'running',
+                animationPlayState: frozen ? 'paused' : 'running',
               }} />
           )}
         </button>
@@ -326,12 +352,41 @@ function AlertBody({
             {T.autoAcceptAt(clockTime(new Date(deadline), T.locale))}
           </p>
         )}
-        <button type="button" onClick={() => onReject(order)}
-          className={`mt-2 h-[46px] rounded-xl text-[15px] font-medium min-[880px]:mt-3 min-[880px]:h-[54px] min-[880px]:text-[18px] [@media(min-width:880px)_and_(min-height:761px)_and_(max-height:860px)]:h-[50px] [@media(min-width:880px)_and_(max-height:760px)]:h-12`}
-          style={{ color: C.destructive, boxShadow: `inset 0 0 0 1px ${C.lineStrong}` }}>
-          {T.reject}
-        </button>
+        <div className={`mt-2 min-[880px]:mt-3 grid gap-2 ${unavail ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          {/* Un solo botón para "no hay" (no uno por plato: el ticket queda de papel). */}
+          {unavail && (
+            <button type="button" onClick={() => setMissingOpen(true)}
+              className={`h-[46px] px-2 rounded-xl whitespace-nowrap text-[15px] font-medium min-[880px]:h-[54px] min-[880px]:text-[18px] min-[880px]:max-[1180px]:text-[16px] [@media(min-width:880px)_and_(min-height:761px)_and_(max-height:860px)]:h-[50px] [@media(min-width:880px)_and_(max-height:760px)]:h-12 inline-flex items-center justify-center gap-2`}
+              style={{ color: C.ink, boxShadow: `inset 0 0 0 1px ${C.lineStrong}` }}>
+              <Ban className="w-4 h-4 min-[880px]:w-[18px] min-[880px]:h-[18px] flex-none" strokeWidth={1.8} style={{ color: C.sub }} aria-hidden />{T.missingBtn}
+            </button>
+          )}
+          <button type="button" onClick={() => onReject(order)}
+            className={`h-[46px] rounded-xl text-[15px] font-medium min-[880px]:h-[54px] min-[880px]:text-[18px] min-[880px]:max-[1180px]:text-[16px] [@media(min-width:880px)_and_(min-height:761px)_and_(max-height:860px)]:h-[50px] [@media(min-width:880px)_and_(max-height:760px)]:h-12`}
+            style={{ color: C.destructive, boxShadow: `inset 0 0 0 1px ${C.lineStrong}` }}>
+            {T.reject}
+          </button>
+        </div>
       </aside>
+
+      {/* ¿Qué plato no hay? Elegir uno abre el mismo diálogo que la hoja del pedido. */}
+      {missingOpen && unavail && (
+        <CounterModal label={T.missingTitle} onClose={() => setMissingOpen(false)}>
+          <ModalHeader title={T.missingTitle} subtitle={T.missingSub} onClose={() => setMissingOpen(false)} closeLabel={T.close} />
+          <ul className="px-4 pb-5 overflow-y-auto flex flex-col gap-1.5">
+            {rows.filter((r) => r.main).map(({ it, src }) => (
+              <li key={src.id}>
+                <button type="button" onClick={() => { setMissingOpen(false); unavail(src, it.name); }}
+                  className="w-full min-h-[56px] px-4 py-2.5 rounded-xl flex items-baseline gap-3 text-left text-[17px]"
+                  style={{ background: C.surface, boxShadow: `inset 0 0 0 1px ${C.line}`, color: C.ink }}>
+                  <span className="w-6 flex-none font-semibold tabular-nums">{src.qty}</span>
+                  <span className="min-w-0 font-medium">{it.name}{it.variant ? ` · ${it.variant}` : ''}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </CounterModal>
+      )}
     </div>
   );
 }
@@ -351,13 +406,16 @@ function Perf() {
 
 const PAD = 'px-4 min-[880px]:px-6 min-[1181px]:px-8';
 
-function Ticket({ order, items, T, currency, dist, payLine, paySub, totalStr, mounted }: {
-  order: Order; items: ParsedItem[]; T: CounterText; currency: string; dist: string | null;
+function Ticket({ order, rows, T, currency, dist, payLine, paySub, totalStr, mounted }: {
+  order: Order; rows: { it: ParsedItem; src: OrderItem; main: boolean }[]; T: CounterText; currency: string; dist: string | null;
   payLine: string; paySub: string | null; totalStr: string;
   /** Ya en el navegador: recién ahí se escriben horas (si no, error de hidratación). */
   mounted: boolean;
 }) {
+  const items = rows.map((r) => r.it);
   const allergy = allergyLine(order, items);
+  const last = parseLastOrder((order as Order & { customer_last_order?: unknown }).customer_last_order);
+  const removed = parseUnavailable((order as { unavailable_items?: unknown }).unavailable_items);
   const note = order.notes?.trim() && !isAllergyText(order.notes) ? stripNoteLabel(order.notes) : null;
   const count = order.customer_order_count ?? 0;
   const fee = Number(order.delivery_fee ?? 0);
@@ -374,12 +432,17 @@ function Ticket({ order, items, T, currency, dist, payLine, paySub, totalStr, mo
   const tailRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
+  const lastRef = useRef<HTMLSpanElement>(null);
+  /** "La última vez" se saca de este pedido si por ella no entra ni un plato entero (los platos primero). */
+  const [lastOffFor, setLastOffFor] = useState<string | null>(null);
   /** Alto real de la barra "+N platos más" (medido): antes era fijo y cortaba su texto. */
   const moreH = useRef(0);
   const refits = useRef(0);
   const [listH, setListH] = useState<number | null>(null);
   const [scrollAll, setScrollAll] = useState(false);
-  const [hidden, setHidden] = useState<number[]>([]);
+  const [hiddenIdx, setHidden] = useState<number[]>([]);
+  // Si se quita un plato desde el aviso, la lista se achica antes de volver a medir: sin índices viejos.
+  const hidden = hiddenIdx.filter((i) => i < items.length);
   const dishes = () => Array.from(listRef.current?.querySelectorAll<HTMLElement>(':scope > li[data-dish]') ?? []);
 
   const updHidden = useCallback(() => {
@@ -405,10 +468,11 @@ function Ticket({ order, items, T, currency, dist, payLine, paySub, totalStr, mo
       const b = li.offsetTop + li.offsetHeight;
       if (b <= avail - moreMin) h = b; else break;
     }
+    if (h === 0 && lastRef.current && lastRef.current.offsetHeight > 0) { setLastOffFor(order.id); return; }
     if (h === 0) { setScrollAll(true); setListH(null); setHidden([]); return; }
     setScrollAll(false);
     setListH(Math.ceil(h));
-  }, []);
+  }, [order.id]);
 
   useLayoutEffect(() => {
     refits.current = 0;
@@ -420,7 +484,7 @@ function Ticket({ order, items, T, currency, dist, payLine, paySub, totalStr, mo
     for (const el of [artRef.current, headRef.current, wrapRef.current, tailRef.current]) if (el) ro.observe(el);
     return () => ro.disconnect();
   }, [fit, items.length]);
-  useLayoutEffect(() => { updHidden(); }, [listH, updHidden]);
+  useLayoutEffect(() => { updHidden(); }, [listH, updHidden, items.length]);
   // La barra se mide ya dibujada; si pide otro alto, se vuelve a cortar (como mucho 3 veces).
   useLayoutEffect(() => {
     const bar = moreRef.current;
@@ -430,7 +494,7 @@ function Ticket({ order, items, T, currency, dist, payLine, paySub, totalStr, mo
   });
 
   // Todas las alergias de lo que queda abajo, no solo la primera.
-  const hiddenAllergies = hidden.flatMap((i) => (items[i]?.notes && isAllergyText(items[i].notes) ? [stripNoteLabel(items[i].notes as string)] : []));
+  const hiddenAllergies = hidden.flatMap((i) => (items[i].notes && isAllergyText(items[i].notes) ? [stripNoteLabel(items[i].notes as string)] : []));
   const onMore = () => {
     const ul = listRef.current;
     if (!ul) return;
@@ -477,6 +541,13 @@ function Ticket({ order, items, T, currency, dist, payLine, paySub, totalStr, mo
                 <span className="min-w-0">{order.delivery_address}{dist && <span className="tabular-nums whitespace-nowrap"> · {dist}</span>}</span>
               </span>
             </>
+          )}
+          {count >= 2 && last && mounted && lastOffFor !== order.id && (
+            // Una línea (con "…") y fuera en celulares bajos: ahí no dejaba ver ni un plato.
+            <span ref={lastRef} className="basis-full flex items-center gap-1.5 min-w-0 [@media(max-width:879px)_and_(max-height:700px)]:hidden [@media(max-height:520px)]:hidden">
+              <History className="w-[13px] h-[13px] min-[880px]:w-[18px] min-[880px]:h-[18px] flex-none" strokeWidth={1.8} aria-hidden />
+              <span className="min-w-0 truncate">{T.lastTime(lastOrderDate(last.at, T.locale))} {lastOrderItemsText(last.items)}</span>
+            </span>
           )}
         </div>
       </header>
@@ -535,6 +606,14 @@ function Ticket({ order, items, T, currency, dist, payLine, paySub, totalStr, mo
                   <span className="font-normal" style={{ color: C.sub }}>{T.note}:</span> {stripNoteLabel(it.notes)}
                 </p>
               ))}
+            </li>
+          ))}
+          {/* Lo que ya se quitó desde este aviso: tachado, para que nadie lo cocine. */}
+          {removed.map((r, k) => (
+            <li key={`x${k}`} className="pt-[9px] pb-3.5 min-[880px]:pt-[13px] min-[880px]:pb-[19px] border-t flex items-baseline gap-x-[5px] min-[880px]:gap-x-2" style={{ borderColor: C.line, color: C.sub }}>
+              <span className="w-6 min-[880px]:w-10 flex-none text-[16px] min-[880px]:text-[23px] tabular-nums line-through">{r.qty}</span>
+              <span className="min-w-0 text-[16px] min-[880px]:text-[23px] line-through">{r.name}{r.variant ? ` · ${r.variant}` : ''}</span>
+              <span className="ml-auto flex-none text-[13px] min-[880px]:text-[17px] font-medium">{T.unavRemoved}</span>
             </li>
           ))}
         </ul>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import { X, Bell, CheckCircle, Printer, History, AlertTriangle, WifiOff, PauseCircle, ChevronRight, ChevronDown, Settings2, Plus, Ban, BellOff, Palette, Wallet, LifeBuoy, Languages, QrCode, Bike, Lock, RefreshCw } from 'lucide-react';
+import { X, Bell, CheckCircle, Printer, History, AlertTriangle, WifiOff, PauseCircle, ChevronRight, ChevronDown, Settings2, Plus, Ban, BellOff, Palette, Wallet, LifeBuoy, Languages, QrCode, Bike, Lock, RefreshCw, MonitorOff } from 'lucide-react';
 import { useRealtimeOrders } from '@/hooks/use-realtime-orders';
 import { useLeaderTab } from '@/hooks/use-leader-tab';
 import {
@@ -9,6 +9,7 @@ import {
   sendOrderNotification, openShift, closeShift, getActiveShift, getTodaySummary,
   fetchOrderStatusHistory, getFlaggedCustomers,
 } from '@/lib/actions/restaurant';
+import { parseLastOrder, type CustomerLastOrder } from '@/lib/customer-last-order';
 import { reprintOrder, printStoreQr } from '@/lib/actions/printers';
 import { useCloudPrnt } from '@/hooks/use-cloudprnt';
 import { isOrderIncident, type CustomerFlag } from '@/lib/customer-incidents';
@@ -169,6 +170,8 @@ function getT(locale?: string) {
     soundOffBanner: en
       ? 'Sound is off — tap here to turn on new-order alerts'
       : 'Sonido apagado — toca aquí para activar el aviso de pedidos',
+    screenOffBanner: en ? 'The screen may turn off on its own and miss orders' : 'La pantalla se puede apagar sola y no oír pedidos',
+    screenOffAction: en ? 'Keep it on' : 'Dejarla prendida',
     updateBanner: en ? 'A new version of the Counter is ready' : 'Hay una versión nueva del Counter',
     updateNow:    en ? 'Update' : 'Actualizar',
     // History
@@ -772,24 +775,47 @@ export function CounterView({
     localStorage.setItem('menius-counter-visited', 'true');
   }, []);
 
-  // Wake Lock — keep tablet screen on
+  // Wake Lock — keep tablet screen on. Si el navegador lo niega (ahorro de batería)
+  // o lo suelta con la pantalla a la vista, una franja lo dice y un toque lo vuelve a
+  // pedir (etapa 3 del aviso: "¿esta tablet puede sonar?" — dormida no suena).
+  // Sin Wake Lock en el navegador no se sabe nada: sin franja (la app Android ya
+  // deja la pantalla prendida por su cuenta).
+  const [screenLockOff, setScreenLockOff] = useState(false);
+  const acquireScreenLock = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
-    interface WakeLockSentinel { release(): Promise<void>; }
+    interface WakeLockSentinel extends EventTarget { released: boolean; release(): Promise<void>; }
     interface NavigatorWithWakeLock {
       wakeLock: { request(type: 'screen'): Promise<WakeLockSentinel> };
     }
     let lock: WakeLockSentinel | null = null;
+    let asking = false;
+    let alive = true;
+    const onRelease = () => { if (alive && document.visibilityState === 'visible') setScreenLockOff(true); };
     const acquire = async () => {
+      if (document.visibilityState !== 'visible') return;
+      if ((lock && !lock.released) || asking) return;
+      asking = true;
       try {
-        lock = await (navigator as unknown as NavigatorWithWakeLock).wakeLock.request('screen');
-      } catch { /* denied */ }
+        const next = await (navigator as unknown as NavigatorWithWakeLock).wakeLock.request('screen');
+        if (!alive) { next.release().catch(() => {}); return; }
+        lock = next;
+        lock.addEventListener('release', onRelease);
+        setScreenLockOff(false);
+      } catch {
+        if (alive) setScreenLockOff(true);
+      } finally {
+        asking = false;
+      }
     };
-    acquire();
-    const onVisible = () => { if (document.visibilityState === 'visible') acquire(); };
+    acquireScreenLock.current = acquire;
+    void acquire();
+    const onVisible = () => { if (document.visibilityState === 'visible') void acquire(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      alive = false;
       document.removeEventListener('visibilitychange', onVisible);
+      lock?.removeEventListener('release', onRelease);
       lock?.release().catch(() => {});
     };
   }, []);
@@ -1675,12 +1701,36 @@ export function CounterView({
 
   // Cola de la alerta con el estado VIVO de cada pedido: si otra tablet ya lo
   // aceptó, desaparece de la alerta (antes la cola guardaba fotos viejas).
+  // "La última vez pidió…" (etapa 2 del aviso): se pide una vez por pedido, solo
+  // para clientes que repiten; null = sin pedido anterior (o falló: el aviso sigue igual).
+  const [lastOrders, setLastOrders] = useState<Map<string, CustomerLastOrder | null>>(() => new Map());
+  const askedLast = useRef(new Set<string>());
   const alertQueue = useMemo(
     () => splashQueue
       .map(o => ordersView.find(x => x.id === o.id) ?? o)
-      .filter(o => o.status === 'pending'),
-    [splashQueue, ordersView],
+      .filter(o => o.status === 'pending')
+      .map(o => (lastOrders.get(o.id) ? { ...o, customer_last_order: lastOrders.get(o.id) } : o)),
+    [splashQueue, ordersView, lastOrders],
   );
+  useEffect(() => {
+    const want = alertQueue
+      .filter(o => !isDemoId(o.id) && o.customer_id && (o.customer_order_count ?? 0) >= 2 && !askedLast.current.has(o.id))
+      .map(o => o.id);
+    if (want.length === 0) return;
+    for (const id of want) askedLast.current.add(id);
+    // fetch y no server action: las acciones van en fila y demorarían el "Aceptar".
+    void fetch(`/api/tenant/orders/last-orders?ids=${want.join(',')}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then((res: { lastOrders?: Record<string, unknown> } | null) => {
+        if (!res?.lastOrders) return;
+        setLastOrders(prev => {
+          const next = new Map(prev);
+          for (const id of want) next.set(id, parseLastOrder(res.lastOrders?.[id]));
+          return next;
+        });
+      })
+      .catch(() => { /* sin "última vez" antes que romper el aviso */ });
+  }, [alertQueue]);
   // Sesión muerta (contraseña cambiada, tablet desconectada desde el panel): la
   // pantalla se recarga sola. Sin sesión el servidor manda la app a /connect (el
   // código para volver a conectarla) y el navegador al login, en vez de dejar un
@@ -1873,7 +1923,8 @@ export function CounterView({
           busyExtra={busyExtra}
           map={boardMap}
           onAccept={(o, m) => handleAccept(o, m)}
-          paused={cancelModal != null || cancelPaid != null}
+          paused={cancelModal != null || cancelPaid != null || (unavail != null && orders.some(x => x.id === unavail.orderId))}
+          onUnavailable={(o, item, name) => { if (!isDemoId(o.id)) setUnavail({ orderId: o.id, item, name }); }}
           onReject={(o) => {
             if (isDemoId(o.id)) { setSplashQueue(q => q.filter(x => x.id !== o.id)); markSelf(o.id, 'cancelled'); demoUpdate(o.id, { status: 'cancelled' }); stopRing(); return; }
             // Sale de la alerta recién cuando el rechazo se confirma (handleCancel).
@@ -1922,6 +1973,19 @@ export function CounterView({
         >
           <BellOff className="w-4 h-4" />
           {t.soundOffBanner}
+        </button>
+      )}
+
+      {/* ── La pantalla se puede dormir (Wake Lock negado o suelto): un toque lo pide otra vez ── */}
+      {screenLockOff && !inApp && (
+        <button
+          type="button"
+          onClick={() => { void acquireScreenLock.current(); }}
+          className="flex-none w-full text-[16px] font-semibold py-2.5 px-4 flex items-center justify-center gap-2 z-20"
+          style={{ background: C.warnBg, color: C.warnText, boxShadow: `inset 0 -1px 0 ${C.warnBar}` }}
+        >
+          <MonitorOff className="w-4 h-4 flex-none" />
+          <span className="min-w-0">{t.screenOffBanner} — <span className="underline underline-offset-2">{t.screenOffAction}</span></span>
         </button>
       )}
 

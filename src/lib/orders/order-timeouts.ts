@@ -86,6 +86,30 @@ export function needsRefundRetry(o: {
     && isStripePaymentIntent(o.payment_intent_id);
 }
 
+/** A los 5 min sin aceptar se le avisa al dueño (etapa 3 del aviso, 2026-12-19). */
+export const WARN_OWNER_MINS = 5;
+
+/**
+ * ¿Avisarle al dueño que un pedido sigue sin aceptar? Solo los que el cron va a
+ * cancelar (mismas reglas que classifyTimeout) y mientras todavía hay tiempo:
+ * entre WARN_OWNER_MINS y NOT_ACCEPTED_MINS esperando, con el mismo reloj.
+ */
+export function needsOwnerWarning(o: TimeoutOrder, now: number): boolean {
+  if (o.status !== 'pending' || o.scheduled_for) return false;
+  if (o.payment_status === 'paid') {
+    if (!isStripePaymentIntent(o.payment_intent_id)) return false;
+  } else if (o.payment_method === 'online' || o.payment_method === 'wallet') {
+    return false;
+  }
+  const waiting = (now - latest(t(o.created_at), t(o.updated_at))) / 60_000;
+  return waiting >= WARN_OWNER_MINS && waiting < NOT_ACCEPTED_MINS;
+}
+
+/** Minutos esperando, con el reloj del Counter (max(creado, tocado)). */
+export function waitingMins(o: Pick<TimeoutOrder, 'created_at' | 'updated_at'>, now: number): number {
+  return Math.floor((now - latest(t(o.created_at), t(o.updated_at))) / 60_000);
+}
+
 export function classifyTimeout(o: TimeoutOrder, now: number): TimeoutAction | null {
   const created = t(o.created_at);
   // Hora del último cambio de estado: updateOrderStatus fija updated_at en cada

@@ -183,6 +183,7 @@ const PAY_ORDERS: Order[] = [
 // nota, 5 platos y delivery con distancia. Va primero en la cola, con o2 detrás.
 const ALERT_ORDER = order({
   customer_flag: { incident_count: 1, last_incident: 'not_received', last_incident_at: ago(60 * 24 * 9) },
+  customer_last_order: { at: ago(60 * 24 * 7), items: [{ name: 'Cheeseburger Deluxe', qty: 1 }, { name: 'Assorted Sodas & Diet Sodas', qty: 2 }] },
   id: 'oA', customer_order_count: 4, order_number: 'ORD-261218-042', status: 'pending', customer_name: 'Maria Gonzalez',
   customer_phone: '+1 718 555 0142', order_type: 'delivery', delivery_address: '32-15 94th St, East Elmhurst, NY',
   delivery_lat: 40.7591, delivery_lng: -73.8767, delivery_fee: 2.45,

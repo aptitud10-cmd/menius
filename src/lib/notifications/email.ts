@@ -1016,6 +1016,69 @@ export function buildMenuOptimizerAlertEmail(
 // ---------- Counter desconectado (MENIUS → dueño) ----------
 
 /**
+ * Pedido sin aceptar a los 5 min (etapa 3 del aviso, 2026-12-19): todavía se
+ * puede salvar. A los 15 min el cron lo cancela y pausa la tienda.
+ */
+export function buildUnacceptedOrderEmail(params: {
+  restaurantName: string;
+  orderNumber: string; // corto, sin "ORD-"
+  customerName: string | null;
+  total: string; // ya formateado con moneda
+  waitedMins: number;
+  /** Minutos sin aceptar a partir de los cuales el cron lo cancela (NOT_ACCEPTED_MINS). */
+  cancelAfterMins: number;
+  ordersUrl: string;
+  locale: string;
+}): { subject: string; html: string } {
+  const { restaurantName, orderNumber, customerName, total, waitedMins, cancelAfterMins, ordersUrl, locale } = params;
+  const en = locale === "en";
+  const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const p = (html: string) =>
+    `<p style="margin:0 0 16px;font-size:15px;color:#374151;font-family:${font};line-height:1.6;">${html}</p>`;
+  const who = customerName?.trim() ? esc(customerName.trim()) : (en ? "a customer" : "un cliente");
+
+  const header =
+    meniusLogoHeader() +
+    `
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
+    <tr>
+      <td style="padding:32px 32px 24px;text-align:center;border-bottom:1px solid #f0f0f0;">
+        <p style="margin:0 0 4px;font-size:20px;font-weight:800;color:#111827;font-family:${font};letter-spacing:-0.02em;">
+          ${en ? "An order is waiting to be accepted" : "Hay un pedido sin aceptar"}
+        </p>
+        <p style="margin:4px 0 0;font-size:13px;color:#b45309;font-weight:600;font-family:${font};">
+          ${esc(restaurantName)}
+        </p>
+      </td>
+    </tr>
+  </table>`;
+
+  const body =
+    p(
+      en
+        ? `Order <strong>#${esc(orderNumber)}</strong> from ${who} (${esc(total)}) has been waiting <strong>${waitedMins} min</strong> and nobody has accepted it.`
+        : `El pedido <strong>#${esc(orderNumber)}</strong> de ${who} (${esc(total)}) lleva <strong>${waitedMins} min</strong> esperando y nadie lo aceptó.`,
+    ) +
+    p(
+      en
+        ? `If nobody accepts it, from ${cancelAfterMins} minutes on it is cancelled automatically, the customer is told, and online orders are paused for your store.`
+        : `Si nadie lo acepta, a partir de los ${cancelAfterMins} minutos se cancela solo, se le avisa al cliente y se pausan los pedidos en línea de tu tienda.`,
+    ) +
+    p(en ? "You can accept it from your phone:" : "Puedes aceptarlo desde el teléfono:") +
+    ctaButton(ordersUrl, en ? "Accept the order" : "Aceptar el pedido", "#b45309") +
+    `<div style="height:28px;line-height:28px;font-size:0;">&nbsp;</div>`;
+
+  const footer = en
+    ? "We send this once per order, only when it hasn't been accepted after 5 minutes."
+    : "Te lo mandamos una vez por pedido, solo si a los 5 minutos nadie lo aceptó.";
+
+  return {
+    subject: en ? `Order #${orderNumber} is waiting to be accepted · ${restaurantName}` : `Pedido #${orderNumber} sin aceptar · ${restaurantName}`,
+    html: shell("#b45309", header, body, footer),
+  };
+}
+
+/**
  * La tablet del Counter dejó de dar señal con la tienda abierta
  * (cron counter-offline). Uno por corte.
  */
