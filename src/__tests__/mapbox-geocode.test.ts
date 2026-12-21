@@ -30,6 +30,12 @@ describe('mapbox-geocode', () => {
     expect(p.has('permanent')).toBe(false);
   });
 
+  it('la clave se limpia: Vercel la guardó con salto de línea y Mapbox respondía 401', () => {
+    expect(params(suggestUrl('x', 'tok\r\n', {})).get('access_token')).toBe('tok');
+    expect(params(permanentUrl('x', ' tok\n', {})).get('access_token')).toBe('tok');
+    expect(staticMapUrl(BUCCANEER, 'tok\r\n')).toMatch(/access_token=tok$/);
+  });
+
   it('la dirección elegida se pide en modo permanente (la única que se guarda)', () => {
     const p = params(permanentUrl('19-69 79th Street, East Elmhurst, New York 11370, United States', 'tok', { near: BUCCANEER, country: 'us' }));
     expect(p.get('permanent')).toBe('true');

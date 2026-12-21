@@ -60,7 +60,7 @@ export function areaBox(near: LatLng): string {
 }
 
 function areaParams(token: string, area: AreaOptions): URLSearchParams {
-  const p = new URLSearchParams({ types: 'address', access_token: token });
+  const p = new URLSearchParams({ types: 'address', access_token: token.trim() });
   const cc = area.country?.trim().toLowerCase();
   if (cc && /^[a-z]{2}$/.test(cc)) p.set('country', cc);
   if (area.near) {
@@ -149,7 +149,7 @@ export function staticMapUrl(point: LatLng, token: string, opts: { width?: numbe
   const style = opts.dark ? 'dark-v11' : 'light-v11';
   const lng = point.lng.toFixed(6);
   const lat = point.lat.toFixed(6);
-  return `https://api.mapbox.com/styles/v1/mapbox/${style}/static/pin-l+111114(${lng},${lat})/${lng},${lat},15.5,0/${w}x${h}@2x?attribution=false&access_token=${encodeURIComponent(token)}`;
+  return `https://api.mapbox.com/styles/v1/mapbox/${style}/static/pin-l+111114(${lng},${lat})/${lng},${lat},15.5,0/${w}x${h}@2x?attribution=false&access_token=${encodeURIComponent(token.trim())}`;
 }
 
 /** Atribución obligatoria del mapa estático (va como texto, ver staticMapUrl). */
