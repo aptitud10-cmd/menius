@@ -9,8 +9,15 @@ if (dsn) {
     environment: process.env.NODE_ENV,
     dataCollection: SENTRY_DATA_COLLECTION,
 
-    // Higher sample rate on server — less traffic, more critical
-    tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.3 : 1.0,
+    // Higher sample rate on server — less traffic, more critical.
+    // La impresora CloudPRNT sondea POST /api/cloudprnt/[token] cada pocos
+    // segundos: eran ~2/3 de todos los spans y no aportan nada. Sus errores
+    // siguen llegando (esto solo afecta a traces, no a errores).
+    tracesSampler: ({ name, attributes, normalizedRequest, inheritOrSampleWith }) => {
+      const candidates = [name, normalizedRequest?.url, attributes?.['url.path'], attributes?.['http.target'], attributes?.['http.route']];
+      if (candidates.some((v) => typeof v === 'string' && v.includes('/api/cloudprnt/'))) return 0;
+      return inheritOrSampleWith(process.env.NODE_ENV === 'production' ? 0.3 : 1.0);
+    },
 
     // Don't report Next.js navigation errors (not real errors)
     ignoreErrors: [
