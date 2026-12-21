@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { createLogger, maskEmail } from '@/lib/logger';
-import { checkInboundEmail, disableLinks } from '@/lib/inbound-email-check';
+import { checkInboundEmail } from '@/lib/inbound-email-check';
 
 const logger = createLogger('inbound-email');
 
@@ -187,16 +187,22 @@ async function forwardReceivedEmail(opts: {
     });
     if (check.suspicious) logger.warn('Inbound email flagged as suspicious', { emailId, reasons: check.reasons.length });
 
-    const rawBody = mail.html
-      ? mail.html
-      : `<pre style="white-space:pre-wrap;font-family:inherit;font-size:14px;">${escHtml(mail.text ?? '')}</pre>`;
-    const body = check.suspicious ? disableLinks(rawBody) : rawBody;
+    // Una estafa NO se reenvía con su contenido: Gmail rechaza el reenvío (logos
+    // de marca robados, píxel de rastreo, texto de phishing) y ese rebote le baja
+    // la reputación a menius.app, que es el dominio de los correos de pedidos.
+    // Pasó el 2026-12-21 con dos phishing "OpenAI" a info@scuart.com. Va solo el
+    // aviso y los datos; el original queda en Resend → Receiving.
+    const body = check.suspicious
+      ? `<p style="font-family:sans-serif;font-size:13px;color:#6b7280;margin:0;">El contenido no se reenvía por seguridad. Si necesitas verlo: <a href="https://resend.com/emails" style="color:#059669;">Resend → Emails</a>, pestaña Receiving.</p>`
+      : mail.html
+        ? mail.html
+        : `<pre style="white-space:pre-wrap;font-family:inherit;font-size:14px;">${escHtml(mail.text ?? '')}</pre>`;
     const warning = check.suspicious
       ? `
       <div style="font-family:sans-serif;font-size:14px;color:#7f1d1d;background:#fef2f2;border:2px solid #dc2626;border-radius:8px;padding:14px 16px;margin:0 0 16px;">
         <div style="font-size:16px;font-weight:700;margin:0 0 6px;">⚠️ Posible estafa. No abras links ni adjuntos, no respondas.</div>
         <ul style="margin:6px 0 8px;padding-left:20px;">${check.reasons.map((r) => `<li style="margin:2px 0;">${escHtml(r)}</li>`).join('')}</ul>
-        <div style="font-size:12px;color:#991b1b;">MENIUS desactivó los links de este correo. Si de verdad esperabas algo de este remitente, confírmalo por otra vía.</div>
+        <div style="font-size:12px;color:#991b1b;">Si de verdad esperabas algo de este remitente, confírmalo por otra vía.</div>
       </div>`
       : '';
     const header = `
