@@ -2,13 +2,27 @@
 
 import { useRef, useState, useEffect, useId } from 'react';
 import { MapPin } from 'lucide-react';
+import {
+  extractUnit,
+  MAP_ATTRIBUTION,
+  parseFirstResult,
+  parseSuggestions,
+  permanentUrl,
+  staticMapUrl,
+  suggestUrl,
+  type GeocodeSuggestion,
+} from '@/lib/geo/mapbox-geocode';
 
-const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_PLACES_KEY ?? '';
+const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? '';
+/** Alto del mapa de confirmación (px); el ancho es el de la caja. */
+const MAP_H = 150;
 
 export interface PlaceResult {
   address: string;
   lat: number | null;
   lng: number | null;
+  /** Apartamento que el cliente escribió en la caja (Mapbox lo descarta). */
+  unit?: string | null;
 }
 
 interface AddressAutocompleteProps {
@@ -21,29 +35,35 @@ interface AddressAutocompleteProps {
   dark?: boolean;
   required?: boolean;
   error?: boolean;
-  /** Sesga las sugerencias a la zona del restaurante (sin esto salían otras ciudades/países). */
+  /** Limita las sugerencias a ~30 km del restaurante (sin esto salían otras ciudades/países). */
   near?: { lat: number; lng: number } | null;
   /** ISO 3166-1 alfa-2 (p. ej. 'us', 'co'): restringe a ese país. */
   country?: string | null;
+  /** Idioma de los nombres de calles y ciudades ('es', 'en'). */
+  language?: string | null;
+  /** Texto alternativo del mapa de confirmación ("Mapa con tu dirección"). */
+  mapLabel?: string;
   /** id del mensaje de error, para que el lector de pantalla lo lea con el campo. */
   describedBy?: string;
-}
-
-interface Suggestion {
-  placeId: string;
-  main: string;
-  secondary: string;
-  full: string;
+  /**
+   * Avisa que el buscador respondió. El checkout exige elegir de la lista solo
+   * si funciona: si Mapbox no responde (bloqueado, red) deja pasar la dirección
+   * escrita, para no dejar a nadie sin delivery.
+   */
+  onSearchWorks?: () => void;
 }
 
 /**
- * Las sugerencias se dibujan AQUÍ, debajo del campo, y no con el widget de
- * Google (`.pac-container`). El widget cuelga su lista del <body> con una
- * posición absoluta calculada al teclear: dentro de una hoja fija y con el
- * teclado de iOS desplazando la pantalla quedaba fuera de vista, el cliente no
- * podía elegir y sin elegir no se confirma la dirección (delivery trabado).
- * Datos: AutocompleteService + PlacesService.getDetails con session token
- * (mismo backend y misma facturación que el widget, la clave ya los admite).
+ * Buscador de direcciones con Mapbox (antes Google Places: ver
+ * src/lib/geo/mapbox-geocode.ts por qué y qué reglas de Mapbox respeta).
+ *
+ * Las sugerencias se dibujan AQUÍ, debajo del campo (no en una capa colgada del
+ * <body>): dentro de una hoja fija y con el teclado de iOS desplazando la
+ * pantalla, una lista flotante quedaba fuera de vista y sin elegir no se
+ * confirma la dirección (delivery trabado).
+ *
+ * Al elegir: una búsqueda permanente da la ubicación que se guarda, y debajo
+ * del campo aparece el mapa de Mapbox con el punto para que el cliente confirme.
  */
 export function AddressAutocomplete({
   value,
@@ -57,138 +77,94 @@ export function AddressAutocomplete({
   error = false,
   near,
   country,
+  language,
+  mapLabel,
   describedBy,
+  onSearchWorks,
 }: AddressAutocompleteProps) {
   const [localValue, setLocalValue] = useState(value);
-  const [loaded, setLoaded] = useState(false);
-  const [items, setItems] = useState<Suggestion[]>([]);
+  const [items, setItems] = useState<GeocodeSuggestion[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  // Punto de la dirección elegida (para el mapa de confirmación). Se borra al
+  // seguir escribiendo: el mapa nunca muestra otra dirección que la del campo.
+  const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
+  // Ancho real de la caja al elegir: el mapa se pide de ese tamaño exacto. Si la
+  // imagen se recorta para llenar la caja, se pierde el logo de Mapbox (obligatorio).
+  const [mapW, setMapW] = useState(360);
+  const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const serviceRef = useRef<google.maps.places.AutocompleteService | null>(null);
-  const detailsRef = useRef<google.maps.places.PlacesService | null>(null);
-  const tokenRef = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
   const reqRef = useRef(0);
   const listId = useId();
   // La etiqueta visible queda unida al campo (antes era un <label> suelto: el
   // lector de pantalla anunciaba un cuadro de texto sin nombre).
   const inputId = useId();
+  const area = { near, country, language };
 
   useEffect(() => {
     setLocalValue(value);
   }, [value]);
 
-  useEffect(() => {
-    if (loaded) return;
-    if (window.google?.maps?.places) {
-      setLoaded(true);
-      return;
-    }
-    if (!API_KEY) return;
-    const existing = document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]');
-    if (existing) {
-      existing.addEventListener('load', () => setLoaded(true));
-      if (window.google?.maps?.places) setLoaded(true);
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${API_KEY}&libraries=places`;
-    script.async = true;
-    script.defer = true;
-    script.onload = () => setLoaded(true);
-    document.head.appendChild(script);
-  }, [loaded]);
-
-  useEffect(() => {
-    if (!loaded || serviceRef.current) return;
-    serviceRef.current = new google.maps.places.AutocompleteService();
-    detailsRef.current = new google.maps.places.PlacesService(document.createElement('div'));
-  }, [loaded]);
-
   // Pedir sugerencias con un respiro de 220 ms; solo vale la última respuesta.
   useEffect(() => {
     const q = localValue.trim();
-    if (!open || !loaded || !serviceRef.current || q.length < 3) {
+    if (!open || !MAPBOX_TOKEN || q.length < 3) {
       if (q.length < 3) setItems([]);
       return;
     }
     const id = ++reqRef.current;
-    const t = setTimeout(() => {
-      if (!tokenRef.current) tokenRef.current = new google.maps.places.AutocompleteSessionToken();
-      serviceRef.current?.getPlacePredictions(
-        {
-          input: q,
-          types: ['address'],
-          sessionToken: tokenRef.current,
-          // ~30 km alrededor del local: prioriza (no obliga) direcciones cercanas.
-          ...(near ? {
-            locationBias: new google.maps.LatLngBounds(
-              { lat: near.lat - 0.27, lng: near.lng - 0.35 },
-              { lat: near.lat + 0.27, lng: near.lng + 0.35 },
-            ),
-          } : {}),
-          ...(country ? { componentRestrictions: { country: country.toLowerCase() } } : {}),
-        },
-        (preds, status) => {
-          if (id !== reqRef.current) return;
-          if (status !== google.maps.places.PlacesServiceStatus.OK || !preds) {
-            setItems([]);
-            return;
-          }
-          setItems(preds.slice(0, 5).map((p) => ({
-            placeId: p.place_id,
-            main: p.structured_formatting?.main_text ?? p.description,
-            secondary: p.structured_formatting?.secondary_text ?? '',
-            full: p.description,
-          })));
-          setActive(-1);
-        },
-      );
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(suggestUrl(q, MAPBOX_TOKEN, area), { signal: ctrl.signal });
+        const json: unknown = res.ok ? await res.json() : null;
+        if (res.ok) onSearchWorks?.();
+        if (id !== reqRef.current) return;
+        setItems(parseSuggestions(json));
+        setActive(-1);
+      } catch {
+        if (id === reqRef.current) setItems([]);
+      }
     }, 220);
-    return () => clearTimeout(t);
-  // near/country son del restaurante (no cambian durante la sesión).
+    return () => { clearTimeout(t); ctrl.abort(); };
+  // near/country/language son del restaurante (no cambian durante la sesión).
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localValue, open, loaded]);
+  }, [localValue, open]);
 
-  const pick = (s: Suggestion) => {
+  const pick = (s: GeocodeSuggestion) => {
     // Invalida respuestas de sugerencias en vuelo (no deben reabrir la lista).
     const id = ++reqRef.current;
+    const unit = extractUnit(localValue);
     setOpen(false);
     setItems([]);
     setLocalValue(s.full);
     // Bajar el teclado: deja a la vista el botón para confirmar.
     inputRef.current?.blur();
-    const token = tokenRef.current;
-    tokenRef.current = null;
     // onChange va recién con las coordenadas: llamarlo antes las borraba en el
-    // padre y el aviso "elige de la lista" parpadeaba mientras volvía Google.
+    // padre y el aviso "elige de la lista" parpadeaba mientras volvía Mapbox.
     const done = (address: string, lat: number | null, lng: number | null) => {
       if (id !== reqRef.current) return; // el cliente siguió escribiendo
       setLocalValue(address);
+      if (boxRef.current?.clientWidth) setMapW(Math.round(boxRef.current.clientWidth));
+      setPoint(lat != null && lng != null ? { lat, lng } : null);
       onChange(address);
-      onPlaceSelect?.({ address, lat, lng });
+      onPlaceSelect?.({ address, lat, lng, unit });
     };
-    // Si Places Details falla (cuota, red), Geocoder por placeId: sin
-    // coordenadas el delivery con radio quedaba trabado aunque eligiera bien.
-    const geocode = () => {
+    // La sugerencia es temporal (no se puede guardar): la ubicación que se
+    // guarda sale de UNA búsqueda permanente de la dirección elegida. Si falla,
+    // un reintento; sin coordenadas el checkout pide volver a elegir.
+    const load = async (attempt: number): Promise<void> => {
       try {
-        new google.maps.Geocoder().geocode({ placeId: s.placeId }, (res, st) => {
-          const loc = st === 'OK' ? res?.[0]?.geometry?.location : undefined;
-          done(res?.[0]?.formatted_address ?? s.full, loc ? loc.lat() : null, loc ? loc.lng() : null);
-        });
+        const res = await fetch(permanentUrl(s.full, MAPBOX_TOKEN, area));
+        const hit = res.ok ? parseFirstResult(await res.json()) : null;
+        if (hit) { done(hit.address || s.full, hit.lat, hit.lng); return; }
       } catch {
-        done(s.full, null, null);
+        // red caída: se reintenta abajo
       }
+      if (attempt < 1) return load(attempt + 1);
+      done(s.full, null, null);
     };
-    if (!detailsRef.current) { geocode(); return; }
-    detailsRef.current.getDetails(
-      { placeId: s.placeId, fields: ['formatted_address', 'geometry'], ...(token ? { sessionToken: token } : {}) },
-      (place, status) => {
-        const loc = status === google.maps.places.PlacesServiceStatus.OK ? place?.geometry?.location : undefined;
-        if (!loc) { geocode(); return; }
-        done(place?.formatted_address || s.full, loc.lat(), loc.lng());
-      },
-    );
+    void load(0);
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -211,7 +187,7 @@ export function AddressAutocomplete({
   const showList = open && items.length > 0;
 
   return (
-    <div>
+    <div ref={boxRef}>
       {label && (
         <label htmlFor={inputId} className={labelClass}>
           {label}
@@ -235,7 +211,7 @@ export function AddressAutocomplete({
           aria-invalid={error || undefined}
           aria-describedby={describedBy}
           value={localValue}
-          onChange={(e) => { ++reqRef.current; setLocalValue(e.target.value); onChange(e.target.value); setOpen(true); }}
+          onChange={(e) => { ++reqRef.current; setPoint(null); setLocalValue(e.target.value); onChange(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onBlur={() => { setTimeout(() => setOpen(false), 150); onBlur?.(); }}
           onKeyDown={onKeyDown}
@@ -257,7 +233,7 @@ export function AddressAutocomplete({
         >
           {items.map((s, i) => (
             <li
-              key={s.placeId}
+              key={s.id}
               id={`${listId}-${i}`}
               role="option"
               aria-selected={i === active}
@@ -278,6 +254,24 @@ export function AddressAutocomplete({
             </li>
           ))}
         </ul>
+      )}
+      {point && !showList && MAPBOX_TOKEN && (
+        <figure className="mt-2.5 m-0">
+          {/* eslint-disable-next-line @next/next/no-img-element -- imagen de Mapbox, no pasa por next/image */}
+          <img
+            src={staticMapUrl(point, MAPBOX_TOKEN, { dark, width: mapW, height: MAP_H })}
+            alt={mapLabel ? `${mapLabel}: ${localValue}` : localValue}
+            width={mapW}
+            height={MAP_H}
+            className={`block w-full h-auto bg-[#eceae4] ${dark ? 'rounded-xl border border-white/8' : 'rounded-2xl'}`}
+            decoding="async"
+          />
+          <figcaption className={`mt-1 text-right text-[11px] leading-tight ${dark ? 'text-gray-500' : 'text-[#6b6b74]'}`}>
+            {MAP_ATTRIBUTION.map((a, i) => (
+              <a key={a.href} href={a.href} target="_blank" rel="noopener noreferrer" className={`hover:underline ${i > 0 ? 'ml-2' : ''}`}>{a.label}</a>
+            ))}
+          </figcaption>
+        </figure>
       )}
     </div>
   );

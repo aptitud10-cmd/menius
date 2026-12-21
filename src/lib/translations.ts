@@ -459,6 +459,7 @@ export interface Translations {
   ckDeliverTo: string;
   ckAddAddress: string;
   ckAddressTitle: string;
+  ckAddressMap: string;
   ckUseAddress: string;
   ckWhen: string;
   ckAsap: string;
@@ -1003,6 +1004,7 @@ const es: Translations = {
   ckDeliverTo: 'Entregar en',
   ckAddAddress: 'Agregar dirección',
   ckAddressTitle: 'Dirección de entrega',
+  ckAddressMap: 'Mapa con tu dirección',
   ckUseAddress: 'Usar esta dirección',
   ckWhen: 'Cuándo',
   ckAsap: 'Lo antes posible',
@@ -1541,6 +1543,7 @@ const en: Translations = {
   ckDeliverTo: 'Deliver to',
   ckAddAddress: 'Add address',
   ckAddressTitle: 'Delivery address',
+  ckAddressMap: 'Map showing your address',
   ckUseAddress: 'Use this address',
   ckWhen: 'When',
   ckAsap: 'As soon as possible',

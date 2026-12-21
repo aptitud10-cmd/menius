@@ -228,13 +228,15 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
-  // Coordinates from Google Places selection — cleared on manual edits so stale
+  // Coordinates from the address search (Mapbox) — cleared on manual edits so stale
   // coords never outlive the address they belonged to. Sent to the server for
   // delivery-radius validation and driver routing.
   const [deliveryCoords, setDeliveryCoords] = useState<{ lat: number; lng: number } | null>(null);
   // Apto / piso en su propio campo: escribirlo en la dirección borraba las
   // coordenadas y obligaba a volver a elegir la sugerencia (se perdía el apto).
   const [deliveryUnit, setDeliveryUnit] = useState('');
+  // El buscador de direcciones respondió en esta visita (ver addressNeedsPick).
+  const [addressSearchWorks, setAddressSearchWorks] = useState(false);
   const fullDeliveryAddress = deliveryUnit.trim()
     ? `${deliveryAddress.trim()}, ${deliveryUnit.trim()}`
     : deliveryAddress.trim();
@@ -585,8 +587,8 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
 
   // W7 — con radio de entrega configurado, una dirección escrita a mano (sin
   // elegir sugerencia) llega sin coordenadas y el servidor no puede comprobar
-  // la zona: se aceptaban deliveries fuera del área. Si el autocompletado de
-  // Google cargó, se exige elegir de la lista. Si NO cargó (sin key / bloqueado)
+  // la zona: se aceptaban deliveries fuera del área. Si el buscador (Mapbox)
+  // respondió, se exige elegir de la lista. Si NO responde (sin token / bloqueado)
   // se deja pasar como antes, para no dejar a nadie sin poder pedir delivery.
   const addressNeedsPick = (): boolean =>
     orderType === 'delivery' &&
@@ -595,8 +597,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
     (Number(restaurant.delivery_radius_km) || 0) > 0 &&
     restaurant.latitude != null &&
     restaurant.longitude != null &&
-    typeof window !== 'undefined' &&
-    !!window.google?.maps?.places;
+    addressSearchWorks;
 
   // En mesa no se pide teléfono (Pedro 2026-11-19): el pedido llega a la mesa.
   const phoneNeeded = orderType !== 'dine_in';
@@ -2883,6 +2884,8 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
           onChange={(v) => { setDeliveryAddress(v); setDeliveryCoords(null); }}
           onPlaceSelect={(p) => {
             if (p.lat != null && p.lng != null) setDeliveryCoords({ lat: p.lat, lng: p.lng });
+            // "Apt 2F" escrito en la caja: Mapbox lo quita de la dirección; pasa al campo de apartamento.
+            if (p.unit) setDeliveryUnit((u) => u.trim() || p.unit || '');
           }}
           placeholder={t.deliveryAddressPlaceholder}
           dark={false}
@@ -2891,6 +2894,9 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
           describedBy={fieldErrors.delivery_address ? 'checkout-address-error' : undefined}
           near={restaurant.latitude != null && restaurant.longitude != null ? { lat: restaurant.latitude, lng: restaurant.longitude } : null}
           country={restaurant.country_code ?? null}
+          language={locale}
+          mapLabel={t.ckAddressMap}
+          onSearchWorks={() => setAddressSearchWorks(true)}
         />
         {fieldErrors.delivery_address && <CkError id="checkout-address-error">{fieldErrors.delivery_address}</CkError>}
         {addressNeedsPick() && (

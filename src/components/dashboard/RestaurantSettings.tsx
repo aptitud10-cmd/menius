@@ -994,6 +994,8 @@ export function RestaurantSettings({
             }}
             placeholder={t.settings_addressPlaceholder}
             dark={false}
+            country={form.country_code || null}
+            language={locale}
           />
           <div className="grid grid-cols-2 gap-3">
             <Field label={t.settings_latitude} value={String(form.latitude ?? '')} onChange={(v) => handleChange('latitude', v)} placeholder="19.4284" />

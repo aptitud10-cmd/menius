@@ -83,7 +83,7 @@ const COPY = {
   },
 };
 
-const PRIVACY_UPDATED = { es: '25 de noviembre de 2026', en: 'November 25, 2026' };
+const PRIVACY_UPDATED = { es: '21 de diciembre de 2026', en: 'December 21, 2026' };
 
 const UPDATED: Record<Doc, { es: string; en: string }> = {
   refunds: REFUND_POLICY_UPDATED,

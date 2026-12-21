@@ -245,18 +245,20 @@ function ContentEs({ className }: { className: string }) {
           iniciada en el panel, tu nombre y tu email.
         </li>
         <li>
-          <strong>Google Maps Platform:</strong> para autocompletar la
-          dirección al hacer un pedido con entrega (y en la configuración del
-          restaurante) y para mostrar el mapa de la entrega. Recibe lo que
-          escribes en el campo de dirección y la dirección de entrega. En la
-          app del repartidor, también para la navegación paso a paso: recibe
-          la ubicación del repartidor y el destino mientras navega.
+          <strong>Mapbox:</strong> para autocompletar la dirección al hacer un
+          pedido con entrega (y en la configuración del restaurante), para
+          mostrar el mapa de la entrega y para el mapa del viaje en la app del
+          repartidor. Recibe lo que escribes en el campo de dirección, la
+          dirección elegida, la zona del mapa que se muestra y datos técnicos
+          del navegador o del teléfono, y puede recibir datos de ubicación
+          anonimizados para mejorar sus mapas.
         </li>
         <li>
-          <strong>Mapbox:</strong> para mostrar el mapa del viaje en la app del
-          repartidor. Recibe la zona del mapa que se muestra y datos técnicos
-          del teléfono, y puede recibir datos de ubicación anonimizados para
-          mejorar sus mapas.
+          <strong>Google Maps:</strong> para mostrar el mapa de la entrega
+          cuando el de Mapbox no está disponible y cuando tocas &quot;Abrir en
+          Google Maps&quot;. Recibe la dirección de entrega. En la app del
+          repartidor, también para la navegación paso a paso: recibe la
+          ubicación del repartidor y el destino mientras navega.
         </li>
         <li>
           <strong>Expo, Apple y Google (Firebase):</strong> para enviar los
@@ -678,17 +680,19 @@ function ContentEn({ className }: { className: string }) {
           signed in to the dashboard, your name and email.
         </li>
         <li>
-          <strong>Google Maps Platform:</strong> to autocomplete the address
-          when you place a delivery order (and in the restaurant&apos;s
-          settings) and to show the delivery map. It receives what you type in
-          the address field and the delivery address. In the driver app, also
-          for turn-by-turn navigation: it receives the driver&apos;s location
-          and destination while navigating.
+          <strong>Mapbox:</strong> to autocomplete the address when you place a
+          delivery order (and in the restaurant&apos;s settings), to show the
+          delivery map and for the trip map in the driver app. It receives what
+          you type in the address field, the address you pick, the map area
+          being shown and technical data about the browser or phone, and may
+          receive anonymized location data to improve its maps.
         </li>
         <li>
-          <strong>Mapbox:</strong> to show the trip map in the driver app. It
-          receives the map area being shown and technical data about the
-          phone, and may receive anonymized location data to improve its maps.
+          <strong>Google Maps:</strong> to show the delivery map when the
+          Mapbox map is not available and when you tap &quot;Open in Google
+          Maps&quot;. It receives the delivery address. In the driver app, also
+          for turn-by-turn navigation: it receives the driver&apos;s location
+          and destination while navigating.
         </li>
         <li>
           <strong>Expo, Apple and Google (Firebase):</strong> to send the
