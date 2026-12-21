@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Search, X, Plus, Check, ArrowUp, Loader2, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { tName } from "@/lib/i18n";
@@ -116,6 +117,7 @@ export function AddonSearch({
   const [panel, setPanel] = useState<"addons" | "sides" | null>(null);
   const [allSides, setAllSides] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
   const inputId = useId();
   const resultsId = useId();
   // La pregunta de un side ("Bacon: how crispy?") va debajo de todo su grupo: tocar
@@ -351,6 +353,24 @@ export function AddonSearch({
   const hasAddons = !!group && byKind.length > 0;
   const hasSides = !!sides && sides.first.length + sides.rest.length > 0;
 
+  /**
+   * "Done" de los Add-ons: se cierran y lo agregado queda a la vista, en chips debajo de
+   * la pestaña. Sin él la caja quedaba abierta y el cliente no sabía si el bacon ya
+   * estaba o faltaba tocar algo (Pedro, 2026-12-20). Si había bajado hasta las casillas,
+   * cerrar dejaba la pestaña fuera de la pantalla: baja hasta debajo del encabezado.
+   */
+  const closeAddons = () => {
+    const tabs = tabsRef.current;
+    flushSync(() => setPanel(null));
+    if (!tabs) return;
+    tabs.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+    const scroller = scrollParentOf(tabs);
+    if (!scroller) return;
+    const minTop = scroller.getBoundingClientRect().top + SHEET_HEADER_PX + 8;
+    const top = tabs.getBoundingClientRect().top;
+    if (top < minTop) scroller.scrollTop -= minTop - top;
+  };
+
   const tabButton = (key: "addons" | "sides", label: string, count: number) => {
     const on = panel === key;
     return (
@@ -360,7 +380,8 @@ export function AddonSearch({
         aria-controls={`${resultsId}-${key}`}
         onClick={() => setPanel(on ? null : key)}
         className={cn(
-          "flex items-center justify-center gap-1.5 min-h-[50px] px-3 rounded-xl border text-[15px] font-bold transition-colors",
+          // Sin cortes: a 320 "Add-ons · 1" se partía en 4 pedazos (Add- / ons / · / 1).
+          "flex items-center justify-center gap-1 min-h-[50px] px-2 rounded-xl border text-[15px] font-bold whitespace-nowrap transition-colors",
           on
             ? "bg-brand-soft border-brand-500 ring-1 ring-inset ring-brand-500 text-gray-900"
             : "bg-white border-gray-400 text-gray-900 hover:border-gray-500 active:border-gray-600",
@@ -771,6 +792,7 @@ export function AddonSearch({
 
       {trimmed.length < 2 && (hasAddons || hasSides) && (
         <div
+          ref={tabsRef}
           className={cn("mt-3 grid gap-2", hasAddons && hasSides ? "grid-cols-2" : "grid-cols-1")}
         >
           {hasAddons && tabButton("addons", t.addonTabAddons, selected.length)}
@@ -830,6 +852,15 @@ export function AddonSearch({
               </div>
             </div>
           ))}
+          {/* Como en las filas de Add-ons de arriba: pegado abajo mientras se ve, con contador. */}
+          {selected.length > 0 && (
+            <div className="sticky bottom-0 z-10 pt-3 pb-1 bg-gradient-to-t from-white from-70% to-white/0">
+              <button type="button" onClick={closeAddons} className={POS_DONE_CLASS}>
+                <Check className="w-4 h-4" strokeWidth={3} aria-hidden="true" />
+                <span aria-live="polite">{t.posDoneAdded(selected.length)}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -919,6 +950,25 @@ export function AddonSearch({
       )}
     </div>
   );
+}
+
+/** "Done" al pie de lo abierto (Ingredients, filas de Add-ons y la caja de Add-ons de
+ *  abajo): relleno verde oscuro con letra blanca (Pedro, 2026-12-12: "sin cambio de color
+ *  no se entera"). Oscuro y no menta para que no se confunda con "Add", que es el menta de
+ *  la marca. Blanco/var(--color-brand-text) = 5.4:1. */
+export const POS_DONE_CLASS =
+  "w-full h-12 inline-flex items-center justify-center gap-2 rounded-xl bg-brand-text text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(4,36,30,0.22)] active:bg-[#03634f] transition-colors";
+
+/** Alto del encabezado compacto de la ficha (COMPACT_HEADER_PX en CustomizationSheet). */
+const SHEET_HEADER_PX = 52;
+
+/** El contenedor que desplaza la ficha (no window: en iOS movía también el menú de atrás). */
+function scrollParentOf(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY;
+    if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
 }
 
 const DISH_SHOWN = 6;

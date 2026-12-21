@@ -44,7 +44,7 @@ import {
   asItComesLabel,
   type PosAddon,
 } from "@/lib/pos-sheet";
-import { AddonSearch, type PendingSide } from "./AddonSearch";
+import { AddonSearch, POS_DONE_CLASS, type PendingSide } from "./AddonSearch";
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { useStoreConfig } from "@/lib/store-config-context";
 import { useSheetBackdropOpacity, sheetOffsetPx } from "./useSheetBackdropOpacity";
@@ -173,11 +173,6 @@ const SHEET_SPRING = { type: "spring" as const, bounce: 0, visualDuration: 0.3 }
 const DISMISS_OFFSET_PX = 160;
 const DISMISS_VELOCITY = 700;
 
-/** "Done" al pie de lo abierto (Ingredients y filas de Add-ons): relleno verde oscuro con
- *  letra blanca (Pedro, 2026-12-12: "sin cambio de color no se entera"). Oscuro y no menta
- *  para que no se confunda con "Add", que es el menta de la marca. Blanco/var(--color-brand-text) = 5.4:1. */
-const POS_DONE_CLASS =
-  "w-full h-12 inline-flex items-center justify-center gap-2 rounded-xl bg-brand-text text-[15px] font-semibold text-white shadow-[0_4px_12px_rgba(4,36,30,0.22)] active:bg-[#03634f] transition-colors";
 
 export function CustomizationSheet({
   product,
