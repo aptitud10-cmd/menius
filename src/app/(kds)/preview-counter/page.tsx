@@ -243,8 +243,24 @@ function rushOrders(n: number): Order[] {
   return out;
 }
 
+/** ?due=1|2: pedidos que ya pasaron la hora prometida (la tarjeta pregunta "¿Ya está listo?").
+ *  Se arman al pedir la página: con el módulo cargado, "aceptado hace 8 min" iría envejeciendo. */
+function dueOrders(n: number): Order[] {
+  const out = [order({
+    id: 'd1', order_number: 'ORD-261222-003', status: 'preparing', customer_name: 'Maria Lopez',
+    order_type: 'pickup', payment_method: 'cash', total: 6.5, created_at: ago(9), estimated_ready_minutes: 5,
+    prepared_at: ago(8), items: [item('d1a', 1, 'Fruit Salad', 6.5)],
+  } as Parameters<typeof order>[0])];
+  if (n > 1) out.push(order({
+    id: 'd2', order_number: 'ORD-261222-004', status: 'preparing', customer_name: 'Kevin Park',
+    order_type: 'dine_in', table_name: 'Mesa 2', total: 24.9, created_at: ago(16), estimated_ready_minutes: 10,
+    prepared_at: ago(15), items: [item('d2a', 1, 'Cheeseburger Deluxe', 15.95), item('d2b', 1, 'Milkshake', 8.95)],
+  } as Parameters<typeof order>[0]));
+  return out;
+}
+
 export default async function PreviewCounterPage(
-  props: { searchParams: Promise<{ pay?: string; empty?: string; lang?: string; alert?: string; z?: string; theme?: string; owner?: string; panel?: string; modal?: string; name?: string; busy?: string; rush?: string; paused?: string; first?: string; hours?: string }> }
+  props: { searchParams: Promise<{ pay?: string; empty?: string; lang?: string; alert?: string; z?: string; theme?: string; owner?: string; panel?: string; modal?: string; name?: string; busy?: string; rush?: string; paused?: string; first?: string; hours?: string; due?: string }> }
 ) {
   const searchParams = await props.searchParams;
   // ?name=... cambia el nombre del local (capturas públicas para Google Play sin un restaurante real).
@@ -257,7 +273,7 @@ export default async function PreviewCounterPage(
     <CounterView
       initialOrders={searchParams.empty ? [] : searchParams.rush ? rushOrders(Math.min(40, Number(searchParams.rush) || 12))
         // ORDERS se arma al cargar el módulo: el GPS de ejemplo se estampa al pedir la página (si no, "GPS de hace N min").
-        : (searchParams.pay ? [...PAY_ORDERS, ...ORDERS] : searchParams.alert === 'ticket' ? [ALERT_ORDER, ...ORDERS] : searchParams.alert === 'drinks' ? [DRINKS_ORDER, ...ORDERS] : ORDERS).map((o) => (o.driver_lat != null ? { ...o, driver_updated_at: new Date().toISOString() } as Order : o))}
+        : [...(searchParams.due ? dueOrders(Number(searchParams.due) || 1) : []), ...(searchParams.pay ? [...PAY_ORDERS, ...ORDERS] : searchParams.alert === 'ticket' ? [ALERT_ORDER, ...ORDERS] : searchParams.alert === 'drinks' ? [DRINKS_ORDER, ...ORDERS] : ORDERS)].map((o) => (o.driver_lat != null ? { ...o, driver_updated_at: new Date().toISOString() } as Order : o))}
       restaurantId={RID}
       restaurantName={searchParams.name?.slice(0, 40) || 'Buccaneer Diner'}
       currency="USD"

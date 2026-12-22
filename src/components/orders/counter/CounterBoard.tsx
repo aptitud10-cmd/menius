@@ -311,7 +311,10 @@ function EtaStepper({ order, T, busy, onAdjust }: {
   const [pending, setPending] = useState(0);
   const pendingRef = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  // Si la tarjeta pasa a "¿Ya está listo?" dentro del 1,2 s del agrupado, el control se desmonta:
+  // lo tocado se manda igual (antes se descartaba y el +5 no llegaba ni al cliente).
+  const flush = useRef<(() => void) | null>(null);
+  useEffect(() => () => { if (timer.current) { clearTimeout(timer.current); flush.current?.(); } }, []);
   const left = minsLeft(order);
   if (left == null) return null;
   const est = Number(order.estimated_ready_minutes ?? 0);
@@ -324,13 +327,14 @@ function EtaStepper({ order, T, busy, onAdjust }: {
     pendingRef.current = next;
     setPending(next);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
+    const send = () => {
       const total = pendingRef.current;
       pendingRef.current = 0;
       timer.current = null;
-      setPending(0);
       if (total !== 0) onAdjust(order, base + total, total);
-    }, 1200);
+    };
+    flush.current = send;
+    timer.current = setTimeout(() => { setPending(0); send(); }, 1200);
   };
   const color = showLate ? C.red : shown <= 3 ? C.warnText : C.ink;
   const stepBtn = 'h-full grid place-items-center rounded-[10px] disabled:opacity-30 active:scale-95 transition-transform';
@@ -348,6 +352,84 @@ function EtaStepper({ order, T, busy, onAdjust }: {
         <Plus className="w-5 h-5" strokeWidth={2} />
       </button>
     </div>
+  );
+}
+
+/**
+ * Se cumplió la hora prometida y nadie lo marcó listo (Pedro 2026-12-22, la fruit salad de 5 min
+ * que quedó en rojo sin que nadie se enterara): la tarjeta deja de mostrar el − / + y pregunta.
+ * Nunca se marca solo: decirle "listo" al cliente cuando no lo está es peor que avisar tarde.
+ */
+export function isPastDue(order: Order): boolean {
+  if (!['confirmed', 'preparing', 'almost_ready'].includes(order.status)) return false;
+  if ((order as Order & { driver_picked_up_at?: string | null }).driver_picked_up_at) return false;
+  const left = minsLeft(order);
+  return left != null && left < 0;
+}
+
+/**
+ * "¿Ya está listo?" con dos respuestas: "Sí, listo" (lo mismo que Marcar listo) y "+5 min"
+ * (cuenta desde ahora, como el + del − / +: el cliente ve la hora nueva y, si la franja se
+ * corre, le llega el correo "Nueva hora"). Si a los 5 min sigue sin estar, vuelve a preguntar.
+ */
+function DueAsk({ order, T, busy, action, onPrimary, onAdjust }: {
+  order: Order; T: CounterText; busy: boolean; action: { kind: PrimaryKind; label: string };
+  onPrimary: (kind: PrimaryKind) => void;
+  onAdjust?: (o: Order, totalMins: number, delta: number) => void;
+}) {
+  const left = minsLeft(order) ?? 0;
+  const est = Number(order.estimated_ready_minutes ?? 0);
+  const serve = action.kind === 'serve';
+  return (
+    <div role="group" aria-label={serve ? T.askServed : T.askReady}
+      className="rounded-[10px] p-3 flex flex-col gap-2.5"
+      style={{ background: `color-mix(in srgb, ${C.critical} 8%, ${C.surface})`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${C.critical} 40%, transparent)` }}
+      onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <p className="leading-tight">
+        <span className="block text-[17px] font-semibold" style={{ color: C.ink }}>{serve ? T.askServed : T.askReady}</span>
+        <span className="block mt-1 text-[15px] font-semibold tabular-nums" style={{ color: C.red }}>{T.askLate(Math.max(1, -left))}</span>
+      </p>
+      <div className={cn('grid gap-2', onAdjust ? 'grid-cols-[1fr_auto]' : 'grid-cols-1')}>
+        <button type="button" disabled={busy} onClick={() => onPrimary(action.kind)} className={BTN} style={btnStyle(action.kind)}>
+          {serve ? T.serve : T.yesReady}
+        </button>
+        {onAdjust && (
+          <button type="button" disabled={busy} onClick={() => onAdjust(order, est - left + 5, 5)}
+            className={cn(BTN, 'px-4 tabular-nums')} style={btnStyle('outline')}>
+            {T.plusFive}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Franja roja arriba del tablero mientras haya alguno sin contestar: la tarjeta puede quedar
+ * abajo en la columna o fuera de la pantalla. Tocarla lleva a la más atrasada.
+ */
+function DueBanner({ orders, T }: { orders: Order[]; T: CounterText }) {
+  const first = [...orders].sort((a, b) => (minsLeft(a) ?? 0) - (minsLeft(b) ?? 0))[0];
+  const who = `${shortName(first.customer_name, '—')} · #${shortOrderNumber(first.order_number)}`;
+  const served = first.order_type === 'dine_in';
+  const go = () => {
+    const el = document.querySelector<HTMLElement>(`[data-order-id="${first.id}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    el.animate?.(
+      [{ outline: `4px solid ${C.critical}`, outlineOffset: '-2px' }, { outline: '4px solid transparent', outlineOffset: '-2px' }],
+      { duration: 1800, easing: 'ease-out' },
+    );
+  };
+  return (
+    // Contorno y no relleno: el rojo sólido es de la alergia, que tiene que ganar a 1 m.
+    <button type="button" onClick={go}
+      className="flex-none mx-4 min-[880px]:mx-5 mt-2.5 min-h-12 py-2 px-4 rounded-xl flex items-center gap-2.5 text-left text-[16px] font-semibold active:opacity-80 [@media(max-height:500px)]:mt-1.5 [@media(max-height:500px)]:min-h-10 [@media(max-height:500px)]:py-1"
+      style={{ background: `color-mix(in srgb, ${C.critical} 10%, ${C.surface})`, color: C.red, boxShadow: `inset 0 0 0 2px ${C.critical}` }}>
+      <AlertTriangle className="w-5 h-5 flex-none" strokeWidth={2.2} aria-hidden />
+      <span className="flex-1 min-w-0 truncate">{T.dueBanner(orders.length, who, served)}</span>
+      <span className="flex-none inline-flex items-center gap-0.5">{T.dueBannerGo}<ChevronRight className="w-5 h-5" strokeWidth={2.2} aria-hidden /></span>
+    </button>
   );
 }
 
@@ -527,6 +609,7 @@ export function OrderCard({
   const action = primaryAction(order, T, acceptMins);
   const shortNum = shortOrderNumber(order.order_number);
   const stepper = !!onAdjustEta && hasEtaStepper(order);
+  const due = !!action && (action.kind === 'ready' || action.kind === 'serve') && isPastDue(order);
   // Con − / +, el tiempo que falta va en el control; arriba, cuánto hace que entró.
   const time = stepper
     ? { text: T.minAgo(minsSince(arrivedAt(order))), level: (minsLeft(order) ?? 0) < 0 ? 'late' as const : 'plain' as const }
@@ -543,6 +626,7 @@ export function OrderCard({
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
+      data-order-id={order.id}
       // shrink-0 (en CARD): en la columna con scroll, el WebView de la tablet (Tab A11) encogía
       // las tarjetas a ~28 px y el botón quedaba encima de la siguiente.
       className={CARD}
@@ -592,16 +676,22 @@ export function OrderCard({
 
       {action && (
         <div className="px-4 pt-3 pb-4 flex flex-col gap-2.5">
-          {stepper && onAdjustEta && <EtaStepper order={order} T={T} busy={busy} onAdjust={onAdjustEta} />}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={(e) => { e.stopPropagation(); onPrimary(action.kind); }}
-            className={BTN}
-            style={btnStyle(action.kind === 'accept' || action.kind === 'ready' || action.kind === 'serve' ? action.kind : 'outline')}
-          >
-            {action.label}
-          </button>
+          {due ? (
+            <DueAsk order={order} T={T} busy={busy} action={action} onPrimary={onPrimary} onAdjust={onAdjustEta} />
+          ) : (
+            <>
+              {stepper && onAdjustEta && <EtaStepper order={order} T={T} busy={busy} onAdjust={onAdjustEta} />}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={(e) => { e.stopPropagation(); onPrimary(action.kind); }}
+                className={BTN}
+                style={btnStyle(action.kind === 'accept' || action.kind === 'ready' || action.kind === 'serve' ? action.kind : 'outline')}
+              >
+                {action.label}
+              </button>
+            </>
+          )}
           {/* Secundario y callado a propósito: cancela la venta y marca al cliente,
               así que no pesa lo mismo que "Recogido". Se deshace desde el aviso. */}
           {onNoShow && canMarkNoShow(order) && (
@@ -720,17 +810,20 @@ function FirstOrderCard({ T, menuUrl, menuLabel, inApp, onFake }: FirstOrder & {
  * tipo, número y lo que no se puede pasar (alergia, cobrar, repartidor) abajo;
  * el botón de siempre a la derecha (gris: el verde es solo para Aceptar).
  */
-function CompactRow({ order, T, currency, busy, fresh, tight, onOpen, onPrimary, onNoShow, routeStop }: {
+function CompactRow({ order, T, currency, busy, fresh, tight, onOpen, onPrimary, onNoShow, routeStop, onAdjustEta }: {
   order: Order; T: CounterText; currency: string; busy: boolean; fresh?: string;
   /** Columna de la tablet acostada (~400 px): botón más angosto para que el nombre no se corte. */
   tight?: boolean;
   onOpen: () => void; onPrimary: (kind: PrimaryKind) => void; onNoShow?: () => void;
   routeStop?: { stop: number; of: number };
+  onAdjustEta?: (o: Order, totalMins: number, delta: number) => void;
 }) {
   const action = primaryAction(order, T, 0);
   const allergies = orderAllergies(order);
   const driver = driverInfo(order, T, routeStop);
   const time = orderTime(order, T);
+  // Vencido: la pregunta va debajo, a todo el ancho, en lugar del botón de la derecha.
+  const due = !!action && (action.kind === 'ready' || action.kind === 'serve') && isPastDue(order);
   return (
     <div
       role="button"
@@ -776,7 +869,12 @@ function CompactRow({ order, T, currency, busy, fresh, tight, onOpen, onPrimary,
             <span className="min-w-0 truncate font-medium" style={{ color: driver.issue ? C.red : driver.moving ? C.blue : C.sub }}>{driver.text}</span>
           )}
         </div>
-        {time.level !== 'plain' && <div className="mt-1.5 flex min-w-0"><TimeChip info={time} /></div>}
+        {time.level !== 'plain' && !due && <div className="mt-1.5 flex min-w-0"><TimeChip info={time} /></div>}
+        {due && action && (
+          <div className="mt-2.5">
+            <DueAsk order={order} T={T} busy={busy} action={action} onPrimary={onPrimary} onAdjust={onAdjustEta} />
+          </div>
+        )}
         {onNoShow && canMarkNoShow(order) && (
           <button
             type="button"
@@ -789,7 +887,7 @@ function CompactRow({ order, T, currency, busy, fresh, tight, onOpen, onPrimary,
           </button>
         )}
       </div>
-      {action && (
+      {action && !due && (
         <button
           type="button"
           disabled={busy}
@@ -813,7 +911,7 @@ function CompactRow({ order, T, currency, busy, fresh, tight, onOpen, onPrimary,
  * Un pedido nuevo con la lista bajada no la mueve (scroll anchoring del
  * navegador): aparece la píldora "↑ 1 nuevo".
  */
-function NarrowList({ T, currency, newOrders, prepOrders, readyOrders, busyIds, acceptMinsFor, onOpen, onPrimary, onNoShow, routeStops }: BoardProps) {
+function NarrowList({ T, currency, newOrders, prepOrders, readyOrders, busyIds, acceptMinsFor, onOpen, onPrimary, onNoShow, routeStops, onAdjustEta }: BoardProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Resaltado de lo que cambió de sección (aceptado → Preparando, listo → Listos).
@@ -915,6 +1013,7 @@ function NarrowList({ T, currency, newOrders, prepOrders, readyOrders, busyIds, 
                     onPrimary={(kind) => onPrimary(o, kind)}
                     onNoShow={onNoShow ? () => onNoShow(o) : undefined}
                     routeStop={routeStops?.get(o.id)}
+                    onAdjustEta={sec.key === 'prep' ? onAdjustEta : undefined}
                   />
                 ))}
               </div>
@@ -971,8 +1070,10 @@ export function CounterBoard(props: BoardProps) {
       }
     : props;
   const chip = 'h-11 px-4 rounded-full inline-flex items-center gap-1.5 text-[15px] font-medium whitespace-nowrap';
+  const due = props.prepOrders.filter(isPastDue);
   return (
     <div className="flex-1 min-h-0 flex flex-col" style={{ background: C.bg }}>
+      <div aria-live="polite" className="contents">{due.length > 0 && <DueBanner orders={due} T={T} />}</div>
       {flagged.size > 0 && (
         <div role="radiogroup" aria-label={T.attnFilter} className="flex-none flex items-center gap-1.5 px-4 min-[880px]:px-5 pt-2.5 pb-1 overflow-x-auto scrollbar-none">
           <button type="button" role="radio" aria-checked={!active} onClick={() => setOnlyAttention(false)} className={chip}

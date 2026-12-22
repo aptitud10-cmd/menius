@@ -40,7 +40,7 @@ import { useCounterDemo, isDemoId, DEMO_URGENT_AFTER_SECONDS, DEMO_MAX_MS } from
 import { useCounterSettings } from '@/hooks/use-counter-settings';
 import { DEFAULT_COUNTER_SETTINGS, type CounterSettings } from '@/lib/counter-settings';
 import { getScreenTheme, resolveThemeTokens, themeCssVars } from '@/lib/counter-themes';
-import { CounterBoard, orderTime, type PrimaryKind } from './counter/CounterBoard';
+import { CounterBoard, isPastDue, orderTime, type PrimaryKind } from './counter/CounterBoard';
 import { NewOrdersAlert } from './counter/NewOrdersAlert';
 import { OrderSheet } from './counter/OrderSheet';
 import { UnavailableDialog } from './counter/UnavailableDialog';
@@ -1037,17 +1037,27 @@ export function CounterView({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ordersView]);
 
-  // Pedido atrasado (maqueta 2026-11-21): suena una vez cuando un pedido pasa a rojo
-  // (pasó la hora prometida o un pickup lleva 60 min esperando). El sonido de "problema",
-  // solo en la tablet que lleva el sonido. La primera pasada solo registra: recargar no suena.
+  // Pedido atrasado (maqueta 2026-11-21): suena cuando un pedido pasa a rojo (pasó la hora
+  // prometida). El sonido de "problema", solo en la tablet que lleva el sonido. La primera
+  // pasada solo registra. "¿Listo?" (Pedro 2026-12-22): sonaba UNA vez y nadie se enteraba;
+  // mientras quede alguno vencido sin contestar, vuelve a sonar cada 2 min.
   const lateSeenRef = useRef<Set<string> | null>(null);
+  const lateRangAtRef = useRef(0);
+  /** Vencido sin contestar: cada cuánto vuelve a sonar (el chequeo corre cada 15 s). */
+  const DUE_RING_AGAIN_MS = 2 * 60_000;
   useEffect(() => {
     const check = () => {
       const late = new Set(ordersView.filter((o) => orderTime(o, T).level === 'late').map((o) => o.id));
       const prev = lateSeenRef.current;
       lateSeenRef.current = late;
-      if (!prev) return;
-      if (Array.from(late).some((id) => !prev.has(id)) && soundsHere()) void playEvent('cancelled');
+      // Recargar o reabrir la app no suena: la primera vuelta solo registra y arranca los 2 min.
+      if (!prev) { lateRangAtRef.current = Date.now(); return; }
+      const fresh = Array.from(late).some((id) => !prev.has(id));
+      const again = ordersView.some(isPastDue) && Date.now() - lateRangAtRef.current >= DUE_RING_AGAIN_MS;
+      if ((fresh || again) && soundsHere()) {
+        lateRangAtRef.current = Date.now();
+        void playEvent('cancelled');
+      }
     };
     check();
     const id = setInterval(check, 15_000);
