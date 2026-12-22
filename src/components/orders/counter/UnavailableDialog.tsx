@@ -39,7 +39,9 @@ export function UnavailableDialog({ T, order, item, name, currency, onClose, onD
   onDone: (r: UnavailableResult, soldOut: 'ok' | 'failed' | 'skipped') => void;
   onCancelOrder: () => void;
 }) {
-  const [qty, setQty] = useState(item.qty);
+  // Arranca en 1, no en todos (Pedro 2026-12-22): con 2 iguales abría en 2/2 y el
+  // botón grande era "Cancelar pedido"; con apuro se cancelaba el pedido entero.
+  const [qty, setQty] = useState(1);
   const [soldOut, setSoldOut] = useState(true);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [error, setError] = useState<string | null>(null);
