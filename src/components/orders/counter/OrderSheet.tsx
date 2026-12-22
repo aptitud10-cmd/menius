@@ -7,7 +7,7 @@ import type { Order, OrderItem } from '@/types';
 import { parseUnavailable, UNAVAILABLE_EDITABLE } from '@/lib/orders/item-unavailable';
 import {
   C, RAISED, type CounterText, PREP_CHOICES, money, parseItems, isAllergyText, stripNoteLabel,
-  minsSince, minsLeft, isClosed, arrivedAt, itemCount,
+  minsSince, minsLeft, etaPlus, isClosed, arrivedAt, itemCount,
 } from './ui';
 import { KindTag, NewCustomerTag, ReturningTag } from './KindTag';
 import { DriverMapBox, driverPosition, type Coords } from './DriverMap';
@@ -298,7 +298,7 @@ export function OrderSheet({
                       // Minutos desde la ACEPTACIÓN (como minsLeft, el email y el seguimiento):
                       // transcurrido + lo que faltaba (0 si ya estaba atrasado) + lo agregado.
                       // Antes sumaba también la espera en Nuevos (created_at).
-                      onClick={() => onAdjustEta(order, (Number(order.estimated_ready_minutes ?? 0) - left) + Math.max(0, left) + add, add)}
+                      onClick={() => onAdjustEta(order, etaPlus(order, add), add)}
                       className="h-11 rounded-[10px] font-medium text-[15px] tabular-nums disabled:opacity-50"
                       style={{ background: C.surface, color: C.ink, boxShadow: `inset 0 0 0 1px ${C.lineStrong}` }}>
                       {add < 0 ? `−${-add}` : `+${add}`}

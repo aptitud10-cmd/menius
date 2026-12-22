@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { Order } from '@/types';
 import { OrderCard, isPastDue } from '@/components/orders/counter/CounterBoard';
-import { counterText } from '@/components/orders/counter/ui';
+import { counterText, minsLeft, etaPlus, dueAtMs } from '@/components/orders/counter/ui';
 
 // "¿Listo?" (Pedro 2026-12-22): la fruit salad de 5 min quedó en rojo y nadie se enteró.
 // Al vencerse el tiempo la tarjeta pregunta "¿Ya está listo?" con "Sí, listo" y "+5 min";
@@ -34,6 +34,40 @@ describe('isPastDue', () => {
   });
   it('el repartidor ya lo retiró → no', () => {
     expect(isPastDue(base({ order_type: 'delivery', driver_picked_up_at: ago(1) }))).toBe(false);
+  });
+});
+
+// Pedro 2026-12-22 (prueba en la tablet): avisaba tarde. Con minutos enteros redondeados para
+// abajo, 5 min recién se vencía en el minuto 6 (+ hasta 15 s del reloj), y el seguimiento del
+// cliente ya mostraba "soon". Ahora es al segundo, igual que el seguimiento.
+describe('hora exacta', () => {
+  const at = (msAgo: number) => base({ prepared_at: new Date(Date.now() - msAgo).toISOString() });
+  it('se vence justo a los 5:00, no en el minuto 6', () => {
+    expect(isPastDue(at(4 * 60_000 + 58_000))).toBe(false);
+    expect(isPastDue(at(5 * 60_000))).toBe(true);
+    expect(isPastDue(at(5 * 60_000 + 30_000))).toBe(true);
+  });
+  it('minutos que faltan / de atraso', () => {
+    const now = Date.now();
+    const o = base({ prepared_at: new Date(now).toISOString() });
+    expect(minsLeft(o, now)).toBe(5);
+    expect(minsLeft(o, now + 4 * 60_000 + 10_000)).toBe(1);
+    expect(minsLeft(o, now + 5 * 60_000)).toBe(-1);
+    expect(minsLeft(o, now + 6 * 60_000 + 30_000)).toBe(-1); // 1:30 tarde = "1 min", igual que la Cocina
+    expect(minsLeft(o, now + 7 * 60_000)).toBe(-2);
+    expect(dueAtMs(o)).toBe(now + 5 * 60_000);
+  });
+  it('"+5 min" vencido = 5 min desde ahora (±30 s), no 4 ni 6', () => {
+    const now = Date.now();
+    for (const lateSec of [1, 20, 45, 70, 200]) {
+      const o = base({ prepared_at: new Date(now - 5 * 60_000 - lateSec * 1000).toISOString() });
+      const due = dueAtMs({ ...o, estimated_ready_minutes: etaPlus(o, 5, now) } as Order)!;
+      expect(Math.abs(due - (now + 5 * 60_000))).toBeLessThanOrEqual(30_000);
+    }
+  });
+  it('"+5" a tiempo suma al estimado', () => {
+    const now = Date.now();
+    expect(etaPlus(base({ prepared_at: new Date(now - 60_000).toISOString() }), 5, now)).toBe(10);
   });
 });
 

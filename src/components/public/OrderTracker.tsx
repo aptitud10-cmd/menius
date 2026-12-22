@@ -552,8 +552,16 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     // Horas y "ubicación de hace N min" se recalculan solas mientras está activo.
     if (!order?.id || ['delivered', 'completed', 'cancelled', 'served'].includes(order?.status)) return;
     const interval = setInterval(() => setEtaTick(n => n + 1), 30_000);
-    return () => clearInterval(interval);
-  }, [order?.id, order?.status]);
+    // Justo a la hora prometida: sin esto el anillo (reloj propio, al segundo) llegaba a 0 y
+    // mostraba "soon" hasta 30 s antes de que la pantalla pasara a "ya debería estar listo".
+    // Mismo inicio que readyMs: aceptación, y si no hay, pago o creación.
+    const ts = (v: unknown) => (typeof v === 'string' ? Date.parse(v) : NaN);
+    const startMs = [order?.prepared_at, order?.paid_at, order?.created_at].map(ts).find(Number.isFinite) ?? NaN;
+    const est = Number(order?.estimated_ready_minutes);
+    const wait = Number.isFinite(startMs) && est > 0 ? startMs + est * 60_000 - Date.now() : NaN;
+    const due = wait > 0 && wait < 6 * 3_600_000 ? setTimeout(() => setEtaTick(n => n + 1), wait + 1) : undefined;
+    return () => { clearInterval(interval); if (due) clearTimeout(due); };
+  }, [order?.id, order?.status, order?.prepared_at, order?.paid_at, order?.created_at, order?.estimated_ready_minutes]);
 
   useEffect(() => {
     if (!order?.id || isTerminal) return;

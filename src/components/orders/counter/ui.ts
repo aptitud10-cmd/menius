@@ -961,10 +961,35 @@ export { PREP_CHOICES, nearestChoice };
  * Cuenta desde la aceptación (prepared_at), igual que el email y la página de
  * seguimiento del cliente; created_at solo como respaldo para pedidos viejos.
  */
-export function minsLeft(order: Order): number | null {
+export function minsLeft(order: Order, now = Date.now()): number | null {
+  const due = dueAtMs(order);
+  if (due == null) return null;
+  // Al segundo, igual que el anillo del seguimiento (Pedro 2026-12-22: con minutos enteros
+  // redondeados para abajo, 5 min recién se vencía en el minuto 6 y el cliente ya veía "soon").
+  // Atrasado = vencido aunque sea por un segundo: -1, -2… (minutos de atraso, hacia arriba).
+  const ms = due - now;
+  return ms > 0 ? Math.ceil(ms / 60_000) : -Math.max(1, Math.floor(-ms / 60_000));
+}
+
+/**
+ * Minutos totales (desde la aceptación) para "+N" desde AHORA. A tiempo suma al estimado;
+ * vencido cuenta desde este momento. La columna es en minutos enteros: se redondea al más
+ * cercano, así "+5 min" queda a ±30 s de 5 min exactos (antes podía quedar en 4 o en 6).
+ */
+export function etaPlus(order: Order, add: number, now = Date.now()): number {
+  const est = Number(order.estimated_ready_minutes ?? 0);
+  const due = dueAtMs(order);
+  if (due == null || due > now) return est + add;
+  return Math.round((now - (due - est * 60_000)) / 60_000) + add;
+}
+
+/** Hora exacta (ms) en que se cumple el tiempo prometido al aceptar, o null. */
+export function dueAtMs(order: Order): number | null {
   if (order.estimated_ready_minutes == null) return null;
   const acceptedAt = (order as { prepared_at?: string | null }).prepared_at ?? order.created_at;
-  return order.estimated_ready_minutes - minsSince(acceptedAt);
+  const start = new Date(acceptedAt).getTime();
+  if (!Number.isFinite(start)) return null;
+  return start + Number(order.estimated_ready_minutes) * 60_000;
 }
 
 /** Margen con que un programado pasa a Nuevos antes de su hora. */

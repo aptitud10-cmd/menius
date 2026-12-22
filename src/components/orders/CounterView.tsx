@@ -24,7 +24,7 @@ import type { Order, OrderItem } from '@/types';
 import { cn } from '@/lib/utils';
 import { escapeHtml } from '@/lib/sanitize';
 import { isSale, saleAmount } from '@/lib/sales';
-import { C, RAISED, counterText, nearestChoice, suggestedPrep, waitingSince, arrivedAt, minsLeft, money, SCHEDULED_LEAD_MS } from './counter/ui';
+import { C, RAISED, counterText, nearestChoice, suggestedPrep, waitingSince, arrivedAt, minsLeft, dueAtMs, money, SCHEDULED_LEAD_MS } from './counter/ui';
 import { hoursStatus } from '@/lib/orders/business-hours';
 import { businessDayRange, HISTORY_DAYS } from '@/lib/daily-menu';
 import {
@@ -1061,7 +1061,22 @@ export function CounterView({
     };
     check();
     const id = setInterval(check, 15_000);
-    return () => clearInterval(id);
+    // Justo a la hora prometida (no hasta 15 s después): re-render para que la tarjeta pregunte
+    // "¿Ya está listo?" y suene en el mismo segundo en que el seguimiento del cliente cambia.
+    let dueTimer: ReturnType<typeof setTimeout> | undefined;
+    const armNextDue = () => {
+      const now = Date.now();
+      let next = Infinity;
+      for (const o of ordersView) {
+        if (!['confirmed', 'preparing', 'almost_ready'].includes(o.status)) continue;
+        const d = dueAtMs(o);
+        if (d != null && d > now && d < next) next = d;
+      }
+      if (!Number.isFinite(next) || next - now > 6 * 3_600_000) return;
+      dueTimer = setTimeout(() => { tick((n) => n + 1); check(); armNextDue(); }, next - now + 250);
+    };
+    armNextDue();
+    return () => { clearInterval(id); if (dueTimer) clearTimeout(dueTimer); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ordersView, T]);
 

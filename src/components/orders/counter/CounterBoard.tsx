@@ -9,7 +9,7 @@ import { DriverAvatar, driverPosition, driverStatus, useDestinations, useRoutes,
 import { customerFlagLabel, type CustomerFlag } from '@/lib/customer-incidents';
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import {
-  C, RAISED, type CounterText, shortName, minsSince, minsLeft, itemCount, arrivedAt,
+  C, RAISED, type CounterText, shortName, minsSince, minsLeft, etaPlus, itemCount, arrivedAt,
   orderAllergies, money, stripNoteLabel, scheduledWhen, waitingSince,
   PICKUP_WAIT_WARN_MINS, parseItems, isAllergyText, payState, payLabel,
 } from './ui';
@@ -319,7 +319,7 @@ function EtaStepper({ order, T, busy, onAdjust }: {
   if (left == null) return null;
   const est = Number(order.estimated_ready_minutes ?? 0);
   const late = left < 0;
-  const base = late ? est - left : est;
+  const base = late ? etaPlus(order, 0) : est;
   const shown = late ? (pending > 0 ? pending : left) : left + pending;
   const showLate = shown < 0;
   const bump = (d: number) => {
@@ -378,7 +378,6 @@ function DueAsk({ order, T, busy, action, onPrimary, onAdjust }: {
   onAdjust?: (o: Order, totalMins: number, delta: number) => void;
 }) {
   const left = minsLeft(order) ?? 0;
-  const est = Number(order.estimated_ready_minutes ?? 0);
   const serve = action.kind === 'serve';
   return (
     <div role="group" aria-label={serve ? T.askServed : T.askReady}
@@ -394,7 +393,7 @@ function DueAsk({ order, T, busy, action, onPrimary, onAdjust }: {
           {serve ? T.serve : T.yesReady}
         </button>
         {onAdjust && (
-          <button type="button" disabled={busy} onClick={() => onAdjust(order, est - left + 5, 5)}
+          <button type="button" disabled={busy} onClick={() => onAdjust(order, etaPlus(order, 5), 5)}
             className={cn(BTN, 'px-4 tabular-nums')} style={btnStyle('outline')}>
             {T.plusFive}
           </button>
