@@ -176,15 +176,19 @@ function Orbit({ target }: { target: number }) {
   return <i className={s.orbit} style={{ animationDelay: `${delay.toFixed(3)}s` }} />;
 }
 
-// ───────────── Recuadro negro de la hora ─────────────
-export function LiveEta({ lbl, val, suf, ctx, muted, words, ring, flash }: {
+// ───────────── Recuadro de la hora (color según el estado) ─────────────
+export type EtaTone = 'wait' | 'cooking' | 'way' | 'due' | 'ready' | 'done' | 'cancelled';
+
+export function LiveEta({ lbl, val, suf, ctx, muted, words, ring, flash, tone }: {
   lbl: string; val: string; suf?: string; ctx?: ReactNode; muted?: boolean; words?: boolean;
   ring?: ReactNode;
+  /** Color del recuadro según el estado del pedido. */
+  tone?: EtaTone;
   /** Cambio de hora desde el Counter: destello verde (más rápido) o ámbar (más tiempo). */
   flash?: { key: number; faster: boolean } | null;
 }) {
   return (
-    <div key={flash?.key ?? 0} className={`${s.eta} ${flash ? (flash.faster ? s.flashFast : s.flashSlow) : ''}`}>
+    <div key={flash?.key ?? 0} data-tone={tone} className={`${s.eta} ${flash ? (flash.faster ? s.flashFast : s.flashSlow) : ''}`}>
       <div className={s.etaMain}>
         <span className={s.etaLbl}>{lbl}</span>
         <b key={val} className={`${s.etaVal} ${words ? s.etaWords : ''} ${muted ? s.etaMuted : ''} ${s.roll}`}>

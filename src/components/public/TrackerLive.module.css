@@ -57,15 +57,15 @@
   padding: 12px 12px 12px 16px;
   min-height: 92px;
   border-radius: 18px;
-  background: #161513;
-  color: #fff;
+  background: var(--eta-bg, #161513);
+  color: var(--eta-fg, #fff);
 }
 .etaMain { flex: 1; min-width: 0; display: grid; gap: 3px; container-type: inline-size; }
 .etaLbl {
   font-size: 13px;
   font-weight: 500;
   line-height: 1.25;
-  color: #cfc8bb;
+  color: var(--eta-sub, #cfc8bb);
 }
 .etaVal {
   font-family: var(--tk-archivo, system-ui), system-ui, sans-serif;
@@ -80,9 +80,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.etaVal small { font-size: 15px; font-weight: 700; margin-left: 4px; color: #cfc8bb; letter-spacing: 0; }
+.etaVal small { font-size: 15px; font-weight: 700; margin-left: 4px; color: var(--eta-sub, #cfc8bb); letter-spacing: 0; }
 .etaWords { font-size: clamp(22px, 6.4vw, 27px); white-space: normal; }
-.etaMuted { color: #cfc8bb; }
+.etaMuted { color: var(--eta-sub, #cfc8bb); }
 .etaCtx {
   display: flex;
   flex-wrap: wrap;
@@ -90,9 +90,22 @@
   gap: 3px 10px;
   font-size: 13px;
   line-height: 1.35;
-  color: #cfc8bb;
+  color: var(--eta-sub, #cfc8bb);
 }
 .etaCtx s { opacity: 0.8; }
+/* ── Color por estado (Pedro 2026-12-22: "el negro siempre igual no dice nada").
+   Cada estado define su color (--t): el recuadro va de ese color con letra blanca,
+   para que se entienda de lejos sin leer. ── */
+.eta[data-tone="wait"]      { --t: #475569; }
+.eta[data-tone="cooking"]   { --t: #1D4ED8; }
+.eta[data-tone="way"]       { --t: #6D28D9; }
+.eta[data-tone="due"]       { --t: #B45309; }
+.eta[data-tone="ready"]     { --t: #047857; }
+.eta[data-tone="done"]      { --t: #3F3F46; }
+.eta[data-tone="cancelled"] { --t: #B91C1C; }
+.eta[data-tone] { --eta-bg: var(--t); --eta-sub: #fff; --eta-arc: #fff; --eta-track: rgba(255, 255, 255, 0.25); }
+/* El punto que gira va del color del estado con borde blanco: sobre el arco blanco se seguía viendo. */
+.eta[data-tone] .orbit::after { background: var(--t); box-shadow: 0 0 0 2px #fff; }
 .flashFast { animation: flashFast 2.4s ease-out; }
 .flashSlow { animation: flashSlow 2.4s ease-out; }
 /* borde fino que se apaga (un halo grande se ve sucio sobre el fondo crema) */
@@ -102,8 +115,8 @@
 /* ── Anillo: arco del total + punto con estela, una vuelta por minuto ── */
 .ring { position: relative; width: 68px; height: 68px; flex: none; }
 .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transform: rotate(-90deg); }
-.track { fill: none; stroke: rgba(255, 255, 255, 0.13); stroke-width: 4; }
-.arc { fill: none; stroke: #05c8a7; stroke-width: 4; stroke-linecap: round; transition: stroke-dashoffset 0.6s ease-out; }
+.track { fill: none; stroke: var(--eta-track, rgba(255, 255, 255, 0.13)); stroke-width: 4; }
+.arc { fill: none; stroke: var(--eta-arc, #05c8a7); stroke-width: 4; stroke-linecap: round; transition: stroke-dashoffset 0.6s ease-out; }
 .ringAmber .arc { stroke: #f5b54a; }
 .orbit {
   position: absolute;

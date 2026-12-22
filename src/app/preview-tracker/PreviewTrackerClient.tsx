@@ -68,6 +68,9 @@ function mock(state: string, type: string, order?: string) {
     ready: { status: 'ready', updated_at: ago(1) },
     // Pickup: pasó la franja prometida (15 min que cargó el Counter) y nadie tocó "Listo".
     due: { prepared_at: ago(21.5), created_at: ago(22.5) },
+    // 5 min: recién aceptado (la franja no debe empezar antes) y con el tiempo recién cumplido.
+    five: { estimated_ready_minutes: 5, prepared_at: ago(2), created_at: ago(2.5), updated_at: ago(2) },
+    just_due: { estimated_ready_minutes: 5, prepared_at: ago(6), created_at: ago(6.5), updated_at: ago(6) },
     on_the_way: { status: 'out_for_delivery', driver_name: 'Carlos', driver_phone: '+17185550100', driver_assigned_at: ago(6), driver_picked_up_at: ago(5), driver_lat: 40.761064, driver_lng: -73.864415, driver_updated_at: ago(0.1) },
     at_door: { status: 'out_for_delivery', driver_name: 'Carlos', driver_picked_up_at: ago(9), driver_at_door_at: ago(0.5), driver_lat: 40.7489, driver_lng: -73.8606 },
     delivered: { status: 'delivered', driver_name: 'Carlos', driver_picked_up_at: ago(8), driver_at_door_at: ago(5), driver_delivered_at: ago(4), updated_at: ago(4) },
@@ -140,7 +143,7 @@ const MANUAL: Record<string, Step[]> = {
 // Colores de prueba: el de la maqueta aprobada (rosa del menú real de Buccaneer) y casos borde.
 const BRANDS: Record<string, string | null> = { pink: '#B8336A', navy: '#1B2A4A', red: '#A3271C', light: '#F4D58D', none: null };
 
-export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang, brand = 'pink', slug, order: orderVariant, name, from, logo, seq: seqParam, counter }: {
+export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang, brand = 'pink', slug, order: orderVariant, name, from, logo, seq: seqParam, counter, others }: {
   state: string; type: string; lang: 'es' | 'en'; brand?: string;
   /** ?seq=delivery | pickup: recorre la secuencia completa sola (ver SEQS). */
   seq?: string;
@@ -155,6 +158,8 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
   from?: string;
   /** ?logo=broken: la bolsa imprime el logo (print 'logo') pero el logo no carga → se imprime el nombre. */
   logo?: string;
+  /** ?others=2: este teléfono tiene otros 2 pedidos en curso (fichas arriba del seguimiento). */
+  others?: string;
 }) {
   const manual = counter && counter in MANUAL ? MANUAL[counter] : null;
   const seq = manual ?? (seqParam && seqParam in SEQS ? SEQS[seqParam] : null);
@@ -168,8 +173,25 @@ export function PreviewTrackerClient({ state: stateParam, type: typeParam, lang,
     if (typeof window === 'undefined') return o;
     let current = o;
     const orig = window.fetch.bind(window);
+    // Otros pedidos de este teléfono: van al historial local (como los guarda el seguimiento real).
+    const extra: Record<string, unknown> = {};
+    const nOthers = Math.min(3, Number(others) || 0);
+    const slugKey = slug === 'none' ? 'la-esquina-preview' : 'buccaneer';
+    try {
+      const key = `menius-history-${slugKey}`;
+      const hist = nOthers > 0
+        ? Array.from({ length: nOthers }, (_, i) => {
+            const num = `ORD-261110-04${3 + i}`;
+            extra[num] = { ...mock(i === 0 ? 'ready' : 'preparing', 'pickup'), order_number: num };
+            return { id: `other-${i}`, number: num, status: 'preparing', date: new Date(Date.now() - (i + 1) * 60_000).toISOString(), t: null };
+          })
+        : [];
+      if (hist.length) localStorage.setItem(key, JSON.stringify(hist));
+    } catch {}
     window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const other = Object.keys(extra).find((n) => url.includes('/api/public/order-track') && url.includes(`order=${n}`));
+      if (other) return Promise.resolve(new Response(JSON.stringify(extra[other]), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       if (url.includes('/api/public/order-track')) {
         return Promise.resolve(new Response(JSON.stringify(current), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       }

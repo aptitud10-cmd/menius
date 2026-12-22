@@ -28,8 +28,9 @@ import { TicketCard, TicketMap, TicketNoGps, TicketWindow, cookingHeadline, tick
 import { AddToAppleWallet } from './AddToAppleWallet';
 import { useInMeniusApp, postToMeniusApp } from '@/lib/native-app';
 import { boxingCopy, planScene } from '@/lib/kitchen-scene';
-import { LiveBadge, LiveBar, EtaRing, LiveEta, LiveFeed, LiveItems, LivePlace, liveCss as L, type LiveSeg, type LiveLabel } from './TrackerLive';
+import { LiveBadge, LiveBar, EtaRing, LiveEta, LiveFeed, LiveItems, LivePlace, liveCss as L, type LiveSeg, type LiveLabel, type EtaTone } from './TrackerLive';
 import { useBackToClose } from '@/hooks/use-back-to-close';
+import { useActiveOrders, trackHref, activeOrderLabel } from './ActiveOrderPill';
 
 // Datos "de máquina" (n.º de pedido, horas de los pasos, "Actualizado…") van
 // en Inter con cifras tabulares: la DM Mono con cero tachado se leía como una
@@ -738,12 +739,16 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   const kitchenStartMs = Number.isFinite(acceptedMs) ? acceptedMs : createdMs;
   const readyMs = Number(o.estimated_ready_minutes) > 0 && Number.isFinite(kitchenStartMs)
     ? kitchenStartMs + Number(o.estimated_ready_minutes) * 60_000 : null;
+  // Franja de pickup/mesa: nunca empieza antes de la aceptación (5 min: aceptado 6:33 decía
+  // "entre 6:30 y 6:40"). Igual en el correo (arrivalWindow) y en el pase de Wallet.
+  const ceil5 = (ms: number) => Math.ceil(ms / 300_000) * 300_000;
+  const readyWin = (ms: number) => Number.isFinite(kitchenStartMs) ? Math.max(win5(ms), ceil5(kitchenStartMs)) : win5(ms);
   // Pickup: el mostrador casi nunca toca "Listo" a tiempo (lo toca al entregar, junto con
   // Recogido). Cumplido el tiempo que prometió al aceptar, el seguimiento pasa solo a
-  // "ya debería estar listo"; si tocan Listo antes, manda el toque real. Cambia al FINAL de
-  // la franja que se le prometió ("Listo entre 7:40 y 7:50" → a las 7:50), no antes.
-  // En el Counter no cambia nada: el pedido se cierra cuando tocan Recogido.
-  const pickupDueMs = readyMs != null ? win5(readyMs) + 600_000 : null;
+  // "ya debería estar listo"; si tocan Listo antes, manda el toque real. Cambia JUSTO a la
+  // hora prometida (Pedro 2026-12-22: al final de la franja tardaba hasta 6 min y entretanto
+  // el reloj decía "Soon"). En el Counter no cambia nada: se cierra cuando tocan Recogido.
+  const pickupDueMs = readyMs;
   const pickupDue = isPickup && isActive && pickupDueMs != null && ['confirmed', 'preparing', 'almost_ready'].includes(o.status) && now >= pickupDueMs;
   // Pickup nunca muestra "con demora": que nadie toque Listo no quiere decir que esté atrasado.
   const kitchenLate = !isPickup && readyMs != null && ['confirmed', 'preparing'].includes(o.status) && now - readyMs > 3 * 60_000;
@@ -965,7 +970,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       // Antes de aceptar: estimado en gris, nunca como hora firme.
       const est = Number(o.estimated_ready_minutes);
       if (!(est > 0)) return null;
-      const r = range(win5(now + est * 60_000 + (isDelivery ? travelMs : 0)));
+      const r = range(Math.max(win5(now + est * 60_000 + (isDelivery ? travelMs : 0)), ceil5(now)));
       if (isDineIn) return { lbl: en ? 'If accepted now, at your table in' : 'Si lo aceptan ahora, llega a tu mesa en', val: `~${est} min`, muted: true };
       return { lbl: isDelivery ? (en ? 'If accepted now, arrives between' : 'Si lo aceptan ahora, llega entre') : (en ? 'If accepted now, ready between' : 'Si lo aceptan ahora, listo entre'),
         val: r.val, suf: r.suf, muted: true, ctx: <span>{en ? 'Estimate · not a firm time yet' : 'Estimado · todavía no es la hora firme'}</span> };
@@ -1022,9 +1027,9 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       return null;
     }
     if (isPickup && readyMs != null) {
-      if (kitchenLate) { const r = range(win5(readyMs)); return { lbl: en ? 'Ready' : 'Listo', val: en ? 'In a few more minutes' : 'En unos minutos más', words: true, ctx: liveMode ? <span>{en ? 'Earlier: ' : 'Antes: '}{r.val}{r.suf ? ` ${r.suf}` : ''}</span> : <>{lateChip}<span>{en ? 'Was ' : 'Era '}<s>{r.val}{r.suf ? ` ${r.suf}` : ''}</s></span>{freshNode}</> }; }
+      if (kitchenLate) { const r = range(readyWin(readyMs)); return { lbl: en ? 'Ready' : 'Listo', val: en ? 'In a few more minutes' : 'En unos minutos más', words: true, ctx: liveMode ? <span>{en ? 'Earlier: ' : 'Antes: '}{r.val}{r.suf ? ` ${r.suf}` : ''}</span> : <>{lateChip}<span>{en ? 'Was ' : 'Era '}<s>{r.val}{r.suf ? ` ${r.suf}` : ''}</s></span>{freshNode}</> }; }
       if (almost) { const c = clock(Math.max(readyMs, now)); return { lbl: en ? 'Ready at' : 'Estará listo a las', val: c.hm, suf: c.suf, ctx: freshNode }; }
-      const r = range(win5(readyMs));
+      const r = range(readyWin(readyMs));
       return { lbl: en ? 'Ready for pickup between' : 'Listo para recoger entre', val: r.val, suf: r.suf, ctx: freshNode };
     }
     if (isDineIn && readyMs != null && ['confirmed', 'preparing', 'almost_ready'].includes(o.status)) {
@@ -1687,6 +1692,15 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       {!onTheWay && <PushSubscriptionPrompt orderId={o.id} token={trackingToken} locale={locale} orderType={o.order_type} desktop={isDesktop} />}
     </div>
   ) : null;
+  const etaTone: EtaTone = isCancelled ? 'cancelled'
+    : isComplete ? 'done'
+    : isPending || awaitingPayment ? 'wait'
+    : atDoor ? 'ready'
+    : onTheWay ? 'way'
+    // "Ya debería estar listo" (pickup) es la señal de ir: verde, no el naranja de la demora.
+    : o.status === 'ready' || pickupDue ? 'ready'
+    : kitchenLate ? 'due'
+    : 'cooking';
   const liveStage = (
     <section className={L.stage} aria-labelledby="mt-headline">
       <p className={L.metaRow}>
@@ -1701,7 +1715,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
         <LiveEta lbl={anchor.lbl} val={anchor.val} ctx={anchor.ctx}
           suf={'code' in anchor ? undefined : anchor.suf} muted={'code' in anchor ? false : anchor.muted} words={'code' in anchor ? false : anchor.words}
           ring={ringSpec ? <EtaRing start={ringSpec.start} target={ringSpec.target} en={en} lateTone={ringSpec.tone} /> : undefined}
-          flash={etaFlash} />
+          flash={etaFlash} tone={etaTone} />
       )}
       {showSteps && <LiveBar segs={liveSegs} cur={liveCur} labels={liveLabels} en={en} />}
       {lastEv && <LiveFeed at={hm(lastEv.at)} text={lastEv.text} tone={lastEv.tone} />}
@@ -1786,6 +1800,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
             </div>
           </div>
         )}
+        <OtherOrdersBar slug={restaurantSlug} restaurantId={restaurantId} current={o.order_number} en={en} />
       </header>
 
       {oneScreen ? (
@@ -2419,6 +2434,34 @@ function AppOrderBridge({ orderId, restaurantId, orderNumber, status, createdAt,
     postToMeniusApp({ type: 'order', orderId, restaurantId, orderNumber, slug, restaurantName, status, t: token, createdAt, total, currency });
   }, [orderId, restaurantId, orderNumber, status, createdAt, total, currency, slug, restaurantName, token]);
   return null;
+}
+
+/**
+ * Fichas con los OTROS pedidos en curso de este teléfono (Pedro 2026-12-22: 3 pedidos
+ * y desde el seguimiento de uno no había forma de ver los otros 2). Sin otros, no ocupa lugar.
+ */
+function OtherOrdersBar({ slug, restaurantId, current, en }: { slug: string; restaurantId: string; current: string; en: boolean }) {
+  const others = useActiveOrders(slug, restaurantId, current);
+  if (others.length === 0) return null;
+  const chip = 'h-9 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[13.5px] font-semibold whitespace-nowrap';
+  return (
+    <nav aria-label={en ? 'Your orders' : 'Tus pedidos'} className="max-w-[1060px] mx-auto px-4 min-[860px]:px-10">
+      {/* Misma columna que el contenido (560 px centrada hasta 860; a la izquierda después). */}
+      <div className="max-w-[560px] mx-auto min-[860px]:mx-0 min-[860px]:max-w-none flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
+        <span className={`${chip} shrink-0`} style={{ background: K.ink, color: K.surface }} aria-current="page">#{shortOrderNumber(current)}</span>
+        {others.map(({ entry, live }) => (
+          // Toque de 48 px (la ficha se ve de 36).
+          <Link key={entry.number} href={trackHref(slug, entry)} className="shrink-0 h-12 inline-flex items-center">
+            <span className={chip} style={{ background: K.card, color: K.ink, boxShadow: `inset 0 0 0 1px ${K.line}` }}>
+              {(live.status === 'ready' || live.driver_at_door_at) && <i className="block w-2 h-2 rounded-full" style={{ background: '#059669' }} aria-hidden />}
+              #{shortOrderNumber(entry.number)}
+              <span className="font-normal" style={{ color: K.sub }}>· {activeOrderLabel(live, en)}</span>
+            </span>
+          </Link>
+        ))}
+      </div>
+    </nav>
+  );
 }
 
 function OrderHistorySaver({ order, restaurantSlug, restaurantName, locale, currency, trackingToken }: { order: any; restaurantSlug: string; restaurantName: string; locale?: string; currency?: string; trackingToken?: string | null }) {

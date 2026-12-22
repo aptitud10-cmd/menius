@@ -135,7 +135,8 @@ export function passContent(o: WalletOrder, r: WalletRestaurant, nowMs: number, 
   // ── Hora (tarjeta) ──
   let timeLabel = isDelivery ? (en ? 'ARRIVES' : 'LLEGA') : (en ? 'READY' : 'LISTO');
   let timeText = '—';
-  const cookingWindow = readyMs != null ? range(win5(isDelivery ? readyMs + travelMs : readyMs)) : null;
+  // Pickup/mesa: la ventana no empieza antes de la aceptación (5 min: aceptado 6:33 → 6:35, no 6:30).
+  const cookingWindow = readyMs != null ? range(isDelivery ? win5(readyMs + travelMs) : Math.max(win5(readyMs), Math.ceil(kitchenStart / (5 * MIN)) * (5 * MIN))) : null;
   if (isCancelled) timeText = '—';
   else if (isComplete) { timeLabel = en ? 'AT' : 'HORA'; timeText = fmt(ts(o.updated_at ?? o.created_at)); }
   else if (isPending) timeText = est > 0 ? `~${est} min` : '—';

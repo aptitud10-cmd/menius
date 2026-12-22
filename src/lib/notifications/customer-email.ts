@@ -122,14 +122,19 @@ export function fmtClock(ms: number, locale: string, timeZone?: string | null): 
 }
 
 const FIVE_MIN = 5 * 60_000;
-/** Misma ventana que el seguimiento: 10 min, empieza 4 min antes, redondeada a 5. */
-export function arrivalWindow(arrivalMs: number): { start: number; end: number } {
-  const start = Math.floor((arrivalMs - 4 * 60_000) / FIVE_MIN) * FIVE_MIN;
+/**
+ * Misma ventana que el seguimiento: 10 min, empieza 4 min antes, redondeada a 5.
+ * notBeforeMs (la hora en que se aceptó): la ventana nunca empieza antes. Con 5 min
+ * (aceptado 6:33, listo 6:38) decía "entre 6:30 y 6:40": antes de haberlo aceptado.
+ */
+export function arrivalWindow(arrivalMs: number, notBeforeMs?: number | null): { start: number; end: number } {
+  let start = Math.floor((arrivalMs - 4 * 60_000) / FIVE_MIN) * FIVE_MIN;
+  if (notBeforeMs != null && Number.isFinite(notBeforeMs)) start = Math.max(start, Math.ceil(notBeforeMs / FIVE_MIN) * FIVE_MIN);
   return { start, end: start + 10 * 60_000 };
 }
 
-export function windowLabel(arrivalMs: number, locale: string, tz?: string | null): string {
-  const { start, end } = arrivalWindow(arrivalMs);
+export function windowLabel(arrivalMs: number, locale: string, tz?: string | null, notBeforeMs?: number | null): string {
+  const { start, end } = arrivalWindow(arrivalMs, notBeforeMs);
   const a = fmtClock(start, locale, tz);
   const b = fmtClock(end, locale, tz);
   // "1:10 PM–1:20 PM" → "1:10–1:20 PM" cuando comparten AM/PM.
@@ -519,7 +524,7 @@ export function buildReceiptEmail(ctx: CustomerEmailCtx): BuiltEmail {
 }
 
 // ── 2. Hora exacta (al aceptar; y si la cocina se atrasa) ──────────────────
-export function buildEtaEmail(ctx: CustomerEmailCtx, opts: { readyAtMs?: number | null; arrivalMs?: number | null; isUpdate?: boolean }): BuiltEmail {
+export function buildEtaEmail(ctx: CustomerEmailCtx, opts: { readyAtMs?: number | null; arrivalMs?: number | null; isUpdate?: boolean; acceptedAtMs?: number | null }): BuiltEmail {
   const en = isEn(ctx.locale);
   const n = shortOrderNumber(ctx.orderNumber);
   const tz = ctx.restaurant.timezone;
@@ -546,7 +551,7 @@ export function buildEtaEmail(ctx: CustomerEmailCtx, opts: { readyAtMs?: number 
   } else if (opts.readyAtMs) {
     // Same 10-minute window the tracker shows (it said "12:40 PM" here and
     // "between 12:35–12:45" there).
-    big = windowLabel(opts.readyAtMs, ctx.locale, tz);
+    big = windowLabel(opts.readyAtMs, ctx.locale, tz, opts.acceptedAtMs);
     label = ctx.orderType === 'dine_in' ? (en ? 'Ready between' : 'Listo entre') : (en ? 'Ready for pickup between' : 'Listo para recoger entre');
     // Pickup: el asunto no dice "Ready": en la bandeja quedaba al lado del
     // "Your order is ready" de verdad y el cliente salía antes de tiempo

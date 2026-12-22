@@ -331,7 +331,9 @@ async function sendStatusEmail(opts: {
     // mandaban "la cocina necesita unos minutos más" con la MISMA hora del
     // primero). Un recorte tampoco se avisa: el cliente llega antes y espera.
     const shownMs = order.ctx.orderType === 'delivery' && arrivalMs != null ? arrivalMs : readyAtMs;
-    const windowStart = shownMs != null ? arrivalWindow(shownMs).start : null;
+    // Pickup/mesa: la ventana no empieza antes de la aceptación (igual que el seguimiento).
+    const acceptedAtMs = order.ctx.orderType === 'delivery' ? null : Number.isFinite(accepted) ? accepted : now;
+    const windowStart = shownMs != null ? arrivalWindow(shownMs, acceptedAtMs).start : null;
     if (windowStart != null) etaWindowEvent = `eta_window:${windowStart}`;
     if (opts.etaUpdate && windowStart != null) {
       const { data: last } = await createAdminClient()
@@ -347,7 +349,7 @@ async function sendStatusEmail(opts: {
         return { channel: 'none', success: true, error: 'eta_window_not_later' };
       }
     }
-    email = buildEtaEmail(order.ctx, { readyAtMs, arrivalMs, isUpdate: opts.etaUpdate });
+    email = buildEtaEmail(order.ctx, { readyAtMs, arrivalMs, isUpdate: opts.etaUpdate, acceptedAtMs });
   } else if (kind === 'ready' || kind === 'ready_reminder') {
     email = buildReadyEmail(order.ctx, { reminder: kind === 'ready_reminder' });
   } else if (kind === 'on_the_way') {

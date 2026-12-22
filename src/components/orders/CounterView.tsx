@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
-import { X, Bell, CheckCircle, Printer, History, AlertTriangle, WifiOff, PauseCircle, ChevronRight, ChevronDown, Settings2, Plus, Ban, BellOff, Palette, Wallet, LifeBuoy, Languages, QrCode, Bike, Lock, RefreshCw, MonitorOff } from 'lucide-react';
+import { X, Bell, Inbox, CheckCircle, Printer, History, AlertTriangle, WifiOff, PauseCircle, ChevronRight, ChevronDown, Settings2, Plus, Ban, BellOff, Palette, Wallet, LifeBuoy, Languages, QrCode, Bike, Lock, RefreshCw, MonitorOff } from 'lucide-react';
 import { useRealtimeOrders } from '@/hooks/use-realtime-orders';
 import { useLeaderTab } from '@/hooks/use-leader-tab';
 import {
@@ -2451,7 +2451,7 @@ export function CounterView({
               {tabletIssueList.length > 0 && tabletSettingsRow}
 
               {/* Pedidos de esta tablet */}
-              <SidebarSection title={t.en ? 'Orders on this tablet' : 'Pedidos en esta tablet'} icon={<Bell className="w-4 h-4" />}>
+              <SidebarSection title={t.en ? 'Orders on this tablet' : 'Pedidos en esta tablet'} icon={<Inbox className="w-4 h-4" />}>
                 <div className="px-3 rounded-xl border border-(--kds-line)">
                   <ToggleRow
                     label={t.en ? 'Auto-accept orders' : 'Aceptar pedidos solos'}
