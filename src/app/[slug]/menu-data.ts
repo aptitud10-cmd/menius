@@ -124,11 +124,6 @@ export interface ReviewItem {
   owner_response: string | null;
 }
 
-export interface LimitedMode {
-  ordersToday: number;
-  dailyLimit: number;
-}
-
 export interface MenuData {
   restaurant: Restaurant;
   /** Server-only: the high-conversion layout's WhatsApp CTA. Not part of `restaurant`. */
@@ -140,9 +135,6 @@ export interface MenuData {
   availableLocales: string[];
   reviewStats: ReviewStats | null;
   recentReviews: ReviewItem[];
-  subscriptionExpired?: boolean;
-  limitedMode?: LimitedMode | null;
-  isFreePlan?: boolean;
   /** Hoja del día: solo si hay sopas o especiales puestos (pestaña "Hoy" del Counter). */
   today: { day: string; soupSizes: { name: string; price: number }[] | null } | null;
 }
@@ -264,62 +256,6 @@ async function fetchMenuDataFromDB(slug: string): Promise<MenuData | null> {
       ? onlinePaymentsAllowedByPlan(subData)
       : true;
 
-    const DAILY_FREE_LIMIT = 3;
-    let subscriptionExpired = false;
-    let limitedMode: LimitedMode | null = null;
-    let isFreePlan = true;
-
-    try {
-      const subscription = subData as {
-        status: string;
-        trial_end?: string | null;
-        current_period_end?: string | null;
-      } | null;
-      const now = new Date();
-
-      if (!subscription) {
-        const createdAt = new Date(restaurant.created_at);
-        const graceEnds = new Date(createdAt.getTime() + 14 * 24 * 60 * 60 * 1000);
-        if (now > graceEnds) subscriptionExpired = true;
-      } else {
-        const { status } = subscription;
-        if (status === 'active' || status === 'past_due') {
-          isFreePlan = false; // paid plan
-        } else if (subscription.trial_end && new Date(subscription.trial_end) > now) {
-          isFreePlan = false; // active trial
-        } else {
-          subscriptionExpired = true;
-        }
-      }
-
-      // Instead of blocking the menu, switch to limited mode
-      if (subscriptionExpired) {
-        subscriptionExpired = false;
-        // Use the restaurant's timezone so the daily window resets at local midnight,
-        // not server UTC midnight (which is wrong for restaurants in UTC-5, UTC+8, etc.)
-        const tz = (restaurant as Record<string, unknown>).timezone as string | undefined ?? 'UTC';
-        const now = new Date();
-        // sv-SE gives "YYYY-MM-DD HH:mm:ss" — parsing it as UTC lets us derive the tz offset
-        const localTimeStr = now.toLocaleString('sv-SE', { timeZone: tz });
-        const localMs = new Date(localTimeStr.replace(' ', 'T') + 'Z').getTime();
-        const offsetMs = now.getTime() - localMs;
-        const localDateStr = now.toLocaleDateString('en-CA', { timeZone: tz }); // YYYY-MM-DD
-        const todayStart = new Date(localDateStr + 'T00:00:00Z');
-        todayStart.setTime(todayStart.getTime() + offsetMs);
-
-        const { count } = await db
-          .from('orders')
-          .select('id', { count: 'exact', head: true })
-          .eq('restaurant_id', restaurant.id)
-          .gte('created_at', todayStart.toISOString());
-        limitedMode = { ordersToday: count ?? 0, dailyLimit: DAILY_FREE_LIMIT };
-      }
-    } catch {
-      logger.warn('Subscription check failed — showing menu', {
-        restaurantId: restaurant.id,
-      });
-    }
-
     const productsWithModifiers = new Set([
       ...(modGroupRows ?? []).map((g: any) => g.product_id),
       ...(variantRows ?? []).map((v: any) => v.product_id),
@@ -429,9 +365,6 @@ async function fetchMenuDataFromDB(slug: string): Promise<MenuData | null> {
         [(restaurant as any).locale ?? 'es'],
       reviewStats,
       recentReviews,
-      subscriptionExpired,
-      limitedMode,
-      isFreePlan,
       today,
     };
   } catch (err) {
@@ -489,6 +422,10 @@ function toPublicRestaurant(
     ...rest,
     stripe_account_id: (stripeAccountId as string | null) ?? null,
     online_payments_allowed: onlinePaymentsAllowed,
+    // Plan Free (prueba vencida o cancelada) = solo en mesa y en efectivo, como
+    // dice plans.ts. onlinePaymentsAllowed es false justo en Free; /api/orders
+    // rechaza pickup/delivery con la misma regla.
+    ...(onlinePaymentsAllowed ? {} : { order_types_enabled: ['dine_in'] }),
     hide_menius_branding: hideMeniusBranding,
     store_palette: storePaletteFromOverrides(overrides),
     // Respaldo: pagar en la página de Stripe en vez de dentro de la tienda.

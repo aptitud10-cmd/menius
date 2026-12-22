@@ -537,6 +537,21 @@ export async function POST(request: NextRequest) {
       isFreeTier = false;
     }
 
+    // Plan Free = solo en mesa (plans.ts: "Solo dine-in en efectivo"). La tienda
+    // ya no ofrece pickup/delivery en Free (menu-data: toPublicRestaurant); esto
+    // cierra el paso por API o con una página vieja abierta.
+    if (isFreeTier && parsed.data.order_type !== "dine_in") {
+      return NextResponse.json(
+        {
+          error: en
+            ? "This restaurant only takes dine-in orders right now."
+            : "Por ahora este restaurante solo recibe pedidos en mesa.",
+          code: "PLAN_DINE_IN_ONLY",
+        },
+        { status: 403 },
+      );
+    }
+
     const productIds = parsed.data.items.map((i) => i.product_id);
 
     const [

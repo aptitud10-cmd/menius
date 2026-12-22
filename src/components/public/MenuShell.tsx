@@ -125,11 +125,6 @@ interface ReviewItem {
   owner_response?: string | null;
 }
 
-interface LimitedMode {
-  ordersToday: number;
-  dailyLimit: number;
-}
-
 interface MenuShellProps {
   restaurant: Restaurant;
   categories: Category[];
@@ -141,8 +136,6 @@ interface MenuShellProps {
   backUrl?: string;
   reviewStats?: ReviewStats | null;
   recentReviews?: ReviewItem[];
-  limitedMode?: LimitedMode | null;
-  isFreePlan?: boolean;
   /** Hoja del día (sopas y especiales puestos desde el Counter). */
   today?: { day: string; soupSizes: SoupSize[] | null } | null;
 }
@@ -257,7 +250,6 @@ export function MenuShell({
   backUrl,
   reviewStats,
   recentReviews,
-  limitedMode,
   today = null,
 }: MenuShellProps) {
   const router = useRouter();
@@ -3281,10 +3273,6 @@ export function MenuShell({
     </div>
   );
 
-  const ordersLeft = limitedMode
-    ? Math.max(0, limitedMode.dailyLimit - limitedMode.ordersToday)
-    : null;
-
   return (
     <StoreConfigProvider value={storeConfig}>
       <div className="relative h-dvh flex flex-col bg-[#f5f5f3] lg:bg-[#f8f8f8] overflow-hidden overscroll-none">
@@ -4918,32 +4906,7 @@ export function MenuShell({
         )}
 
         {/* ── Mobile: Bottom cart bar ── */}
-        {ordersLeft === 0 ? (
-          /* Limit reached — generic "paused" bar, no mention of billing */
-          <div className="fixed bottom-0 left-0 right-0 z-30 xl:hidden pointer-events-none">
-            <div className="px-4 pt-3 pb-[max(env(safe-area-inset-bottom),12px)] bg-linear-to-t from-white via-white/95 to-transparent">
-              <div className="max-w-lg mx-auto pointer-events-auto">
-                <div className="w-full flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-gray-100 text-gray-500 text-sm font-semibold">
-                  <svg
-                    className="w-4 h-4 shrink-0"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
-                    />
-                  </svg>
-                  {t.ordersLimitReached}
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : (
-          cartCount > 0 && (
+        {cartCount > 0 && (
             <div className="fixed bottom-0 left-0 right-0 z-30 md:hidden pointer-events-none">
               <div className="px-4 pt-3 pb-[max(env(safe-area-inset-bottom),12px)] bg-linear-to-t from-white via-white/95 to-transparent">
                 <div className="max-w-lg mx-auto pointer-events-auto">
@@ -4979,7 +4942,6 @@ export function MenuShell({
                 </div>
               </div>
             </div>
-          )
         )}
 
         {/* ── Cart: bottom sheet on the phone, right-hand drawer from tablet up

@@ -625,8 +625,6 @@ export default async function SlugMenuPage(props: PageProps) {
         availableLocales={data.availableLocales}
         reviewStats={data.reviewStats}
         recentReviews={data.recentReviews}
-        limitedMode={data.limitedMode ?? null}
-        isFreePlan={data.isFreePlan ?? true}
         today={data.today}
       />
       {/* JSON-LD AL FINAL, después del menú (2026-12-14). Iba primero: ~87 KB

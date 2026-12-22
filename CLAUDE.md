@@ -86,6 +86,7 @@ Filtros por categoría + layout distinto de ProductCard.
 8. Stripe webhooks: verificar signature + 200 rápido
 9. Product slim pattern (arriba)
 10. `ADMIN_EMAIL` puede ser CSV
+12. **Toda actualización entra al chat IA del panel**: cada feature o cambio que vea el dueño o el personal (panel, Counter, KDS, tablet, apps, tienda) se describe en `src/lib/ai/dashboard-map.ts` (o en TROUBLESHOOTING de `src/app/api/ai/chat/route.ts`) en el MISMO commit: dónde está (etiquetas reales), cómo se usa y qué hacer si falla u olvida. El test solo detecta rutas nuevas, no funciones dentro de una sección — depende de vos.
 11. **Columnas en select explícito**: Si un query usa columnas específicas (no `select('*')`), CADA columna debe existir en `supabase/schema.sql` (dump real de prod, fuente de verdad). Antes de hacer un select explícito, verificar TODAS las columnas ahí — NO en `supabase/migrations/`, que está incompleto (muchas columnas se aplicaron a mano sin migración). Un select explícito con una columna inexistente en prod rompe la tienda (error 42703 → notFound()). Regenerar `schema.sql` desde prod tras cualquier cambio de schema (vía MCP Supabase o `supabase db dump`).
 
 ## Android Counter app

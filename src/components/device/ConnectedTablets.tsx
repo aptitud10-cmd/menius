@@ -14,7 +14,7 @@ interface ConnectedTablet {
 const COPY = {
   es: {
     title: 'Tablets conectadas',
-    note: 'Usan solo el Counter y la pantalla de cocina; con el PIN del panel abren el panel 10 min, pero nunca cobros, reembolsos ni llaves. Si pierdes una tablet, desconéctala aquí.',
+    note: 'Usan solo el Counter y la pantalla de cocina; con el PIN del panel pueden cambiar precios, repartidores, especiales, ajustes de la tablet y hacer reembolsos (cada uno te llega por correo), pero nunca ven cobros, Stripe ni llaves. Si pierdes una tablet, desconéctala aquí.',
     tablet: 'Tablet',
     app: 'App de MENIUS',
     browser: 'Navegador',
@@ -30,7 +30,7 @@ const COPY = {
   },
   en: {
     title: 'Connected tablets',
-    note: 'They only use the Counter and the kitchen screen; with the panel PIN they open the dashboard for 10 min, but never payments, refunds or keys. If you lose a tablet, disconnect it here.',
+    note: 'They only use the Counter and the kitchen screen; with the panel PIN they can change prices, drivers, specials and tablet settings and make refunds (you get an email for each), but they never see billing, Stripe or keys. If you lose a tablet, disconnect it here.',
     tablet: 'Tablet',
     app: 'MENIUS app',
     browser: 'Browser',

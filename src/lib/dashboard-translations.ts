@@ -1504,7 +1504,7 @@ const es: DashboardTranslations = {
   counter_hub_specConnValue: "Bluetooth 4.0+, WiFi o Ethernet (RJ45)",
   counter_hub_wifiLabel: "Conexión a internet:",
   counter_hub_wifiNote:
-    "La tablet debe estar conectada a WiFi para recibir órdenes en tiempo real. Para tablets fijas en caja, la impresora puede conectarse por Ethernet (cable RJ45) para mayor estabilidad — configúralo en Menú → Impresora dentro de la app.",
+    "La tablet debe estar conectada a WiFi para recibir órdenes en tiempo real. Para tablets fijas en caja, la impresora puede conectarse por Ethernet (cable RJ45) para mayor estabilidad — configúralo en Ajustes → Impresora dentro de la app.",
   counter_hub_printerModelsTitle: "Modelos recomendados",
   counter_hub_connEthernet: "Ethernet",
   counter_hub_connBluetooth: "Bluetooth",
@@ -2176,7 +2176,7 @@ const es: DashboardTranslations = {
     "Recibirás un mensaje de WhatsApp cada vez que llegue una nueva orden.",
   settings_emailNotificationLabel: "Email para notificaciones del negocio",
   settings_emailNotificationDesc:
-    "Los clientes que dejen su email recibirán confirmaciones y actualizaciones de su pedido.",
+    "Aquí te llegan los avisos de pedidos nuevos, reembolsos y resúmenes. Si apagas las notificaciones, tus clientes tampoco reciben sus correos de confirmación.",
   settings_notificationsOffDesc:
     "Las notificaciones están desactivadas. Actívalas para recibir alertas de nuevas órdenes.",
   settings_unsavedChanges: "Cambios sin guardar",
@@ -2991,7 +2991,7 @@ const en: DashboardTranslations = {
   counter_hub_specConnValue: "Bluetooth 4.0+, WiFi or Ethernet (RJ45)",
   counter_hub_wifiLabel: "Internet connection:",
   counter_hub_wifiNote:
-    "The tablet must be connected to WiFi to receive orders in real time. For fixed counter setups, the printer can connect via Ethernet (RJ45 cable) for maximum reliability — configure it under Menu → Printer inside the app.",
+    "The tablet must be connected to WiFi to receive orders in real time. For fixed counter setups, the printer can connect via Ethernet (RJ45 cable) for maximum reliability — configure it under Settings → Printer inside the app.",
   counter_hub_printerModelsTitle: "Recommended models",
   counter_hub_connEthernet: "Ethernet",
   counter_hub_connBluetooth: "Bluetooth",
@@ -3659,7 +3659,7 @@ const en: DashboardTranslations = {
     "You will receive a WhatsApp message every time a new order comes in.",
   settings_emailNotificationLabel: "Email for business notifications",
   settings_emailNotificationDesc:
-    "Customers who provide their email will receive confirmations and order updates.",
+    "New-order alerts, refunds and summaries are sent here. If you turn notifications off, your customers stop getting their confirmation emails too.",
   settings_notificationsOffDesc:
     "Notifications are disabled. Enable them to receive alerts for new orders.",
   settings_unsavedChanges: "Unsaved changes",

@@ -14,8 +14,8 @@ interface PinStatus {
 const COPY = {
   es: {
     title: 'PIN del panel',
-    note: 'Desde la tablet del Counter, "Panel del dueño" (al final del menú ☰) pide este PIN. Abre el panel 10 min; cobros, Stripe, llaves, reembolsos, staff y tablets siguen cerrados en la tablet. Al 5.º error se bloquea 5 min.',
-    none: 'Sin PIN: la tablet no puede abrir el panel.',
+    note: 'La tablet del Counter pide este PIN para cambiar precios, repartidores, la lista de especiales y los ajustes de la tablet, y en cada reembolso. Si lo olvidas, no se puede recuperar: pon uno nuevo con Cambiar PIN (no hace falta el anterior). Al 5.º error la tablet se bloquea 5 min; guardar un PIN nuevo la desbloquea.',
+    none: 'Sin PIN: la tablet no puede cambiar precios, repartidores ni hacer reembolsos.',
     active: 'PIN activo',
     changedOn: 'cambiado el',
     create: 'Crear PIN',
@@ -35,8 +35,8 @@ const COPY = {
   },
   en: {
     title: 'Panel PIN',
-    note: 'On the Counter tablet, "Owner panel" (at the end of the ☰ menu) asks for this PIN. It opens the dashboard for 10 min; payments, Stripe, keys, refunds, staff and tablets stay closed on the tablet. After 5 wrong tries it locks for 5 min.',
-    none: 'No PIN: the tablet cannot open the dashboard.',
+    note: 'The Counter tablet asks for this PIN to change prices, drivers, the specials list and the tablet settings, and for every refund. If you forget it, it cannot be recovered: set a new one with Change PIN (the old one is not needed). After 5 wrong tries the tablet locks for 5 min; saving a new PIN unlocks it.',
+    none: 'No PIN: the tablet cannot change prices or drivers, or make refunds.',
     active: 'PIN active',
     changedOn: 'changed on',
     create: 'Create PIN',

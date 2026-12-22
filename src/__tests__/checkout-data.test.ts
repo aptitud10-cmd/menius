@@ -80,6 +80,19 @@ describe('datos del checkout', () => {
     expect(r.hide_menius_branding).toBe(false);
   });
 
+  it('plan Free: la tienda solo ofrece "En mesa" (plans.ts: solo dine-in en efectivo)', async () => {
+    rows.restaurants = { ...RESTAURANT, order_types_enabled: ['pickup', 'delivery'] };
+    rows.subscriptions = { status: 'canceled', plan_id: 'pro', trial_end: '2026-01-01T00:00:00Z', current_period_end: null, past_due_since: null };
+    const data = await fetchCheckoutData('diner');
+    expect(data?.restaurant.order_types_enabled).toEqual(['dine_in']);
+  });
+
+  it('plan pago: los tipos de pedido del dueño quedan como están', async () => {
+    rows.restaurants = { ...RESTAURANT, order_types_enabled: ['pickup', 'delivery'] };
+    const data = await fetchCheckoutData('diner');
+    expect(data?.restaurant.order_types_enabled).toEqual(['pickup', 'delivery']);
+  });
+
   it('slug que no existe: null', async () => {
     rows.restaurants = null;
     expect(await fetchCheckoutData('nope')).toBeNull();

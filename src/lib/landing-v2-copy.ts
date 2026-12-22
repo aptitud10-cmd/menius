@@ -271,7 +271,7 @@ const en: LandingV2Copy = {
     diffs: [
       { b: 'No contract', t: 'Month-to-month. Leave any month.' },
       { b: 'Your customer list', t: 'Names and phones stay with you.' },
-      { b: 'Support by phone', t: 'We answer your calls, in English or Spanish.' },
+      { b: 'Support on WhatsApp', t: 'We answer on WhatsApp or email, in English or Spanish.' },
     ],
     cmpHead: ['MENIUS Pro', 'Uber Eats / DoorDash', 'ChowNow'],
     cmpRows: [
@@ -477,7 +477,7 @@ const es: LandingV2Copy = {
     diffs: [
       { b: 'Sin contrato', t: 'Mes a mes. Te vas el mes que quieras.' },
       { b: 'Tu lista de clientes', t: 'Los nombres y teléfonos se quedan contigo.' },
-      { b: 'Soporte por teléfono', t: 'Te atendemos por teléfono, en inglés o en español.' },
+      { b: 'Soporte por WhatsApp', t: 'Te respondemos por WhatsApp o email, en inglés o en español.' },
     ],
     cmpHead: ['MENIUS Pro', 'Uber Eats / DoorDash', 'ChowNow'],
     cmpRows: [

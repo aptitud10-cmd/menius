@@ -580,3 +580,27 @@ describe('tipAllowedFor', () => {
     expect(tipAllowedFor(undefined)).toBe(false);
   });
 });
+
+describe('plan Free: solo en mesa', () => {
+  it('/api/orders rechaza pickup y delivery en Free, después de leer el plan', () => {
+    const fs = require('node:fs') as typeof import('node:fs');
+    const path = require('node:path') as typeof import('node:path');
+    const src = fs.readFileSync(path.join(process.cwd(), 'src/app/api/orders/route.ts'), 'utf8');
+    const planRead = src.indexOf('isFreeTier = isFreeTierPlan(sub)');
+    const gate = src.indexOf('if (isFreeTier && parsed.data.order_type !== "dine_in")');
+    const insert = src.indexOf('.insert(orderInsert)');
+    expect(planRead).toBeGreaterThan(-1);
+    expect(gate).toBeGreaterThan(planRead);
+    expect(insert).toBeGreaterThan(gate);
+    expect(src).toContain('PLAN_DINE_IN_ONLY');
+  });
+
+  it('no vuelve el tope viejo de 3 pedidos por día', () => {
+    const fs = require('node:fs') as typeof import('node:fs');
+    const path = require('node:path') as typeof import('node:path');
+    for (const r of ['src/app/[slug]/menu-data.ts', 'src/components/public/MenuShell.tsx']) {
+      const src = fs.readFileSync(path.join(process.cwd(), r), 'utf8');
+      expect(src).not.toMatch(/DAILY_FREE_LIMIT|limitedMode/);
+    }
+  });
+});

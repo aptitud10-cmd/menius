@@ -279,7 +279,6 @@ export interface Translations {
   // Cart toasts
   addedCartSuffix: string;
   // Limits
-  ordersLimitReached: string;
   // Popular section title
   popularItems: string;
   // Review page
@@ -387,6 +386,8 @@ export interface Translations {
   validationNameOnlyRequired: string;
   validationEmailRequiredOrder: string;
   validationDeliveryAddressRequired: string;
+  validationTableRequired: string;
+  tableRequiredShort: string;
   deliveryPickFromList: string;
   validationDineInOnlyItems: string;
   dineInOnlyBadge: string;
@@ -832,7 +833,6 @@ const es: Translations = {
   resultPlural: 'resultados',
   tryDifferentSearch: 'Intenta con otro término',
   addedCartSuffix: 'se agregó al carrito',
-  ordersLimitReached: 'No aceptamos pedidos por el momento. Vuelve mañana.',
   popularItems: 'Populares',
   reviewSelectRating: 'Por favor selecciona una calificación.',
   reviewAnonymous: 'Anónimo',
@@ -934,6 +934,8 @@ const es: Translations = {
   validationNameOnlyRequired: 'Agrega tu nombre para hacer el pedido',
   validationEmailRequiredOrder: 'Email requerido para recibir tu confirmación de pedido',
   validationDeliveryAddressRequired: 'Agrega la dirección de entrega para hacer el pedido',
+  validationTableRequired: 'Escribe el número de tu mesa para hacer el pedido',
+  tableRequiredShort: 'Escribe tu mesa',
   deliveryPickFromList: 'Elegí tu dirección de la lista de sugerencias para confirmar que estás en la zona de entrega.',
   validationDineInOnlyItems: 'Algunos productos solo están disponibles para consumo en el local y no se pueden pedir para recoger ni a domicilio. Quítalos o cambia a "En mesa" para continuar.',
   dineInOnlyBadge: 'Solo en el local',
@@ -1371,7 +1373,6 @@ const en: Translations = {
   resultPlural: 'results',
   tryDifferentSearch: 'Try a different search term',
   addedCartSuffix: 'added to cart',
-  ordersLimitReached: 'Not accepting orders right now. Come back tomorrow.',
   popularItems: 'Popular items',
   reviewSelectRating: 'Please select a rating.',
   reviewAnonymous: 'Anonymous',
@@ -1473,6 +1474,8 @@ const en: Translations = {
   validationNameOnlyRequired: 'Add your name to place the order',
   validationEmailRequiredOrder: 'Email required to receive your order confirmation',
   validationDeliveryAddressRequired: 'Add the delivery address to place the order',
+  validationTableRequired: 'Add your table number to place the order',
+  tableRequiredShort: 'Add your table',
   deliveryPickFromList: 'Pick your address from the suggestions so we can confirm it is in the delivery area.',
   validationDineInOnlyItems: 'Some items are only available for dine-in and cannot be ordered for pickup or delivery. Remove them or switch to "Dine-in" to continue.',
   dineInOnlyBadge: 'Dine-in only',

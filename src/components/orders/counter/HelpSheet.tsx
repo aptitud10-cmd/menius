@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ChevronDown, Mail, MessageCircle, Phone, X } from 'lucide-react';
+import { ChevronDown, Mail, MessageCircle, X } from 'lucide-react';
 import qrcode from 'qrcode-generator';
 import { C, RAISED } from './ui';
 import { SUPPORT_CONTACT, supportEmail, supportWhatsAppUrl } from '@/lib/support-contact';
@@ -25,11 +25,11 @@ const TX = {
     orderSubtitle: (n: string) => `Ayuda con el pedido #${n}`,
     scan: 'Escanéalo con tu celular para escribirnos por WhatsApp',
     openWhatsApp: 'Abrir WhatsApp',
-    callOrWrite: 'Llamar o WhatsApp',
+    callOrWrite: 'WhatsApp',
     email: 'Email',
     guides: 'Guías rápidas',
     device: 'Datos de esta tablet',
-    deviceHint: 'Si nos llamas, léenos esto.',
+    deviceHint: 'Si nos escribes, mándanos esto.',
     restaurant: 'Restaurante',
     app: 'App',
     browser: 'Navegador',
@@ -48,11 +48,11 @@ const TX = {
     orderSubtitle: (n: string) => `Help with order #${n}`,
     scan: 'Scan it with your phone to message us on WhatsApp',
     openWhatsApp: 'Open WhatsApp',
-    callOrWrite: 'Call or WhatsApp',
+    callOrWrite: 'WhatsApp',
     email: 'Email',
     guides: 'Quick guides',
     device: 'About this tablet',
-    deviceHint: 'If you call us, read us this.',
+    deviceHint: 'If you message us, send us this.',
     restaurant: 'Restaurant',
     app: 'App',
     browser: 'Browser',
@@ -71,23 +71,23 @@ const TX = {
 const GUIDES: Record<Lang, { q: string; a: string }[]> = {
   es: [
     { q: 'Aceptar un pedido', a: 'Cuando suena, toca el pedido, elige en cuántos minutos estará listo y toca Aceptar. Sigue sonando hasta que lo aceptes o lo rechaces.' },
-    { q: 'Marcar un plato agotado (86)', a: 'Menú ☰ → Agotados → toca el plato. Queda tachado y los clientes no lo pueden pedir. Tócalo otra vez cuando vuelva.' },
-    { q: 'Se acabó un plato de un pedido', a: 'Abre el pedido → "No hay" al lado del plato. Elige cuántos faltan y confirma: se quita del pedido, baja el total (si pagó con tarjeta, se le devuelve esa parte) y el cliente recibe el aviso. Si era lo único, cancela el pedido.' },
-    { q: 'Pausar pedidos o ir más lento', a: 'Toca el estado de arriba (Abierto). "Ocupado" suma 10 o 20 minutos a cada pedido; "Pausar" deja de recibir pedidos por 30 min, 1 h, 2 h o hasta mañana.' },
-    { q: 'Volver a imprimir un ticket', a: 'Abre el pedido y toca Imprimir. Para probar la impresora: Menú ☰ → Impresora.' },
-    { q: 'No suena', a: 'Si arriba aparece un aviso de sonido, tócalo. Revisa el volumen de la tablet y el de Menú ☰ → Sonido y colores.' },
+    { q: 'Marcar un plato agotado (86)', a: 'Toca Menú arriba → el plato → Se acabó, y elige Hasta mañana o Hasta que lo vuelva a poner. Los clientes no lo pueden pedir. Para devolverlo: filtro Agotados → Volver a poner.' },
+    { q: 'Se acabó un plato de un pedido', a: 'Abre el pedido → "Quitar…" al lado del plato (o "Falta un plato…" en el aviso del pedido nuevo). Elige cuántos faltan y confirma: se quita del pedido, baja el total (si pagó con tarjeta, se le devuelve esa parte) y el cliente recibe el aviso. Si era lo único, cancela el pedido.' },
+    { q: 'Pausar pedidos o ir más lento', a: 'Toca el estado de arriba (Abierto). "Ocupado" suma 10, 15, 20 o 30 minutos a cada pedido durante 1 hora; "Pausar" deja de recibir pedidos por 30 min, 1 h, 2 h o hasta mañana. Reanudar pedidos lo quita.' },
+    { q: 'Volver a imprimir un ticket', a: 'Abre el pedido y toca Imprimir. Para probar la impresora: Ajustes (engranaje) → Impresora.' },
+    { q: 'No suena', a: 'Si arriba aparece un aviso de sonido, tócalo. Revisa el volumen de la tablet y el de Ajustes (engranaje) → Sonido y colores.' },
     { q: 'Dice "Sin conexión"', a: 'La tablet perdió internet: revisa el wifi. Los pedidos nuevos llegan solos cuando vuelve la conexión.' },
-    { q: 'Ver pedidos ya cerrados', a: 'Toca Historial, arriba. Muestra los pedidos entregados y cancelados de las últimas horas, con buscador.' },
+    { q: 'Ver pedidos ya cerrados', a: 'Toca Historial, arriba. Muestra los pedidos entregados y cancelados de hoy, ayer y los 5 días anteriores, con el resumen de ventas y un buscador.' },
   ],
   en: [
     { q: 'Accept an order', a: 'When it rings, tap the order, choose how many minutes until it is ready and tap Accept. It keeps ringing until you accept or reject it.' },
-    { q: 'Mark a dish sold out (86)', a: 'Menu ☰ → Out of stock → tap the dish. It is crossed out and customers can’t order it. Tap it again when it’s back.' },
-    { q: 'A dish in an order ran out', a: 'Open the order → "Sold out" next to the dish. Pick how many are missing and confirm: it comes off the order, the total goes down (paid by card: that part is refunded) and the customer gets a notice. If it was the only item, cancel the order.' },
-    { q: 'Pause orders or slow down', a: 'Tap the status at the top (Open). "Busy" adds 10 or 20 minutes to every order; "Pause" stops new orders for 30 min, 1 h, 2 h or until tomorrow.' },
-    { q: 'Reprint a ticket', a: 'Open the order and tap Print. To test the printer: Menu ☰ → Printer.' },
-    { q: 'It doesn’t ring', a: 'If a sound notice shows at the top, tap it. Check the tablet volume and Menu ☰ → Sound & colors.' },
+    { q: 'Mark a dish sold out (86)', a: 'Tap Menu at the top → the dish → Mark sold out, and choose until tomorrow or until you put it back. Customers can’t order it. To bring it back: Sold out filter → put it back.' },
+    { q: 'A dish in an order ran out', a: 'Open the order → "Remove…" next to the dish (or "Item missing…" in the new-order alert). Pick how many are missing and confirm: it comes off the order, the total goes down (paid by card: that part is refunded) and the customer gets a notice. If it was the only item, cancel the order.' },
+    { q: 'Pause orders or slow down', a: 'Tap the status at the top (Open). "Busy" adds 10, 15, 20 or 30 minutes to every order for 1 hour; "Pause" stops new orders for 30 min, 1 h, 2 h or until tomorrow. Resume orders turns it off.' },
+    { q: 'Reprint a ticket', a: 'Open the order and tap Print. To test the printer: Settings (gear) → Printer.' },
+    { q: 'It doesn’t ring', a: 'If a sound notice shows at the top, tap it. Check the tablet volume and Settings (gear) → Sound & colors.' },
     { q: 'It says "Offline"', a: 'The tablet lost internet: check the wifi. New orders come in by themselves once it’s back.' },
-    { q: 'See closed orders', a: 'Tap History at the top. It shows delivered and cancelled orders from the last few hours, with search.' },
+    { q: 'See closed orders', a: 'Tap History at the top. It shows delivered and cancelled orders from today, yesterday and the 5 days before, with a sales summary and search.' },
   ],
 };
 
@@ -162,20 +162,14 @@ export function HelpSheet({
               </div>
             </div>
           )}
+          {/* Soporte = WhatsApp y email, sin llamadas (Pedro 2026-12-22): el
+              número es el de WhatsApp, como texto para copiarlo. */}
           {phoneE164 && (
-            inApp ? (
-              <div className={row} style={{ background: C.fill }}>
-                <Phone className="w-5 h-5 flex-none" style={{ color: C.sub }} />
-                <span className="flex-1">{tx.callOrWrite}</span>
-                <span className="tabular-nums select-all whitespace-nowrap">{phoneDisplay || phoneE164}</span>
-              </div>
-            ) : (
-              <a href={`tel:${phoneE164}`} className={row} style={{ background: C.fill, color: C.ink }}>
-                <Phone className="w-5 h-5 flex-none" style={{ color: C.sub }} />
-                <span className="flex-1">{tx.callOrWrite}</span>
-                <span className="tabular-nums whitespace-nowrap">{phoneDisplay || phoneE164}</span>
-              </a>
-            )
+            <div className={row} style={{ background: C.fill }}>
+              <MessageCircle className="w-5 h-5 flex-none" style={{ color: C.sub }} />
+              <span className="flex-1">{tx.callOrWrite}</span>
+              <span className="tabular-nums select-all whitespace-nowrap">{phoneDisplay || phoneE164}</span>
+            </div>
           )}
           {inApp ? (
             <div className={row} style={{ background: C.fill }}>

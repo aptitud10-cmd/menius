@@ -69,7 +69,7 @@ function txt(en: boolean) {
     save: 'Save', saving: 'Saving…', cancel: 'Cancel', saved: (n: string) => `${n} saved to the library`,
     errName: 'Write the name.', errPrice: 'Check the price.', errExists: 'There is already one with that name.',
     pinTitle: 'Owner PIN to change the library',
-    errNoCategory: 'The first one has to be set up from the dashboard. Call us and we’ll do it with you.',
+    errNoCategory: 'The first one has to be set up from the dashboard. Message us and we’ll do it with you.',
     errPlan: 'Your plan has no room for more dishes.', errRate: 'Too many changes in a row. Try again in a few minutes.',
   } : {
     today: 'Hoy en', note: (c: string) => `lo que no se pone no aparece · todo vuelve a las ${c}`,
@@ -95,7 +95,7 @@ function txt(en: boolean) {
     save: 'Guardar', saving: 'Guardando…', cancel: 'Cancelar', saved: (n: string) => `${n} guardado en la biblioteca`,
     errName: 'Escribe el nombre.', errPrice: 'Revisa el precio.', errExists: 'Ya hay uno con ese nombre.',
     pinTitle: 'PIN del dueño para cambiar la biblioteca',
-    errNoCategory: 'El primero se carga desde el panel. Llámanos y lo hacemos contigo.',
+    errNoCategory: 'El primero se carga desde el panel. Escríbenos y lo hacemos contigo.',
     errPlan: 'Tu plan no tiene lugar para más platos.', errRate: 'Demasiados cambios seguidos. Inténtalo en unos minutos.',
   };
 }

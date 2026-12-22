@@ -277,7 +277,7 @@ Responde SOLO con JSON válido:
           );
           if (highInsights.length === 0) return false; // sin spam
 
-          const dashboardUrl = `${appUrl}/app/menu/optimizer`;
+          const dashboardUrl = `${appUrl}/app/ai-insights`;
 
           const sent = await sendEmail({
             to: rest.notification_email,

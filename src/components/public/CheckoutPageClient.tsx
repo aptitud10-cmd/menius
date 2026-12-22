@@ -590,6 +590,10 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
   // la zona: se aceptaban deliveries fuera del área. Si el buscador (Mapbox)
   // respondió, se exige elegir de la lista. Si NO responde (sin token / bloqueado)
   // se deja pasar como antes, para no dejar a nadie sin poder pedir delivery.
+  // En mesa sin QR: el cliente escribe la mesa. /api/orders la exige (400 sin
+  // ella); antes el campo decía "opcional" y el pedido fallaba al final.
+  const tableMissing = (): boolean =>
+    orderType === 'dine_in' && !tableName && !manualTableName.trim();
   const addressNeedsPick = (): boolean =>
     orderType === 'delivery' &&
     !deliveryCoords &&
@@ -791,6 +795,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
   // servidor creó la sesión igual → el checkout redirige.
   const createOrderForWallet = useCallback(async (method: 'wallet' | 'online' = 'wallet'): Promise<{ orderId: string; orderNumber: string; trackingToken: string; stripeUrl?: string } | { error: string }> => {
     if (addressNeedsPick()) return { error: t.deliveryPickFromList };
+    if (tableMissing()) return { error: t.validationTableRequired };
     try {
       const res = await fetch('/api/orders', {
         method: 'POST',
@@ -958,6 +963,15 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
       setOrderError(t.deliveryPickFromList);
       trackEvent('checkout_validation_error', { restaurant_id: restaurant.id, field: 'delivery_address_unverified', order_type: orderType });
       setActiveSheet('address');
+      setCtaShake(true);
+      clearTimeout(ctaShakeTimer.current);
+      ctaShakeTimer.current = setTimeout(() => setCtaShake(false), 600);
+      return;
+    }
+    if (tableMissing()) {
+      setOrderError(t.validationTableRequired);
+      trackEvent('checkout_validation_error', { restaurant_id: restaurant.id, field: 'table_name', order_type: orderType });
+      setActiveSheet('table');
       setCtaShake(true);
       clearTimeout(ctaShakeTimer.current);
       ctaShakeTimer.current = setTimeout(() => setCtaShake(false), 600);
@@ -1484,6 +1498,11 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
       if (addressNeedsPick()) {
         setOrderError(t.deliveryPickFromList);
         setActiveSheet('address');
+        return false;
+      }
+      if (tableMissing()) {
+        setOrderError(t.validationTableRequired);
+        setActiveSheet('table');
         return false;
       }
       setOrderError('');
@@ -2533,7 +2552,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
                 <CkRow
                   icon={<Armchair />}
                   label={t.ckTableTitle}
-                  value={manualTableName.trim() || optLabel}
+                  value={manualTableName.trim() || t.tableRequiredShort}
                   muted={!manualTableName.trim()}
                   sub={arrivalTime ? `${t.arrivesLabel}: ${arrivalTime}` : undefined}
                   onClick={() => setActiveSheet('table')}
@@ -3031,7 +3050,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
       <CkSheet open={activeSheet === 'table'} onClose={closeSheet} title={t.ckTableTitle} closeLabel={t.close} desktop={isDesktop}>
         <CkFields>
           <label className="relative block">
-            <span className={fieldLabelCls}>{t.tableQuestion} ({t.optional})</span>
+            <span className={fieldLabelCls}>{t.tableQuestion}</span>
             <input
               type="text"
               value={manualTableName}

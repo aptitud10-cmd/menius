@@ -6,6 +6,7 @@ import {
   NON_GUIDE_ROUTES,
   renderDashboardGuide,
 } from '@/lib/ai/dashboard-map';
+import { renderProductGuide } from '@/lib/ai/product-guide';
 
 /**
  * Estos tests son el mecanismo que evita el "prompt decay".
@@ -119,6 +120,28 @@ describe('la guía renderizada es apta para el prompt', () => {
       handWritten,
       'Hay demasiadas secciones escritas a mano en el prompt: deberían salir de dashboard-map.ts',
     ).toBeLessThanOrEqual(3);
+  });
+
+  it('el prompt consume también la guía transversal', () => {
+    const route = readFileSync(join(process.cwd(), 'src/app/api/ai/chat/route.ts'), 'utf-8');
+    expect(route).toContain('${renderProductGuide()}');
+  });
+
+  it('sabe dónde se cambia el PIN del Counter (caso real 2026-12-22)', () => {
+    // El dueño de Buccaneer olvidó el PIN y el chat lo mandó a soporte: la
+    // tarjeta "PIN del panel" vive DENTRO de /app/counter y el test de rutas no
+    // la veía. Si alguien borra esto, el chat vuelve a no saberlo.
+    const product = renderProductGuide();
+    expect(product).toMatch(/PIN del panel/);
+    expect(product).toMatch(/Cambiar PIN/);
+    expect(product).toMatch(/cannot be recovered/);
+    expect(guide).toMatch(/PIN del panel/);
+  });
+
+  it('no culpa al interruptor de Notificaciones de que no lleguen pedidos', () => {
+    const route = readFileSync(join(process.cwd(), 'src/app/api/ai/chat/route.ts'), 'utf-8');
+    expect(route).not.toMatch(/master toggle must be ON/);
+    expect(route).not.toMatch(/Use Chrome\/Edge/);
   });
 
   it('no reintroduce las features que no existen', () => {
