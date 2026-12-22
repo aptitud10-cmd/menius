@@ -9,7 +9,7 @@ import { readPendingPayment, clearPendingPayment } from '@/lib/pending-payment';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { formatPrice } from '@/lib/utils';
-import { travelMinutes, haversineKm } from '@/lib/orders/eta';
+import { travelMinutes, haversineKm, dueMsOf, etaShiftMin, etaStartOf } from '@/lib/orders/eta';
 import { MINUTES_PER_STOP_AHEAD } from '@/lib/orders/driver-route';
 import { isAwaitingOnlinePayment } from '@/lib/order-state';
 import { getSupabaseBrowser } from '@/lib/supabase/browser';
@@ -422,8 +422,10 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   const [sheetDesktop, setSheetDesktop] = useState(isDesktop);
   if (sheetDesktop !== isDesktop) { setSheetDesktop(isDesktop); if (isDesktop) setSheetOpen(false); }
   // El Counter cambió la hora (+5 / −5): se le cuenta al cliente en vivo.
-  const etaSeenRef = useRef<{ eta: number | null; status: string | null }>({
-    eta: Number(initialOrder?.estimated_ready_minutes) || null, status: initialOrder?.status ?? null,
+  // start: desde dónde corre la hora. Si cambia (confirmed → preparing escribe prepared_at)
+  // la hora se mueve sin que nadie tocara +5/−5: eso no se anuncia.
+  const etaSeenRef = useRef<{ due: number | null; start: string | null; status: string | null }>({
+    due: dueMsOf(initialOrder), start: etaStartOf(initialOrder), status: initialOrder?.status ?? null,
   });
   const [etaAdj, setEtaAdj] = useState<{ at: number; delta: number } | null>(null);
   useEffect(() => {
@@ -475,12 +477,14 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       if (orderData && !orderData.error) {
         const cookingSt = ['confirmed', 'preparing', 'almost_ready'];
         const seen = etaSeenRef.current;
-        const nextEta = Number(orderData.estimated_ready_minutes) || null;
-        if (seen.eta != null && nextEta != null && nextEta !== seen.eta
+        const nextDue = dueMsOf(orderData);
+        const nextStart = etaStartOf(orderData);
+        const delta = nextStart === seen.start ? etaShiftMin(seen.due, nextDue, Date.now()) : 0;
+        if (delta !== 0
           && cookingSt.includes(seen.status ?? '') && cookingSt.includes(orderData.status)) {
-          setEtaAdj({ at: Date.now(), delta: nextEta - seen.eta });
+          setEtaAdj({ at: Date.now(), delta });
         }
-        etaSeenRef.current = { eta: nextEta, status: orderData.status ?? null };
+        etaSeenRef.current = { due: nextDue, start: nextStart, status: orderData.status ?? null };
         setOrder(orderData);
         setLastFetchAt(Date.now());
         setError('');

@@ -110,3 +110,35 @@ export function splitEta(totalMins: number): { estimated_ready_minutes: number; 
   const off = secs - mins * 60;
   return { estimated_ready_minutes: mins, eta_offset_seconds: off >= -30 && off <= 30 ? off : 0 };
 }
+
+type EtaFields = { prepared_at?: unknown; paid_at?: unknown; created_at?: unknown; estimated_ready_minutes?: unknown; eta_offset_seconds?: unknown };
+
+/** Desde cuándo corre la hora: aceptación; si no hay, pago o creación. */
+export function etaStartOf(o: EtaFields | null | undefined): string | null {
+  if (!o) return null;
+  const v = [o.prepared_at, o.paid_at, o.created_at].find((x) => typeof x === 'string' && Number.isFinite(Date.parse(x)));
+  return typeof v === 'string' ? v : null;
+}
+
+/** Hora prometida (ms): aceptación (o pago/creación) + minutos + segundos de ajuste. */
+export function dueMsOf(o: EtaFields | null | undefined): number | null {
+  const start = etaStartOf(o);
+  const est = Number(o?.estimated_ready_minutes);
+  return est > 0 && start != null ? Date.parse(start) + est * 60_000 + Number(o?.eta_offset_seconds ?? 0) * 1000 : null;
+}
+
+/**
+ * Cuántos minutos se corrió la hora para el cliente: contra la hora anterior, o contra
+ * ahora si ya estaba vencida. Antes restaba los minutos guardados y un "+5" con el
+ * pedido atrasado decía "needs 6 more min" (Pedro 2026-12-22).
+ * Si el cambio llega tarde (celular bloqueado: la hora nueva ya pasó), contra "ahora"
+ * daría el signo al revés ("2 min sooner" tras un +5): ahí va la diferencia directa,
+ * igual que en un −5.
+ */
+export function etaShiftMin(prevDue: number | null, nextDue: number | null, now: number): number {
+  if (prevDue == null || nextDue == null || nextDue === prevDue) return 0;
+  const raw = Math.round((nextDue - prevDue) / 60_000);
+  if (nextDue < prevDue) return raw; // −5: siempre contra la hora anterior
+  const fromNow = Math.round((nextDue - Math.max(prevDue, now)) / 60_000);
+  return fromNow > 0 ? fromNow : raw;
+}

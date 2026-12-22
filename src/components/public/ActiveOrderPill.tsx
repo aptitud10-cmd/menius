@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { shortOrderNumber } from "@/lib/orders/short-number";
+import { loadSupabaseBrowser } from "@/lib/supabase/browser-lazy";
 
 /**
  * "Your order" en el menú: si ESTE teléfono tiene un pedido en curso en este
@@ -14,11 +15,14 @@ import { shortOrderNumber } from "@/lib/orders/short-number";
  * Por qué: quien cierra la pestaña del seguimiento y vuelve a abrir el menú no
  * tenía forma de volver al pedido (sin SMS, y el email es opcional). Usa el
  * historial que guarda el seguimiento (menius-history-<slug>) y pregunta el
- * estado real a /api/public/order-track; si ya terminó, desaparece.
+ * estado real a /api/public/order-track; si ya terminó, desaparece. Escucha el
+ * mismo canal en vivo que el seguimiento (Pedro 2026-12-22: marcado recogido en
+ * el Counter, el botón seguía en el menú hasta recargar).
  */
 
 export type HistoryEntry = { id: string; number: string; status: string; date: string; t?: string | null };
 export type Live = {
+  id?: string;
   status: string;
   order_type: string | null;
   scheduled_for: string | null;
@@ -92,47 +96,50 @@ export function useActiveOrders(slug: string, restaurantId: string, exclude?: st
     } catch {}
   }, [slug, exclude]);
 
-  // Estado real: al abrir, al volver a la pestaña y cada minuto mientras se ve.
+  // Estado real: al abrir, al volver a la pestaña, cuando el local lo cambia
+  // (canal en vivo, abajo) y cada minuto mientras se ve como respaldo.
+  const loadOne = useCallback(async (entry: HistoryEntry, isCancelled: () => boolean = () => false) => {
+    try {
+      const qs = `order=${encodeURIComponent(entry.number)}&restaurant=${encodeURIComponent(restaurantId)}${entry.t ? `&t=${encodeURIComponent(entry.t)}` : ""}`;
+      const res = await fetch(`/api/public/order-track?${qs}`, { cache: "no-store" });
+      if (!res.ok) {
+        // 404: el pedido ya no existe (borrado). Otro error: se reintenta luego.
+        if (res.status === 404 && !isCancelled()) setEntries((es) => es.filter((e) => e.number !== entry.number));
+        return;
+      }
+      const o = (await res.json()) as Live;
+      if (isCancelled()) return;
+      if (isFinished(o)) {
+        setEntries((es) => es.filter((e) => e.number !== entry.number));
+        setLives((m) => {
+          const next = { ...m };
+          delete next[entry.number];
+          return next;
+        });
+        // Que el historial no lo vuelva a proponer.
+        try {
+          const key = `menius-history-${slug}`;
+          const history: HistoryEntry[] = JSON.parse(localStorage.getItem(key) ?? "[]");
+          const h = history.find((x) => x.number === entry.number);
+          if (h) {
+            h.status = FINAL.has(o.status) ? o.status : "delivered";
+            localStorage.setItem(key, JSON.stringify(history));
+          }
+        } catch {}
+        return;
+      }
+      setLives((m) => ({ ...m, [entry.number]: o }));
+    } catch {}
+  }, [restaurantId, slug]);
+
   const entryKey = entries.map((e) => e.number).join(",");
   useEffect(() => {
     if (!entries.length) return;
     let cancelled = false;
-    const loadOne = async (entry: HistoryEntry) => {
-      try {
-        const qs = `order=${encodeURIComponent(entry.number)}&restaurant=${encodeURIComponent(restaurantId)}${entry.t ? `&t=${encodeURIComponent(entry.t)}` : ""}`;
-        const res = await fetch(`/api/public/order-track?${qs}`, { cache: "no-store" });
-        if (!res.ok) {
-          // 404: el pedido ya no existe (borrado). Otro error: se reintenta luego.
-          if (res.status === 404 && !cancelled) setEntries((es) => es.filter((e) => e.number !== entry.number));
-          return;
-        }
-        const o = (await res.json()) as Live;
-        if (cancelled) return;
-        if (isFinished(o)) {
-          setEntries((es) => es.filter((e) => e.number !== entry.number));
-          setLives((m) => {
-            const next = { ...m };
-            delete next[entry.number];
-            return next;
-          });
-          // Que el historial no lo vuelva a proponer.
-          try {
-            const key = `menius-history-${slug}`;
-            const history: HistoryEntry[] = JSON.parse(localStorage.getItem(key) ?? "[]");
-            const h = history.find((x) => x.number === entry.number);
-            if (h) {
-              h.status = FINAL.has(o.status) ? o.status : "delivered";
-              localStorage.setItem(key, JSON.stringify(history));
-            }
-          } catch {}
-          return;
-        }
-        setLives((m) => ({ ...m, [entry.number]: o }));
-      } catch {}
-    };
+    const isCancelled = () => cancelled;
     const load = () => {
       if (document.visibilityState !== "visible") return;
-      entries.forEach((e) => void loadOne(e));
+      entries.forEach((e) => void loadOne(e, isCancelled));
     };
     load();
     const id = window.setInterval(load, 60_000);
@@ -144,7 +151,38 @@ export function useActiveOrders(slug: string, restaurantId: string, exclude?: st
     };
     // Solo cuando cambia QUÉ pedidos se siguen (no con cada respuesta).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entryKey, restaurantId, slug]);
+  }, [entryKey, loadOne]);
+
+  // En vivo: el mismo canal que el seguimiento (order-track:<id>). Cada cambio que
+  // hace el local (aceptar, listo, recogido, cancelar) llega acá y se vuelve a
+  // preguntar el estado. El cliente de Supabase se carga solo si hay pedido en curso.
+  // Ojo: supabase-js comparte un canal por topic. El seguimiento ya escucha SU pedido,
+  // por eso ahí se llama con exclude = ese número (si no, removeChannel le cortaría el suyo).
+  const subs = entries.filter((e) => lives[e.number]?.id).map((e) => ({ entry: e, id: lives[e.number].id as string }));
+  const subKey = subs.map((x) => x.id).join(",");
+  useEffect(() => {
+    if (!subs.length) return;
+    let gone = false;
+    let stop: (() => void) | null = null;
+    loadSupabaseBrowser()
+      .then((sb) => {
+        if (gone) return;
+        const channels = subs.map(({ entry, id }) =>
+          sb
+            .channel(`order-track:${id}`)
+            .on("broadcast", { event: "status_change" }, () => void loadOne(entry))
+            .subscribe(),
+        );
+        stop = () => channels.forEach((c) => void sb.removeChannel(c));
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+      stop?.();
+    };
+    // Solo cuando cambia QUÉ pedidos se escuchan.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subKey, loadOne]);
 
   return entries.filter((e) => lives[e.number]).map((e) => ({ entry: e, live: lives[e.number] }));
 }
