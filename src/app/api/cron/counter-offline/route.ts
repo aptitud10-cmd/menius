@@ -3,7 +3,8 @@ export const maxDuration = 60;
 
 /**
  * Aviso al dueño si la tablet del Counter se desconecta (auditoría Counter
- * 2026-11-21, Tanda 2). Corre cada 5 min.
+ * 2026-11-21, Tanda 2). Corre cada minuto (antes cada 5; 2026-12-22, para que el
+ * aviso de pedido sin aceptar salga a los 2–3 min y no a los 5–10).
  *
  * El Counter deja su señal en restaurants.counter_seen_at (cada ~1 min, vía
  * /api/counter/pause?counter=1). Se manda UN email por corte cuando:
@@ -14,7 +15,7 @@ export const maxDuration = 60;
  * - los pedidos no están pausados a propósito,
  * - hay notification_email y las notificaciones están prendidas.
  *
- * Además (etapa 3 del aviso, 2026-12-19): un pedido que lleva 5 min sin aceptar
+ * Además (etapa 3 del aviso, 2026-12-19): un pedido que lleva 2 min sin aceptar
  * le avisa al dueño por email y en la campana del panel, una vez por pedido,
  * mientras todavía se puede salvar (a los 15 min order-timeouts lo cancela).
  * Cubre lo que el corte no ve: la tablet prendida pero sin nadie mirándola, o
@@ -64,7 +65,7 @@ function openAndStaying(hours: OperatingHours | null, special: SpecialHours | nu
 
 const WARN_KIND = 'unaccepted_warning';
 
-/** Avisa al dueño de cada pedido sin aceptar a los 5 min (una vez por pedido). Devuelve cuántos avisó. */
+/** Avisa al dueño de cada pedido sin aceptar a los WARN_OWNER_MINS (una vez por pedido). Devuelve cuántos avisó. */
 async function warnUnacceptedOrders(db: ReturnType<typeof createAdminClient>, now: number): Promise<number> {
   const { data: orders, error } = await db
     .from('orders')
@@ -91,7 +92,7 @@ async function warnUnacceptedOrders(db: ReturnType<typeof createAdminClient>, no
   for (const o of due) {
     const r = byId.get(o.restaurant_id);
     if (!r || r.notifications_enabled === false) continue;
-    // Una vez por pedido: la campana del panel es el registro (el cron corre cada 5 min).
+    // Una vez por pedido: la campana del panel es el registro (el cron corre cada minuto).
     // Si no se puede leer o escribir la marca, no se manda: mejor un aviso menos que repetido.
     const { data: already, error: seenErr } = await db
       .from('dashboard_notifications')

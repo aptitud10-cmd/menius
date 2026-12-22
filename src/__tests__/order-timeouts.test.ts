@@ -104,11 +104,11 @@ describe('reintento de reembolso', () => {
   });
 });
 
-describe('aviso al dueño a los 5 min sin aceptar (etapa 3)', () => {
+describe('aviso al dueño a los 2 min sin aceptar (etapa 3)', () => {
   it('entre 5 y 15 min, sí; antes o después, no', async () => {
     const { needsOwnerWarning } = await import('@/lib/orders/order-timeouts');
-    expect(needsOwnerWarning(order({ created_at: ago(4), updated_at: ago(4) }), NOW)).toBe(false);
-    expect(needsOwnerWarning(order({ created_at: ago(5), updated_at: ago(5) }), NOW)).toBe(true);
+    expect(needsOwnerWarning(order({ created_at: ago(1), updated_at: ago(1) }), NOW)).toBe(false);
+    expect(needsOwnerWarning(order({ created_at: ago(2), updated_at: ago(2) }), NOW)).toBe(true);
     expect(needsOwnerWarning(order({ created_at: ago(14), updated_at: ago(14) }), NOW)).toBe(true);
     expect(needsOwnerWarning(order({ created_at: ago(15), updated_at: ago(15) }), NOW)).toBe(false);
   });
@@ -122,6 +122,6 @@ describe('aviso al dueño a los 5 min sin aceptar (etapa 3)', () => {
     const { needsOwnerWarning } = await import('@/lib/orders/order-timeouts');
     const paid = { payment_method: 'online', payment_status: 'paid', payment_intent_id: 'pi_123' };
     expect(needsOwnerWarning(order({ ...paid, created_at: ago(40), updated_at: ago(6) }), NOW)).toBe(true);
-    expect(needsOwnerWarning(order({ ...paid, created_at: ago(40), updated_at: ago(2) }), NOW)).toBe(false);
+    expect(needsOwnerWarning(order({ ...paid, created_at: ago(40), updated_at: ago(1) }), NOW)).toBe(false);
   });
 });

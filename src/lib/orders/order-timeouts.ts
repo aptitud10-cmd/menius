@@ -86,8 +86,9 @@ export function needsRefundRetry(o: {
     && isStripePaymentIntent(o.payment_intent_id);
 }
 
-/** A los 5 min sin aceptar se le avisa al dueño (etapa 3 del aviso, 2026-12-19). */
-export const WARN_OWNER_MINS = 5;
+/** A los 2 min sin aceptar se le avisa al dueño (etapa 3 del aviso, 2026-12-19;
+ *  bajado de 5 a 2 el 2026-12-22: 5 min es mucho para alguien con hambre). */
+export const WARN_OWNER_MINS = 2;
 
 /**
  * ¿Avisarle al dueño que un pedido sigue sin aceptar? Solo los que el cron va a

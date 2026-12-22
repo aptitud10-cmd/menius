@@ -13,6 +13,7 @@
 import { createLogger, maskEmail } from "@/lib/logger";
 import { captureError } from "@/lib/error-reporting";
 import { regionPlanPriceLine, type PriceRegion } from "@/lib/pricing-regions";
+import { WARN_OWNER_MINS } from "@/lib/orders/order-timeouts";
 
 const logger = createLogger("email");
 
@@ -1016,7 +1017,7 @@ export function buildMenuOptimizerAlertEmail(
 // ---------- Counter desconectado (MENIUS → dueño) ----------
 
 /**
- * Pedido sin aceptar a los 5 min (etapa 3 del aviso, 2026-12-19): todavía se
+ * Pedido sin aceptar a los WARN_OWNER_MINS (etapa 3 del aviso, 2026-12-19): todavía se
  * puede salvar. A los 15 min el cron lo cancela y pausa la tienda.
  */
 export function buildUnacceptedOrderEmail(params: {
@@ -1069,8 +1070,8 @@ export function buildUnacceptedOrderEmail(params: {
     `<div style="height:28px;line-height:28px;font-size:0;">&nbsp;</div>`;
 
   const footer = en
-    ? "We send this once per order, only when it hasn't been accepted after 5 minutes."
-    : "Te lo mandamos una vez por pedido, solo si a los 5 minutos nadie lo aceptó.";
+    ? `We send this once per order, only when it hasn't been accepted after ${WARN_OWNER_MINS} minutes.`
+    : `Te lo mandamos una vez por pedido, solo si a los ${WARN_OWNER_MINS} minutos nadie lo aceptó.`;
 
   return {
     subject: en ? `Order #${orderNumber} is waiting to be accepted · ${restaurantName}` : `Pedido #${orderNumber} sin aceptar · ${restaurantName}`,
