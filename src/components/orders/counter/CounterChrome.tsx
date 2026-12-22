@@ -44,7 +44,7 @@ export function StatusPill({ state, T, onClick }: { state: StoreState; T: Counte
 export type CounterViewMode = 'board' | 'scheduled' | 'history' | 'today' | 'menu' | 'map';
 
 export function CounterTopBar({
-  T, restaurantName, state, view, scheduledCount, onStatus, onView, onMenu, onCustomize, showToday, driversOut = 0,
+  T, restaurantName, state, view, scheduledCount, onStatus, onView, onMenu, onCustomize, showToday, driversOut = 0, settingsAlert = false,
 }: {
   T: CounterText; restaurantName: string; state: StoreState; view: CounterViewMode; scheduledCount: number;
   /** Repartidores en la calle: con uno o más aparece "Mapa" (vista Repartidores afuera). */
@@ -54,6 +54,8 @@ export function CounterTopBar({
   onCustomize?: () => void;
   /** Pestaña "Hoy" (sopas y especiales del día): solo si la tienda tiene platos del día. */
   showToday?: boolean;
+  /** Algo mal en la tablet (volumen bajo, sin internet…): punto naranja en Ajustes. */
+  settingsAlert?: boolean;
 }) {
   // En celular y tablet vertical los botones son solo ícono (48 px); el nombre
   // de la tienda sale desde 768 px: antes no cabían y "Menú" quedaba cortado fuera de la pantalla.
@@ -117,7 +119,13 @@ export function CounterTopBar({
       )}
       {/* Era "Menú" con hamburguesa; ahora "Menú" es la carta, y esto es el panel de ajustes. */}
       <button type="button" onClick={onMenu} className={btn} style={idle} aria-label={T.settings}>
-        <Settings className="w-5 h-5" strokeWidth={1.8} /> <span className="hidden xl:inline">{T.settings}</span>
+        <span className="relative inline-flex">
+          <Settings className="w-5 h-5" strokeWidth={1.8} />
+          {settingsAlert && (
+            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full" style={{ background: C.warnBar, boxShadow: `0 0 0 2px ${C.surface}` }} aria-hidden />
+          )}
+        </span>
+        <span className="hidden xl:inline">{T.settings}</span>
       </button>
     </header>
   );

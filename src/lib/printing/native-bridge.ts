@@ -169,6 +169,12 @@ type CounterAppBridge = {
   getAppVersion?: () => string;
   /** >= 1.0.8: versionCode mínimo; por debajo, la app se actualiza sola (obligatorio). */
   setMinAppVersion?: (versionCode: number) => void;
+  /** >= 1.0.12: estado de la tablet en JSON (TabletSettings.kt). */
+  getTabletStatus?: () => string;
+  /** >= 1.0.12: abre una pantalla de Android (wifi, bluetooth, sound, display, datetime, notifications, battery). */
+  openSystemSettings?: (which: string) => void;
+  /** >= 1.0.12: volumen multimedia en %; devuelve el que quedó. */
+  setTabletVolume?: (pct: number) => number;
 };
 
 /**

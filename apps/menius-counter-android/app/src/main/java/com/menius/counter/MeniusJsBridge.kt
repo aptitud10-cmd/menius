@@ -145,6 +145,22 @@ class MeniusJsBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun getAppVersion(): String = BuildConfig.VERSION_NAME
 
+    /** 1.0.12+: estado de la tablet para "Ajustes de la tablet" (JSON, ver TabletSettings.status). */
+    @JavascriptInterface
+    fun getTabletStatus(): String = TabletSettings.status(context.applicationContext).toString()
+
+    /** 1.0.12+: abre una pantalla de Android (wifi, bluetooth, sound, display, datetime, notifications, battery). */
+    @JavascriptInterface
+    fun openSystemSettings(which: String) {
+        activity.runOnUiThread {
+            if (!TabletSettings.open(activity, which)) showToast("This setting is not available on this tablet")
+        }
+    }
+
+    /** 1.0.12+: volumen multimedia (el del sonido de pedido nuevo) en %, devuelve el que quedó. */
+    @JavascriptInterface
+    fun setTabletVolume(pct: Int): Int = TabletSettings.setVolume(context.applicationContext, pct)
+
     /** 1.0.8+: minimum versionCode the web needs; below it the update is forced (AppUpdater). */
     @JavascriptInterface
     fun setMinAppVersion(code: Int) {

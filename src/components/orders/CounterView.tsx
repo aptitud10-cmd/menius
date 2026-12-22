@@ -49,6 +49,7 @@ import { OwnerPanelButton } from './counter/OwnerPanelButton';
 import { DriverInbox } from './counter/DriverInbox';
 import { HelpSheet } from './counter/HelpSheet';
 import { DriversSheet } from './counter/DriversSheet';
+import { TabletSettingsSheet, hasTabletSettings, readTabletStatus, tabletIssues, issuesLine, type TabletStatus } from './counter/TabletSettingsSheet';
 import { DriversMapView, DriverFocusView, countDriversOut } from './counter/DriverMap';
 import { TodayView } from './counter/TodayView';
 import { MenuView } from './counter/MenuView';
@@ -348,6 +349,9 @@ export function CounterView({
   // server and first client render match.
   const [inApp, setInApp] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  // Ajustes de la tablet (app 1.0.12+). El estado se relee cada minuto, al abrir el menú y al cerrar la hoja.
+  const [tabletSettingsOpen, setTabletSettingsOpen] = useState(false);
+  const [tabletStatus, setTabletStatus] = useState<TabletStatus | null>(null);
 
   const unlockAudio = useCallback((silent = false) => {
     // Resume (or create) the AudioContext during the user-gesture tap + a silent
@@ -374,6 +378,16 @@ export function CounterView({
     // App 1.0.8+: si su versión es menor que la que necesita esta web, se actualiza sola.
     try { bridge.setMinAppVersion?.(COUNTER_APP_MIN_VERSION_CODE); } catch { /* app vieja */ }
   }, [unlockAudio]);
+
+  // App 1.0.12+: el estado de la tablet (volumen, internet, batería…) se relee cada minuto, para
+  // marcar Ajustes con un punto naranja si algo está mal, sin abrir el menú.
+  useEffect(() => {
+    if (!hasTabletSettings()) return;
+    const tick = () => setTabletStatus(readTabletStatus());
+    const first = window.setTimeout(tick, 0);
+    const id = window.setInterval(tick, 60_000);
+    return () => { window.clearTimeout(first); window.clearInterval(id); };
+  }, []);
 
   // La pantalla "Iniciar Counter" es solo la primera vez en este dispositivo.
   // Antes salía en cada recarga y TAPABA el tablero: los pedidos seguían
@@ -1880,6 +1894,29 @@ export function CounterView({
     );
   }
 
+  // "Ajustes de la tablet" (app 1.0.12+). Con algo mal va arriba de todo en el menú; si no, en "Esta tablet".
+  const tabletIssueList = tabletIssues(tabletStatus);
+  const tabletSettingsRow = inApp && hasTabletSettings() ? (
+    <button
+      type="button"
+      onClick={() => { setSidebarOpen(false); setTabletSettingsOpen(true); }}
+      className="w-full flex items-center gap-3 px-3 py-2 min-h-[56px] rounded-xl border border-(--kds-line) hover:border-(--kds-line-strong) transition-colors text-left"
+      style={tabletIssueList.length ? { borderColor: C.warnBar } : undefined}
+    >
+      {tabletIssueList.length
+        ? <AlertTriangle className="w-5 h-5 shrink-0" style={{ color: C.warnText }} />
+        : isDevice ? <Lock className="w-5 h-5 shrink-0 text-(--kds-sub)" /> : <Settings2 className="w-5 h-5 shrink-0 text-(--kds-sub)" />}
+      <span className="flex-1 min-w-0">
+        <span className="block text-[16px] font-semibold text-(--kds-ink)">{t.en ? 'Tablet settings' : 'Ajustes de la tablet'}</span>
+        {tabletIssueList.length
+          ? <span className="block text-[14px]" style={{ color: C.warnText }}>{t.en ? 'Check' : 'Revisar'}: {issuesLine(screenLang, tabletIssueList)}</span>
+          : <span className="block text-[14px] text-(--kds-sub)">{t.en ? 'Wi-Fi, sound, battery, Bluetooth, display' : 'Wi-Fi, sonido, batería, Bluetooth, pantalla'}</span>}
+      </span>
+      {isDevice && <span className="text-[13px] font-medium text-(--kds-sub)">PIN</span>}
+      <ChevronRight className="w-5 h-5 shrink-0 text-(--kds-sub)" />
+    </button>
+  ) : null;
+
   return (
     <div className="h-full w-full flex flex-col overflow-hidden select-none"
       data-theme={themeId}
@@ -2040,9 +2077,14 @@ export function CounterView({
         scheduledCount={scheduledOrders.length}
         onStatus={() => setStatusOpen(true)}
         onView={setView}
-        onMenu={() => setSidebarOpen(true)}
+        onMenu={() => {
+          // Se relee el estado de la tablet para avisar en "Ajustes de la tablet" si algo está mal.
+          if (inApp) setTabletStatus(readTabletStatus());
+          setSidebarOpen(true);
+        }}
         showToday={hasDaily}
         driversOut={driversOut}
+        settingsAlert={tabletIssueList.length > 0}
       />
 
       {view === 'today' ? (
@@ -2256,6 +2298,15 @@ export function CounterView({
         />
       )}
 
+      {tabletSettingsOpen && (
+        <TabletSettingsSheet
+          lang={screenLang}
+          needsPin={isDevice}
+          onClose={() => { setTabletSettingsOpen(false); setTabletStatus(readTabletStatus()); }}
+          onTestSound={() => { playRing('alert'); }}
+        />
+      )}
+
       {/* ══ SIDEBAR ══ */}
       {sidebarOpen && (
         <>
@@ -2278,6 +2329,7 @@ export function CounterView({
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-6">
+              {tabletIssueList.length > 0 && tabletSettingsRow}
 
               {/* Pedidos de esta tablet */}
               <SidebarSection title={t.en ? 'Orders on this tablet' : 'Pedidos en esta tablet'} icon={<Bell className="w-4 h-4" />}>
@@ -2513,6 +2565,7 @@ export function CounterView({
               {/* This tablet — only inside the Android app */}
               {inApp && (
                 <SidebarSection title={t.en ? 'This tablet' : 'Esta tablet'} icon={<Settings2 className="w-4 h-4" />}>
+                  {tabletIssueList.length === 0 && tabletSettingsRow && <div className="mb-2">{tabletSettingsRow}</div>}
                   <button
                     onClick={() => getCounterAppBridge()?.openPrinterSettings?.()}
                     className="w-full flex items-center gap-3 px-3 min-h-[52px] rounded-xl border border-(--kds-line) hover:border-(--kds-line-strong) transition-colors text-left"

@@ -30,8 +30,8 @@ android {
         create("counter") {
             dimension = "app"
             applicationId = "com.menius.counter"
-            versionCode = 12
-            versionName = "1.0.11"
+            versionCode = 13
+            versionName = "1.0.12"
             buildConfigField("String", "START_PATH", "\"/counter\"")
             buildConfigField("String", "UA_MARKER", "\"MeniusCounterApp\"")
         }
