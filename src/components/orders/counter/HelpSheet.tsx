@@ -10,10 +10,9 @@ import { SUPPORT_CONTACT, supportEmail, supportWhatsAppUrl } from '@/lib/support
  * Help and support, like the Help screen on the Uber Eats tablet: who to call,
  * quick how-to guides and what to read out to support.
  *
- * A counter tablet usually has no SIM and no WhatsApp, so the main way to
- * reach us is a QR the staff scans with their own phone. Inside the Android
- * app, tel: and mailto: links would make the WebView fail the page (the app
- * only hands http(s) links to other apps), so there they are plain text.
+ * The Counter runs on a work device (tablet or phone), so nothing here opens
+ * another app: the way to reach us is a QR the staff scans with their own
+ * phone, plus the WhatsApp number and the email as plain text.
  */
 
 type Lang = 'es' | 'en';
@@ -23,8 +22,7 @@ const TX = {
     title: 'Ayuda',
     subtitle: 'Soporte de MENIUS',
     orderSubtitle: (n: string) => `Ayuda con el pedido #${n}`,
-    scan: 'Escanéalo con tu celular para escribirnos por WhatsApp',
-    openWhatsApp: 'Abrir WhatsApp',
+    scan: 'Escanéalo con tu celular personal para escribirnos por WhatsApp',
     callOrWrite: 'WhatsApp',
     email: 'Email',
     guides: 'Guías rápidas',
@@ -46,8 +44,7 @@ const TX = {
     title: 'Help',
     subtitle: 'MENIUS support',
     orderSubtitle: (n: string) => `Help with order #${n}`,
-    scan: 'Scan it with your phone to message us on WhatsApp',
-    openWhatsApp: 'Open WhatsApp',
+    scan: 'Scan it with your own phone to message us on WhatsApp',
     callOrWrite: 'WhatsApp',
     email: 'Email',
     guides: 'Quick guides',
@@ -129,7 +126,6 @@ export function HelpSheet({
   const wa = supportWhatsAppUrl(waText);
   const { phoneE164, phoneDisplay } = SUPPORT_CONTACT;
   const email = supportEmail(lang);
-
   const row = 'flex items-center gap-3 min-h-[56px] px-4 rounded-2xl text-[17px] font-semibold';
 
   return (
@@ -150,20 +146,16 @@ export function HelpSheet({
 
         {/* Contacto */}
         <section className="flex flex-col gap-3">
+          {/* Sin enlaces que abran otra app (Pedro 2026-12-22): el Counter corre en un
+              aparato de trabajo (tablet o celular) y "Abrir WhatsApp" o mailto: lo
+              sacaban de la pantalla mientras los pedidos sonaban. Solo el QR, para
+              escanearlo con el celular personal, y el número y el correo como texto. */}
           {wa && (
-            <div className="flex items-center gap-5 p-4 rounded-2xl" style={{ background: C.fill }}>
-              {/* On a phone you are already holding the phone: no QR, just the button. */}
-              <div className="hidden sm:block flex-none"><Qr text={wa} size={152} /></div>
-              <div className="min-w-0 flex-1 flex flex-col gap-3">
-                <p className="hidden sm:block text-[17px] font-semibold leading-snug">{tx.scan}</p>
-                <a href={wa} target="_blank" rel="noopener noreferrer" className="self-stretch sm:self-start justify-center whitespace-nowrap inline-flex items-center gap-2 h-12 px-5 rounded-full text-[17px] font-semibold" style={{ background: C.accent, color: C.onAccent }}>
-                  <MessageCircle className="w-5 h-5" /> {tx.openWhatsApp}
-                </a>
-              </div>
+            <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 p-4 rounded-2xl" style={{ background: C.fill }}>
+              <div className="flex-none"><Qr text={wa} size={152} /></div>
+              <p className="min-w-0 flex-1 text-center sm:text-left text-[17px] font-semibold leading-snug">{tx.scan}</p>
             </div>
           )}
-          {/* Soporte = WhatsApp y email, sin llamadas (Pedro 2026-12-22): el
-              número es el de WhatsApp, como texto para copiarlo. */}
           {phoneE164 && (
             <div className={row} style={{ background: C.fill }}>
               <MessageCircle className="w-5 h-5 flex-none" style={{ color: C.sub }} />
@@ -171,19 +163,11 @@ export function HelpSheet({
               <span className="tabular-nums select-all whitespace-nowrap">{phoneDisplay || phoneE164}</span>
             </div>
           )}
-          {inApp ? (
-            <div className={row} style={{ background: C.fill }}>
-              <Mail className="w-5 h-5 flex-none" style={{ color: C.sub }} />
-              <span className="flex-1">{tx.email}</span>
-              <span className="select-all font-medium">{email}</span>
-            </div>
-          ) : (
-            <a href={`mailto:${email}`} className={row} style={{ background: C.fill, color: C.ink }}>
-              <Mail className="w-5 h-5 flex-none" style={{ color: C.sub }} />
-              <span className="flex-1">{tx.email}</span>
-              <span className="font-medium">{email}</span>
-            </a>
-          )}
+          <div className={row} style={{ background: C.fill }}>
+            <Mail className="w-5 h-5 flex-none" style={{ color: C.sub }} />
+            <span className="flex-1">{tx.email}</span>
+            <span className="select-all font-medium">{email}</span>
+          </div>
         </section>
 
         {/* Guías */}
