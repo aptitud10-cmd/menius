@@ -41,7 +41,7 @@ export function OrderSheet({
   onAccept: (o: Order, mins: number) => void;
   onPrimary: (o: Order, kind: PrimaryKind) => void;
   /** total de minutos desde que se creó el pedido */
-  onAdjustEta: (o: Order, totalMins: number) => void;
+  onAdjustEta: (o: Order, totalMins: number, delta: number) => void;
   more: SheetMoreActions;
   historySlot?: ReactNode;
   /** Mapa del repartidor (en lugar de la caja de la dirección mientras va en camino con GPS). */
@@ -298,7 +298,7 @@ export function OrderSheet({
                       // Minutos desde la ACEPTACIÓN (como minsLeft, el email y el seguimiento):
                       // transcurrido + lo que faltaba (0 si ya estaba atrasado) + lo agregado.
                       // Antes sumaba también la espera en Nuevos (created_at).
-                      onClick={() => onAdjustEta(order, (Number(order.estimated_ready_minutes ?? 0) - left) + Math.max(0, left) + add)}
+                      onClick={() => onAdjustEta(order, (Number(order.estimated_ready_minutes ?? 0) - left) + Math.max(0, left) + add, add)}
                       className="h-11 rounded-[10px] font-medium text-[15px] tabular-nums disabled:opacity-50"
                       style={{ background: C.surface, color: C.ink, boxShadow: `inset 0 0 0 1px ${C.lineStrong}` }}>
                       {add < 0 ? `−${-add}` : `+${add}`}

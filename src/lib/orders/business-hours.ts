@@ -206,3 +206,50 @@ export function crossesMidnight(open: string, close: string): boolean {
 export function dayHoursError(open: string, close: string): 'same_time' | null {
   return mins(open) != null && mins(open) === mins(close) ? 'same_time' : null;
 }
+
+export type HoursStatus =
+  | { open: true; fullDay: boolean; closesAt: string | null }
+  | { open: false; opensAt: { daysAhead: number; time: string } | null };
+
+function hhmm(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+function toMin(v: string | null | undefined): number | null {
+  return v ? mins(v) : null;
+}
+
+/**
+ * Estado de hoy con la misma regla que el menú (isOpenAt / nextOpening). null = sin horario cargado.
+ * Lo usan la app del repartidor ("Tu restaurante") y el Counter ("Abierto hasta…").
+ */
+export function hoursStatus(raw: unknown, rawSpecial: unknown, tz: string, now: Date = new Date()): HoursStatus | null {
+  const hours = (raw && typeof raw === 'object' ? raw : {}) as OperatingHours;
+  const special = (rawSpecial && typeof rawSpecial === 'object' ? rawSpecial : null) as SpecialHours | null;
+  if (!hasSchedule(hours, special)) return null;
+  // Zona mal cargada (timezone se guarda sin validar): sin horario, nunca una pantalla en blanco.
+  let local: Date;
+  try {
+    local = inTimeZone(now, tz || 'UTC');
+  } catch {
+    return null;
+  }
+  if (!Number.isFinite(local.getTime())) return null;
+
+  if (!isOpenAt(hours, local, special)) {
+    const next = nextOpening(hours, local, special);
+    return { open: false, opensAt: next ? { daysAhead: next.daysAhead, time: hhmm(next.minutes) } : null };
+  }
+
+  const nowMin = local.getHours() * 60 + local.getMinutes();
+  const yesterday: DayHours = dayFor(hours, special, local, -1);
+  const yo = toMin(yesterday?.open), yc = toMin(yesterday?.close);
+  // Madrugada de un horario de ayer que cruza la medianoche: cierra a la hora de ayer.
+  if (yesterday && !yesterday.closed && yo != null && yc != null && yc < yo && nowMin < yc) {
+    return { open: true, fullDay: false, closesAt: yesterday.close ?? null };
+  }
+  const today: DayHours = dayFor(hours, special, local, 0);
+  const o = toMin(today?.open), c = toMin(today?.close);
+  if (today?.fullDay || (o != null && o === c)) return { open: true, fullDay: true, closesAt: null };
+  return { open: true, fullDay: false, closesAt: c != null ? today?.close ?? null : null };
+}

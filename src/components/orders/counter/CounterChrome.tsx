@@ -1,18 +1,58 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BookOpen, CalendarClock, History, Map as MapIcon, Palette, Settings, Sun, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, CalendarClock, Clock3, History, Map as MapIcon, Palette, Settings, Sun, X } from 'lucide-react';
 import type { Order } from '@/types';
 import { C, RAISED, type CounterText } from './ui';
 import { BUSY_CHOICES } from '@/lib/busy-mode';
+import { inTimeZone, type HoursStatus } from '@/lib/orders/business-hours';
 import { OrderCard, type PrimaryKind } from './CounterBoard';
 
 export type StoreState =
   | { kind: 'offline' }
   | { kind: 'reconnecting' }
   | { kind: 'paused'; minsLeft: number; missed?: boolean }
+  | { kind: 'closed'; opens: string | null }
   | { kind: 'busy'; extra: number }
-  | { kind: 'open' };
+  | { kind: 'open'; line?: string | null };
+
+/**
+ * Horario de hoy en palabras para el Counter: "11:59 p. m." / "mañana a las 7:00 a. m.".
+ * `status` = hoursStatus() (lib/orders/business-hours), en la zona del restaurante.
+ */
+export function hoursText(status: HoursStatus | null, T: CounterText, timeZone: string, now: Date = new Date()):
+  { open: true; line: string | null } | { open: false; opens: string | null; opensShort: string | null } | null {
+  if (!status) return null;
+  const fmt = (hhmm: string) => {
+    const [h, m] = hhmm.split(':').map(Number);
+    return new Date(2000, 0, 1, h, m).toLocaleTimeString(T.locale, { hour: 'numeric', minute: '2-digit' });
+  };
+  // 23:59 / 00:00 = "medianoche": "until 11:59 PM" / "opens tomorrow at 12:00 AM" se leían al revés.
+  const midnight = (hhmm: string) => hhmm === '23:59' || hhmm === '00:00';
+  if (status.open) {
+    const c = status.closesAt;
+    return { open: true, line: status.fullDay ? T.open24h : c ? (midnight(c) ? T.openUntilMidnight : T.openUntil(fmt(c))) : null };
+  }
+  const o = status.opensAt;
+  if (!o) return { open: false, opens: null, opensShort: null };
+  const t = fmt(o.time);
+  // Hoy, o a las 00:00 de mañana (= esta medianoche).
+  if (o.daysAhead === 0 || (o.daysAhead === 1 && o.time === '00:00')) {
+    const when = o.time === '00:00' ? T.atMidnight : T.opensToday(t);
+    return { open: false, opens: when, opensShort: when };
+  }
+  let local: Date;
+  try {
+    local = inTimeZone(now, timeZone);
+  } catch {
+    return { open: false, opens: null, opensShort: null };
+  }
+  const date = new Date(local.getFullYear(), local.getMonth(), local.getDate() + o.daysAhead);
+  // Píldora: corto ("Wed 7:00 AM"); hoja: largo ("tomorrow at 7:00 AM" / "Wednesday at …").
+  const short = `${date.toLocaleDateString(T.locale, { weekday: 'short' }).replace(/\.$/, '')} ${t}`;
+  if (o.daysAhead === 1) return { open: false, opens: T.opensTomorrow(t), opensShort: short };
+  return { open: false, opens: T.opensOn(date.toLocaleDateString(T.locale, { weekday: 'long' }), t), opensShort: short };
+}
 
 export function StatusPill({ state, T, onClick }: { state: StoreState; T: CounterText; onClick: () => void }) {
   // Abierto = gris tranquilo con el punto verde. Pausado/ocupado = aviso suave.
@@ -22,16 +62,18 @@ export function StatusPill({ state, T, onClick }: { state: StoreState; T: Counte
     reconnecting: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: T.reconnecting },
     paused: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: state.kind === 'paused' ? (state.missed ? T.pausedMissed : T.paused(state.minsLeft)) : '' },
     busy: { bg: C.warnBg, fg: C.warnText, dot: C.warnBar, text: state.kind === 'busy' ? T.busy(state.extra) : '' },
-    open: { bg: 'transparent', fg: C.ink, dot: C.status, text: T.receiving },
+    // Fuera de horario: gris (no es un problema), con cuándo abre.
+    closed: { bg: 'transparent', fg: C.ink, dot: C.sub, text: state.kind === 'closed' ? (state.opens ? T.closedOpens(state.opens) : T.closedShort) : '' },
+    open: { bg: 'transparent', fg: C.ink, dot: C.status, text: state.kind === 'open' && state.line ? state.line : T.receiving },
   }[state.kind];
   return (
     <button type="button" onClick={onClick}
-      className={`h-11 flex-none sm:flex-initial min-w-0 rounded-full inline-flex items-center gap-2 text-[15px] whitespace-nowrap ${state.kind === 'open' ? 'px-2 font-normal' : 'pl-3.5 pr-4 font-medium'}`}
+      className={`h-11 flex-none sm:flex-initial min-w-0 rounded-full inline-flex items-center gap-2 text-[15px] whitespace-nowrap ${state.kind === 'open' || state.kind === 'closed' ? 'px-2 font-normal' : 'pl-3.5 pr-4 font-medium'}`}
       style={{ background: look.bg, color: look.fg }}>
       <span className="flex-none w-2 h-2 rounded-full" style={{ background: look.dot }} />
-      {state.kind === 'open' ? (
+      {state.kind === 'open' || state.kind === 'closed' ? (
         <>
-          <span className="md:hidden">{T.receivingShort}</span>
+          <span className="md:hidden">{state.kind === 'open' ? T.receivingShort : T.closedShort}</span>
           <span className="hidden md:inline truncate">{look.text}</span>
         </>
       ) : (
@@ -174,9 +216,11 @@ export function DemoBanner({ T, onExit }: { T: CounterText; onExit: () => void }
 
 /** Estado de la tienda (como la píldora "Open" de Uber): Ocupado y Pausar en un solo lugar. */
 export function StoreStatusSheet({
-  T, isPaused, pauseLeft, pausedMissed, busyExtra, busyUntil, onBusy, onPause, onResume, onClose,
+  T, isPaused, pauseLeft, pausedMissed, busyExtra, busyUntil, hours, onBusy, onPause, onResume, onClose,
 }: {
   T: CounterText; isPaused: boolean; pauseLeft: number; busyExtra: number;
+  /** Horario de hoy (hoursText). null = la tienda no cargó horario. */
+  hours?: ReturnType<typeof hoursText>;
   /** La pausó el sistema porque un pedido no se aceptó en 15 min. */
   pausedMissed?: boolean;
   /** ms epoch en que se apaga solo el modo ocupado (null si está en normal). */
@@ -193,10 +237,17 @@ export function StoreStatusSheet({
             <h2 className="text-[24px] font-bold tracking-[-0.02em]">{T.storeStatus}</h2>
             <p className="text-[16px] font-medium mt-0.5" style={{ color: isPaused ? C.amber : C.sub }}>
               {isPaused ? (pausedMissed ? T.autoPausedBanner : T.paused(pauseLeft))
+                : hours && !hours.open ? T.closedBySchedule
                 : busyExtra > 0
                   ? (busyUntil ? `${T.busy(busyExtra)} · ${T.busyEnds(new Date(busyUntil).toLocaleTimeString(T.locale, { hour: 'numeric', minute: '2-digit' }))}` : T.busy(busyExtra))
                   : T.storeOpen}
             </p>
+            {hours && (hours.open ? hours.line : hours.opens) && (
+              <p className="mt-1 inline-flex items-center gap-1.5 text-[15px]" style={{ color: C.sub }}>
+                <Clock3 className="w-4 h-4 flex-none" strokeWidth={1.8} aria-hidden />
+                {hours.open ? hours.line : T.opensLine(hours.opens ?? '')}
+              </p>
+            )}
           </div>
           <button type="button" onClick={onClose} aria-label={T.close} className="w-12 h-12 rounded-full inline-flex items-center justify-center" style={{ background: C.fill, color: C.ink }}>
             <X className="w-5 h-5" />
@@ -243,11 +294,16 @@ export function StoreStatusSheet({
 
 /** Programados / Historial: la misma tarjeta del tablero, en una grilla. */
 export function OrdersListView({
-  T, currency, orders, mode, busyIds, acceptMinsFor, onOpen, onPrimary,
+  T, currency, orders, mode, busyIds, acceptMinsFor, onOpen, onPrimary, history,
 }: {
   T: CounterText; currency: string; orders: Order[]; mode: 'scheduled' | 'history';
   busyIds: Set<string>; acceptMinsFor: (o: Order) => number;
   onOpen: (o: Order) => void; onPrimary: (o: Order, kind: PrimaryKind) => void;
+  /** Historial por día: Hoy, Ayer y 5 más (Uber solo deja ver el día). */
+  history?: {
+    days: string[]; selected: number; onSelect: (i: number) => void;
+    state: 'loading' | 'error' | 'ready'; summary: string | null; truncated: boolean; onRetry: () => void;
+  };
 }) {
   const [q, setQ] = useState('');
   const list = useMemo(() => {
@@ -271,10 +327,40 @@ export function OrdersListView({
           />
         )}
       </div>
+      {history && (
+        <div className="flex flex-col gap-2">
+          <div role="tablist" aria-label={T.history} className="-mx-4 min-[880px]:-mx-5 px-4 min-[880px]:px-5 flex gap-2 overflow-x-auto scrollbar-none">
+            {history.days.map((label, i) => {
+              const on = i === history.selected;
+              return (
+                <button key={i} type="button" role="tab" aria-selected={on} onClick={() => history.onSelect(i)}
+                  className="flex-none h-11 px-4 rounded-full text-[15px] whitespace-nowrap first-letter:uppercase"
+                  style={on
+                    ? { background: C.inverse, color: C.onInverse, fontWeight: 600 }
+                    : { background: C.surface, color: C.ink, fontWeight: 500, boxShadow: `inset 0 0 0 1px ${C.lineStrong}` }}>
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          {history.summary && (
+            <p className="text-[15px] tabular-nums" style={{ color: C.sub }}>{history.summary}</p>
+          )}
+        </div>
+      )}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-4">
-        {list.length === 0 ? (
+        {history && history.state === 'loading' ? (
+          <p role="status" className="px-4 py-10 text-center text-[17px] font-medium" style={{ color: C.sub }}>{T.histLoading}</p>
+        ) : history && history.state === 'error' ? (
+          <div role="alert" className="px-4 py-10 flex flex-col items-center gap-3 text-center">
+            <p className="text-[17px] font-medium" style={{ color: C.ink }}>{T.histFailed}</p>
+            <button type="button" onClick={history.onRetry} className="h-12 px-5 rounded-xl font-semibold text-[16px]" style={{ background: C.fill, color: C.ink }}>
+              {T.histRetry}
+            </button>
+          </div>
+        ) : list.length === 0 ? (
           <p className="px-4 py-10 text-center text-[17px] font-medium" style={{ color: C.sub }}>
-            {mode === 'scheduled' ? T.noScheduled : T.noHistory}
+            {mode === 'scheduled' ? T.noScheduled : history && history.selected > 0 ? (q.trim() ? T.noHistory : T.histEmptyDay) : T.noHistory}
           </p>
         ) : (
           <div className="grid gap-3 grid-cols-1 min-[700px]:grid-cols-2 min-[1100px]:grid-cols-3">
@@ -283,6 +369,9 @@ export function OrdersListView({
                 onOpen={() => onOpen(o)} onPrimary={(k) => onPrimary(o, k)} />
             ))}
           </div>
+        )}
+        {history?.truncated && history.state === 'ready' && (
+          <p className="pt-4 text-center text-[14px]" style={{ color: C.sub }}>{T.histTruncated}</p>
         )}
       </div>
     </div>

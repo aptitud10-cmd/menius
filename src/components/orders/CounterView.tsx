@@ -1,13 +1,13 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { X, Bell, CheckCircle, Printer, History, AlertTriangle, WifiOff, PauseCircle, ChevronRight, ChevronDown, Settings2, Plus, Ban, BellOff, Palette, Wallet, LifeBuoy, Languages, QrCode, Bike, Lock, RefreshCw, MonitorOff } from 'lucide-react';
 import { useRealtimeOrders } from '@/hooks/use-realtime-orders';
 import { useLeaderTab } from '@/hooks/use-leader-tab';
 import {
   updateOrderStatus, updateOrderETA, setPauseOrders, setBusyMode, assignDriver,
   sendOrderNotification, openShift, closeShift, getActiveShift, getTodaySummary,
-  fetchOrderStatusHistory, getFlaggedCustomers,
+  fetchOrderStatusHistory, getFlaggedCustomers, getOrderHistoryDay,
 } from '@/lib/actions/restaurant';
 import { parseLastOrder, type CustomerLastOrder } from '@/lib/customer-last-order';
 import { reprintOrder, printStoreQr } from '@/lib/actions/printers';
@@ -24,7 +24,9 @@ import type { Order, OrderItem } from '@/types';
 import { cn } from '@/lib/utils';
 import { escapeHtml } from '@/lib/sanitize';
 import { isSale, saleAmount } from '@/lib/sales';
-import { C, RAISED, counterText, nearestChoice, suggestedPrep, waitingSince, arrivedAt, SCHEDULED_LEAD_MS } from './counter/ui';
+import { C, RAISED, counterText, nearestChoice, suggestedPrep, waitingSince, arrivedAt, minsLeft, money, SCHEDULED_LEAD_MS } from './counter/ui';
+import { hoursStatus } from '@/lib/orders/business-hours';
+import { businessDayRange, HISTORY_DAYS } from '@/lib/daily-menu';
 import {
   getAudioCtx, unlockWithGesture, loadTheme, setSoundTheme, setVolume as setAudioVolume, resumeAudio, isAudioRunning,
   playRing, stopRing, playAccepted, ringKind, loopIntervalMs, msUntilNextRing,
@@ -55,7 +57,7 @@ import { TodayView } from './counter/TodayView';
 import { MenuView } from './counter/MenuView';
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import {
-  CounterTopBar, StoreStatusSheet, OrdersListView, CounterToast, DemoBanner,
+  CounterTopBar, StoreStatusSheet, OrdersListView, CounterToast, DemoBanner, hoursText,
   type CounterViewMode, type StoreState,
 } from './counter/CounterChrome';
 
@@ -295,6 +297,11 @@ interface CounterViewProps {
   settingsLive?: boolean;
   /** El restaurante nunca recibió un pedido: el tablero vacío invita a hacer uno de prueba (#17). */
   neverOrdered?: boolean;
+  /**
+   * Horario y día de trabajo (restaurants.timezone / day_cutoff / operating_hours / special_hours):
+   * "Abierto hasta…" en la barra y los días del historial.
+   */
+  schedule?: { timezone: string | null; dayCutoff: string | null; hours: unknown; special: unknown };
 }
 
 export interface ShiftReport {
@@ -309,11 +316,13 @@ export interface ShiftReport {
 // CounterView — main component
 // ══════════════════════════════════════════════════════════════════════════════
 
+const noopSubscribe = () => () => {};
+
 export function CounterView({
   initialOrders, restaurantId, restaurantName, currency, locale = 'es', restaurantLat = null, restaurantLng = null,
   taxLabel, taxIncluded, restaurantSlug, tabletMode = false, isDevice = false,
   initialPausedUntil = null, initialPausedReason = null, initialBusy, ownerPanel = false, previewAlertIds, previewShiftReport, previewModal,
-  initialSettings = DEFAULT_COUNTER_SETTINGS, settingsLive = true, neverOrdered = false,
+  initialSettings = DEFAULT_COUNTER_SETTINGS, settingsLive = true, neverOrdered = false, schedule,
 }: CounterViewProps) {
   // Idioma de la pantalla, por tablet: el cocinero lee español aunque la tienda
   // esté en inglés (el selector de idioma del Uber Eats tablet). Tickets, avisos
@@ -686,6 +695,13 @@ export function CounterView({
     setToastAction(action ?? null);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => { setSuccessToast(null); setToastAction(null); }, ms ?? (action ? 4500 : 3000));
+  };
+  // − / + del tiempo: aviso al instante, como el "5 mins added" de Uber. `o` = el pedido ANTES
+  // del cambio; d = lo que se tocó (EtaStepper / OrderSheet). Atrasado, el + cuenta desde ahora.
+  const etaToast = (o: Order, d: number) => {
+    const left = minsLeft(o);
+    if (left == null || d === 0) return;
+    showSuccess(T.etaChanged(d, Math.max(0, Math.max(0, left) + d)));
   };
 
   // Imprime y AVISA si falló. printOrder nunca rechaza (devuelve el trabajo en
@@ -1817,13 +1833,104 @@ export function CounterView({
   const offline = !isOnline || authLost
     || Date.now() - lastSyncAt > 75_000
     || (rtStatus !== 'connected' && Date.now() - lastSyncAt > 35_000);
+  // Horario de hoy (la misma regla y la misma zona por defecto que el menú y el checkout: UTC).
+  // `clock` lo refresca cada 15 s. Solo en el navegador: la hora formateada en el servidor
+  // (Node) puede no coincidir con la del WebView y React rehace la pantalla entera.
+  const isClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  const tz = schedule?.timezone || 'UTC';
+  const hours = useMemo(
+    () => (schedule && isClient ? hoursText(hoursStatus(schedule.hours, schedule.special, tz, new Date(clock)), T, tz, new Date(clock)) : null),
+    [schedule, tz, clock, T, isClient],
+  );
+  // Fuera de horario manda sobre Ocupado: no entra nada nuevo (salvo programados).
   const storeState: StoreState =
     offline ? { kind: 'offline' }
       : isPaused ? { kind: 'paused', minsLeft: pauseLeftMins, missed: pausedReason === 'missed_order' }
+      : hours && !hours.open ? { kind: 'closed', opens: hours.opensShort }
       : busyExtra > 0 ? { kind: 'busy', extra: busyExtra }
-      : { kind: 'open' };
+      : { kind: 'open', line: hours?.open ? hours.line : null };
 
-  const sheetOrder = sheetId ? ordersView.find(o => o.id === sheetId) ?? null : null;
+  // ── Historial por día ──
+  // Los días cambian con el día de trabajo (hora de corte del restaurante, p. ej. 5:00), no a la
+  // medianoche de la tablet: si no, de 5:00 a 24:00 los botones decían una fecha y el servidor
+  // traía otra.
+  const today = useMemo(
+    () => businessDayRange(new Date(clock), schedule?.timezone, schedule?.dayCutoff, 0),
+    [clock, schedule?.timezone, schedule?.dayCutoff],
+  );
+  const dayKey = today.day;
+  const todayStart = today.start.getTime();
+  const todayEnd = today.end.getTime();
+  // En vivo la tablet guarda solo las últimas 6 h: el día entero (y los 6 anteriores) se pide
+  // al abrir Historial. Lo que está en vivo manda (estado más nuevo). `histData.day` distinto
+  // del elegido = cargando.
+  const [histDay, setHistDay] = useState(0);
+  const [histReload, setHistReload] = useState(0);
+  const [histData, setHistData] = useState<{ day: number; orders: Order[]; truncated: boolean } | { day: number; error: true } | null>(null);
+  useEffect(() => {
+    if (view !== 'history') return;
+    let alive = true;
+    const day = histDay;
+    // Vista previa de desarrollo: sin sesión, los cerrados de la muestra hacen de cualquier día.
+    const load = settingsLive
+      ? getOrderHistoryDay(day)
+      : Promise.resolve({
+        day: '',
+        // Cada día una parte distinta de la muestra, corrida `day` días atrás.
+        orders: day === 0 ? [] : ordersView
+          .filter((o, k) => ['delivered', 'completed', 'cancelled'].includes(o.status) && (k + day) % 3 !== 0)
+          .map((o) => ({ ...o, id: `${o.id}-d${day}`, created_at: new Date(new Date(o.created_at).getTime() - day * 86_400_000).toISOString() })),
+        truncated: false,
+      });
+    load.then((r) => {
+      if (!alive) return;
+      setHistData('error' in r ? { day, error: true } : { day, orders: r.orders, truncated: r.truncated });
+    }).catch(() => { if (alive) setHistData({ day, error: true }); });
+    return () => { alive = false; };
+    // ordersView solo lo usa la vista previa; recargar con cada cambio en vivo no hace falta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, histDay, histReload, settingsLive, dayKey]);
+
+  const histRemote = histData && !('error' in histData) && histData.day === histDay ? histData.orders : null;
+  const histList = useMemo(() => {
+    const closed = (o: Order) => ['delivered', 'completed', 'cancelled'].includes(o.status);
+    const live = new Map(ordersView.map((o) => [o.id, o]));
+    if (histDay === 0) {
+      // La tablet guarda los cerrados 12 h: los de antes del corte son de "Ayer", no de hoy.
+      const inToday = (o: Order) => { const t = new Date(o.created_at).getTime(); return t >= todayStart && t < todayEnd; };
+      const extra = (histRemote ?? []).filter((o) => !live.has(o.id) && closed(o) && inToday(o));
+      return [...historyOrders.filter(inToday), ...extra].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    }
+    return (histRemote ?? []).map((o) => live.get(o.id) ?? o);
+  }, [histDay, histRemote, historyOrders, ordersView, todayStart, todayEnd]);
+
+  const histDays = useMemo(() => {
+    const now = new Date(clock);
+    return Array.from({ length: HISTORY_DAYS }, (_, i) => {
+      if (i === 0) return T.histToday;
+      if (i === 1) return T.histYesterday;
+      const [y, m, d] = businessDayRange(now, schedule?.timezone, schedule?.dayCutoff, i).day.split('-').map(Number);
+      // "Dom 20" / "Sun 20": el día de la semana primero (en inglés Intl lo daba al revés, "20 Sun").
+      const date = new Date(y, m - 1, d);
+      const wd = date.toLocaleDateString(T.locale, { weekday: 'short' }).replace(/\.$/, '');
+      return `${wd.charAt(0).toUpperCase()}${wd.slice(1)} ${d}`;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [T, schedule?.timezone, schedule?.dayCutoff, dayKey]);
+
+  const histState: 'loading' | 'error' | 'ready' =
+    histDay === 0 ? 'ready'
+      : !histData || histData.day !== histDay ? 'loading'
+      : 'error' in histData ? 'error' : 'ready';
+  const histSummary = histState === 'ready' && histList.length > 0
+    ? T.histSummary(
+      histList.filter((o) => o.status !== 'cancelled').length,
+      histList.filter((o) => o.status === 'cancelled').length,
+      money(histList.filter(isSale).reduce((sum, o) => sum + saleAmount(o), 0), currency),
+    )
+    : null;
+
+  const sheetOrder = sheetId ? ordersView.find(o => o.id === sheetId) ?? histList.find(o => o.id === sheetId) ?? null : null;
   const driverFocusOrder = driverFocusId ? ordersView.find(o => o.id === driverFocusId) ?? null : null;
   const busyIds = useMemo(() => new Set(updatingId ? [updatingId] : []), [updatingId]);
 
@@ -2104,7 +2211,8 @@ export function CounterView({
           onPrimary={onPrimary}
           onNoShow={commitNoShow}
           routeStops={routeStops}
-          onAdjustEta={(o, m) => {
+          onAdjustEta={(o, m, d) => {
+            etaToast(o, d);
             if (isDemoId(o.id)) { demoUpdate(o.id, { estimated_ready_minutes: m }); return; }
             updateOrderLocally(o.id, { estimated_ready_minutes: m });
             void handleAdjustEta(o, m);
@@ -2135,8 +2243,17 @@ export function CounterView({
           key={view}
           T={T}
           currency={currency}
-          orders={view === 'scheduled' ? scheduledOrders : historyOrders}
+          orders={view === 'scheduled' ? scheduledOrders : histList}
           mode={view}
+          history={view === 'history' ? {
+            days: histDays,
+            selected: histDay,
+            onSelect: setHistDay,
+            state: histState,
+            summary: histSummary,
+            truncated: !!histData && !('error' in histData) && histData.day === histDay && histData.truncated,
+            onRetry: () => setHistReload((n) => n + 1),
+          } : undefined}
           busyIds={busyIds}
           acceptMinsFor={defaultMinsFor}
           onOpen={(o) => setSheetId(o.id)}
@@ -2157,7 +2274,7 @@ export function CounterView({
           onPrint={() => {}}
           onAccept={(o, m) => handleAccept(o, m)}
           onPrimary={onPrimary}
-          onAdjustEta={(o, m) => demoUpdate(o.id, { estimated_ready_minutes: m })}
+          onAdjustEta={(o, m, d) => { etaToast(o, d); demoUpdate(o.id, { estimated_ready_minutes: m }); }}
           more={{
             onCancel: ['pending', 'confirmed', 'preparing', 'almost_ready'].includes(sheetOrder.status)
             ? () => { markSelf(sheetOrder.id, 'cancelled'); demoUpdate(sheetOrder.id, { status: 'cancelled' }); setSheetId(null); }
@@ -2174,7 +2291,8 @@ export function CounterView({
           taxLabel={taxLabel}
           busy={updatingId === sheetOrder.id}
           acceptMins={defaultMinsFor(sheetOrder)}
-          onClose={() => setSheetId(null)}
+          // En Historial, al cerrar se vuelve a pedir el día: lo que se hizo con un pedido viejo (reembolso, Recogido) se ve.
+          onClose={() => { setSheetId(null); if (view === 'history') setHistReload((n) => n + 1); }}
           onPrint={() => {
             if (cloud.active) void reprintOnPrinter(sheetOrder);
             else void (async () => {
@@ -2191,7 +2309,7 @@ export function CounterView({
           }}
           onAccept={(o, m) => handleAccept(o, m)}
           onPrimary={onPrimary}
-          onAdjustEta={(o, m) => { updateOrderLocally(o.id, { estimated_ready_minutes: m }); void handleAdjustEta(o, m); }}
+          onAdjustEta={(o, m, d) => { etaToast(o, d); updateOrderLocally(o.id, { estimated_ready_minutes: m }); void handleAdjustEta(o, m); }}
           more={{
             onResendNotice: sheetOrder.customer_email && ['confirmed', 'preparing', 'almost_ready', 'ready', 'out_for_delivery'].includes(sheetOrder.status)
               ? () => resendNotice(sheetOrder) : undefined,
@@ -2291,6 +2409,7 @@ export function CounterView({
           pausedMissed={pausedReason === 'missed_order'}
           busyExtra={busyExtra}
           busyUntil={busyExtra > 0 ? busy.until : null}
+          hours={hours}
           onBusy={(m) => { void doBusy(m); }}
           onPause={(m) => { void doPause(m); setStatusOpen(false); }}
           onResume={() => { void doUnpause(); setStatusOpen(false); }}

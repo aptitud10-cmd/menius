@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { CounterView } from '@/components/orders/CounterView';
+import { inTimeZone, localDateKey } from '@/lib/orders/business-hours';
 import { DEFAULT_COUNTER_SETTINGS } from '@/lib/counter-settings';
 import { normalizeScreenThemeId } from '@/lib/counter-themes';
 import type { Order } from '@/types';
@@ -34,11 +35,21 @@ function item(id: string, qty: number, name: string, price: number, opts: {
   };
 }
 
+function previewSchedule(h: string | undefined) {
+  if (!h) return undefined;
+  const NY = 'America/New_York';
+  const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  const week = Object.fromEntries(days.map((d) => [d, h === '24' ? { fullDay: true } : { open: '00:00', close: '23:59' }]));
+  const today = localDateKey(inTimeZone(new Date(), NY));
+  return { timezone: NY, dayCutoff: '05:00', hours: week, special: h === 'closed' ? { [today]: { closed: true } } : null };
+}
+
 function order(o: Omit<Partial<Order>, 'items'> & { id: string; order_number: string; items: unknown[]; customer_flag?: unknown }): Order {
   return {
     restaurant_id: RID, table_id: null, status: 'pending', customer_name: 'Cliente',
     notes: '', total: 0, order_type: 'pickup', payment_method: 'cash', created_at: ago(2),
-    payment_status: 'pending', include_utensils: true,
+    // En NY los cubiertos van solo si se piden: false salvo en los que lo marcan.
+    payment_status: 'pending', include_utensils: false,
     ...o,
   } as unknown as Order;
 }
@@ -66,7 +77,7 @@ const ORDERS: Order[] = [
     ],
   }),
   order({
-    id: 'o2', customer_order_count: 19, order_number: 'ORD-261110-015', status: 'pending', customer_name: 'James Lee',
+    id: 'o2', include_utensils: true, customer_order_count: 19, order_number: 'ORD-261110-015', status: 'pending', customer_name: 'James Lee',
     order_type: 'pickup', payment_method: 'cash', total: 22.1, created_at: ago(0.5),
     items: [
       item('p3', 1, 'Chicken Parm Hero', 13.95, { notes: 'ALLERGY: no nuts' }),
@@ -82,7 +93,7 @@ const ORDERS: Order[] = [
     ],
   }),
   order({
-    id: 'o4', order_number: 'ORD-261110-009', status: 'ready', customer_name: 'Tom Baker',
+    id: 'o4', include_utensils: true, order_number: 'ORD-261110-009', status: 'ready', customer_name: 'Tom Baker',
     order_type: 'pickup', total: 17.5, created_at: ago(24),
     items: [item('p7', 1, 'Western Omelette', 12.5), item('p8', 1, 'Coffee', 2.5)],
   }),
@@ -122,7 +133,7 @@ const ORDERS: Order[] = [
     items: [item('p17', 2, 'Turkey Club', 14.5), item('p18', 1, 'Milkshake', 6.5)],
   } as Parameters<typeof order>[0]),
   order({
-    id: 'o11', customer_order_count: 4, order_number: 'ORD-261110-013', status: 'preparing', customer_name: 'Angela Morales',
+    id: 'o11', include_utensils: true, customer_order_count: 4, order_number: 'ORD-261110-013', status: 'preparing', customer_name: 'Angela Morales',
     order_type: 'delivery', delivery_address: '24-11 90th St', total: 71.3, created_at: ago(16), estimated_ready_minutes: 25,
     // "No hay" (tanda 3 Uber): un plato ya quitado, se ve tachado en el detalle.
     unavailable_items: [{ name: 'Western Omelette', variant: null, qty: 1, amount: 15.95, refund: 'none', at: ago(4) }],
@@ -233,7 +244,7 @@ function rushOrders(n: number): Order[] {
 }
 
 export default async function PreviewCounterPage(
-  props: { searchParams: Promise<{ pay?: string; empty?: string; lang?: string; alert?: string; z?: string; theme?: string; owner?: string; panel?: string; modal?: string; name?: string; busy?: string; rush?: string; paused?: string; first?: string }> }
+  props: { searchParams: Promise<{ pay?: string; empty?: string; lang?: string; alert?: string; z?: string; theme?: string; owner?: string; panel?: string; modal?: string; name?: string; busy?: string; rush?: string; paused?: string; first?: string; hours?: string }> }
 ) {
   const searchParams = await props.searchParams;
   // ?name=... cambia el nombre del local (capturas públicas para Google Play sin un restaurante real).
@@ -262,6 +273,8 @@ export default async function PreviewCounterPage(
       // ?first=1 (con ?empty=1): restaurante que nunca recibió un pedido → tarjeta del primer pedido de prueba.
       neverOrdered={!!searchParams.first}
       restaurantSlug="buccaneer"
+      // ?hours=open (abierto hasta 11:59 PM) · ?hours=closed (hoy cerrado: abre mañana) · ?hours=24 · sin nada = sin horario.
+      schedule={previewSchedule(searchParams.hours)}
       // ?busy=15: arranca en modo ocupado (para ver la hoja de estado con el modo prendido).
       // ?paused=missed: la pausa automática por un pedido sin aceptar (cron order-timeouts).
       initialPausedUntil={searchParams.paused ? new Date(Date.now() + (searchParams.paused === 'missed' ? 23.9 * 3_600_000 : 45 * 60_000)).toISOString() : undefined}

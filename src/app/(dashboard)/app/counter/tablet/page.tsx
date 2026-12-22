@@ -14,7 +14,7 @@ export default async function CounterTabletPage() {
   const [{ data: restaurant }, { data: orders }, { data: oldScheduled }, counterSettings, { data: anyOrder, error: anyOrderErr }] = await Promise.all([
     supabase
       .from('restaurants')
-      .select('name, currency, slug, locale, latitude, longitude, tax_label, tax_included, orders_paused_until, orders_paused_reason, busy_extra_minutes, busy_until')
+      .select('name, currency, slug, locale, latitude, longitude, tax_label, tax_included, orders_paused_until, orders_paused_reason, busy_extra_minutes, busy_until, timezone, day_cutoff, operating_hours, special_hours')
       .eq('id', restaurantId)
       .maybeSingle(),
     supabase
@@ -78,6 +78,7 @@ export default async function CounterTabletPage() {
         taxLabel={(restaurant as any)?.tax_label ?? undefined}
         taxIncluded={(restaurant as any)?.tax_included ?? false}
         restaurantSlug={restaurant?.slug ?? undefined}
+        schedule={{ timezone: restaurant?.timezone ?? null, dayCutoff: restaurant?.day_cutoff ?? null, hours: restaurant?.operating_hours ?? null, special: restaurant?.special_hours ?? null }}
         tabletMode
         initialPausedUntil={restaurant?.orders_paused_until ?? null}
         initialPausedReason={restaurant?.orders_paused_reason === 'missed_order' ? 'missed_order' : null}

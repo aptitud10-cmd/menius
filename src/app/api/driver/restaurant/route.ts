@@ -18,7 +18,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getDriverAuthUser } from '@/lib/auth/driver-auth';
 import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
-import { dayFor, hasSchedule, inTimeZone, isOpenAt, nextOpening, type DayHours, type OperatingHours, type SpecialHours } from '@/lib/orders/business-hours';
+import { hoursStatus } from '@/lib/orders/business-hours';
 
 const logger = createLogger('api/driver/restaurant');
 
@@ -26,46 +26,6 @@ const logger = createLogger('api/driver/restaurant');
 const STALE_MS = 6 * 60 * 60 * 1000;
 // Programados para más adelante no cuentan como "en preparación".
 const SCHEDULED_AHEAD_MS = 60 * 60 * 1000;
-
-type HoursStatus =
-  | { open: true; fullDay: boolean; closesAt: string | null }
-  | { open: false; opensAt: { daysAhead: number; time: string } | null };
-
-function hhmm(minutes: number): string {
-  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-}
-
-function toMin(v: string | null | undefined): number | null {
-  if (!v) return null;
-  const [h, m] = v.split(':').map(Number);
-  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
-}
-
-/** Estado de hoy con la misma regla que el menú (isOpenAt / nextOpening). null = sin horario cargado. */
-function hoursStatus(raw: unknown, rawSpecial: unknown, tz: string): HoursStatus | null {
-  const hours = (raw && typeof raw === 'object' ? raw : {}) as OperatingHours;
-  const special = (rawSpecial && typeof rawSpecial === 'object' ? rawSpecial : null) as SpecialHours | null;
-  if (!hasSchedule(hours, special)) return null;
-  const local = inTimeZone(new Date(), tz || 'UTC');
-  if (!Number.isFinite(local.getTime())) return null;
-
-  if (!isOpenAt(hours, local, special)) {
-    const next = nextOpening(hours, local, special);
-    return { open: false, opensAt: next ? { daysAhead: next.daysAhead, time: hhmm(next.minutes) } : null };
-  }
-
-  const now = local.getHours() * 60 + local.getMinutes();
-  const yesterday: DayHours = dayFor(hours, special, local, -1);
-  const yo = toMin(yesterday?.open), yc = toMin(yesterday?.close);
-  // Madrugada de un horario de ayer que cruza la medianoche: cierra a la hora de ayer.
-  if (yesterday && !yesterday.closed && yo != null && yc != null && yc < yo && now < yc) {
-    return { open: true, fullDay: false, closesAt: yesterday.close ?? null };
-  }
-  const today: DayHours = dayFor(hours, special, local, 0);
-  const o = toMin(today?.open), c = toMin(today?.close);
-  if (today?.fullDay || (o != null && o === c)) return { open: true, fullDay: true, closesAt: null };
-  return { open: true, fullDay: false, closesAt: c != null ? today?.close ?? null : null };
-}
 
 export async function GET(req: NextRequest) {
   const user = await getDriverAuthUser(req);

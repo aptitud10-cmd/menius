@@ -20,6 +20,7 @@ import type {
   ProductInput,
   TableInput,
 } from "@/lib/validations";
+import type { Order } from "@/types";
 
 const logger = createLogger("action-restaurant");
 import { ALL_STATUSES, canTransition } from "@/lib/order-state";
@@ -27,7 +28,7 @@ import { isSale, saleAmount, SALE_FIELDS } from "@/lib/sales";
 import { getStartOfDayUTC } from "@/lib/date-utils";
 import { broadcastOrderUpdate } from "@/lib/realtime/broadcast-order";
 import { sendDriverOfferPush, sendDriverReadyPush, type DriverPushResult } from "@/lib/notifications/driver-push";
-import { nextCutoffInstant } from "@/lib/daily-menu";
+import { businessDayRange, nextCutoffInstant, HISTORY_DAYS } from "@/lib/daily-menu";
 import { BUSY_CHOICES, BUSY_DURATION_MIN } from "@/lib/busy-mode";
 import { isReservedSlug } from "@/lib/reserved-slugs";
 
@@ -3004,6 +3005,57 @@ export async function getTodaySummary() {
     .filter(isSale)
     .reduce((sum, o) => sum + saleAmount(o), 0);
   return { orders: rows.length, sales };
+}
+
+/**
+ * Historial del Counter por día de trabajo (timezone + day_cutoff del restaurante).
+ * La tablet carga solo las últimas 6 h en vivo: esto trae el día entero, también
+ * los anteriores. Mismos datos que la página del Counter para abrir el pedido.
+ * Sin los online abandonados (pendientes sin pagar), igual que el resumen de hoy.
+ */
+export async function getOrderHistoryDay(daysAgo: number) {
+  if (!Number.isInteger(daysAgo) || daysAgo < 0 || daysAgo >= HISTORY_DAYS) return { error: "Día inválido" };
+  const {
+    supabase,
+    restaurantId,
+    error: authErr,
+  } = await getAuthenticatedRestaurant({ allowDevice: true });
+  if (authErr) return { error: authErr };
+
+  const { data: rest } = await supabase
+    .from("restaurants")
+    .select("timezone, day_cutoff")
+    .eq("id", restaurantId)
+    .maybeSingle();
+  const range = businessDayRange(new Date(), rest?.timezone as string | null, rest?.day_cutoff as string | null, daysAgo);
+
+  const { data, error } = await supabase
+    .from("orders")
+    .select(`
+      *,
+      table:tables ( name ),
+      order_items (
+        id, qty, unit_price, line_total, notes, modifier_lines,
+        product:products ( id, name, image_url, dietary_tags, prep_time_minutes, station_id, category:categories ( send_to_kitchen ) ),
+        variant:product_variants ( name ),
+        order_item_extras ( price, product_extras ( name ) ),
+        order_item_modifiers ( group_name, option_name, price_delta )
+      )
+    `)
+    .eq("restaurant_id", restaurantId)
+    .gte("created_at", range.start.toISOString())
+    .lt("created_at", range.end.toISOString())
+    .or("status.neq.pending,payment_method.is.null,payment_method.not.in.(online,wallet),payment_status.eq.paid")
+    .order("created_at", { ascending: false })
+    .limit(300);
+  if (error) {
+    logger.error("getOrderHistoryDay", { error: error.message });
+    return { error: error.message };
+  }
+  const rows = (data ?? []) as (Record<string, unknown> & { order_items?: unknown[] })[];
+  const orders = rows.map((o) => ({ ...o, items: o.order_items ?? [] })) as unknown as Order[];
+  const sales = orders.filter(isSale).reduce((sum, o) => sum + saleAmount(o), 0);
+  return { day: range.day, orders, sales, truncated: rows.length >= 300 };
 }
 
 /**

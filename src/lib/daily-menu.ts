@@ -94,6 +94,25 @@ export function businessDayStart(instant: Date, timeZone: string | null | undefi
   return zonedToUtc(businessDay(instant, tz, cutoff), cutoffMinutes(cutoff), tz);
 }
 
+/** Días que muestra el historial del Counter: hoy y los 6 anteriores. */
+export const HISTORY_DAYS = 7;
+
+/**
+ * Día de trabajo de hace `daysAgo` días (0 = hoy) y su rango UTC [start, end).
+ * Historial del Counter: "Ayer" en un diner 24 h con corte 5:00 = ayer 5:00 → hoy 5:00.
+ */
+export function businessDayRange(instant: Date, timeZone: string | null | undefined, cutoff: string | null | undefined, daysAgo: number): { day: string; start: Date; end: Date } {
+  let tz = timeZone || 'America/New_York';
+  try {
+    localParts(instant, tz);
+  } catch {
+    tz = 'America/New_York';
+  }
+  const day = addDays(businessDay(instant, tz, cutoff), -daysAgo);
+  const c = cutoffMinutes(cutoff);
+  return { day, start: zonedToUtc(day, c, tz), end: zonedToUtc(addDays(day, 1), c, tz) };
+}
+
 /**
  * Cuándo empieza el próximo día de trabajo: "hasta mañana" para un restaurante.
  * Buccaneer (24 h, corte 5:00 NY): pausar a las 23:00 dura hasta las 5:00, no una hora.

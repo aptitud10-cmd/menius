@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { AlertOctagon, AlertTriangle, Ban, Banknote, CheckCircle2, ChevronRight, Clock, ExternalLink, Minus, Navigation, Plus, ShoppingBag, Undo2 } from 'lucide-react';
+import { AlertOctagon, AlertTriangle, Ban, Banknote, CheckCircle2, ChevronRight, Clock, ExternalLink, Minus, Navigation, Plus, ShoppingBag, Undo2, Utensils } from 'lucide-react';
 import type { Order } from '@/types';
 import { cn } from '@/lib/utils';
 import { KindTag, NewCustomerTag, ReturningTag } from './KindTag';
@@ -306,7 +306,7 @@ function hasEtaStepper(order: Order): boolean {
  * ahora (igual que los botones +5/+10 del pedido abierto).
  */
 function EtaStepper({ order, T, busy, onAdjust }: {
-  order: Order; T: CounterText; busy: boolean; onAdjust: (o: Order, totalMins: number) => void;
+  order: Order; T: CounterText; busy: boolean; onAdjust: (o: Order, totalMins: number, delta: number) => void;
 }) {
   const [pending, setPending] = useState(0);
   const pendingRef = useRef(0);
@@ -329,7 +329,7 @@ function EtaStepper({ order, T, busy, onAdjust }: {
       pendingRef.current = 0;
       timer.current = null;
       setPending(0);
-      if (total !== 0) onAdjust(order, base + total);
+      if (total !== 0) onAdjust(order, base + total, total);
     }, 1200);
   };
   const color = showLate ? C.red : shown <= 3 ? C.warnText : C.ink;
@@ -397,6 +397,19 @@ export function DriverRow({ order, T, map, routeStop, onOpenDriver, aside }: {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
+ * El cliente pidió cubiertos (en NY van solo si se piden): en la tarjeta, para quien
+ * empaca. Antes se veía solo con el pedido abierto. En mesa no aplica.
+ */
+function UtensilsTag({ order, T }: { order: Order; T: CounterText }) {
+  if (!order.include_utensils || order.order_type === 'dine_in' || order.status === 'cancelled') return null;
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[14px] font-medium" style={{ color: C.ink }}>
+      <Utensils className="w-4 h-4 flex-none" strokeWidth={1.8} aria-hidden />{T.utensilsChip}
+    </span>
+  );
+}
+
+/**
  * Columna Listos de la tablet acostada (estilo "fino", 2026-12-17): cabecera con el estado,
  * el tiempo y lo que hay que cobrar, el repartidor (con su mapa al tocarlo) y la acción con contorno.
  */
@@ -436,10 +449,14 @@ function ReadyCard({ order, T, currency, busy, onOpen, onPrimary, onNoShow, map,
       {!(gps && !info?.issue) && (
         <div className="px-4 pt-2.5 flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            {time.level === 'plain'
-              ? <span className="text-[15px] tabular-nums" style={{ color: C.sub }}>{cap(time.text)}</span>
-              : <TimeChip info={time} />}
-            {collect && <span className="text-[15px] font-medium tabular-nums" style={{ color: C.ink }}>{T.collect(money(Number(order.total), currency))}</span>}
+            {/* Cubiertos junto al tiempo: "Collect" queda siempre pegado a la derecha (columna de montos). */}
+            <span className="flex items-center gap-x-3 gap-y-1 flex-wrap">
+              {time.level === 'plain'
+                ? <span className="text-[15px] tabular-nums" style={{ color: C.sub }}>{cap(time.text)}</span>
+                : <TimeChip info={time} />}
+              <UtensilsTag order={order} T={T} />
+            </span>
+            {collect && <span className="ml-auto text-[15px] font-medium tabular-nums" style={{ color: C.ink }}>{T.collect(money(Number(order.total), currency))}</span>}
           </div>
           {info && <DriverLine order={order} T={T} routeStop={routeStop} />}
         </div>
@@ -501,7 +518,7 @@ export function OrderCard({
   onNoShow?: () => void;
   routeStop?: { stop: number; of: number };
   /** Columna Preparando: − / + del tiempo arriba del botón (total de minutos desde la aceptación). */
-  onAdjustEta?: (o: Order, totalMins: number) => void;
+  onAdjustEta?: (o: Order, totalMins: number, delta: number) => void;
   /** Solo el tablero (Nuevos y Preparando): los platos en la tarjeta. Historial y Programados, no. */
   showItems?: boolean;
 }) {
@@ -556,6 +573,7 @@ export function OrderCard({
           <PayChip order={order} T={T} currency={currency} />
           <NewCustomerTag order={order} T={T} />
           <ReturningTag order={order} T={T} />
+          <UtensilsTag order={order} T={T} />
         </div>
         {isNew && (
           <span className="flex-none tabular-nums font-medium whitespace-nowrap" style={{ color: C.ink }}>{money(Number(order.total), currency)}</span>
@@ -632,8 +650,8 @@ type BoardProps = {
   onPrimary: (o: Order, kind: PrimaryKind) => void;
   onNoShow?: (o: Order) => void;
   routeStops?: Map<string, { stop: number; of: number }>;
-  /** − / + del tiempo en las tarjetas de Preparando (tablet acostada). */
-  onAdjustEta?: (o: Order, totalMins: number) => void;
+  /** − / + del tiempo en las tarjetas de Preparando (tablet acostada). delta = lo sumado (+) o restado (−). */
+  onAdjustEta?: (o: Order, totalMins: number, delta: number) => void;
   /** Coordenadas del local, tema y unidades para la fila del repartidor. */
   map?: BoardMap;
   /** Tocar al repartidor: abre su mapa grande con las paradas. */
