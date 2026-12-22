@@ -311,18 +311,19 @@ function EtaStepper({ order, T, busy, onAdjust }: {
   const [pending, setPending] = useState(0);
   const pendingRef = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Hora del primer toque del agrupado: "+5" atrasado = 5 min desde ese toque, no desde el envío.
+  const tapAt = useRef(0);
   // Si la tarjeta pasa a "¿Ya está listo?" dentro del 1,2 s del agrupado, el control se desmonta:
   // lo tocado se manda igual (antes se descartaba y el +5 no llegaba ni al cliente).
   const flush = useRef<(() => void) | null>(null);
   useEffect(() => () => { if (timer.current) { clearTimeout(timer.current); flush.current?.(); } }, []);
   const left = minsLeft(order);
   if (left == null) return null;
-  const est = Number(order.estimated_ready_minutes ?? 0);
   const late = left < 0;
-  const base = late ? etaPlus(order, 0) : est;
   const shown = late ? (pending > 0 ? pending : left) : left + pending;
   const showLate = shown < 0;
   const bump = (d: number) => {
+    if (pendingRef.current === 0) tapAt.current = Date.now();
     const next = pendingRef.current + d;
     pendingRef.current = next;
     setPending(next);
@@ -331,7 +332,7 @@ function EtaStepper({ order, T, busy, onAdjust }: {
       const total = pendingRef.current;
       pendingRef.current = 0;
       timer.current = null;
-      if (total !== 0) onAdjust(order, base + total, total);
+      if (total !== 0) onAdjust(order, etaPlus(order, total, tapAt.current), total);
     };
     flush.current = send;
     timer.current = setTimeout(() => { setPending(0); send(); }, 1200);

@@ -25,6 +25,7 @@ export interface WalletOrder {
   updated_at: string | null;
   prepared_at: string | null;
   estimated_ready_minutes: number | null;
+  eta_offset_seconds?: number | null;
   driver_name: string | null;
   driver_picked_up_at: string | null;
   delivery_lat: number | null;
@@ -108,7 +109,7 @@ export function passContent(o: WalletOrder, r: WalletRestaurant, nowMs: number, 
   const acceptedMs = ts(o.prepared_at);
   const kitchenStart = Number.isFinite(acceptedMs) ? acceptedMs : ts(o.updated_at ?? o.created_at);
   const est = Number(o.estimated_ready_minutes);
-  const readyMs = est > 0 && Number.isFinite(kitchenStart) ? kitchenStart + est * MIN : null;
+  const readyMs = est > 0 && Number.isFinite(kitchenStart) ? kitchenStart + est * MIN + Number(o.eta_offset_seconds ?? 0) * 1000 : null;
   const dLat = Number(o.delivery_lat), dLng = Number(o.delivery_lng);
   const km = r.latitude != null && r.longitude != null && o.delivery_lat != null && Number.isFinite(dLat) && Number.isFinite(dLng)
     ? haversineKm(r.latitude, r.longitude, dLat, dLng) : 2;

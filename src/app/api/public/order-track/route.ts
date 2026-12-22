@@ -70,10 +70,11 @@ export async function GET(req: NextRequest) {
       .eq('order_number', orderNumber)
       .eq('restaurant_id', restaurantId)
       .maybeSingle();
-    // Sin columna (42703): primero se suelta solo paid_at (la más nueva) y no se
-    // pierde el "ya llegué" del cliente; después, las dos.
+    // Sin columna (42703): se sueltan de la más nueva a la más vieja (eta_offset_seconds,
+    // 20261222a; paid_at; customer_arrived_at) y el seguimiento nunca queda en 404.
     const missingCol = (r: { error: unknown }) => !!r.error && (r.error as { code?: string }).code === '42703';
-    let res = await runSelect('customer_arrived_at, paid_at');
+    let res = await runSelect('customer_arrived_at, paid_at, eta_offset_seconds');
+    if (missingCol(res)) res = await runSelect('customer_arrived_at, paid_at');
     if (missingCol(res)) res = await runSelect('customer_arrived_at');
     if (missingCol(res)) res = await runSelect('');
     const { error } = res;

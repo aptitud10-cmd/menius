@@ -303,7 +303,8 @@ export function KDSView({
       return {
         order: o, items, allergies, others,
         counter: counterItems(o.items as unknown as KitchenRawItem[]),
-        time: ticketTime(start, eta, now),
+        // + los segundos de un "+5" del Counter: la misma hora exacta en las dos pantallas.
+        time: ticketTime(start, eta + Number(o.eta_offset_seconds ?? 0) / 60, now),
         scheduledAt: Number.isFinite(sched) ? sched : null,
         ...titleOf(o),
         orderNote: o.notes?.trim() && !isAllergyText(o.notes) ? stripNoteLabel(o.notes.trim()) : null,

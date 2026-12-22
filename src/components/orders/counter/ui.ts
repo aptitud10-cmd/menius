@@ -6,7 +6,7 @@
 // relleno rojo). Pesos 500/600/700, nunca 800.
 import { orderItemModLines, linesTotal, platesTotal, splitPlates, withTitle, type ModLine } from '@/lib/modifier-lines';
 import type { Order, OrderItem } from '@/types';
-import { PREP_CHOICES, nearestChoice, kitchenMinutes } from '@/lib/orders/eta';
+import { PREP_CHOICES, nearestChoice, kitchenMinutes, splitEta } from '@/lib/orders/eta';
 import { LIGHT_TOKENS, cssVarName, type ThemeToken } from '@/lib/counter-themes';
 import { NOT_ACCEPTED_MINS } from '@/lib/orders/order-timeouts';
 
@@ -954,7 +954,7 @@ export function suggestedPrep(order: Order): number | null {
 }
 
 // Mismas reglas que el checkout (src/lib/orders/eta.ts).
-export { PREP_CHOICES, nearestChoice };
+export { PREP_CHOICES, nearestChoice, splitEta };
 
 /**
  * Minutos que faltan (negativo = atrasado) según el ETA guardado al aceptar.
@@ -966,30 +966,36 @@ export function minsLeft(order: Order, now = Date.now()): number | null {
   if (due == null) return null;
   // Al segundo, igual que el anillo del seguimiento (Pedro 2026-12-22: con minutos enteros
   // redondeados para abajo, 5 min recién se vencía en el minuto 6 y el cliente ya veía "soon").
-  // Atrasado = vencido aunque sea por un segundo: -1, -2… (minutos de atraso, hacia arriba).
+  // Atrasado = vencido aunque sea por un segundo: -1, -2… (minutos cumplidos, como la Cocina).
   const ms = due - now;
   return ms > 0 ? Math.ceil(ms / 60_000) : -Math.max(1, Math.floor(-ms / 60_000));
 }
 
 /**
- * Minutos totales (desde la aceptación) para "+N" desde AHORA. A tiempo suma al estimado;
- * vencido cuenta desde este momento. La columna es en minutos enteros: se redondea al más
- * cercano, así "+5 min" queda a ±30 s de 5 min exactos (antes podía quedar en 4 o en 6).
+ * Minutos totales (desde la aceptación) para "+N" desde el toque, con decimales: a tiempo
+ * corre la hora prometida N min; vencido la deja N min exactos después de `now` (el toque).
+ * splitEta() lo pasa a minutos + segundos para guardarlo (Pedro 2026-12-22: "tiempo exacto").
  */
 export function etaPlus(order: Order, add: number, now = Date.now()): number {
-  const est = Number(order.estimated_ready_minutes ?? 0);
+  const start = startMs(order);
   const due = dueAtMs(order);
-  if (due == null || due > now) return est + add;
-  return Math.round((now - (due - est * 60_000)) / 60_000) + add;
+  if (start == null || due == null) return Number(order.estimated_ready_minutes ?? 0) + add;
+  return ((due > now ? due : now) + add * 60_000 - start) / 60_000;
 }
 
-/** Hora exacta (ms) en que se cumple el tiempo prometido al aceptar, o null. */
-export function dueAtMs(order: Order): number | null {
-  if (order.estimated_ready_minutes == null) return null;
+/** Desde cuándo corre el tiempo: la aceptación (prepared_at); created_at en pedidos viejos. */
+function startMs(order: Order): number | null {
   const acceptedAt = (order as { prepared_at?: string | null }).prepared_at ?? order.created_at;
   const start = new Date(acceptedAt).getTime();
-  if (!Number.isFinite(start)) return null;
-  return start + Number(order.estimated_ready_minutes) * 60_000;
+  return Number.isFinite(start) ? start : null;
+}
+
+/** Hora exacta (ms) en que se cumple el tiempo prometido, o null. */
+export function dueAtMs(order: Order): number | null {
+  if (order.estimated_ready_minutes == null) return null;
+  const start = startMs(order);
+  if (start == null) return null;
+  return start + Number(order.estimated_ready_minutes) * 60_000 + Number(order.eta_offset_seconds ?? 0) * 1000;
 }
 
 /** Margen con que un programado pasa a Nuevos antes de su hora. */

@@ -317,6 +317,8 @@ export interface Order {
   /** Hora del cobro online (webhooks de pago, migración 20261216a). null = efectivo / sin pagar. */
   paid_at?: string | null;
   estimated_ready_minutes?: number;
+  /** Segundos que se suman a la hora prometida (−30…30), para que "+5 min" sea exacto. Migración 20261222a. */
+  eta_offset_seconds?: number | null;
   scheduled_for?: string | null;
   include_utensils?: boolean;
   payment_breakdown?: { cash?: number; card?: number; [key: string]: number | undefined } | null;

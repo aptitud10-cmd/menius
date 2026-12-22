@@ -309,7 +309,7 @@ async function sendStatusEmail(opts: {
     let readyAtMs: number | null = null;
     const accepted = Date.parse(order.preparedAt ?? '');
     if (Number.isFinite(accepted) && order.estimatedReadyMinutes && order.estimatedReadyMinutes > 0) {
-      readyAtMs = Math.max(accepted + order.estimatedReadyMinutes * 60_000, now);
+      readyAtMs = Math.max(accepted + order.estimatedReadyMinutes * 60_000 + (order.etaOffsetSeconds ?? 0) * 1000, now);
     } else if (opts.estimatedMinutes != null && opts.estimatedMinutes > 0) {
       readyAtMs = now + opts.estimatedMinutes * 60_000;
     } else if (order.estimatedReadyMinutes && order.estimatedReadyMinutes > 0) {

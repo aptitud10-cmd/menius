@@ -12,7 +12,7 @@ import { passContent, type WalletOrder } from './pass-content';
 // Columnas verificadas contra supabase/schema.sql (regla 11 del CLAUDE.md).
 const ORDER_SELECT = `
   id, order_number, status, order_type, total, payment_method, payment_status,
-  customer_name, customer_locale, created_at, updated_at, prepared_at, estimated_ready_minutes,
+  customer_name, customer_locale, created_at, updated_at, prepared_at, estimated_ready_minutes, eta_offset_seconds,
   driver_name, driver_picked_up_at, delivery_lat, delivery_lng, customer_token, restaurant_id,
   order_items(qty, line_total, unit_price, product:product_id(name, image_url, hide_image))
 `;

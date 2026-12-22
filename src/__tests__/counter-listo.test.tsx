@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { Order } from '@/types';
 import { OrderCard, isPastDue } from '@/components/orders/counter/CounterBoard';
-import { counterText, minsLeft, etaPlus, dueAtMs } from '@/components/orders/counter/ui';
+import { counterText, minsLeft, etaPlus, dueAtMs, splitEta } from '@/components/orders/counter/ui';
 
 // "¿Listo?" (Pedro 2026-12-22): la fruit salad de 5 min quedó en rojo y nadie se enteró.
 // Al vencerse el tiempo la tarjeta pregunta "¿Ya está listo?" con "Sí, listo" y "+5 min";
@@ -57,17 +57,34 @@ describe('hora exacta', () => {
     expect(minsLeft(o, now + 7 * 60_000)).toBe(-2);
     expect(dueAtMs(o)).toBe(now + 5 * 60_000);
   });
-  it('"+5 min" vencido = 5 min desde ahora (±30 s), no 4 ni 6', () => {
+  it('"+5 min" vencido = 5:00 exactos desde el toque (al segundo), también el segundo "+5"', () => {
     const now = Date.now();
-    for (const lateSec of [1, 20, 45, 70, 200]) {
+    for (const lateSec of [1, 20, 29, 31, 45, 70, 200]) {
       const o = base({ prepared_at: new Date(now - 5 * 60_000 - lateSec * 1000).toISOString() });
-      const due = dueAtMs({ ...o, estimated_ready_minutes: etaPlus(o, 5, now) } as Order)!;
-      expect(Math.abs(due - (now + 5 * 60_000))).toBeLessThanOrEqual(30_000);
+      const saved = { ...o, ...splitEta(etaPlus(o, 5, now)) } as Order;
+      expect(Math.abs(dueAtMs(saved)! - (now + 5 * 60_000))).toBeLessThan(1000);
+      expect(Math.abs(saved.eta_offset_seconds!)).toBeLessThanOrEqual(30);
+      // Se vuelve a vencer y se toca "+5" otra vez 12 s tarde: de nuevo 5:00 exactos.
+      const t2 = dueAtMs(saved)! + 12_000;
+      const again = { ...saved, ...splitEta(etaPlus(saved, 5, t2)) } as Order;
+      expect(Math.abs(dueAtMs(again)! - (t2 + 5 * 60_000))).toBeLessThan(1000);
     }
   });
-  it('"+5" a tiempo suma al estimado', () => {
+  it('"+5" / "−5" a tiempo corre la hora 5 min justos y conserva los segundos', () => {
     const now = Date.now();
-    expect(etaPlus(base({ prepared_at: new Date(now - 60_000).toISOString() }), 5, now)).toBe(10);
+    const o = base({ prepared_at: new Date(now - 60_000).toISOString(), eta_offset_seconds: 17 });
+    const plus = { ...o, ...splitEta(etaPlus(o, 5, now)) } as Order;
+    expect(plus.estimated_ready_minutes).toBe(10);
+    expect(plus.eta_offset_seconds).toBe(17);
+    expect(dueAtMs(plus)! - dueAtMs(o)!).toBe(5 * 60_000);
+    const minus = { ...plus, ...splitEta(etaPlus(plus, -5, now)) } as Order;
+    expect(dueAtMs(minus)).toBe(dueAtMs(o));
+  });
+  it('splitEta: minutos enteros + segundos −30…30', () => {
+    expect(splitEta(10)).toEqual({ estimated_ready_minutes: 10, eta_offset_seconds: 0 });
+    expect(splitEta(10 + 20 / 60)).toEqual({ estimated_ready_minutes: 10, eta_offset_seconds: 20 });
+    expect(splitEta(10 + 40 / 60)).toEqual({ estimated_ready_minutes: 11, eta_offset_seconds: -20 });
+    expect(splitEta(0.2)).toEqual({ estimated_ready_minutes: 1, eta_offset_seconds: 0 });
   });
 });
 
@@ -101,7 +118,8 @@ describe('tarjeta vencida', () => {
   it('"+5 min" cuenta desde ahora: aceptado hace 8 → 13 min en total', () => {
     const r = render(base({}));
     act(() => r.button('+5 min')!.click());
-    expect(r.onAdjust).toHaveBeenCalledWith(expect.objectContaining({ id: 'o1' }), 13, 5);
+    // Exacto: 8 min transcurridos (+ los ms del test) + 5.
+    expect(r.onAdjust).toHaveBeenCalledWith(expect.objectContaining({ id: 'o1' }), expect.closeTo(13, 2), 5);
   });
 
   it('mesa: "¿Ya se sirvió?" con Servido', () => {
@@ -126,6 +144,8 @@ describe('tarjeta vencida', () => {
     });
     expect(onAdjust).toHaveBeenCalledTimes(1);
     expect(onAdjust.mock.calls[0][2]).toBe(5);
+    // Tocado a tiempo (4:30 de 5): la hora corre 5 min justos → 10, no "5 desde el envío".
+    expect(onAdjust.mock.calls[0][1]).toBeCloseTo(10, 2);
   });
 
   it('a tiempo: sigue el − / + y Marcar listo, sin pregunta', () => {

@@ -31,6 +31,7 @@ import { sendDriverOfferPush, sendDriverReadyPush, type DriverPushResult } from 
 import { businessDayRange, nextCutoffInstant, HISTORY_DAYS } from "@/lib/daily-menu";
 import { BUSY_CHOICES, BUSY_DURATION_MIN } from "@/lib/busy-mode";
 import { isReservedSlug } from "@/lib/reserved-slugs";
+import { splitEta } from "@/lib/orders/eta";
 
 /**
  * order_status_history solo tiene política de LECTURA para el dueño: con el
@@ -2177,6 +2178,8 @@ export async function updateOrderStatus(
   // measures elapsed time independently of other row updates (ETA edits, etc.)
   if (status === "preparing") {
     updatePayload.prepared_at = new Date().toISOString();
+    // La hora vuelve a contar desde cero: sin los segundos de un "+5" anterior.
+    updatePayload.eta_offset_seconds = 0;
   }
   const etaMinutes = opts?.etaMinutes != null && Number.isFinite(opts.etaMinutes)
     ? Math.max(1, Math.min(240, Math.round(opts.etaMinutes)))
@@ -2406,7 +2409,9 @@ export async function updateOrderETA(orderId: string, etaInput: number) {
   // Mismo rango que al aceptar (updateOrderStatus): 1–240 min. Sin esto un
   // valor roto llegaba tal cual al email del cliente ("listo en 9999 min").
   if (typeof etaInput !== "number" || !Number.isFinite(etaInput)) return { error: "Tiempo inválido" };
-  const etaMinutes = Math.max(1, Math.min(240, Math.round(etaInput)));
+  // Llega con decimales ("+5" atrasado = 5 min exactos desde el toque): minutos enteros +
+  // segundos sobrantes (−30…30), la misma cuenta que el Counter muestra al instante.
+  const { estimated_ready_minutes: etaMinutes, eta_offset_seconds: etaOffsetSeconds } = splitEta(etaInput);
   const {
     supabase,
     restaurantId,
@@ -2424,7 +2429,7 @@ export async function updateOrderETA(orderId: string, etaInput: number) {
 
   const { error } = await supabase
     .from("orders")
-    .update({ estimated_ready_minutes: etaMinutes })
+    .update({ estimated_ready_minutes: etaMinutes, eta_offset_seconds: etaOffsetSeconds })
     .eq("id", orderId)
     .eq("restaurant_id", restaurantId);
 

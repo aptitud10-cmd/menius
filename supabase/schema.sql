@@ -556,6 +556,7 @@ CREATE TABLE public.orders (
   driver_id uuid,
   driver_assigned_at timestamp with time zone,
   estimated_ready_minutes integer,
+  eta_offset_seconds smallint DEFAULT 0 NOT NULL CONSTRAINT orders_eta_offset_seconds_range CHECK (eta_offset_seconds BETWEEN -30 AND 30),
   cancellation_reason text,
   idempotency_key text,
   scheduled_for timestamp with time zone,

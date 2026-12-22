@@ -558,10 +558,11 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     const ts = (v: unknown) => (typeof v === 'string' ? Date.parse(v) : NaN);
     const startMs = [order?.prepared_at, order?.paid_at, order?.created_at].map(ts).find(Number.isFinite) ?? NaN;
     const est = Number(order?.estimated_ready_minutes);
-    const wait = Number.isFinite(startMs) && est > 0 ? startMs + est * 60_000 - Date.now() : NaN;
+    const offMs = Number(order?.eta_offset_seconds ?? 0) * 1000;
+    const wait = Number.isFinite(startMs) && est > 0 ? startMs + est * 60_000 + offMs - Date.now() : NaN;
     const due = wait > 0 && wait < 6 * 3_600_000 ? setTimeout(() => setEtaTick(n => n + 1), wait + 1) : undefined;
     return () => { clearInterval(interval); if (due) clearTimeout(due); };
-  }, [order?.id, order?.status, order?.prepared_at, order?.paid_at, order?.created_at, order?.estimated_ready_minutes]);
+  }, [order?.id, order?.status, order?.prepared_at, order?.paid_at, order?.created_at, order?.estimated_ready_minutes, order?.eta_offset_seconds]);
 
   useEffect(() => {
     if (!order?.id || isTerminal) return;
@@ -746,7 +747,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   // Sin hora de aceptado: la del pago/creación (updated_at se mueve con cada cambio y corría la hora).
   const kitchenStartMs = Number.isFinite(acceptedMs) ? acceptedMs : createdMs;
   const readyMs = Number(o.estimated_ready_minutes) > 0 && Number.isFinite(kitchenStartMs)
-    ? kitchenStartMs + Number(o.estimated_ready_minutes) * 60_000 : null;
+    ? kitchenStartMs + Number(o.estimated_ready_minutes) * 60_000 + Number(o.eta_offset_seconds ?? 0) * 1000 : null;
   // Franja de pickup/mesa: nunca empieza antes de la aceptación (5 min: aceptado 6:33 decía
   // "entre 6:30 y 6:40"). Igual en el correo (arrivalWindow) y en el pase de Wallet.
   const ceil5 = (ms: number) => Math.ceil(ms / 300_000) * 300_000;

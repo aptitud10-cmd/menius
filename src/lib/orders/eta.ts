@@ -97,3 +97,16 @@ export function estimateMinutes(opts: {
   if (km == null) return restaurant.estimated_delivery_minutes ?? ceil5(prep + 15);
   return ceil5(prep + travelMinutes(km));
 }
+
+/**
+ * Minutos con decimales → lo que se guarda en orders: minutos enteros + segundos sobrantes
+ * (−30…30, columna eta_offset_seconds). Así "+5 min" queda exacto al segundo (Pedro 2026-12-22).
+ * El Counter (pantalla al instante) y updateOrderETA (DB) usan esta misma cuenta.
+ */
+export function splitEta(totalMins: number): { estimated_ready_minutes: number; eta_offset_seconds: number } {
+  if (!Number.isFinite(totalMins)) return { estimated_ready_minutes: 1, eta_offset_seconds: 0 };
+  const secs = Math.round(totalMins * 60);
+  const mins = Math.max(1, Math.min(240, Math.round(secs / 60)));
+  const off = secs - mins * 60;
+  return { estimated_ready_minutes: mins, eta_offset_seconds: off >= -30 && off <= 30 ? off : 0 };
+}

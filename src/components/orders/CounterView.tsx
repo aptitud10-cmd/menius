@@ -24,7 +24,7 @@ import type { Order, OrderItem } from '@/types';
 import { cn } from '@/lib/utils';
 import { escapeHtml } from '@/lib/sanitize';
 import { isSale, saleAmount } from '@/lib/sales';
-import { C, RAISED, counterText, nearestChoice, suggestedPrep, waitingSince, arrivedAt, minsLeft, dueAtMs, money, SCHEDULED_LEAD_MS } from './counter/ui';
+import { C, RAISED, counterText, nearestChoice, suggestedPrep, waitingSince, arrivedAt, minsLeft, dueAtMs, splitEta, money, SCHEDULED_LEAD_MS } from './counter/ui';
 import { hoursStatus } from '@/lib/orders/business-hours';
 import { businessDayRange, HISTORY_DAYS } from '@/lib/daily-menu';
 import {
@@ -1318,7 +1318,7 @@ export function CounterView({
       if (order.status !== 'pending') return;
       const effDemo = mins ?? eta + busyExtra;
       setSplashQueue(q => q.filter(x => x.id !== order.id));
-      demoUpdate(order.id, { status: 'preparing', estimated_ready_minutes: effDemo, prepared_at: new Date().toISOString() } as Partial<Order>);
+      demoUpdate(order.id, { status: 'preparing', estimated_ready_minutes: effDemo, eta_offset_seconds: 0, prepared_at: new Date().toISOString() } as Partial<Order>);
       stopRing();
       playAccepted();
       setSheetId(prev => (prev === order.id ? null : prev));
@@ -1346,7 +1346,7 @@ export function CounterView({
     setSplashQueue(q => q.filter(x => x.id !== order.id));
     // Optimistic update — move order to 'preparing' immediately in the UI
     // (con ETA y hora de aceptación, para que "listo en N min" salga bien ya).
-    updateOrderLocally(order.id, { status: 'preparing', estimated_ready_minutes: eff, prepared_at: new Date().toISOString() } as Partial<Order>);
+    updateOrderLocally(order.id, { status: 'preparing', estimated_ready_minutes: eff, eta_offset_seconds: 0, prepared_at: new Date().toISOString() } as Partial<Order>);
     // Al aceptar se corta en seco la alerta que esté sonando (si quedan otros
     // pendientes, el loop vuelve a sonar en la próxima vuelta).
     stopRing();
@@ -2238,8 +2238,8 @@ export function CounterView({
           routeStops={routeStops}
           onAdjustEta={(o, m, d) => {
             etaToast(o, d);
-            if (isDemoId(o.id)) { demoUpdate(o.id, { estimated_ready_minutes: m }); return; }
-            updateOrderLocally(o.id, { estimated_ready_minutes: m });
+            if (isDemoId(o.id)) { demoUpdate(o.id, splitEta(m)); return; }
+            updateOrderLocally(o.id, splitEta(m));
             void handleAdjustEta(o, m);
           }}
           map={boardMap}
@@ -2299,7 +2299,7 @@ export function CounterView({
           onPrint={() => {}}
           onAccept={(o, m) => handleAccept(o, m)}
           onPrimary={onPrimary}
-          onAdjustEta={(o, m, d) => { etaToast(o, d); demoUpdate(o.id, { estimated_ready_minutes: m }); }}
+          onAdjustEta={(o, m, d) => { etaToast(o, d); demoUpdate(o.id, splitEta(m)); }}
           more={{
             onCancel: ['pending', 'confirmed', 'preparing', 'almost_ready'].includes(sheetOrder.status)
             ? () => { markSelf(sheetOrder.id, 'cancelled'); demoUpdate(sheetOrder.id, { status: 'cancelled' }); setSheetId(null); }
@@ -2334,7 +2334,7 @@ export function CounterView({
           }}
           onAccept={(o, m) => handleAccept(o, m)}
           onPrimary={onPrimary}
-          onAdjustEta={(o, m, d) => { etaToast(o, d); updateOrderLocally(o.id, { estimated_ready_minutes: m }); void handleAdjustEta(o, m); }}
+          onAdjustEta={(o, m, d) => { etaToast(o, d); updateOrderLocally(o.id, splitEta(m)); void handleAdjustEta(o, m); }}
           more={{
             onResendNotice: sheetOrder.customer_email && ['confirmed', 'preparing', 'almost_ready', 'ready', 'out_for_delivery'].includes(sheetOrder.status)
               ? () => resendNotice(sheetOrder) : undefined,

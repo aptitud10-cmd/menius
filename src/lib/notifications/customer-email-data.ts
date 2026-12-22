@@ -24,6 +24,8 @@ export interface CustomerEmailOrder {
   replyTo: string | null;
   paymentStatus: string | null;
   estimatedReadyMinutes: number | null;
+  /** Segundos de más/menos de un "+5" exacto (−30…30). */
+  etaOffsetSeconds?: number;
   preparedAt: string | null;
   createdAt: string | null;
   driverName: string | null;
@@ -39,7 +41,7 @@ export interface CustomerEmailOrder {
 const ORDER_SELECT = `
   id, restaurant_id, order_number, status, customer_name, customer_email, customer_locale, customer_token, customer_id,
   order_type, payment_method, payment_status, total, tax_amount, tip_amount, delivery_fee, discount_amount,
-  delivery_address, delivery_lat, delivery_lng, table_name, estimated_ready_minutes, prepared_at, created_at, scheduled_for,
+  delivery_address, delivery_lat, delivery_lng, table_name, estimated_ready_minutes, eta_offset_seconds, prepared_at, created_at, scheduled_for,
   driver_name, cancellation_reason, batch_id, batch_seq, driver_at_door_at,
   restaurants ( name, slug, address, phone, logo_url, email, notifications_enabled, timezone, currency, locale,
     tax_label, tax_rate, tax_included, latitude, longitude, brand_color )
@@ -159,6 +161,7 @@ export async function loadCustomerEmailOrder(orderId: string): Promise<CustomerE
     replyTo,
     paymentStatus: (o.payment_status as string | null) ?? null,
     estimatedReadyMinutes: o.estimated_ready_minutes != null ? num(o.estimated_ready_minutes) : null,
+    etaOffsetSeconds: Number(o.eta_offset_seconds ?? 0) || 0,
     preparedAt: (o.prepared_at as string | null) ?? null,
     createdAt: (o.created_at as string | null) ?? null,
     driverName: (o.driver_name as string | null) ?? null,
