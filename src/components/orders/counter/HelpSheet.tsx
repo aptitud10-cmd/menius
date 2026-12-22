@@ -37,8 +37,9 @@ const TX = {
     language: 'Idioma',
     langName: 'Español',
     close: 'Cerrar',
-    waGeneral: (r: string) => `Hola, escribo desde ${r}. `,
-    waOrder: (r: string, n: string) => `Hola, escribo desde ${r} por el pedido #${n}. `,
+    // Termina en "con " / ": " para que quien escanea solo complete qué le pasa (Pedro 2026-12-22).
+    waGeneral: (r: string) => `Hola, soy de ${r}. Necesito ayuda con `,
+    waOrder: (r: string, n: string) => `Hola, soy de ${r}. Necesito ayuda con el pedido #${n}: `,
   },
   en: {
     title: 'Help',
@@ -59,8 +60,8 @@ const TX = {
     language: 'Language',
     langName: 'English',
     close: 'Close',
-    waGeneral: (r: string) => `Hi, this is ${r}. `,
-    waOrder: (r: string, n: string) => `Hi, this is ${r} about order #${n}. `,
+    waGeneral: (r: string) => `Hi, I'm from ${r}. I need help with `,
+    waOrder: (r: string, n: string) => `Hi, I'm from ${r}. I need help with order #${n}: `,
   },
 } as const;
 
