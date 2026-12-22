@@ -745,7 +745,7 @@ export function CustomizationSheet({
    * Se mira después del render: elegir puede mostrar una pregunta nueva adentro
    * ("Add eggs" → "How do you want your eggs?") y entonces la fila sigue abierta.
    */
-  const posAddonTap = useRef<{ root: string; groupId: string; before: string[] } | null>(null);
+  const posAddonTap = useRef<{ root: string; groupId: string; optionId: string; before: string[] } | null>(null);
   /** El último toque en una pregunta de lo que viene con el plato (se pliega o no después del render). */
   const posBasicTap = useRef<{ root: string; groupId: string; before: string[] } | null>(null);
   /**
@@ -1243,6 +1243,24 @@ export function CustomizationSheet({
   };
 
   /**
+   * Lo recién marcado en una fila de Add-ons, por encima de su "Done" pegajoso. Al
+   * marcar el primero aparece el "Done" y tapaba la casilla tocada (Ham en "Add meat to
+   * your sandwich", 62 platos en un celular de 375; Pedro 2026-12-21: "que se enfoque
+   * lo que se agregó"). Sube solo lo que tapa, nada más.
+   */
+  const keepPickVisible = (row: HTMLElement | undefined, optionId: string) => {
+    const container = bodyScrollRef.current;
+    const chip = row?.querySelector<HTMLElement>(`[data-opt="${optionId}"]`);
+    if (!container || !row || !chip) return;
+    const doneBar = row.querySelector<HTMLElement>("[data-pos-done]")?.parentElement;
+    const doneH = doneBar ? doneBar.getBoundingClientRect().height : 0;
+    const by = chip.getBoundingClientRect().bottom - (container.getBoundingClientRect().bottom - doneH - 8);
+    if (by <= 0) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    container.scrollBy({ top: by, behavior: reduceMotion ? "auto" : "smooth" });
+  };
+
+  /**
    * Deja a la vista la caja de "How crispy?" por encima del "Done" pegajoso, sin subir
    * su título más allá del encabezado: el "Done" tapaba las opciones de cocción y el
    * cliente no sabía que tenía que elegir. Con keepRoot (desde "Change") manda la
@@ -1343,7 +1361,11 @@ export function CustomizationSheet({
     const full = (g: ModifierGroup) => count(g) >= (isFoldable(g) ? 1 : g.max_select);
     // Y la raíz de varias respuestas también ("Add meat to your sandwich", hasta 5):
     // contestar "Bacon: how crispy?" adentro no la cierra con 1 de 5.
-    if (!answered || !tapped || !full(tapped) || (!isFoldable(entry.group) && !full(entry.group))) return;
+    if (!answered || !tapped || !full(tapped) || (!isFoldable(entry.group) && !full(entry.group))) {
+      // La fila sigue abierta: que el "Done" que aparece no tape lo recién marcado.
+      afterReveal(() => keepPickVisible(row, tap.optionId));
+      return;
+    }
     // Queda una pregunta después de la tocada ("Scrambled" → "Cheese on your eggs"):
     // cerrar ahí la escondía sin que nadie la viera. La fila sigue abierta y la muestra.
     // También si ya estaba contestada de antes: abrir la fila otra vez para cambiar la
@@ -1474,7 +1496,12 @@ export function CustomizationSheet({
       (selections[group.id] ?? []).length >= group.max_select;
     if (addonRoot && !already && !atMax) {
       const entry = posPlan?.addons.find((a) => a.group.id === addonRoot);
-      posAddonTap.current = { root: addonRoot, groupId: group.id, before: entry?.children.map((c) => c.id) ?? [] };
+      posAddonTap.current = {
+        root: addonRoot,
+        groupId: group.id,
+        optionId: option.id,
+        before: entry?.children.map((c) => c.id) ?? [],
+      };
     }
     setSelections((prev) => {
       const current = prev[group.id] ?? [];
@@ -1749,6 +1776,7 @@ export function CustomizationSheet({
       <button
         key={opt.id}
         type="button"
+        data-opt={opt.id}
         aria-pressed={isSelected}
         aria-disabled={isOffHours || undefined}
         onClick={() => !isDisabled && toggleOption(group, opt)}
