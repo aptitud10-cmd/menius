@@ -192,9 +192,11 @@ export function V3Site({ c }: { c: LandingV3Copy }) {
     <section className="site" id="website">
       <div className="wrap site-grid">
         <div>
+          <p className="kicker">{s.kicker}</p>
           <h2>{s.h2}</h2>
           <p className="site-lead">{s.lead}</p>
           <div className="site-price"><b>{s.price}</b><span><span>{s.priceNote}</span></span></div>
+          <p className="site-note">{s.note}</p>
           <ul>
             {s.items.map((it) => (
               <li key={it}><span>{it}</span></li>

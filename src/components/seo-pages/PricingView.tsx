@@ -180,7 +180,7 @@ export function PricingView({ locale }: { locale: SiteLocale }) {
             [
               <>
                 {es ? 'Sitio web propio' : 'Your own website'}
-                <span className="sub">{es ? 'Opcional.' : 'Optional.'}</span>
+                <span className="sub">{es ? 'Opcional. No hace falta para usar MENIUS.' : 'Optional. You don’t need it to use MENIUS.'}</span>
               </>,
               es ? `${usd(WEBSITE_ADDON)}, una sola vez` : `${usd(WEBSITE_ADDON)}, once`,
             ],

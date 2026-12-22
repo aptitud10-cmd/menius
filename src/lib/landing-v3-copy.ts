@@ -238,10 +238,14 @@ export interface LandingV3Copy {
     extras: BT[];
   };
   site: {
+    /** Rótulo arriba del título: deja claro que es aparte del plan. */
+    kicker: string;
     h2: string;
     lead: string;
     price: string;
     priceNote: string;
+    /** Debajo del precio: no hace falta para usar MENIUS y no se cobra al registrarse. */
+    note: string;
     items: string[];
     hosting: string;
     domain: string;
@@ -540,10 +544,12 @@ const en: LandingV3Copy = {
     ],
   },
   site: {
+    kicker: 'Optional add-on',
     h2: 'Your own website, with ordering built in.',
     lead: 'Your brand, not a listing next to your competitors.',
     price: site,
     priceNote: 'one-time, optional',
+    note: 'You don’t need it to use MENIUS: your ordering page already comes with Pro. Paid once, only if you ask for it. Never charged at sign-up.',
     items: [
       'Designed for your restaurant, on your domain',
       'Menu, hours, map and phone',
@@ -604,7 +610,7 @@ const en: LandingV3Copy = {
     total: 'Total',
     free: 'Included',
     values: { pro: [pro, proYear], setup: usd(setupS), equipment: `~${equipment}`, total: [totalMonthly, totalYearly] },
-    fine: `Equipment is bought from any seller, plus sales tax. Already have a tablet? You only need the printer, about ${usd(PRINTER_ESTIMATE)}. Larger menus: setup ${usd(setupM)} (${dishesS + 1}–${dishesM} dishes) or ${usd(setupL)} (${dishesM + 1} or more). The website is optional: ${site} one-time.`,
+    fine: `Equipment is bought from any seller, plus sales tax. Already have a tablet? You only need the printer, about ${usd(PRINTER_ESTIMATE)}. Larger menus: setup ${usd(setupM)} (${dishesS + 1}–${dishesM} dishes) or ${usd(setupL)} (${dishesM + 1} or more). The website is an optional extra you don’t need to use MENIUS: ${site} one-time.`,
   },
   setup: {
     h2: 'We set it up for you. Live in 3 to 14 days.',
@@ -760,9 +766,11 @@ const ES_COMMON = {
     ],
   },
   siteBody: {
+    kicker: 'Opcional · aparte del plan',
     h2: 'Tu propio sitio web, con pedidos integrados.',
     lead: 'Tu marca, no una ficha junto a tu competencia.',
     priceNote: 'pago único, opcional',
+    note: 'No hace falta para usar MENIUS: tu página de pedidos ya viene con Pro. Se paga una sola vez y solo si lo pides; nunca al registrarte.',
     items: [
       'Diseñado para tu restaurante, en tu dominio',
       'Menú, horario, mapa y teléfono',
@@ -834,8 +842,8 @@ function esMore(h2: string): LandingV3Copy['more'] {
   };
 }
 
-function esSite(price: string): LandingV3Copy['site'] {
-  return { ...ES_COMMON.siteBody, price, items: [...ES_COMMON.siteBody.items] };
+function esSite(price: string, priceNote: string = ES_COMMON.siteBody.priceNote): LandingV3Copy['site'] {
+  return { ...ES_COMMON.siteBody, price, priceNote, items: [...ES_COMMON.siteBody.items] };
 }
 
 function esHero(lead: Rich): LandingV3Copy['hero'] {
@@ -1009,7 +1017,7 @@ const esUS: LandingV3Copy = {
       equipment: `~${usEs(EQUIPMENT_ESTIMATE)}`,
       total: [`~${usEs(PRO_MONTHLY + setupS + EQUIPMENT_ESTIMATE)}`, `~${usEs(PRO_ANNUAL + EQUIPMENT_ESTIMATE)}`],
     },
-    fine: `Los equipos se compran a cualquier vendedor, más impuestos. ¿Ya tienes una tablet? Solo necesitas la impresora, unos ${usEs(PRINTER_ESTIMATE)}. Menús más grandes: configuración de ${usEs(setupM)} (${dishesS + 1} a ${dishesM} platos) o ${usEs(setupL)} (${dishesM + 1} o más). El sitio web es opcional: ${usEs(WEBSITE_ADDON)}, pago único.`,
+    fine: `Los equipos se compran a cualquier vendedor, más impuestos. ¿Ya tienes una tablet? Solo necesitas la impresora, unos ${usEs(PRINTER_ESTIMATE)}. Menús más grandes: configuración de ${usEs(setupM)} (${dishesS + 1} a ${dishesM} platos) o ${usEs(setupL)} (${dishesM + 1} o más). El sitio web es un extra opcional, no hace falta para usar MENIUS: ${usEs(WEBSITE_ADDON)}, pago único.`,
   },
   setup: {
     h2: 'Lo configuramos por ti. Listo en 3 a 14 días.',
@@ -1069,6 +1077,9 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
   const pricesIn = `Precios en ${CURRENCY_NAME_ES[p.currency]}${taxFine}.`;
   const site = REGION_WEBSITE_PRICE[region];
   const siteEs = formatRegionAmount(site.amount, site.currency, 'es');
+  /** El plan en MXN/COP/CLP y el sitio en dólares: decirlo, para que no se lea como el precio del plan. */
+  const siteOtherCurrency = site.currency !== p.currency;
+  const siteCurrencyEs = siteOtherCurrency ? `, en ${CURRENCY_NAME_ES[site.currency]}` : '';
   const free = monthsEs(freeMonths(p.monthly, p.annual));
   const included = 'Incluida';
 
@@ -1166,7 +1177,7 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
     },
     story: esStory(),
     more: esMore('Todo lo demás, incluido en Pro.'),
-    site: esSite(siteEs),
+    site: esSite(siteEs, siteOtherCurrency && site.currency === 'USD' ? 'pago único, opcional, en dólares' : undefined),
     vs: {
       h2: 'Tu propio canal de pedidos, junto a las apps.',
       p: 'Sigue en las apps para clientes nuevos. Lleva a tus clientes habituales a tu propia página.',
@@ -1203,7 +1214,7 @@ export function buildEsIntl(region: EsIntlRegion): LandingV3Copy {
       total: 'Total',
       free: included,
       values: { pro: [m, y], setup: included, equipment: 'Opcional', total: [m, y] },
-      fine: `${pricesIn} La tablet y la impresora son opcionales: puedes empezar con cualquier dispositivo con navegador. La configuración por videollamada está incluida en los dos planes. El sitio web es opcional: ${siteEs}, pago único.`,
+      fine: `${pricesIn} La tablet y la impresora son opcionales: puedes empezar con cualquier dispositivo con navegador. La configuración por videollamada está incluida en los dos planes. El sitio web es un extra opcional, no hace falta para usar MENIUS: ${siteEs}, pago único${siteCurrencyEs}.`,
     },
     setup: {
       h2: 'Lo configuramos por ti. Listo en 3 a 14 días.',
