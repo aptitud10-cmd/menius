@@ -12,9 +12,9 @@ function order(p: Partial<TimeoutOrder>): TimeoutOrder {
 }
 
 describe('sin aceptar', () => {
-  it('a los 15 min se cancela y se avisa', () => {
-    expect(classifyTimeout(order({ created_at: ago(15), updated_at: ago(15) }), NOW)).toEqual({ kind: 'cancel_not_accepted', notify: true });
-    expect(classifyTimeout(order({ created_at: ago(14), updated_at: ago(14) }), NOW)).toBeNull();
+  it('a los 10 min se cancela y se avisa', () => {
+    expect(classifyTimeout(order({ created_at: ago(10), updated_at: ago(10) }), NOW)).toEqual({ kind: 'cancel_not_accepted', notify: true });
+    expect(classifyTimeout(order({ created_at: ago(9), updated_at: ago(9) }), NOW)).toBeNull();
   });
 
   it('un programado cuenta desde que se activó (updated_at), no desde que se creó', () => {
@@ -69,13 +69,13 @@ describe('aceptados y olvidados', () => {
 describe('sin aceptar y ya pagado (Fase C)', () => {
   const paid = (p: Partial<TimeoutOrder> = {}) => order({ payment_method: 'online', payment_status: 'paid', payment_intent_id: 'pi_123', ...p });
 
-  it('pagado con Stripe: a los 15 min se reembolsa y se cancela', () => {
-    expect(classifyTimeout(paid({ created_at: ago(15), updated_at: ago(15) }), NOW)).toEqual({ kind: 'refund_not_accepted', notify: true });
-    expect(classifyTimeout(paid({ created_at: ago(14), updated_at: ago(14) }), NOW)).toBeNull();
+  it('pagado con Stripe: a los 10 min se reembolsa y se cancela', () => {
+    expect(classifyTimeout(paid({ created_at: ago(10), updated_at: ago(10) }), NOW)).toEqual({ kind: 'refund_not_accepted', notify: true });
+    expect(classifyTimeout(paid({ created_at: ago(9), updated_at: ago(9) }), NOW)).toBeNull();
   });
 
   it('cuenta desde que se confirmó el pago (updated_at), no desde el carrito', () => {
-    expect(classifyTimeout(paid({ created_at: ago(30), updated_at: ago(10) }), NOW)).toBeNull();
+    expect(classifyTimeout(paid({ created_at: ago(30), updated_at: ago(9) }), NOW)).toBeNull();
   });
 
   it('pagado con Wompi o Mercado Pago no se toca: no hay reembolso automático', () => {
@@ -105,12 +105,12 @@ describe('reintento de reembolso', () => {
 });
 
 describe('aviso al dueño a los 2 min sin aceptar (etapa 3)', () => {
-  it('entre 5 y 15 min, sí; antes o después, no', async () => {
+  it('entre 2 y 10 min, sí; antes o después, no', async () => {
     const { needsOwnerWarning } = await import('@/lib/orders/order-timeouts');
     expect(needsOwnerWarning(order({ created_at: ago(1), updated_at: ago(1) }), NOW)).toBe(false);
     expect(needsOwnerWarning(order({ created_at: ago(2), updated_at: ago(2) }), NOW)).toBe(true);
-    expect(needsOwnerWarning(order({ created_at: ago(14), updated_at: ago(14) }), NOW)).toBe(true);
-    expect(needsOwnerWarning(order({ created_at: ago(15), updated_at: ago(15) }), NOW)).toBe(false);
+    expect(needsOwnerWarning(order({ created_at: ago(9), updated_at: ago(9) }), NOW)).toBe(true);
+    expect(needsOwnerWarning(order({ created_at: ago(10), updated_at: ago(10) }), NOW)).toBe(false);
   });
   it('programado sin activar, aceptado o pago en línea sin cobrar: no', async () => {
     const { needsOwnerWarning } = await import('@/lib/orders/order-timeouts');

@@ -17,7 +17,7 @@ export const maxDuration = 60;
  *
  * Además (etapa 3 del aviso, 2026-12-19): un pedido que lleva 2 min sin aceptar
  * le avisa al dueño por email y en la campana del panel, una vez por pedido,
- * mientras todavía se puede salvar (a los 15 min order-timeouts lo cancela).
+ * mientras todavía se puede salvar (a los NOT_ACCEPTED_MINS order-timeouts lo cancela).
  * Cubre lo que el corte no ve: la tablet prendida pero sin nadie mirándola, o
  * apagada desde antes de abrir.
  */

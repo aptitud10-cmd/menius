@@ -8,9 +8,9 @@
  * Counter.
  *
  * Dos reglas distintas:
- * 1. SIN ACEPTAR (pending) → se CANCELA a los 15 min y se le avisa al cliente.
- *    Uber Eats cancela a los ~10–11,5 min; un diner donde el del mostrador
- *    también cobra necesita un poco más. Los pagos online sin cobrar los
+ * 1. SIN ACEPTAR (pending) → se CANCELA a los 10 min y se le avisa al cliente.
+ *    Uber Eats cancela a los ~10–11,5 min. Eran 15 hasta el 2026-12-22 (Pedro:
+ *    "15 también es mucho" para alguien con hambre esperando la confirmación). Los pagos online sin cobrar los
  *    cierra monitor-orders a las 25 h (el restaurante ni los ve).
  *    Ya PAGADO con Stripe → se cancela y se reembolsa el total (Fase C,
  *    2026-11-18): la política de reembolsos lo promete. Pagado con Wompi o
@@ -31,7 +31,7 @@
 
 import { isStripePaymentIntent } from '@/lib/payments/stripe-ids';
 
-export const NOT_ACCEPTED_MINS = 15;
+export const NOT_ACCEPTED_MINS = 10;
 /** Un pendiente más viejo que esto ya no es "tu pedido de recién": se cancela
  *  sin email (backlog de antes de esta regla, o un cron que no corrió). */
 export const NOTIFY_MAX_AGE_MINS = 120;

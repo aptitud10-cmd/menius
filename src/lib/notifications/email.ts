@@ -13,7 +13,7 @@
 import { createLogger, maskEmail } from "@/lib/logger";
 import { captureError } from "@/lib/error-reporting";
 import { regionPlanPriceLine, type PriceRegion } from "@/lib/pricing-regions";
-import { WARN_OWNER_MINS } from "@/lib/orders/order-timeouts";
+import { WARN_OWNER_MINS, NOT_ACCEPTED_MINS } from "@/lib/orders/order-timeouts";
 
 const logger = createLogger("email");
 
@@ -1018,7 +1018,7 @@ export function buildMenuOptimizerAlertEmail(
 
 /**
  * Pedido sin aceptar a los WARN_OWNER_MINS (etapa 3 del aviso, 2026-12-19): todavía se
- * puede salvar. A los 15 min el cron lo cancela y pausa la tienda.
+ * puede salvar. A los NOT_ACCEPTED_MINS el cron lo cancela y pausa la tienda.
  */
 export function buildUnacceptedOrderEmail(params: {
   restaurantName: string;
@@ -1122,8 +1122,8 @@ export function buildCounterOfflineEmail(params: {
     ) +
     p(
       en
-        ? "Orders are still coming in, but they won't ring at the restaurant. Orders that aren't accepted within 15 minutes are cancelled automatically."
-        : "Los pedidos siguen entrando, pero en el local no suenan. Un pedido que no se acepta en 15 minutos se cancela solo.",
+        ? `Orders are still coming in, but they won't ring at the restaurant. Orders that aren't accepted within ${NOT_ACCEPTED_MINS} minutes are cancelled automatically.`
+        : `Los pedidos siguen entrando, pero en el local no suenan. Un pedido que no se acepta en ${NOT_ACCEPTED_MINS} minutos se cancela solo.`,
     ) +
     p(en ? "<strong>Check that:</strong>" : "<strong>Revisa que:</strong>") +
     `<ul style="margin:0 0 8px;padding-left:20px;font-size:15px;color:#374151;font-family:${font};line-height:1.7;">${checks
@@ -1145,7 +1145,7 @@ export function buildCounterOfflineEmail(params: {
 
 /**
  * Pausa automática (cron order-timeouts, 2026-12-12): un pedido se canceló
- * porque nadie lo aceptó en 15 min, y la tienda dejó de recibir pedidos hasta
+ * porque nadie lo aceptó en NOT_ACCEPTED_MINS, y la tienda dejó de recibir pedidos hasta
  * que alguien la reanude en el Counter (como "Store paused" de Uber Eats).
  */
 export function buildAutoPausedEmail(params: {
@@ -1180,8 +1180,8 @@ export function buildAutoPausedEmail(params: {
   const body =
     p(
       en
-        ? `Order <strong>#${esc(orderNumber)}</strong> wasn't accepted within 15 minutes, so it was cancelled at <strong>${esc(at)}</strong> and the customer was notified.`
-        : `El pedido <strong>#${esc(orderNumber)}</strong> no se aceptó en 15 minutos: se canceló a las <strong>${esc(at)}</strong> y se le avisó al cliente.`,
+        ? `Order <strong>#${esc(orderNumber)}</strong> wasn't accepted within ${NOT_ACCEPTED_MINS} minutes, so it was cancelled at <strong>${esc(at)}</strong> and the customer was notified.`
+        : `El pedido <strong>#${esc(orderNumber)}</strong> no se aceptó en ${NOT_ACCEPTED_MINS} minutos: se canceló a las <strong>${esc(at)}</strong> y se le avisó al cliente.`,
     ) +
     p(
       en

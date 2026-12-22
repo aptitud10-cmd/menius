@@ -162,8 +162,8 @@ describe('cron order-timeouts: pagado y no aceptado', () => {
     expect(orders[0].status).toBe('pending');
   });
 
-  it('con menos de 15 min no se toca', async () => {
-    orders = [paidPending({ created_at: ago(14), updated_at: ago(14) })];
+  it('con menos de 10 min no se toca', async () => {
+    orders = [paidPending({ created_at: ago(9), updated_at: ago(9) })];
     await GET(req());
     expect(mockRefundCreate).not.toHaveBeenCalled();
     expect(orders[0].status).toBe('pending');

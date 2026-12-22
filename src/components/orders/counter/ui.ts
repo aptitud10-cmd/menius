@@ -8,6 +8,7 @@ import { orderItemModLines, linesTotal, platesTotal, splitPlates, withTitle, typ
 import type { Order, OrderItem } from '@/types';
 import { PREP_CHOICES, nearestChoice, kitchenMinutes } from '@/lib/orders/eta';
 import { LIGHT_TOKENS, cssVarName, type ThemeToken } from '@/lib/counter-themes';
+import { NOT_ACCEPTED_MINS } from '@/lib/orders/order-timeouts';
 
 // Cada color es una variable CSS de la apariencia (lib/counter-themes.ts), con el
 // valor de Claro como respaldo.
@@ -93,7 +94,7 @@ const ES = {
   attnFilter: 'Filtrar pedidos',
   attnAll: 'Todos',
   attnOnly: 'Necesita atención',
-  autoPausedBanner: 'Pedidos en pausa: uno no se aceptó en 15 min.',
+  autoPausedBanner: `Pedidos en pausa: uno no se aceptó en ${NOT_ACCEPTED_MINS} min.`,
   // Acción, no estado: "⊘ Sold out" con contorno junto al precio se leía como que el plato ya
   // estaba agotado (Pedro 2026-12-16). Corto para no partir el nombre del plato; el "…" abre el diálogo.
   unavBtn: 'Quitar…',
@@ -218,7 +219,7 @@ const ES = {
   newOrdersWord: (n: number) => (n === 1 ? 'pedido nuevo' : 'pedidos nuevos'),
   viewingOf: (i: number, n: number) => `Viendo ${i} de ${n}`,
   arrivedAgo: (m: number) => (m < 1 ? 'llegó recién' : `llegó hace ${m} min`),
-  autoCancelWarn: (m: number) => `Lleva ${m} min sin aceptar · se cancela solo a los 15`,
+  autoCancelWarn: (m: number) => `${m} min sin aceptar · se\u00a0cancela\u00a0a\u00a0los\u00a0${NOT_ACCEPTED_MINS}`,
   autoAcceptAt: (t: string) => `Se acepta solo a las ${t}`,
   whySlowest: (dish: string, m: number) => `Plato más lento: ${dish} ${m} min`,
   whyBusy: (m: number) => `+ ${m} min por Ocupado`,
@@ -434,7 +435,7 @@ const EN: Dict = {
   attnFilter: 'Filter orders',
   attnAll: 'All',
   attnOnly: 'Needs attention',
-  autoPausedBanner: "Orders paused: one wasn't accepted within 15 min.",
+  autoPausedBanner: `Orders paused: one wasn't accepted within ${NOT_ACCEPTED_MINS} min.`,
   unavBtn: 'Remove…',
   unavTitle: (n) => `${n} is sold out`,
   unavHowMany: 'How many are missing?',
@@ -549,7 +550,7 @@ const EN: Dict = {
   newOrdersWord: (n) => (n === 1 ? 'new order' : 'new orders'),
   viewingOf: (i, n) => `Viewing ${i} of ${n}`,
   arrivedAgo: (m) => (m < 1 ? 'just arrived' : `arrived ${m} min ago`),
-  autoCancelWarn: (m) => `Waiting ${m} min · cancels itself at 15`,
+  autoCancelWarn: (m) => `${m} min waiting · cancels\u00a0at\u00a0${NOT_ACCEPTED_MINS}`,
   autoAcceptAt: (t) => `Auto-accepts at ${t}`,
   whySlowest: (dish, m) => `Slowest dish: ${dish} ${m} min`,
   whyBusy: (m) => `+ ${m} min for Busy`,

@@ -19,6 +19,10 @@ describe('motor de audio del Counter', () => {
     expect(ringKind(29_999, 30)).toBe('alert');
     expect(ringKind(30_000, 30)).toBe('urgent');
     expect(ringKind(10_000, 10)).toBe('urgent'); // demo
+    // Desde los 2 min (cuando sale el correo al dueño): la urgente al 100 %.
+    expect(ringKind(119_999, 30)).toBe('urgent');
+    expect(ringKind(120_000, 30)).toBe('max');
+    expect(ringKind(120_000, 600)).toBe('max');
   });
 
   it('la aceptada nunca repite la anterior', () => {

@@ -73,8 +73,8 @@ export function OwnerHighlights({ data, locale, fmt }: { data: OwnerInsights; lo
             <p className="text-2xl font-bold text-gray-900 mt-2 tabular-nums">{fmt(lostNotAccepted.amount)}</p>
             <p className="text-xs text-gray-500 mt-2 leading-relaxed">
               {lostNotAccepted.orders === 1
-                ? L('1 pedido se canceló porque nadie lo aceptó en 15 minutos.', '1 order was cancelled because nobody accepted it within 15 minutes.')
-                : L(`${lostNotAccepted.orders} pedidos se cancelaron porque nadie los aceptó en 15 minutos.`, `${lostNotAccepted.orders} orders were cancelled because nobody accepted them within 15 minutes.`)}
+                ? L('1 pedido se canceló porque nadie lo aceptó a tiempo.', '1 order was cancelled because nobody accepted it in time.')
+                : L(`${lostNotAccepted.orders} pedidos se cancelaron porque nadie los aceptó a tiempo.`, `${lostNotAccepted.orders} orders were cancelled because nobody accepted them in time.`)}
             </p>
           </>
         ) : (

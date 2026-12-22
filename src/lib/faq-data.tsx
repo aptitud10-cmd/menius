@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { LandingLocale } from './landing-translations';
+import { NOT_ACCEPTED_MINS } from '@/lib/orders/order-timeouts';
 
 /**
  * FAQ de /faq. Recorte para EE.UU. (2026-11-26, fase 2 del rediseño):
@@ -65,7 +66,7 @@ const es: FaqCategory[] = [
     title: 'Pedidos y el Counter',
     icon: '',
     questions: [
-      { q: '¿Cómo recibo los pedidos?', a: 'En el Counter: la app para tablet Android o el navegador de cualquier tablet o computadora. Suena hasta que alguien acepta el pedido; si nadie lo acepta en 15 minutos, el pedido se cancela y se reembolsa solo. Cuando lo aceptas, se imprime el ticket y la cocina lo ve en pantalla.' },
+      { q: '¿Cómo recibo los pedidos?', a: `En el Counter: la app para tablet Android o el navegador de cualquier tablet o computadora. Suena hasta que alguien acepta el pedido; si nadie lo acepta en ${NOT_ACCEPTED_MINS} minutos, el pedido se cancela y se reembolsa solo. Cuando lo aceptas, se imprime el ticket y la cocina lo ve en pantalla.` },
       { q: '¿Funciona para dine-in, pickup y delivery?', a: 'Sí. Tú decides qué tipos de orden habilitar desde tu dashboard. Para dine-in, los clientes escanean el QR de la mesa. Para pickup, usan tu enlace directo. Para delivery, los clientes agregan su dirección de entrega al hacer el pedido; las entregas las hacen tus propios repartidores y el costo de envío lo fijas tú. Pickup y delivery están incluidos en el plan Pro.' },
       { q: '¿Puedo pausar la recepción de pedidos?', a: 'Sí. Desde el dashboard puedes desactivar temporalmente la recepción de pedidos (por ejemplo, cuando tu cocina está saturada o fuera de horario). Tus clientes verán un aviso de que el restaurante no está aceptando pedidos en ese momento.' },
       { q: '¿Qué pasa si hay un problema con un pedido?', a: 'Desde el dashboard puedes ver los detalles completos de cada pedido, las notas del cliente, y cambiar el estado manualmente. Si necesitas contactar al cliente, puedes ver su nombre y los datos que proporcionó al hacer el pedido.' },
@@ -181,7 +182,7 @@ const en: FaqCategory[] = [
     title: 'Orders & the Counter',
     icon: '',
     questions: [
-      { q: 'How do I receive orders?', a: 'On the Counter: the Android tablet app, or the browser on any tablet or computer. It rings until someone accepts the order; if nobody does in 15 minutes, the order cancels and refunds itself. When you accept, the ticket prints and the kitchen sees it on screen.' },
+      { q: 'How do I receive orders?', a: `On the Counter: the Android tablet app, or the browser on any tablet or computer. It rings until someone accepts the order; if nobody does in ${NOT_ACCEPTED_MINS} minutes, the order cancels and refunds itself. When you accept, the ticket prints and the kitchen sees it on screen.` },
       { q: 'Does it work for dine-in, pickup, and delivery?', a: 'Yes. You decide which order types to enable from your dashboard. For dine-in, customers scan the table QR. For pickup, they use your direct link. For delivery, customers add their delivery address when placing the order; deliveries are made by your own drivers and you set the delivery fee. Pickup and delivery are included in the Pro plan.' },
       { q: 'Can I pause incoming orders?', a: 'Yes. From the dashboard you can temporarily stop taking orders (for example, when the kitchen is slammed or you’re closed). Customers will see a notice that the restaurant isn’t accepting orders right now.' },
       { q: 'What happens if there’s a problem with an order?', a: 'From the dashboard you can see the complete details of each order, customer notes, and manually change the status. If you need to contact the customer, you can see their name and the information they provided when placing the order.' },

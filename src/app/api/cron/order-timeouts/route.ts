@@ -3,10 +3,10 @@
  * Reemplaza a auto-complete-pickup, que solo cubría pickups en Listo y en
  * producción no cerró ninguno.
  *
- * - Sin aceptar 15 min → cancelado ('not_accepted') + aviso al cliente
+ * - Sin aceptar NOT_ACCEPTED_MINS (10) → cancelado ('not_accepted') + aviso al cliente
  *   (seguimiento en vivo, push y email). El stock y los puntos vuelven solos
  *   (triggers de cancelación en la base).
- * - Sin aceptar 15 min y YA PAGADO con Stripe → cancelado + reembolso total
+ * - Sin aceptar NOT_ACCEPTED_MINS y YA PAGADO con Stripe → cancelado + reembolso total
  *   (Fase C). Primero se cancela con guarda de estado (si el mostrador lo
  *   acepta en ese mismo segundo, no se toca) y después se reembolsa. Si Stripe
  *   falla, el pedido queda cancelado y pagado: se reintenta en cada vuelta.
@@ -20,7 +20,8 @@
  *   que alguien toque "Reanudar pedidos" en el Counter (máx. 24 h) y el dueño
  *   recibe un email. Si ya estaba pausada, no se toca.
  *
- * Corre cada 10 minutos (vercel.json) y SIEMPRE deja una línea en el log, para
+ * Corre cada minuto (vercel.json; cada 10 hasta el 2026-12-22, y un pedido de
+ * "15 min" se cancelaba en realidad entre los 15 y los 25) y SIEMPRE deja una línea en el log, para
  * poder confirmar que corre (el anterior solo escribía si cerraba algo).
  */
 export const dynamic = 'force-dynamic';
@@ -37,6 +38,7 @@ import {
   classifyTimeout,
   needsRefundRetry,
   NOT_ACCEPTED_REASON,
+  NOT_ACCEPTED_MINS,
   AUTO_CLOSED_REASON,
   PICKUP_DONE_REASON,
   type TimeoutOrder,
@@ -149,7 +151,7 @@ async function autoPause(db: Db, restaurantId: string, orderNumber: string, now:
       source: 'counter',
       severity: 'warning',
       title: `Pedidos en pausa automática · ${name}`,
-      description: `El pedido #${orderNumber} no se aceptó en 15 min (${at}, ${tz}). Tienda pausada hasta que la reanuden (máx. 24 h).`,
+      description: `El pedido #${orderNumber} no se aceptó en ${NOT_ACCEPTED_MINS} min (${at}, ${tz}). Tienda pausada hasta que la reanuden (máx. 24 h).`,
       store_slug: (r.slug as string | null) ?? undefined,
     });
   } catch { /* la alerta interna no frena el cron */ }

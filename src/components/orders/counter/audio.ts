@@ -8,6 +8,7 @@
 // (mediaPlaybackRequiresUserGesture = false), así que ahí se desbloquea solo.
 
 import { soundUrls, FALLBACK_SOUNDS, COUNTER_EVENTS, type SoundThemeId, type CounterEvent } from '@/lib/sound-themes';
+import { WARN_OWNER_MINS } from '@/lib/orders/order-timeouts';
 
 // ─── Lógica pura (testeable) ─────────────────────────────────────────────────
 
@@ -18,9 +19,17 @@ export function loopIntervalMs(clipSeconds: number | null | undefined): number {
   return Math.max(RING_EVERY_MS, Math.round(clip));
 }
 
-/** alert o urgent según cuánto lleva esperando el pedido pendiente más viejo. */
-export function ringKind(oldestWaitingMs: number | null, urgentAfterSeconds: number): 'alert' | 'urgent' {
-  return oldestWaitingMs != null && oldestWaitingMs >= urgentAfterSeconds * 1000 ? 'urgent' : 'alert';
+export type RingKind = 'alert' | 'urgent' | 'max';
+
+/**
+ * alert o urgent según cuánto lleva esperando el pedido pendiente más viejo; desde
+ * los WARN_OWNER_MINS (cuando sale el correo al dueño) 'max': la urgente al 100 %,
+ * aunque el volumen del Counter esté más bajo (2026-12-22; Buccaneer lo tiene en 65).
+ */
+export function ringKind(oldestWaitingMs: number | null, urgentAfterSeconds: number): RingKind {
+  if (oldestWaitingMs == null) return 'alert';
+  if (oldestWaitingMs >= WARN_OWNER_MINS * 60_000) return 'max';
+  return oldestWaitingMs >= urgentAfterSeconds * 1000 ? 'urgent' : 'alert';
 }
 
 /** Elige una aceptada al azar entre las disponibles, sin repetir la anterior (si hay más de una). */
@@ -161,7 +170,7 @@ export function setSoundTheme(id: SoundThemeId) {
   void loadTheme(id);
 }
 
-function play(buffer: AudioBuffer, track = false): number {
+function play(buffer: AudioBuffer, track = false, full = false): number {
   const ctx = getAudioCtx();
   if (!ctx) return 0;
   // Android puede suspender el contexto (otra app toma el audio, cambia la
@@ -171,7 +180,8 @@ function play(buffer: AudioBuffer, track = false): number {
   try {
     const src = ctx.createBufferSource();
     src.buffer = buffer;
-    src.connect(out(ctx));
+    // full: directo a la salida (ganancia 1), sin pasar por el volumen del Counter.
+    src.connect(full ? ctx.destination : out(ctx));
     // Con el contexto suspendido `onended` nunca llega: anotarlo dejaba _ringing
     // lleno para siempre y todos los eventos esperando en cola.
     if (track && running) {
@@ -208,14 +218,14 @@ function synthChime(): number {
  * Suena la alerta (o la urgente) del tema activo. Respaldo: urgente → alerta
  * del tema → new-order.mp3 → acorde sintetizado. Devuelve la duración (s).
  */
-export function playRing(kind: 'alert' | 'urgent' = 'alert'): number {
+export function playRing(kind: RingKind = 'alert'): number {
   resumeAudio();
   const u = soundUrls(_theme);
-  const buf = (kind === 'urgent' ? _buffers.get(u.urgent) : undefined)
+  const buf = (kind !== 'alert' ? _buffers.get(u.urgent) : undefined)
     ?? _buffers.get(u.alert)
     ?? _buffers.get(FALLBACK_SOUNDS.alert);
   let dur: number;
-  if (buf) dur = play(buf, true);
+  if (buf) dur = play(buf, true, kind === 'max' && _volume > 0);
   else { void loadTheme(_theme); dur = synthChime(); }
   _lastRingAt = Date.now();
   _lastRingDur = dur;

@@ -9,6 +9,7 @@
  * ningún número de precio a mano.
  */
 import { TRIAL_DAYS } from '@/lib/plans';
+import { NOT_ACCEPTED_MINS } from '@/lib/orders/order-timeouts';
 import {
   APP_COMMISSION_RANGE,
   CALC_CARD_APPROX_PCT,
@@ -218,7 +219,7 @@ const en: LandingV2Copy = {
     },
     print: {
       h3: 'You tap Accept. The ticket prints.',
-      p: 'The tablet rings until someone accepts; if nobody does in 15 minutes, the order cancels and refunds itself. The ticket comes out of your thermal printer with a QR your driver scans.',
+      p: `The tablet rings until someone accepts; if nobody does in ${NOT_ACCEPTED_MINS} minutes, the order cancels and refunds itself. The ticket comes out of your thermal printer with a QR your driver scans.`,
       counterAlt: 'The Counter tablet: ready in 15 minutes, Accept',
       ticketAlt: 'Printed ticket for order #021',
     },
@@ -350,7 +351,7 @@ const en: LandingV2Copy = {
       { q: 'What tablet and printer do I need?', a: 'To try it, none: the Counter runs in the browser of the phone, tablet or computer you already have. To print tickets, a thermal printer (Bluetooth or Star CloudPRNT). You buy them and they’re yours; we tell you which ones work.' },
       { q: 'Is there a contract?', a: 'No. Pro is month-to-month and you can cancel anytime. The annual plan is optional and includes free setup.' },
       { q: 'When do I get paid?', a: 'Card payments land in your own Stripe account. Stripe deposits to your bank, usually in 2 business days.' },
-      { q: 'What if the internet goes down?', a: 'Your ordering page lives in the cloud. The tablet catches up when it reconnects, and an order nobody accepts in 15 minutes is cancelled and refunded on its own.' },
+      { q: 'What if the internet goes down?', a: `Your ordering page lives in the cloud. The tablet catches up when it reconnects, and an order nobody accepts in ${NOT_ACCEPTED_MINS} minutes is cancelled and refunded on its own.` },
     ],
   },
   closing: {
@@ -424,7 +425,7 @@ const es: LandingV2Copy = {
     },
     print: {
       h3: 'Tocas Aceptar. Sale el ticket.',
-      p: 'La tablet suena hasta que alguien acepta; si nadie lo hace en 15 minutos, el pedido se cancela y se reembolsa solo. El ticket sale de tu impresora térmica con un QR que escanea tu repartidor.',
+      p: `La tablet suena hasta que alguien acepta; si nadie lo hace en ${NOT_ACCEPTED_MINS} minutos, el pedido se cancela y se reembolsa solo. El ticket sale de tu impresora térmica con un QR que escanea tu repartidor.`,
       counterAlt: 'La tablet Counter: listo en 15 minutos, Aceptar',
       ticketAlt: 'Ticket impreso del pedido #021',
     },
@@ -556,7 +557,7 @@ const es: LandingV2Copy = {
       { q: '¿Qué tablet e impresora necesito?', a: 'Para probarlo, no necesitas ninguna: el Counter funciona en el navegador del celular, la tablet o la computadora que ya tienes. Para imprimir tickets, una impresora térmica (Bluetooth o Star CloudPRNT). Tú las compras y son tuyas; te decimos cuáles funcionan.' },
       { q: '¿Hay contrato?', a: 'No. Pro es mes a mes y puedes cancelar cuando quieras. El plan anual es opcional e incluye la configuración gratis.' },
       { q: '¿Cuándo recibo el dinero?', a: 'Los pagos con tarjeta llegan a tu propia cuenta de Stripe. Stripe deposita en tu banco, normalmente en 2 días hábiles.' },
-      { q: '¿Y si se cae el internet?', a: 'Tu página de pedidos vive en la nube. La tablet se pone al día cuando se reconecta, y un pedido que nadie acepta en 15 minutos se cancela y se reembolsa solo.' },
+      { q: '¿Y si se cae el internet?', a: `Tu página de pedidos vive en la nube. La tablet se pone al día cuando se reconecta, y un pedido que nadie acepta en ${NOT_ACCEPTED_MINS} minutos se cancela y se reembolsa solo.` },
     ],
   },
   closing: {

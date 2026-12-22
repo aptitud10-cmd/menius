@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertOctagon, AlertTriangle, Ban, Banknote, Bike, Clock, CreditCard, History, MapPin, Repeat, ShoppingBag, Sparkles, UtensilsCrossed } from 'lucide-react';
 import type { Order, OrderItem } from '@/types';
+import { WARN_OWNER_MINS } from '@/lib/orders/order-timeouts';
 import { lastOrderDate, lastOrderItemsText, parseLastOrder } from '@/lib/customer-last-order';
 import { parseUnavailable, UNAVAILABLE_EDITABLE } from '@/lib/orders/item-unavailable';
 import { shortOrderNumber } from '@/lib/orders/short-number';
@@ -120,8 +121,11 @@ const FLASH_MS = 2000;
 const REFLASH_AFTER_MS = 5000;
 /** …y después cada cuánto vuelve (2 s de color, 6 s sobrio). */
 const REFLASH_EVERY_MS = 8000;
-/** El cron cancela un pedido sin aceptar a los 15 min (order_timeouts): avisar desde los 10. */
-const CANCEL_WARN_MINS = 10;
+/** El cron cancela un pedido sin aceptar a los NOT_ACCEPTED_MINS (order-timeouts): avisar desde
+ *  los WARN_OWNER_MINS, a la vez que el correo al dueño (2026-12-22; antes desde los 10 de 15). */
+const CANCEL_WARN_MINS = WARN_OWNER_MINS;
+/** Tablet acostada baja (≤780 px de alto: incluye el iPad de 768): lo que se esconde mientras está el aviso rojo. */
+const SHORT_HIDE = '[@media(min-width:880px)_and_(max-height:780px)]:hidden';
 /** Opciones de tiempo que entran en el aviso (ver `choices`). */
 const ALERT_CHOICES = 5;
 
@@ -304,9 +308,11 @@ function AlertBody({
           </p>
         </div>
         <div className={`hidden min-[880px]:block flex-none h-px my-4 [@media(min-height:761px)_and_(max-height:860px)]:my-3 [@media(max-height:760px)]:my-2`} style={{ background: C.line }} />
-        <p id="alert-q" className={`hidden min-[880px]:block text-[17px] font-medium`}>{T.readyQuestion}</p>
+        {/* Con el aviso rojo, en pantallas bajas se esconden la pregunta y el porqué: la
+            lista de tiempos ya se explica sola y así no pierde filas (tablet de 600 px). */}
+        <p id="alert-q" className={`hidden min-[880px]:block text-[17px] font-medium ${cancelWarn ? SHORT_HIDE : ''}`}>{T.readyQuestion}</p>
         {why && (
-          <p className={`hidden min-[880px]:block mt-0.5 text-[15px] leading-snug`} style={{ color: C.sub }}>
+          <p className={`hidden min-[880px]:block mt-0.5 text-[15px] leading-snug ${cancelWarn ? SHORT_HIDE : ''}`} style={{ color: C.sub }}>
             {why.map((w, i) => <span key={i}>{i > 0 ? ' ' : ''}<span className="whitespace-nowrap">{w}</span></span>)}
           </p>
         )}
@@ -334,8 +340,8 @@ function AlertBody({
 
         <div className={`hidden min-[880px]:block flex-1 min-h-2 max-h-16`} />
         {cancelWarn && (
-          <p className={`mt-2.5 flex items-center gap-2 text-[13px] min-[880px]:text-[15px] font-medium leading-snug`} style={{ color: C.warnText }}>
-            <Clock className="w-4 h-4 flex-none" strokeWidth={2} aria-hidden />
+          <p role="alert" className={`mt-2.5 flex items-center gap-2 rounded-[12px] px-3 py-1.5 text-[15px] min-[880px]:text-[16px] font-semibold leading-snug`} style={{ background: C.critical, color: C.onCritical }}>
+            <Clock className="w-[18px] h-[18px] flex-none" strokeWidth={2.25} aria-hidden />
             {T.autoCancelWarn(waited)}
           </p>
         )}

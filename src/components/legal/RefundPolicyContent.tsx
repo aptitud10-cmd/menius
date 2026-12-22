@@ -1,4 +1,5 @@
 import { LEGAL_PROSE_LIGHT } from "./PrivacyPolicyContent";
+import { NOT_ACCEPTED_MINS } from "@/lib/orders/order-timeouts";
 
 // Política de reembolsos que el comensal ve dentro de la tienda
 // (/[slug]/legal/refunds). Es la misma para todos los restaurantes, con el
@@ -6,11 +7,11 @@ import { LEGAL_PROSE_LIGHT } from "./PrivacyPolicyContent";
 // cómo funciona el sistema hoy; falta la revisión del abogado.
 //
 // Si cambia el sistema, cambia esto:
-// - cancelación automática a los 15 min de un pedido SIN PAGAR que no se acepta
+// - cancelación automática a los NOT_ACCEPTED_MINS (10) de un pedido SIN PAGAR que no se acepta
 //   (cron order-timeouts);
-// - un pedido PAGADO con tarjeta (Stripe) que no se acepta en 15 min se cancela
-//   y se reembolsa el total solo (mismo cron, Fase C; corre cada 10 min, por eso
-//   "unos 15 minutos"). Wompi/Mercado Pago NO se reembolsan solos: si una tienda
+// - un pedido PAGADO con tarjeta (Stripe) que no se acepta en NOT_ACCEPTED_MINS se cancela
+//   y se reembolsa el total solo (mismo cron, Fase C; corre cada minuto, por eso
+//   "unos 10 minutos"). Wompi/Mercado Pago NO se reembolsan solos: si una tienda
 //   con Wompi sale a producción, esta frase no le aplica;
 // - "No vino a buscarlo" marca al cliente y, si la tienda cobra con tarjeta, le
 //   pide pagar por adelantado (PREPAY_REQUIRED en /api/orders);
@@ -50,7 +51,7 @@ function sectionsEn(R: string, cashOnly: boolean): Section[] {
     {
       title: cashOnly ? "Paying" : "Cash orders",
       body: [
-        `${cashOnly ? `${R} only takes cash, so nothing is charged online.` : "Nothing is charged online."} If the order is cancelled before you get it, you pay nothing. An order that ${R} doesn't confirm within 15 minutes is cancelled automatically, and you get a notice.`,
+        `${cashOnly ? `${R} only takes cash, so nothing is charged online.` : "Nothing is charged online."} If the order is cancelled before you get it, you pay nothing. An order that ${R} doesn't confirm within ${NOT_ACCEPTED_MINS} minutes is cancelled automatically, and you get a notice.`,
       ],
     },
   ];
@@ -59,7 +60,7 @@ function sectionsEn(R: string, cashOnly: boolean): Section[] {
       title: "If the restaurant cancels your order",
       body: [
         `If ${R} cancels an order you paid by card (for example, an item ran out or the kitchen closed), ${R} refunds everything you paid: food, tax, delivery fee and tip. You'll see it on your order tracking page.`,
-        `If ${R} doesn't confirm an order you paid by card within about 15 minutes, the order is cancelled automatically and the full amount goes back to your card, without you having to ask. For an order scheduled for later, the clock starts when the order reaches the restaurant.`,
+        `If ${R} doesn't confirm an order you paid by card within about ${NOT_ACCEPTED_MINS} minutes, the order is cancelled automatically and the full amount goes back to your card, without you having to ask. For an order scheduled for later, the clock starts when the order reaches the restaurant.`,
       ],
     });
   }
@@ -107,7 +108,7 @@ function sectionsEs(R: string, cashOnly: boolean): Section[] {
     {
       title: cashOnly ? "Cómo se paga" : "Pedidos pagados en efectivo",
       body: [
-        `${cashOnly ? `${R} solo acepta efectivo, así que no se cobra nada en línea.` : "No se cobra nada en línea."} Si el pedido se cancela antes de que lo recibas, no pagas nada. Un pedido que ${R} no confirma en 15 minutos se cancela solo, y te llega un aviso.`,
+        `${cashOnly ? `${R} solo acepta efectivo, así que no se cobra nada en línea.` : "No se cobra nada en línea."} Si el pedido se cancela antes de que lo recibas, no pagas nada. Un pedido que ${R} no confirma en ${NOT_ACCEPTED_MINS} minutos se cancela solo, y te llega un aviso.`,
       ],
     },
   ];
@@ -116,7 +117,7 @@ function sectionsEs(R: string, cashOnly: boolean): Section[] {
       title: "Si el restaurante cancela tu pedido",
       body: [
         `Si ${R} cancela un pedido que pagaste con tarjeta (por ejemplo, porque se acabó un plato o la cocina cerró), ${R} te devuelve todo lo que pagaste: comida, impuestos, envío y propina. Lo verás en la página de seguimiento de tu pedido.`,
-        `Si ${R} no confirma en unos 15 minutos un pedido que pagaste con tarjeta, el pedido se cancela automáticamente y se te devuelve el total a la tarjeta, sin que tengas que pedirlo. En un pedido programado para más tarde, el plazo empieza a contar cuando el pedido llega al restaurante.`,
+        `Si ${R} no confirma en unos ${NOT_ACCEPTED_MINS} minutos un pedido que pagaste con tarjeta, el pedido se cancela automáticamente y se te devuelve el total a la tarjeta, sin que tengas que pedirlo. En un pedido programado para más tarde, el plazo empieza a contar cuando el pedido llega al restaurante.`,
       ],
     });
   }
