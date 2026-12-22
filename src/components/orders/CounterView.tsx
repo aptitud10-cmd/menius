@@ -1284,7 +1284,10 @@ export function CounterView({
     const eff = mins ?? eta + busyExtra;
     // La preferencia de cocina solo se aprende en modo normal: con "Ocupado"
     // no se puede separar cuánto del número elegido era el extra.
-    const learn = busyExtra === 0;
+    // Y solo de pedidos SIN tiempo por plato, que son los únicos que usan
+    // lastPrep: si no, un pedido de jugos aceptado a 5 dejaba "5 min" sugerido
+    // para el próximo plato sin tiempo cargado (revisión 2026-12-22).
+    const learn = busyExtra === 0 && suggestedPrep(order) == null;
     setSplashQueue(q => q.filter(x => x.id !== order.id));
     // Optimistic update — move order to 'preparing' immediately in the UI
     // (con ETA y hora de aceptación, para que "listo en N min" salga bien ya).

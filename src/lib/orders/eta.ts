@@ -5,11 +5,14 @@
  */
 
 /** Opciones de tiempo de la tablet ("Aceptar · N min"). */
-export const PREP_CHOICES = [10, 15, 20, 30, 45] as const;
+// 5: pedidos de solo bebidas o postres (platos de 3–5 min), Pedro 2026-12-22.
+export const PREP_CHOICES = [5, 10, 15, 20, 30, 45] as const;
+/** Sin ningún dato: 15 min, como siempre (no el segundo botón, que ahora es 10). */
+const FALLBACK_PREP = 15;
 
 /** La opción más chica que NO promete menos de lo que tarda (12 → 15, 25 → 30). */
 export function nearestChoice(m: number) {
-  if (!Number.isFinite(m) || m <= 0) return PREP_CHOICES[1];
+  if (!Number.isFinite(m) || m <= 0) return FALLBACK_PREP;
   return PREP_CHOICES.find((c) => c >= m) ?? PREP_CHOICES[PREP_CHOICES.length - 1];
 }
 

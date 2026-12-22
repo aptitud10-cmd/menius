@@ -178,7 +178,7 @@ describe('isGpsOnlyChange (ping de GPS no recarga el pedido)', () => {
 });
 
 describe('nearestChoice (no prometer menos de lo que tarda)', () => {
-  it.each([[12, 15], [25, 30], [10, 10], [50, 45], [0, 15]])('%i → %i', (m, out) => {
+  it.each([[3, 5], [5, 5], [12, 15], [25, 30], [10, 10], [50, 45], [0, 15]])('%i → %i', (m, out) => {
     expect(nearestChoice(m)).toBe(out);
   });
 });
@@ -192,6 +192,8 @@ describe('estimateMinutes (tiempo prometido por pedido)', () => {
   it('recoger: el plato más lento, redondeado a la opción de la tablet', () => {
     expect(estimateMinutes({ items: [it_(3), it_(10)], orderType: 'pickup', restaurant: rest })).toBe(10);
     expect(estimateMinutes({ items: [it_(12), it_(3)], orderType: 'pickup', restaurant: rest })).toBe(15);
+    // Solo bebidas/postres (3 min): el botón de 5, no 10.
+    expect(estimateMinutes({ items: [it_(3), it_(3)], orderType: 'pickup', restaurant: rest })).toBe(5);
   });
 
   it('delivery: cocina + viaje en bici eléctrica según la distancia', () => {

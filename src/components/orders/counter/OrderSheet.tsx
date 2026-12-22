@@ -368,16 +368,18 @@ export function OrderSheet({
           <footer className="flex-none px-4 sm:px-5 pt-3 min-[880px]:pt-2 flex flex-col gap-3 min-[880px]:col-start-2 min-[880px]:row-start-3 border-t min-[880px]:border-t-0 min-[880px]:border-l min-[880px]:bg-[var(--kds-card-head,#F7F7F9)]"
             style={{ borderColor: C.line, paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
             {order.status === 'pending' && (
-              <div className="grid grid-cols-5 gap-0.5 p-1 rounded-xl" role="radiogroup" aria-label={T.readyQuestion} style={{ background: C.fill }}>
+              <div className="grid grid-cols-6 gap-0.5 p-1 rounded-xl" role="radiogroup" aria-label={T.readyQuestion} style={{ background: C.fill }}>
                 {PREP_CHOICES.map((c) => {
                   const on = mins === c;
                   return (
                     <button key={c} type="button" role="radio" aria-checked={on} onClick={() => setMins(c)}
-                      className="h-11 rounded-[9px] text-[17px] tabular-nums"
+                      className="h-11 rounded-[9px] tabular-nums flex flex-col items-center justify-center leading-none"
                       style={on
                         ? { background: C.thumb, color: C.ink, boxShadow: C.thumbShadow, fontWeight: 600 }
                         : { color: C.ink, fontWeight: 400 }}>
-                      {c} <span className="text-[12px]" style={{ color: on ? C.ink : C.sub }}>min</span>
+                      {/* 6 opciones: a 47 px de ancho "45 min" no entra en una línea → número arriba, "min" abajo. */}
+                      <span className="text-[17px]">{c}</span>
+                      <span className="mt-[3px] text-[11px]" style={{ color: on ? C.ink : C.sub }}>min</span>
                     </button>
                   );
                 })}

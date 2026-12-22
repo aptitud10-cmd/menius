@@ -122,6 +122,8 @@ const REFLASH_AFTER_MS = 5000;
 const REFLASH_EVERY_MS = 8000;
 /** El cron cancela un pedido sin aceptar a los 15 min (order_timeouts): avisar desde los 10. */
 const CANCEL_WARN_MINS = 10;
+/** Opciones de tiempo que entran en el aviso (ver `choices`). */
+const ALERT_CHOICES = 5;
 
 function clockTime(d: Date, locale: string) {
   // En 12 h también en español ("7:57 p. m."): así se lee la hora en un diner de NY.
@@ -218,9 +220,14 @@ function AlertBody({
   const waited = now == null ? 0 : minsSince(arrivedAt(order as Order & { paid_at?: string | null }));
   const cancelWarn = !order.scheduled_for && waited >= CANCEL_WARN_MINS;
 
-  const choices = PREP_CHOICES.includes(mins as (typeof PREP_CHOICES)[number])
-    ? PREP_CHOICES
-    : ([...PREP_CHOICES, mins].sort((a, b) => a - b) as number[]);
+  const allChoices: number[] = PREP_CHOICES.includes(mins as (typeof PREP_CHOICES)[number])
+    ? [...PREP_CHOICES]
+    : [...PREP_CHOICES, mins].sort((a, b) => a - b);
+  // Entran 5 filas: con 6, la tablet acostada de 800 px las encoge y corta la
+  // última (las filas no bajan de 44 px). Se muestran las 5 más cortas; si el
+  // tiempo elegido queda fuera (45, con Ocupado), las 5 más largas.
+  const choicesStart = allChoices.indexOf(mins) >= ALERT_CHOICES ? allChoices.length - ALERT_CHOICES : 0;
+  const choices = allChoices.slice(choicesStart, choicesStart + ALERT_CHOICES);
   // Elegir otro tiempo vuelve a empezar la cuenta (y la línea).
   const pick = (c: number) => { setMins(c); restart.current = true; setRunKey((k) => k + 1); setDrainKey((k) => k + 1); };
   const accept = () => { if (!fired) { setFired(true); onAccept(order, mins); } };
@@ -307,7 +314,7 @@ function AlertBody({
         <div role="radiogroup" aria-labelledby="alert-q"
           className={`flex gap-[5px] min-[880px]:mt-2.5 min-[880px]:flex-col min-[880px]:gap-0 min-[880px]:rounded-xl min-[880px]:overflow-hidden min-[880px]:shadow-[inset_0_0_0_1px_var(--ring)]`}
           style={{ ['--ring' as string]: C.lineStrong }}>
-          {choices.slice(0, 5).map((c, i) => {
+          {choices.map((c, i) => {
             const on = mins === c;
             return (
               <button key={c} type="button" role="radio" aria-checked={on} onClick={() => pick(c)}

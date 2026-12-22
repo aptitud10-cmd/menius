@@ -201,6 +201,17 @@ const ALERT_ORDER = order({
   ],
 } as unknown as Parameters<typeof order>[0]);
 
+// ?alert=drinks: pedido de solo bebidas y postre (platos de 3 min) → el aviso sugiere 5 min.
+const DRINKS_ORDER = order({
+  id: 'oD', customer_order_count: 2, order_number: 'ORD-261222-007', status: 'pending', customer_name: 'Rosa Diaz',
+  order_type: 'pickup', payment_method: 'cash', total: 16.1, created_at: ago(1),
+  items: [
+    item('d1', 2, 'Orange Juice', 3.95, { prep: 3 }),
+    item('d2', 1, 'Carrot Cake', 6.95, { prep: 3 }),
+    item('d3', 1, 'Sodas — Pepsi, Sprite & more', 1.25, { prep: 3, lines: [['Sprite']] }),
+  ],
+} as unknown as Parameters<typeof order>[0]);
+
 // ?rush=N: N pedidos de hora pico (mitad nuevos, el resto preparando/listos) para
 // ver cómo se lee el Counter con la cola llena.
 const RUSH_NAMES = ['Carlos Medina', 'Jenny Wu', 'Peter Novak', 'Sofia Reyes', 'Dan Murphy', 'Aisha Khan', 'Bill Russo', 'Nina Patel', 'Omar Haddad', 'Lucy Chen', 'Frank Dolan', 'Grace Kim', 'Hector Vega', 'Iris Moore', 'Jack Byrne', 'Kara Singh', 'Leo Santos', 'Mia Rossi', 'Ned Fox', 'Olga Ivanova'];
@@ -235,7 +246,7 @@ export default async function PreviewCounterPage(
     <CounterView
       initialOrders={searchParams.empty ? [] : searchParams.rush ? rushOrders(Math.min(40, Number(searchParams.rush) || 12))
         // ORDERS se arma al cargar el módulo: el GPS de ejemplo se estampa al pedir la página (si no, "GPS de hace N min").
-        : (searchParams.pay ? [...PAY_ORDERS, ...ORDERS] : searchParams.alert === 'ticket' ? [ALERT_ORDER, ...ORDERS] : ORDERS).map((o) => (o.driver_lat != null ? { ...o, driver_updated_at: new Date().toISOString() } as Order : o))}
+        : (searchParams.pay ? [...PAY_ORDERS, ...ORDERS] : searchParams.alert === 'ticket' ? [ALERT_ORDER, ...ORDERS] : searchParams.alert === 'drinks' ? [DRINKS_ORDER, ...ORDERS] : ORDERS).map((o) => (o.driver_lat != null ? { ...o, driver_updated_at: new Date().toISOString() } as Order : o))}
       restaurantId={RID}
       restaurantName={searchParams.name?.slice(0, 40) || 'Buccaneer Diner'}
       currency="USD"
@@ -256,7 +267,7 @@ export default async function PreviewCounterPage(
       initialPausedUntil={searchParams.paused ? new Date(Date.now() + (searchParams.paused === 'missed' ? 23.9 * 3_600_000 : 45 * 60_000)).toISOString() : undefined}
       initialPausedReason={searchParams.paused === 'missed' ? 'missed_order' : null}
       initialBusy={searchParams.busy ? { extra: Number(searchParams.busy) || 0, until: new Date(Date.now() + 45 * 60_000).toISOString() } : undefined}
-      previewAlertIds={searchParams.alert === 'ticket' ? ['oA', 'o2'] : searchParams.alert ? ['o1', 'o2'] : undefined}
+      previewAlertIds={searchParams.alert === 'ticket' ? ['oA', 'o2'] : searchParams.alert === 'drinks' ? ['oD', 'o2'] : searchParams.alert ? ['o1', 'o2'] : undefined}
       previewShiftReport={searchParams.z ? {
         totalOrders: 23, totalRevenue: 612.4, totalCash: 401.15, totalCard: 211.25,
         expectedCash: 501.15, cashDifference: -3.0, openingCash: 100, closingCash: 498.15,
