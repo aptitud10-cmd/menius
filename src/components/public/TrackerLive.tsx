@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import s from './TrackerLive.module.css';
+import type { Moment } from './TrackerMoments';
 
 /**
  * Seguimiento en vivo en una pantalla (maqueta 66AguFrGCFm5z4R2vcD49P, Pedro 2026-12-16).
@@ -60,7 +61,13 @@ export type LiveSeg = {
 };
 export type LiveLabel = { text: string; time: string };
 
-export function LiveBar({ segs, cur, labels, en }: { segs: LiveSeg[]; cur: number; labels: LiveLabel[]; en: boolean }) {
+export function LiveBar({ segs, cur, labels, en, pulse, replay }: {
+  segs: LiveSeg[]; cur: number; labels: LiveLabel[]; en: boolean;
+  /** Momento en curso: la etiqueta del paso actual aparece con un fundido. */
+  pulse?: number | null;
+  /** Momento repetido al volver a la página: el tramo que se completó se llena de un tirón. */
+  replay?: number | null;
+}) {
   const active = cur < segs.length ? segs[cur] : null;
   const ticking = !!active && !active.wait && active.to != null;
   // Cada 5 s (la transición de 5 s lineal la hace continua): antes redibujaba cada segundo.
@@ -79,9 +86,24 @@ export function LiveBar({ segs, cur, labels, en }: { segs: LiveSeg[]; cur: numbe
   if (peak.current.cur !== cur) peak.current = { cur, p: 0 };
   if (now != null && !active?.wait) { if (p < peak.current.p) p = peak.current.p; else peak.current.p = p; }
   const pct = Math.round(cur >= segs.length ? 100 : ((cur + p) / segs.length) * 100);
+  // La etiqueta se anima solo si el paso cambió CON el momento (no si después avanza por tiempo).
+  const [pulseAt, setPulseAt] = useState({ pulse, cur });
+  if (pulseAt.pulse !== pulse) setPulseAt({ pulse, cur });
+  const labelAnim = !!pulse && pulseAt.pulse === pulse && pulseAt.cur === cur;
+  const barRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!replay || !barRef.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // El que se acaba de completar (o el de la puerta, que se llena entero esperando).
+    const i = cur < segs.length && segs[cur]?.wait && segs[cur]?.fixed === 1 ? cur : Math.min(cur, segs.length) - 1;
+    const f = barRef.current.querySelectorAll<HTMLElement>(`.${s.fill}`)[i];
+    if (!f?.animate) return;
+    f.animate([{ transform: 'translateX(-100%)' }, { transform: f.style.transform || 'none' }], { duration: 800, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  // Solo al repetir un momento.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replay]);
   return (
     <div className={s.barWrap}>
-      <div className={s.bar} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
+      <div ref={barRef} className={s.bar} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
         aria-valuetext={labels[Math.min(cur, labels.length - 1)]?.text} aria-label={en ? 'Order progress' : 'Avance del pedido'}>
         {segs.map((sg, i) => {
           const done = i < cur;
@@ -89,7 +111,8 @@ export function LiveBar({ segs, cur, labels, en }: { segs: LiveSeg[]; cur: numbe
           const w = now == null ? 0 : done ? 1 : on ? p : 0;
           return (
             <div key={i} className={`${s.seg} ${done ? s.segDone : ''}`}>
-              <div className={s.fill} style={{ transform: `translateX(${((w - 1) * 100).toFixed(2)}%)` }} />
+              {/* Tramo en espera (puerta): su relleno es fijo, se llena de un tirón y no en 5 s. */}
+              <div className={`${s.fill} ${on && sg.wait ? s.fillWait : ''}`} style={{ transform: `translateX(${((w - 1) * 100).toFixed(2)}%)` }} />
             </div>
           );
         })}
@@ -97,7 +120,7 @@ export function LiveBar({ segs, cur, labels, en }: { segs: LiveSeg[]; cur: numbe
       <div className={s.labels} aria-hidden>
         {labels.map((l, i) => (
           <span key={i} className={i === Math.min(cur, labels.length - 1) ? s.labelNow : undefined}>
-            <b>{l.text}</b>
+            {i === Math.min(cur, labels.length - 1) && labelAnim ? <b key={pulse} className={s.mLabel}>{l.text}</b> : <b>{l.text}</b>}
             <time>{l.time || ' '}</time>
           </span>
         ))}
@@ -179,24 +202,49 @@ function Orbit({ target }: { target: number }) {
 // ───────────── Recuadro de la hora (color según el estado) ─────────────
 export type EtaTone = 'wait' | 'cooking' | 'way' | 'due' | 'ready' | 'done' | 'cancelled';
 
-export function LiveEta({ lbl, val, suf, ctx, muted, words, ring, flash, tone }: {
+/** Sello que se dibuja y se queda: check (listo para recoger) o casa (en la puerta). */
+export type EtaBadge = 'check' | 'door';
+const WIPE: ReadonlySet<Moment['name']> = new Set(['due', 'ready', 'on_the_way', 'at_door']);
+const POP: ReadonlySet<Moment['name']> = new Set(['due', 'ready', 'on_the_way', 'at_door']);
+
+export function LiveEta({ lbl, val, suf, ctx, muted, words, ring, flash, tone, moment, badge, chip }: {
   lbl: string; val: string; suf?: string; ctx?: ReactNode; muted?: boolean; words?: boolean;
   ring?: ReactNode;
   /** Color del recuadro según el estado del pedido. */
   tone?: EtaTone;
   /** Cambio de hora desde el Counter: destello verde (más rápido) o ámbar (más tiempo). */
   flash?: { key: number; faster: boolean } | null;
+  /** Momento en curso (maqueta 3tbCfchiARkjXrC2YnUAAG): qué se resalta. */
+  moment?: Moment | null;
+  badge?: EtaBadge | null;
+  /** Etiqueta del ajuste del Counter ("+5 min"): queda hasta que esté listo. */
+  chip?: string | null;
 }) {
+  const m = moment?.live ? moment.name : null;
+  // El color nuevo barre al anterior (de izquierda a derecha).
+  const wipe = m && WIPE.has(m) && moment?.prevTone && moment.prevTone !== tone ? moment.prevTone : null;
+  // El sello se dibuja en SU momento (recoger listo / en la puerta): ahí también sale el anillo de luz.
+  const stamp = !!badge && (m === 'ready' || m === 'at_door');
+  const cls = [s.eta, flash ? (flash.faster ? s.flashFast : s.flashSlow) : '', m === 'fresh' ? s.mIn : '', wipe ? s.mRel : '', stamp ? s.mGlow : ''].filter(Boolean).join(' ');
   return (
-    <div key={flash?.key ?? 0} data-tone={tone} className={`${s.eta} ${flash ? (flash.faster ? s.flashFast : s.flashSlow) : ''}`}>
-      <div className={s.etaMain}>
-        <span className={s.etaLbl}>{lbl}</span>
-        <b key={val} className={`${s.etaVal} ${words ? s.etaWords : ''} ${muted ? s.etaMuted : ''} ${s.roll}`}>
+    // Con momentos la clave es el momento: si fuera también el destello del ajuste, al apagarse
+    // (60 s) el recuadro se volvía a montar y el "+5" se animaba otra vez sin cambio real.
+    <div key={moment ? `m${moment.seq}` : `f${flash?.key ?? 0}`} data-tone={tone} className={cls}>
+      {wipe && <i className={s.mWipe} data-tone={wipe} aria-hidden />}
+      <div className={`${s.etaMain} ${m && POP.has(m) ? s.mPop : ''}`}>
+        <span className={s.etaLbl}>{lbl}{chip && <span className={s.mChip}>{chip}</span>}</span>
+        <b key={val} className={`${s.etaVal} ${words ? s.etaWords : ''} ${muted ? s.etaMuted : ''} ${m === 'fresh' ? s.mDigits : m === 'plus5' || m === 'faster' ? s.mSwap : s.roll}`}>
           {val}{suf && <small>{suf}</small>}
         </b>
         {ctx && <span className={s.etaCtx}>{ctx}</span>}
       </div>
-      {ring}
+      {ring && m === 'on_the_way' ? <div className={s.ringIn}>{ring}</div> : ring}
+      {badge && (
+        <svg className={`${s.badge} ${badge === 'door' ? s.badgeDoor : ''} ${stamp ? s.badgeDraw : ''}`} viewBox="0 0 52 52" aria-hidden>
+          <circle cx="26" cy="26" r="23" />
+          <path d={badge === 'door' ? 'M15.5 25.5 26 16.5l10.5 9M19 23v12.5h14V23M23.5 35.5v-6.5h5v6.5' : 'M15 27l7.5 7.5L37.5 19'} />
+        </svg>
+      )}
     </div>
   );
 }

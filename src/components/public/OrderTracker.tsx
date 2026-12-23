@@ -29,6 +29,7 @@ import { AddToAppleWallet } from './AddToAppleWallet';
 import { useInMeniusApp, postToMeniusApp } from '@/lib/native-app';
 import { boxingCopy, planScene } from '@/lib/kitchen-scene';
 import { LiveBadge, LiveBar, EtaRing, LiveEta, LiveFeed, LiveItems, LivePlace, liveCss as L, type LiveSeg, type LiveLabel, type EtaTone } from './TrackerLive';
+import { TrackerMoments, SoundPill, MOMENT_HEAD, type MomentStage } from './TrackerMoments';
 import { useBackToClose } from '@/hooks/use-back-to-close';
 import { useActiveOrders, trackHref, activeOrderLabel } from './ActiveOrderPill';
 
@@ -1714,26 +1715,70 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     : o.status === 'ready' || pickupDue ? 'ready'
     : kitchenLate ? 'due'
     : 'cooking';
+  // ── Momentos (maqueta 3tbCfchiARkjXrC2YnUAAG, Pedro 2026-12-22): recoger y delivery. ──
+  const momentStage: MomentStage | null = !(isPickup || isDelivery) || awaitingPayment || isCancelled ? null
+    : isComplete ? 'done'
+    : isPending ? 'pending'
+    : atDoor ? 'at_door'
+    : onTheWay ? 'on_the_way'
+    : o.status === 'ready' ? 'ready'
+    : pickupDue ? 'due'
+    : 'fresh';
+  // Sello que queda: check en "listo para recoger", casa en "en la puerta".
+  const etaBadge = pickupReady ? 'check' as const : atDoor ? 'door' as const : null;
+  const adjChip = adjFresh && (momentStage === 'fresh' || momentStage === 'due') ? `${etaAdj.delta > 0 ? '+' : '−'}${Math.abs(etaAdj.delta)} min` : null;
+  // Título de la pestaña: dice qué pasó aunque el cliente esté en otra pestaña.
+  const tabTitle = ((): string | null => {
+    if (!momentStage) return null;
+    let when = '';
+    if (anchor && !('code' in anchor) && !anchor.muted && !anchor.words) {
+      const first = anchor.val.split(' – ')[0];
+      when = AMPM.test(first) || !anchor.suf ? first : `${first} ${anchor.suf}`;
+    }
+    const whoT = driverName ?? (en ? 'Your driver' : 'Tu repartidor');
+    const main = ((): string => {
+      switch (momentStage) {
+        case 'pending': return en ? `Order #${shortNum} sent` : `Pedido #${shortNum} enviado`;
+        case 'due': return en ? 'Should be up by now' : 'Ya debería estar listo';
+        case 'fresh': {
+          const head = adjChip ?? (en ? 'Accepted' : 'Aceptado');
+          return when ? `${head} · ${isDelivery ? (en ? 'arrives' : 'llega') : (en ? 'ready' : 'listo')} ${when}` : head;
+        }
+        case 'ready': return isDelivery ? (en ? 'Bagged and ready' : 'Listo para salir') : (en ? `Order up! #${shortNum}` : `¡Listo! #${shortNum}`);
+        case 'on_the_way': return en ? `${whoT} is on the way${when ? ` · ${when}` : ''}` : `${whoT} viene en camino${when ? ` · ${when}` : ''}`;
+        case 'at_door': return en ? `${whoT} is at your door!` : `¡${whoT} está en tu puerta!`;
+        case 'done': return customerFirst ? (en ? `Enjoy, ${customerFirst}!` : `¡Buen provecho, ${customerFirst}!`) : (en ? 'Enjoy!' : '¡Buen provecho!');
+      }
+    })();
+    return `${main} · ${R}`;
+  })();
   const liveStage = (
+    <TrackerMoments stage={momentStage} delivery={isDelivery} tone={etaTone} adj={etaAdj} title={tabTitle} fetchedAt={lastFetchAt}>
+    {({ moment, soundOn, toggleSound }) => {
+    const mLive = moment?.live ? moment.name : null;
+    const mHead = mLive != null && MOMENT_HEAD.has(mLive);
+    return (
     <section className={L.stage} aria-labelledby="mt-headline">
       <p className={L.metaRow}>
         <span className={L.metaText}>{en ? 'Order' : 'Pedido'} <b>#{shortNum}</b> · {typeLabel}</span>
+        {!scheduled && isActive && momentStage && <SoundPill on={soundOn} onToggle={toggleSound} en={en} className={L.snd} />}
         {!scheduled && isActive && <LiveBadge lastAt={lastFetchAt} offline={offline} en={en} />}
       </p>
-      <h1 id="mt-headline" className="mt-1 text-[26px] min-[860px]:text-[32px] leading-[1.1] font-bold tracking-[-0.028em]" style={{ textWrap: 'balance' } as React.CSSProperties}>
+      <h1 key={`h${moment?.seq ?? 0}`} id="mt-headline" className={`mt-1 text-[26px] min-[860px]:text-[32px] leading-[1.1] font-bold tracking-[-0.028em] ${mHead ? L.mRise : ''}`} style={{ textWrap: 'balance' } as React.CSSProperties}>
         {headline}
       </h1>
-      {leadShown && <p className={`${L.lead} ${waiting || atDoor ? L.leadFull : ''}`}>{leadShown}</p>}
+      {leadShown && <p key={`l${moment?.seq ?? 0}`} className={`${L.lead} ${waiting || atDoor ? L.leadFull : ''} ${mHead ? L.mRise2 : ''}`}>{leadShown}</p>}
       {anchor && (
         <LiveEta lbl={anchor.lbl} val={anchor.val} ctx={anchor.ctx}
           suf={'code' in anchor ? undefined : anchor.suf} muted={'code' in anchor ? false : anchor.muted} words={'code' in anchor ? false : anchor.words}
           ring={ringSpec ? <EtaRing start={ringSpec.start} target={ringSpec.target} en={en} lateTone={ringSpec.tone} /> : undefined}
-          flash={etaFlash} tone={etaTone} />
+          flash={etaFlash} tone={etaTone} moment={moment} badge={etaBadge} chip={adjChip} />
       )}
-      {showSteps && <LiveBar segs={liveSegs} cur={liveCur} labels={liveLabels} en={en} />}
+      {showSteps && <LiveBar segs={liveSegs} cur={liveCur} labels={liveLabels} en={en}
+        pulse={mHead ? moment?.seq : null} replay={moment?.live && moment.replay ? moment.seq : null} />}
       {lastEv && <LiveFeed at={hm(lastEv.at)} text={lastEv.text} tone={lastEv.tone} />}
       {placeCard}
-      {liveVisual ? <div className={`${L.vis} ${liveVisual === itemsVisual ? L.visItems : liveVisual === feedbackVisual ? L.visFeedback : ''}`}>{liveVisual}</div> : <div className={L.visEmpty} />}
+      {liveVisual ? <div className={`${L.vis} ${liveVisual === itemsVisual ? L.visItems : liveVisual === feedbackVisual ? L.visFeedback : ''} ${mLive === 'done' && liveVisual === feedbackVisual ? L.mRise3 : ''}`}>{liveVisual}</div> : <div className={L.visEmpty} />}
       <div className={L.foot}>
         {/* Celular: Wallet y avisos van en "Ver pedido" (con navegador de iPhone el botón de
             Wallet dejaba el mapa en una franja de 96 px). */}
@@ -1757,6 +1802,9 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
         )}
       </div>
     </section>
+    );
+    }}
+    </TrackerMoments>
   );
   // Lo que no cabe en el recuadro: en el celular, dentro de "Ver pedido"; en la compu, al lado.
   const liveExtras = (
