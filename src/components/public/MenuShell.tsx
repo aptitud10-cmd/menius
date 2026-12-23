@@ -297,6 +297,8 @@ export function MenuShell({
       name: restaurant.name,
       logoUrl: r.logo_url ?? null,
       brandColor: r.brand_color ?? null,
+      coverUrl: restaurant.cover_image_url ?? null,
+      address: restaurant.address ?? null,
     });
   }, [restaurant]);
   // The root layout can't know the menu's language (no cookies() there, to

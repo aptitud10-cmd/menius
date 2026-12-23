@@ -40,6 +40,9 @@ export type MeniusAppMessage =
       name: string;
       logoUrl: string | null;
       brandColor: string | null;
+      /** Portada y dirección: la app las muestra en su Inicio (desde 2026-12-23). */
+      coverUrl: string | null;
+      address: string | null;
     }
   | {
       type: 'order';
