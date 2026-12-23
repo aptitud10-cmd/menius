@@ -221,6 +221,7 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
     what: "Delivery drivers: add them, turn them on or off, delete them, and link each one's driver app with \"Vincular app\" (the driver opens the MENIUS Repartidor / MENIUS Driver app and gives the owner its 6-character code). Team accounts (separate logins for employees) do not exist yet: the page shows them as 'coming soon'. The dashboard has a single owner account; the Counter tablet connects with a code, no account needed.",
     details: [
       "\"Propinas de tus repartidores / Your drivers' tips\": tips per driver for last week, this week or other dates (up to 93 days), with \"Descargar CSV\". It is a record, not a debt.",
+      "Customer's live map (order tracking page, delivery orders): once the driver slides out in the driver app, the customer sees the driver's dot moving, the green line already travelled and the minutes left, recalculated from the real position. Phones that cannot draw the 3D map (some iPhones) get a simpler map that still shows the driver moving. Only if no map loads at all (no signal) does it show a fixed Google map of the address, without the \"LIVE GPS\" tag. If the customer says the dot does not move: the driver's phone needs internet and location turned on for the driver app (it keeps sending in the background while the trip notification shows); the dot updates every few seconds while it has signal.",
     ],
     plan: "pro",
   },

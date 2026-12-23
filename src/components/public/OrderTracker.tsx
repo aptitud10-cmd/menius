@@ -364,6 +364,9 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   // Live GPS coords pushed directly from the broadcast 'location_update' event.
   // Updated without HTTP refetch so the map marker moves in real-time.
   const [liveDriverCoords, setLiveDriverCoords] = useState<{ lat: number; lng: number } | null>(null);
+  // El mapa quedó en el Google fijo (no dibuja al repartidor): sin "GPS en vivo" encima.
+  const [mapStatic, setMapStatic] = useState(false);
+  const onMapStatic = useCallback(() => setMapStatic(true), []);
   // Minutos de la ruta y CUÁNDO se calcularon. La llegada se ancla a ese momento:
   // si el GPS se corta (pantalla bloqueada), la cuenta sigue bajando en vez de
   // quedarse en "5 min" para siempre.
@@ -1118,7 +1121,8 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
   const locStale = (locAgeMin != null && locAgeMin >= 2) || offline;
   const driverLive = isDelivery && onTheWay && hasDriverGps;
   const driverWho = driverName ?? (en ? 'Your driver' : 'Tu repartidor');
-  const liveLabel = driverLive
+  const liveLabel = mapStatic ? ''
+    : driverLive
     ? (locStale ? (en ? `Location from ${fmtClock(Number.isFinite(locMs) ? locMs : now)}` : `Ubicación de las ${fmtClock(Number.isFinite(locMs) ? locMs : now)}`) : (en ? 'LIVE GPS' : 'GPS EN VIVO'))
     : onTheWay ? (en ? `${driverWho}: no location yet` : `${driverWho}: aún sin ubicación`)
     : '';
@@ -1145,6 +1149,7 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
       arrived={atDoor}
       // A domicilio, abrir tu propia casa en Maps no sirve.
       mapsLink={false}
+      onStaticFallback={onMapStatic}
     />
   );
 
@@ -1299,12 +1304,13 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
         restaurantLng={restaurantLng}
         locale={locale}
         onEtaUpdate={onLiveEta}
+        onStaticFallback={onMapStatic}
       />
-      <span className="absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold" style={{ background: K.card, boxShadow: K.shadow }}>
+      {!mapStatic && <span className="absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold" style={{ background: K.card, boxShadow: K.shadow }}>
         {locAgeMin != null && locAgeMin >= 2 || offline
           ? (en ? `Location from ${fmtClock(Number.isFinite(locMs) ? locMs : now)}` : `Ubicación de las ${fmtClock(Number.isFinite(locMs) ? locMs : now)}`)
           : <><i className="block w-[7px] h-[7px] rounded-full" style={{ background: K.brand }} aria-hidden />{en ? 'Live' : 'En vivo'}</>}
-      </span>
+      </span>}
     </section>
   ) : isDelivery && onTheWay && !atDoor ? (
     <p className="text-[13px] px-1" style={{ color: K.faint }}>

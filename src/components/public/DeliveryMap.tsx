@@ -8,12 +8,38 @@
  */
 
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { ExternalLink } from 'lucide-react';
 import * as Sentry from '@sentry/nextjs';
 import { getTranslations } from '@/lib/translations';
 import type { Translations } from '@/lib/translations';
 
 const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN ?? '';
+
+// Respaldo sin WebGL (Leaflet): solo se baja si hace falta.
+const RasterMap = dynamic(() => import('./DeliveryMapRaster').then((m) => m.RasterMap), {
+  ssr: false,
+  loading: () => <div className="w-full h-(--map-h,16rem)" />,
+});
+
+/** Mapbox GL v3 necesita WebGL 2. En el iPhone de Pedro no abre nunca (Chrome y Safari,
+ *  Sentry 1S/24): se sabe antes de intentarlo y se va directo al mapa sin WebGL. */
+function canWebGL2(): boolean {
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2');
+    if (!gl) return false;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** ?map=raster en la URL del seguimiento fuerza el mapa sin WebGL (para probarlo). */
+function forcedRaster(): boolean {
+  try { return new URLSearchParams(window.location.search).get('map') === 'raster'; } catch { return false; }
+}
 
 // Minimum position delta (degrees) to trigger a fresh Directions API call.
 // ~50 m — avoids spamming the API on GPS jitter.
@@ -50,6 +76,8 @@ export interface DeliveryMapProps {
   mapsLink?: boolean;
   /** El repartidor está en la puerta: sin ruta que falte ni pin de la casa debajo del punto. */
   arrived?: boolean;
+  /** Ningún mapa en vivo pudo dibujarse (queda el de Google fijo): no decir "GPS en vivo". */
+  onStaticFallback?: () => void;
 }
 
 // ── Directions — proxied through backend to protect Mapbox quota + Redis cache ─
@@ -755,20 +783,28 @@ function LiveMap({ restaurantCoords, deliveryCoords, restaurantName, driverCoord
 
 // ── Main export ───────────────────────────────────────────────────────────────
 
-export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName, driverLat, driverLng, deliveryLat, deliveryLng, restaurantLat, restaurantLng, locale, onEtaUpdate, dark, driverImageUrl, driverInitial, trail, mapsLink = true, arrived }: DeliveryMapProps) {
+export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName, driverLat, driverLng, deliveryLat, deliveryLng, restaurantLat, restaurantLng, locale, onEtaUpdate, dark, driverImageUrl, driverInitial, trail, mapsLink = true, arrived, onStaticFallback }: DeliveryMapProps) {
   const t = getTranslations(locale ?? 'es');
   const [restaurantCoords, setRestaurantCoords] = useState<Coords | null>(null);
   const [deliveryCoords, setDeliveryCoords] = useState<Coords | null>(null);
   const [geocodingDone, setGeocodingDone] = useState(false);
-  const [liveFailed, setLiveFailed] = useState(false);
-  const failReported = useRef(false);
-  const handleMapFail = useCallback((reason: string) => {
-    if (!failReported.current) {
-      failReported.current = true;
-      Sentry.captureMessage(`DeliveryMap: Mapbox falló — ${reason}`, 'warning');
-    }
-    setLiveFailed(true);
+  // gl = Mapbox (WebGL) · raster = Leaflet sin WebGL · static = Google fijo (último recurso).
+  const [mode, setMode] = useState<'gl' | 'raster' | 'static' | null>(null);
+  useEffect(() => {
+    if (forcedRaster()) { setMode('raster'); return; }
+    if (canWebGL2()) { setMode('gl'); return; }
+    Sentry.captureMessage('DeliveryMap: sin WebGL 2, mapa sin WebGL', 'info');
+    setMode('raster');
   }, []);
+  const handleMapFail = useCallback((reason: string) => {
+    Sentry.captureMessage(`DeliveryMap: Mapbox falló — ${reason}`, 'warning');
+    setMode('raster');
+  }, []);
+  const handleRasterFail = useCallback((reason: string) => {
+    Sentry.captureMessage(`DeliveryMap: mapa sin WebGL falló — ${reason}`, 'warning');
+    setMode('static');
+  }, []);
+  useEffect(() => { if (mode === 'static') onStaticFallback?.(); }, [mode, onStaticFallback]);
 
   const driverCoords = useMemo<Coords | null>(
     () => (driverLat != null && driverLng != null) ? { lat: driverLat, lng: driverLng } : null,
@@ -801,12 +837,12 @@ export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName
 
   // Sin dirección ni coordenadas no hay nada que buscar: antes quedaba en "cargando" para siempre.
   const noPlace = !restaurantAddress && restaurantLat == null;
-  if (!geocodingDone && !noPlace) {
+  if ((!geocodingDone && !noPlace) || mode === null) {
     // Oscuro: sin gris claro de carga (destello antes del mapa); el cuadro ya es oscuro.
     return <div className={`w-full h-(--map-h,16rem) ${dark ? '' : 'animate-pulse'}`} style={dark ? undefined : { background: 'var(--tk-surface, #f3f4f6)' }} />;
   }
 
-  if (!restaurantCoords || !MAPBOX_TOKEN || liveFailed) {
+  if (!restaurantCoords || !MAPBOX_TOKEN || mode === 'static') {
     return (
       <MapFallback
         restaurantAddress={restaurantAddress}
@@ -815,6 +851,25 @@ export function DeliveryMap({ restaurantAddress, deliveryAddress, restaurantName
         locale={locale}
         mapsLink={mapsLink}
       />
+    );
+  }
+
+  if (mode === 'raster') {
+    return (
+      <div>
+        <RasterMap
+          restaurantCoords={restaurantCoords}
+          deliveryCoords={deliveryCoords}
+          driverCoords={driverCoords}
+          driverInitial={driverInitial}
+          dark={dark}
+          trail={trail}
+          arrived={arrived}
+          onEtaUpdate={onEtaUpdate}
+          onFail={handleRasterFail}
+        />
+        {mapsLink && <OpenInMapsLink address={deliveryAddress ?? restaurantAddress ?? ''} label={t.mapOpenInMaps} />}
+      </div>
     );
   }
 
