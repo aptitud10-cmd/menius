@@ -37,14 +37,62 @@ export const MOMENT_HEAD: ReadonlySet<MomentName> = new Set(['fresh', 'due', 're
 // ───────────── Sonido: generado en el teléfono con Web Audio (sin archivos) ─────────────
 type Sfx = 'accept' | 'plus5' | 'ready' | 'soft' | 'way' | 'done';
 type WinAudio = Window & { webkitAudioContext?: typeof AudioContext };
+/** Safari 17+ (iPhone): tipo de sesión de audio. Sin tocarlo vale "ambient" y el iPhone en silencio
+ *  calla todo el Web Audio (WebKit 237322). */
+type NavAudio = Navigator & { audioSession?: { type: string } };
 let ac: AudioContext | null = null;
 let master: GainNode | null = null;
 /** El cliente quiere sonido (tocó el botón o la página y no lo apagó). */
 let wanted = false;
 /** Sonar al quedar habilitado: la confirmación del botón. */
 let confirmPending = false;
+/** Un momento que no pudo sonar porque el audio estaba parado (iPhone al desbloquear): suena con el
+ *  toque que lo vuelve a habilitar, en vez de la confirmación. Se borra si el pedido ya no está en
+ *  ese momento (el Counter deshizo "Listo", se canceló) o si pasó mucho. */
+let missed: { n: Sfx; m: MomentName | null; at: number } | null = null;
+/** Etapa que muestra la página ahora (null = sin seguimiento montado). */
+let liveStage: MomentStage | null = null;
+/** "Probar sonido" del diagnóstico (cuándo se tocó): suena si el audio corre en los 5 s siguientes, sin tocar lo perdido. */
+let testPending = 0;
+/** "+5", "más rápido" y "aceptado" dejan de decir algo pronto; "listo" y "en la puerta" no. */
+const missedTtl = (m: MomentName | null) => (m === 'plus5' || m === 'faster' || m === 'fresh' ? 2 * 60_000 : 10 * 60_000);
+/** ¿El pedido sigue en el momento `m`? (+5 y "más rápido" pasan mientras se prepara.) */
+const stillAt = (m: MomentName, st: MomentStage | null) => (m === 'plus5' || m === 'faster' ? st === 'fresh' : st === m);
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
+
+// Diagnóstico (?diag=1 en la página del pedido): lo último que pasó con el sonido.
+const diagLog: string[] = [];
+function diag(s: string) {
+  const d = new Date();
+  diagLog.unshift(`${d.toTimeString().slice(0, 8)} ${s}`);
+  diagLog.length = Math.min(diagLog.length, 10);
+}
+/** Solo con permiso explícito (tocó "Activar sonido", ahora o en una visita anterior): Safari trata
+ *  la página como reproductor y suena aunque el iPhone esté en silencio. Un toque cualquiera en la
+ *  página habilita el sonido pero respeta el modo silencio. No verificado en iPhone real: si
+ *  "playback" corta la música de otra app mientras el audio está activo. */
+function setSession(type: 'playback' | 'auto') {
+  try {
+    const s = (navigator as NavAudio).audioSession;
+    if (s && s.type !== type) { s.type = type; diag(`sesión ${type}`); }
+  } catch (e) { diag(`sesión error ${String(e)}`); }
+}
+/** Ya suena: la prueba del diagnóstico, el momento perdido (si sigue vigente) o la confirmación del botón. */
+function onRunning() {
+  if (!isOn()) return;
+  if (testPending) {
+    const t = testPending;
+    testPending = 0;
+    if (Date.now() - t < 5000) { playSfx('ready'); return; }
+  }
+  const m = missed;
+  missed = null;
+  if (m && Date.now() - m.at < missedTtl(m.m) && (!m.m || stillAt(m.m, liveStage))) {
+    confirmPending = false; playSfx(m.n); diag(`suena lo perdido: ${m.n}`); return;
+  }
+  if (confirmPending) { confirmPending = false; playSfx('accept'); }
+}
 /** "Con sonido" solo si de verdad suena: en iPhone el audio puede seguir suspendido tras un toque
  *  que no cuenta (el final de un scroll) o al volver de segundo plano; ahí el botón vuelve a
  *  decir "Activar sonido" y el próximo toque lo habilita otra vez. */
@@ -56,22 +104,26 @@ const writePref = (v: '0' | '1') => { try { localStorage.setItem(PREF, v); } cat
 /** Tiene que correr dentro de un toque (iPhone no deja sonar sin uno). */
 function unlock() {
   wanted = true;
+  if (readPref() === '1') setSession('playback');
   try {
     if (!ac) {
       const Ctx = window.AudioContext ?? (window as WinAudio).webkitAudioContext;
-      if (!Ctx) return;
+      if (!Ctx) { diag('sin Web Audio'); return; }
       ac = new Ctx();
       master = ac.createGain();
       master.gain.value = 0.9;
       master.connect(ac.createDynamicsCompressor()).connect(ac.destination);
       ac.onstatechange = () => {
-        if (confirmPending && isOn()) { confirmPending = false; playSfx('accept'); }
+        diag(`audio ${ac?.state}`);
+        onRunning();
         emit();
       };
+      diag(`audio creado: ${ac.state}`);
     }
-    if (ac.state !== 'running') ac.resume().catch(() => { /* sin gesto válido: se reintenta en el próximo toque */ });
-    else if (confirmPending) { confirmPending = false; playSfx('accept'); }
-  } catch { /* sin audio */ }
+    if (ac.state !== 'running') {
+      ac.resume().catch((e) => { diag(`resume rechazado ${String(e)}`); /* sin gesto válido: se reintenta en el próximo toque */ });
+    } else onRunning();
+  } catch (e) { diag(`error ${String(e)}`); /* sin audio */ }
   emit();
 }
 
@@ -107,16 +159,24 @@ const SFX: Record<Sfx, (t: number) => void> = {
   // Cierre: tres notas que suben.
   done: (t) => { tone(784, t, 0.4, 0.14); tone(987.77, t + 0.1, 0.45, 0.13); tone(1174.66, t + 0.2, 0.8, 0.13); },
 };
-function playSfx(n: Sfx) {
+function playSfx(n: Sfx, m: MomentName | null = null) {
   if (!ac || !wanted) return;
-  // Suspendido (iPhone al volver): se descarta. Programarlo con el reloj parado lo acumulaba y
-  // sonaban varios juntos al reanudar.
-  if (ac.state !== 'running') { ac.resume().catch(() => {}); return; }
-  try { SFX[n](ac.currentTime + 0.03); } catch { /* sin audio */ }
+  // Suspendido (iPhone al volver): no se programa (con el reloj parado se acumulaban y sonaban
+  // varios juntos al reanudar). Queda guardado y suena apenas el audio vuelve (Android solo,
+  // iPhone con el próximo toque).
+  if (ac.state !== 'running') { missed = { n, m, at: Date.now() }; diag(`${n} guardado (audio ${ac.state})`); ac.resume().catch(() => {}); return; }
+  try { SFX[n](ac.currentTime + 0.03); diag(`suena ${n}`); } catch (e) { diag(`error ${String(e)}`); /* sin audio */ }
 }
 
 export function toggleTrackerSound() {
-  if (isOn()) { wanted = false; confirmPending = false; writePref('0'); emit(); return; }
+  if (isOn()) {
+    wanted = false; confirmPending = false; missed = null; writePref('0'); diag('apagado');
+    // Apagado de verdad: el audio se para y el iPhone vuelve a respetar el modo silencio.
+    ac?.suspend().catch(() => {});
+    setSession('auto');
+    emit();
+    return;
+  }
   writePref('1');
   confirmPending = true;
   unlock();
@@ -133,7 +193,7 @@ const BUZZ_OF: Record<MomentName, number[]> = { fresh: [40], plus5: [30], faster
 function playMoment(name: MomentName, delivery: boolean) {
   // Delivery "listo": la campana grande se guarda para la puerta.
   const soft = delivery && name === 'ready';
-  playSfx(soft ? 'soft' : SFX_OF[name]);
+  playSfx(soft ? 'soft' : SFX_OF[name], name);
   // Sonido apagado = tampoco vibra.
   if (wanted) try { navigator.vibrate?.(soft ? [40] : BUZZ_OF[name]); } catch { /* sin vibración */ }
 }
@@ -183,6 +243,12 @@ export function TrackerMoments({ stage, delivery, tone: etaTone, adj, title, fet
   const live = moment?.live ?? false;
   const name = moment?.name ?? null;
   useEffect(() => { stageRef.current = stage; });
+  // Lo perdido solo suena si el pedido sigue en ese momento.
+  useEffect(() => {
+    liveStage = stage;
+    if (missed?.m && !stillAt(missed.m, stage)) { diag(`descartado ${missed.n} (etapa ${stage ?? '—'})`); missed = null; }
+  }, [stage]);
+  useEffect(() => () => { liveStage = null; missed = null; }, []);
   useEffect(() => {
     if (!seq || !name) return;
     if (!live) {
@@ -209,8 +275,7 @@ export function TrackerMoments({ stage, delivery, tone: etaTone, adj, title, fet
       if (!b) return;
       const { q } = b;
       // Si mientras no miraba el pedido cambió a otra cosa (el Counter deshizo "Listo"), no se repite.
-      const still = q.name === 'plus5' || q.name === 'faster' ? stageRef.current === 'fresh' : stageRef.current === q.name;
-      if (!still) return;
+      if (!stillAt(q.name, stageRef.current)) return;
       // Sin barrido de color: la página ya muestra el color nuevo; volver al anterior parecía un retroceso.
       replayT.current = setTimeout(() => setMoment((m) => ({ ...q, prevTone: null, seq: (m?.seq ?? q.seq) + 1, live: true, replay: true })), 250);
     };
@@ -264,7 +329,40 @@ export function TrackerMoments({ stage, delivery, tone: etaTone, adj, title, fet
     if (origTitle.current != null && document.title === lastSet.current) document.title = origTitle.current;
   }, []);
 
-  return <>{children({ moment, soundOn: on, toggleSound: toggleTrackerSound })}</>;
+  return <>{children({ moment, soundOn: on, toggleSound: toggleTrackerSound })}<SoundDiag /></>;
+}
+
+const noSub = () => () => {};
+/** ?diag=1: estado del sonido en el teléfono del cliente (una captura dice qué falla). */
+function SoundDiag() {
+  const asked = useSyncExternalStore(noSub, () => new URLSearchParams(window.location.search).get('diag') === '1', () => false);
+  const [closed, setClosed] = useState(false);
+  const show = asked && !closed;
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!show) return;
+    const t = setInterval(() => setTick((n) => n + 1), 500);
+    return () => clearInterval(t);
+  }, [show]);
+  if (!show) return null;
+  const nav = navigator as NavAudio & { userActivation?: { hasBeenActive: boolean } };
+  const rows: [string, string][] = [
+    ['equipo', navigator.userAgent.replace(/^Mozilla\/5\.0 /, '')],
+    ['sesión', nav.audioSession ? nav.audioSession.type : 'no existe'],
+    ['audio', ac ? ac.state : 'sin crear'],
+    ['quiere', `${wanted ? 'sí' : 'no'} · pref ${readPref() ?? '—'}`],
+    ['vibra', 'vibrate' in navigator ? 'sí' : 'no'],
+    ['toque', nav.userActivation ? (nav.userActivation.hasBeenActive ? 'sí' : 'no') : '—'],
+    ['pendiente', missed ? missed.n : '—'],
+  ];
+  return (
+    <div data-tracker-sound style={{ position: 'fixed', left: 8, right: 8, bottom: 'max(8px, env(safe-area-inset-bottom))', zIndex: 9999, background: 'rgba(17,17,17,.92)', color: '#fff', font: '11px/1.35 ui-monospace,Menlo,monospace', padding: '8px 10px', borderRadius: 10, maxHeight: '45vh', overflow: 'auto' }}>
+      <button type="button" aria-label="Cerrar" onClick={() => setClosed(true)} style={{ position: 'sticky', top: 0, float: 'right', width: 44, height: 44, margin: '-8px -10px 0 0', color: '#fff', font: '22px/1 system-ui,sans-serif', background: 'transparent' }}>×</button>
+      {rows.map(([k, v]) => <div key={k}><b>{k}:</b> {v}</div>)}
+      <button type="button" onClick={() => { testPending = Date.now(); unlock(); }} style={{ margin: '6px 0', minHeight: 44, padding: '6px 14px', borderRadius: 8, background: '#fff', color: '#111', fontWeight: 700 }}>Probar sonido</button>
+      {diagLog.map((l, i) => <div key={i} style={{ opacity: 0.8 }}>{l}</div>)}
+    </div>
+  );
 }
 
 const BELL = <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />;
