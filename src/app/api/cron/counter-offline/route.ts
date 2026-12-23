@@ -36,7 +36,7 @@ import { needsOwnerWarning, waitingMins, NOT_ACCEPTED_MINS, type TimeoutOrder } 
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import { formatPrice } from '@/lib/utils';
 import { hasSchedule, isOpenAt, inTimeZone, type OperatingHours, type SpecialHours } from '@/lib/orders/business-hours';
-import { alertCallConfig, dueCallEvent, placeAlertCall, CALL_FIRST_MINS, CALL_GAP_MINS, type AlertCallConfig, type CallEvent } from '@/lib/notifications/alert-call';
+import { alertCallConfig, dueCallEvent, placeAlertCall, CALL_FIRST_MINS, CALL_GAP_MS, type AlertCallConfig, type CallEvent } from '@/lib/notifications/alert-call';
 
 const logger = createLogger('counter-offline');
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://menius.app';
@@ -187,7 +187,7 @@ async function callUnacceptedOrders(db: ReturnType<typeof createAdminClient>, no
 
   let calls = 0;
   for (const rid of new Set(waiting.map((o) => o.restaurant_id))) {
-    if (now - (lastCallByRest.get(rid) ?? 0) < CALL_GAP_MINS * 60_000) continue;
+    if (now - (lastCallByRest.get(rid) ?? 0) < CALL_GAP_MS) continue;
     const due: { order_id: string; event: CallEvent }[] = [];
     for (const o of waiting) {
       if (o.restaurant_id !== rid) continue;

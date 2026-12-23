@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { alertCallConfig, dueCallEvent, alertTwiml, placeAlertCall } from '@/lib/notifications/alert-call';
+import { alertCallConfig, dueCallEvent, alertTwiml, placeAlertCall, CALL_GAP_MS } from '@/lib/notifications/alert-call';
 
 const ENV = {
   TWILIO_ACCOUNT_SID: 'AC123',
@@ -41,6 +41,18 @@ describe('alertTwiml', () => {
     expect(x.match(/<Say /g)?.length).toBe(2);
     expect(x).toContain('waiting to be accepted');
     expect(alertTwiml('offline')).toContain('tablet is offline');
+  });
+
+  it('le da la pronunciación a MENIUS (una vez por <Say>)', () => {
+    const x = alertTwiml('unaccepted');
+    expect(x.match(/<phoneme alphabet="ipa" ph="ˈmɛnjəs">MENIUS<\/phoneme>/g)?.length).toBe(2);
+  });
+});
+
+describe('CALL_GAP_MS', () => {
+  it('deja pasar la vuelta del cron que cae a 3 min menos medio segundo', () => {
+    expect(3 * 60_000 - 500).toBeGreaterThanOrEqual(CALL_GAP_MS);
+    expect(CALL_GAP_MS).toBeGreaterThan(2 * 60_000);
   });
 });
 

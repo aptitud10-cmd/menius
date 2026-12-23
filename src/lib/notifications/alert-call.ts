@@ -19,6 +19,13 @@ export const CALL_FIRST_MINS = 3;
 export const CALL_SECOND_MINS = 6;
 /** Como mucho una llamada cada 3 min por restaurante (varios pedidos juntos = una llamada). */
 export const CALL_GAP_MINS = 3;
+/**
+ * La espera real entre llamadas: 3 min menos 30 s de margen. El cron corre cada
+ * minuto y la llamada anterior se anota un instante después de que arrancó su
+ * vuelta, así que a "3 min justos" la siguiente vuelta la frenaba por medio
+ * segundo y la 2ª llamada salía un minuto tarde (prueba del 12-23: 7,6 en vez de 6).
+ */
+export const CALL_GAP_MS = CALL_GAP_MINS * 60_000 - 30_000;
 
 export type CallEvent = 'alert_call_1' | 'alert_call_2';
 export type CallKind = 'unaccepted' | 'offline';
@@ -53,15 +60,18 @@ export function dueCallEvent(waited: number, done: ReadonlySet<string>): CallEve
 }
 
 const MESSAGES: Record<CallKind, string> = {
-  unaccepted: 'This is an automatic alert from MENIUS. You have an online order waiting to be accepted. Please check the tablet now.',
-  offline: 'This is an automatic alert from MENIUS. Your order tablet is offline and cannot receive orders. Please check that it is on and connected to the internet.',
+  unaccepted: 'This is an automatic alert from MENIUS online ordering. You have a new order waiting to be accepted. Please check the tablet now.',
+  offline: 'This is an automatic alert from MENIUS online ordering. Your order tablet is offline and cannot receive orders. Please check that it is on and connected to the internet.',
 };
+
+/** Polly leía "MENIUS" mal: se le da la pronunciación ("MÉ-nius", como menu + s). */
+const BRAND_SSML = '<phoneme alphabet="ipa" ph="ˈmɛnjəs">MENIUS</phoneme>';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** El mensaje se dice dos veces y la llamada corta sola. */
 export function alertTwiml(kind: CallKind): string {
-  const say = `<Say voice="Polly.Joanna" language="en-US">${esc(MESSAGES[kind])}</Say>`;
+  const say = `<Say voice="Polly.Joanna" language="en-US">${esc(MESSAGES[kind]).replace('MENIUS', BRAND_SSML)}</Say>`;
   return `<Response><Pause length="1"/>${say}<Pause length="1"/>${say}</Response>`;
 }
 
