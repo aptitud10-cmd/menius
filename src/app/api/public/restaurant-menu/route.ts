@@ -32,10 +32,12 @@ export async function GET(request: NextRequest) {
     // delivery_time_minutes, min/max_order_amount, accepts_*, table_ordering_enabled,
     // primary/secondary_color, pause_orders, pause_message, tip_enabled,
     // tip_percentages, whatsapp_number) — they made this endpoint 42703 on every
-    // call. Removed. Use notification_whatsapp / order_types_enabled / orders_paused_until.
+    // call. Removed. Use order_types_enabled / orders_paused_until.
+    // notification_whatsapp is the owner's private alert number (the store page
+    // strips it too) and promotions never carry their code: both were public here.
     const { data: restaurant, error: restaurantError } = await adminDb
       .from('restaurants')
-      .select('id, name, slug, description, logo_url, cover_image_url, address, phone, email, currency, timezone, is_active, estimated_delivery_minutes, delivery_fee, order_types_enabled, custom_domain, locale, country_code, tax_rate, tax_included, tax_label, instagram_url, notification_whatsapp, orders_paused_until, created_at')
+      .select('id, name, slug, description, logo_url, cover_image_url, address, phone, email, currency, timezone, is_active, estimated_delivery_minutes, delivery_fee, order_types_enabled, custom_domain, locale, country_code, tax_rate, tax_included, tax_label, instagram_url, orders_paused_until, created_at')
       .eq('slug', slug)
       .eq('is_active', true)
       .maybeSingle();
@@ -77,7 +79,7 @@ export async function GET(request: NextRequest) {
 
       adminDb
         .from('promotions')
-        .select('id, restaurant_id, description, discount_type, discount_value, code, is_active, starts_at, expires_at, min_order')
+        .select('id, restaurant_id, description, discount_type, discount_value, is_active, starts_at, expires_at, min_order')
         .eq('restaurant_id', restaurantId)
         .eq('is_active', true),
     ]);
