@@ -131,7 +131,7 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
   {
     path: "kds",
     label: "Cocina (KDS) / Kitchen (KDS)",
-    what: "Entry page for the kitchen screen: \"Abrir pantalla de cocina / Open kitchen screen\" (in a browser, needs login), or the MENIUS Kitchen Android app linked with a 6-character code or QR via \"Vincular tablet de cocina / Connect a kitchen tablet\"; each tablet picks its station. \"Tablets conectadas\" with \"Desconectar\". The kitchen screen only shows orders already accepted in the Counter, and not categories set to \"Mostrador\".",
+    what: "Entry page for the kitchen screen: \"Abrir pantalla de cocina / Open kitchen screen\" (in a browser, needs login), or the MENIUS Kitchen Android app (\"Descargar en Google Play / Get it on Google Play\", published on Google Play) linked with a 6-character code or QR via \"Vincular tablet de cocina / Connect a kitchen tablet\"; each tablet picks its station. \"Tablets conectadas\" with \"Desconectar\". The kitchen screen only shows orders already accepted in the Counter, and not categories set to \"Mostrador\".",
     plan: "pro",
   },
   {

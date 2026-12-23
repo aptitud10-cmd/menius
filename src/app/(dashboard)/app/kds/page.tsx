@@ -6,11 +6,12 @@ import { useDashboardLocale } from '@/hooks/use-dashboard-locale';
 import { ConnectedTablets } from '@/components/device/ConnectedTablets';
 
 /**
- * Link de MENIUS Kitchen en Google Play. null = todavía no está publicada para
- * todos (hoy: prueba interna): la tarjeta dice "Próximamente" pero el botón de
+ * Link de MENIUS Kitchen en Google Play (publicada en producción 2026-12-22).
+ * null = no publicada: la tarjeta dice "Próximamente" pero el botón de
  * vincular funciona igual, porque una tablet con la app ya puede pedir código.
  */
-const PLAY_STORE_URL: string | null = null;
+const PLAY_STORE_URL: string | null =
+  'https://play.google.com/store/apps/details?id=com.menius.kitchen';
 
 const COPY = {
   es: {
