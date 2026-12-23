@@ -1,0 +1,91 @@
+/**
+ * Llamada automática de aviso (Twilio Voice), 2026-12-23.
+ *
+ * Cuando un pedido lleva CALL_FIRST_MINS sin aceptar (y de nuevo a los
+ * CALL_SECOND_MINS), o la tablet del Counter se desconecta con la tienda abierta,
+ * se llama a un teléfono con un mensaje grabado en inglés, como hace Uber Eats
+ * con "your store is offline". La dispara el cron counter-offline (cada minuto).
+ *
+ * Fase de prueba: el teléfono es UNO solo (ALERT_CALL_TO) y solo para las
+ * tiendas de ALERT_CALL_SLUGS. Sin las 5 variables no se llama a nadie.
+ * Más adelante: un "teléfono para alertas" por restaurante en el panel.
+ */
+
+import { createLogger } from '@/lib/logger';
+
+const logger = createLogger('alert-call');
+
+export const CALL_FIRST_MINS = 3;
+export const CALL_SECOND_MINS = 6;
+/** Como mucho una llamada cada 3 min por restaurante (varios pedidos juntos = una llamada). */
+export const CALL_GAP_MINS = 3;
+
+export type CallEvent = 'alert_call_1' | 'alert_call_2';
+export type CallKind = 'unaccepted' | 'offline';
+
+export type AlertCallConfig = {
+  accountSid: string;
+  authToken: string;
+  from: string;
+  to: string;
+  slugs: Set<string>;
+};
+
+const E164 = /^\+[1-9]\d{7,14}$/;
+
+/** Lee la configuración. null = falta algo o está mal escrito: no se llama a nadie. */
+export function alertCallConfig(env: Record<string, string | undefined> = process.env): AlertCallConfig | null {
+  const accountSid = env.TWILIO_ACCOUNT_SID?.trim();
+  const authToken = env.TWILIO_AUTH_TOKEN?.trim();
+  const from = env.TWILIO_CALL_FROM?.trim();
+  const to = env.ALERT_CALL_TO?.trim();
+  const slugs = new Set((env.ALERT_CALL_SLUGS ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+  if (!accountSid || !authToken || !from || !to || slugs.size === 0) return null;
+  if (!E164.test(from) || !E164.test(to)) return null;
+  return { accountSid, authToken, from, to, slugs };
+}
+
+/** Qué llamada le toca a un pedido que lleva `waited` minutos, según las que ya se hicieron. */
+export function dueCallEvent(waited: number, done: ReadonlySet<string>): CallEvent | null {
+  if (waited >= CALL_SECOND_MINS && !done.has('alert_call_2')) return done.has('alert_call_1') ? 'alert_call_2' : 'alert_call_1';
+  if (waited >= CALL_FIRST_MINS && !done.has('alert_call_1')) return 'alert_call_1';
+  return null;
+}
+
+const MESSAGES: Record<CallKind, string> = {
+  unaccepted: 'This is an automatic alert from MENIUS. You have an online order waiting to be accepted. Please check the tablet now.',
+  offline: 'This is an automatic alert from MENIUS. Your order tablet is offline and cannot receive orders. Please check that it is on and connected to the internet.',
+};
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** El mensaje se dice dos veces y la llamada corta sola. */
+export function alertTwiml(kind: CallKind): string {
+  const say = `<Say voice="Polly.Joanna" language="en-US">${esc(MESSAGES[kind])}</Say>`;
+  return `<Response><Pause length="1"/>${say}<Pause length="1"/>${say}</Response>`;
+}
+
+/** Pide la llamada a Twilio. Devuelve el SID de la llamada, o null si Twilio la rechazó. */
+export async function placeAlertCall(cfg: AlertCallConfig, kind: CallKind): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(cfg.accountSid)}/Calls.json`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${cfg.accountSid}:${cfg.authToken}`).toString('base64')}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ To: cfg.to, From: cfg.from, Twiml: alertTwiml(kind), Timeout: '30' }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const body = (await res.json().catch(() => ({}))) as { sid?: string; code?: number; message?: string };
+    if (!res.ok || !body.sid) {
+      const error = `twilio_${body.code ?? res.status}`;
+      logger.warn('alert call rejected', { kind, status: res.status, code: body.code, message: body.message });
+      return { ok: false, error };
+    }
+    return { ok: true, sid: body.sid };
+  } catch (err) {
+    logger.warn('alert call failed', { kind, error: err instanceof Error ? err.message : String(err) });
+    return { ok: false, error: 'network' };
+  }
+}
