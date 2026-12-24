@@ -21,7 +21,7 @@ import { normalizeBrandColor, trackerBrand } from '@/lib/tracker-brand';
 import { STORE_PALETTES, storePaletteFromOverrides, storePaletteHex, storeThemeVars, type StorePaletteId } from '@/lib/store-theme';
 import { SUPPORT_CONTACT, supportEmail, supportWhatsAppUrl } from '@/lib/support-contact';
 import { TipSettingsSection } from './TipSettingsSection';
-import { formatUsPhone, normalizeUsPhone } from '@/lib/notifications/alert-phone';
+import { callLang, formatUsPhone, normalizeUsPhone } from '@/lib/notifications/alert-phone';
 
 const DAYS = [
   { key: 'monday' },
@@ -75,6 +75,8 @@ export function RestaurantSettings({
     notifications_enabled: initialData.notifications_enabled !== false,
     alert_call_enabled: initialData.alert_call_enabled === true,
     alert_call_phone: formatUsPhone(initialData.alert_call_phone),
+    // '' = no eligió: la llamada va en el idioma del menú (como antes del 12-24).
+    alert_call_locale: (initialData.alert_call_locale ?? '') as '' | 'es' | 'en',
     order_types_enabled: initialData.order_types_enabled ?? ['dine_in', 'pickup'],
     payment_methods_enabled: initialData.payment_methods_enabled ?? ['cash'],
     estimated_delivery_minutes: initialData.estimated_delivery_minutes ?? '',
@@ -194,6 +196,7 @@ export function RestaurantSettings({
   // El número guardado en la base (+1XXXXXXXXXX). Se compara normalizado: el campo
   // queda como lo escribió el dueño ("3475550123") y el guardado viene formateado.
   const [savedAlertPhone, setSavedAlertPhone] = useState<string | null>(initialData.alert_call_phone ?? null);
+  const [savedAlertLang, setSavedAlertLang] = useState(() => callLang(initialData.alert_call_locale, initialData.locale));
   const [testCall, setTestCall] = useState<'idle' | 'calling' | 'sent' | 'error' | 'limited'>('idle');
   const [error, setError] = useState('');
   // Last state the server has. Moves forward on every successful save (and on the
@@ -611,13 +614,14 @@ export function RestaurantSettings({
   const ac = locale === 'en' ? {
     title: "Phone call if an order isn't accepted",
     on: 'On', off: 'Off',
-    desc: 'We call the phone you enter here at 3 minutes and again at 6 if an order is still waiting, and also if the Counter tablet goes offline while the store is open. The recorded message is in the store\'s "Main language" (English or Spanish).',
+    desc: 'We call the phone you enter here at 3 minutes and again at 6 if an order is still waiting, and also if the Counter tablet goes offline while the store is open. The recorded message is in the language you choose.',
     phoneLabel: 'Alert phone number',
     phoneHint: 'US or Canada numbers only. Best: the kitchen phone or the manager on duty.',
+    langLabel: 'Call language',
     saveContact: (n: string) => `Add ${n} to that phone's contacts as "MENIUS Alerts" so you recognize the call.`,
     test: 'Test call', calling: 'Calling…',
     sent: 'Done: that phone will ring in a few seconds.',
-    saveFirst: 'Save your changes first to test this number.',
+    saveFirst: 'Save your changes first to test the call.',
     failed: "The test call didn't go through. Check the number or try again later.",
     limited: 'You already made 3 test calls in the last hour. Try again later.',
     phoneInvalid: 'The alert phone number is not valid: it must be a US or Canada number (10 digits).',
@@ -625,20 +629,22 @@ export function RestaurantSettings({
   } : {
     title: 'Llamada si un pedido no se acepta',
     on: 'Activada', off: 'Desactivada',
-    desc: 'Llamamos al teléfono que pongas aquí a los 3 minutos y otra vez a los 6 si un pedido sigue sin aceptar, y también si la tablet del Counter se desconecta con la tienda abierta. El mensaje grabado va en el "Idioma principal" de la tienda (inglés o español).',
+    desc: 'Llamamos al teléfono que pongas aquí a los 3 minutos y otra vez a los 6 si un pedido sigue sin aceptar, y también si la tablet del Counter se desconecta con la tienda abierta. El mensaje grabado va en el idioma que elijas.',
     phoneLabel: 'Teléfono para alertas',
     phoneHint: 'Solo números de EE. UU. o Canadá. Lo mejor: el teléfono de la cocina o el del encargado de turno.',
+    langLabel: 'Idioma de la llamada',
     saveContact: (n: string) => `Agrega el ${n} a los contactos de ese teléfono como "MENIUS Alertas" para reconocer la llamada.`,
     test: 'Llamar para probar', calling: 'Llamando…',
     sent: 'Listo: en unos segundos suena ese teléfono.',
-    saveFirst: 'Guarda los cambios para probar este número.',
+    saveFirst: 'Guarda los cambios para probar la llamada.',
     failed: 'No se pudo hacer la llamada de prueba. Revisa el número o inténtalo más tarde.',
     limited: 'Ya hiciste 3 llamadas de prueba en la última hora. Inténtalo más tarde.',
     phoneInvalid: 'El teléfono para alertas no es válido: tiene que ser de EE. UU. o Canadá (10 dígitos).',
     phoneRequired: 'Para activar la llamada, escribe el teléfono para alertas.',
   };
 
-  const alertPhoneUnsaved = !savedAlertPhone || normalizeUsPhone(form.alert_call_phone) !== savedAlertPhone;
+  const alertLang = callLang(form.alert_call_locale, form.locale);
+  const alertPhoneUnsaved = !savedAlertPhone || normalizeUsPhone(form.alert_call_phone) !== savedAlertPhone || alertLang !== savedAlertLang;
 
   const handleTestCall = async () => {
     setTestCall('calling');
@@ -741,6 +747,7 @@ export function RestaurantSettings({
       // while the request was in flight stay "unsaved".
       setSavedSnapshot({ form: JSON.stringify(form), hours: JSON.stringify(hours), special: JSON.stringify(specialRows), logo: logoUrl, cover: coverUrl });
       setSavedAlertPhone(data.restaurant?.alert_call_phone ?? null);
+      setSavedAlertLang(callLang(data.restaurant?.alert_call_locale, data.restaurant?.locale));
       setSaved(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t.settings_errorSaving);
@@ -2119,7 +2126,11 @@ export function RestaurantSettings({
                       role="switch"
                       aria-checked={form.alert_call_enabled}
                       aria-label={ac.title}
-                      onClick={() => { setForm((prev) => ({ ...prev, alert_call_enabled: !prev.alert_call_enabled })); setSaved(false); setTestCall('idle'); }}
+                      onClick={() => {
+                        // Al prenderla sin idioma elegido arranca en el idioma del panel.
+                        setForm((prev) => ({ ...prev, alert_call_enabled: !prev.alert_call_enabled, alert_call_locale: prev.alert_call_locale || (prev.alert_call_enabled ? '' : locale === 'en' ? 'en' : 'es') }));
+                        setSaved(false); setTestCall('idle');
+                      }}
                       className={cn(
                         'relative inline-flex h-7 w-12 items-center rounded-full transition-colors shadow-inner',
                         form.alert_call_enabled ? 'bg-green-500' : 'bg-gray-300'
@@ -2151,6 +2162,19 @@ export function RestaurantSettings({
                       <p className="text-[11px] text-gray-500 mt-1">{ac.phoneHint}</p>
                     </div>
 
+                    <div>
+                      <label htmlFor="alert-call-locale" className="block text-xs font-medium text-gray-500 mb-1">{ac.langLabel}</label>
+                      <select
+                        id="alert-call-locale"
+                        value={alertLang}
+                        onChange={(e) => { setForm((prev) => ({ ...prev, alert_call_locale: e.target.value === 'en' ? 'en' : 'es' })); setSaved(false); setTestCall('idle'); }}
+                        className="w-full pl-2.5 pr-3.5 py-2.5 rounded-xl border border-gray-200 text-sm bg-gray-50 text-gray-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
+                      >
+                        <option value="es">Español</option>
+                        <option value="en">English</option>
+                      </select>
+                    </div>
+
                     <div className="flex flex-wrap items-center gap-3">
                       <button
                         type="button"
@@ -2162,11 +2186,11 @@ export function RestaurantSettings({
                         {testCall === 'calling' ? ac.calling : ac.test}
                       </button>
                       {alertPhoneUnsaved && testCall === 'idle' && (
-                        <span className="text-xs font-medium text-amber-600">{ac.saveFirst}</span>
+                        <span className="text-xs font-medium text-amber-700">{ac.saveFirst}</span>
                       )}
                       {testCall === 'sent' && <span className="text-xs font-medium text-green-600" role="status">{ac.sent}</span>}
                       {testCall === 'error' && <span className="text-xs font-medium text-red-500" role="status">{ac.failed}</span>}
-                      {testCall === 'limited' && <span className="text-xs font-medium text-amber-600" role="status">{ac.limited}</span>}
+                      {testCall === 'limited' && <span className="text-xs font-medium text-amber-700" role="status">{ac.limited}</span>}
                     </div>
 
                     <p className="text-[11px] text-gray-600 bg-gray-50 rounded-lg px-3 py-2">{ac.saveContact(alertCallFrom)}</p>

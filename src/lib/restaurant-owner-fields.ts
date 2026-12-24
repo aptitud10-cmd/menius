@@ -24,6 +24,7 @@ export const OWNER_ONLY_FIELDS = [
   // A qué teléfono se llama si un pedido no se acepta: el personal no lo apaga ni lo cambia.
   'alert_call_phone',
   'alert_call_enabled',
+  'alert_call_locale',
 ] as const;
 
 /** Columnas que nunca salen hacia el navegador (llaves y secretos). */

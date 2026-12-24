@@ -36,6 +36,8 @@ export interface Restaurant {
   /** Llamada si un pedido no se acepta (Ajustes → Notificaciones). +1XXXXXXXXXX. */
   alert_call_phone?: string | null;
   alert_call_enabled?: boolean;
+  /** Idioma de la llamada de aviso; null = el del menú (locale). */
+  alert_call_locale?: 'es' | 'en' | null;
   order_types_enabled?: OrderType[];
   payment_methods_enabled?: PaymentMethod[];
   /** ISO timestamp until which online ordering is paused; null = accepting orders */

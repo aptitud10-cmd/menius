@@ -61,6 +61,7 @@ type Row = {
   counter_offline_alerted_at: string | null;
   alert_call_phone: string | null;
   alert_call_enabled: boolean | null;
+  alert_call_locale: string | null;
 };
 
 /** Abierta en ese instante y sin cerrar en los próximos 30 min. Sin horario cargado = siempre abierta. */
@@ -153,7 +154,7 @@ async function callUnacceptedOrders(db: ReturnType<typeof createAdminClient>, no
   const watch = [...cfg.watchSlugs].filter((s) => /^[a-z0-9-]+$/.test(s));
   const { data: rests, error: rErr } = await db
     .from('restaurants')
-    .select('id, slug, locale, notifications_enabled, alert_call_enabled, alert_call_phone')
+    .select('id, slug, locale, notifications_enabled, alert_call_enabled, alert_call_phone, alert_call_locale')
     .or(watch.length ? `alert_call_enabled.eq.true,slug.in.(${watch.join(',')})` : 'alert_call_enabled.eq.true')
     .limit(500);
   if (rErr) { logger.warn('call restaurants query failed', { error: rErr.message }); return 0; }
@@ -161,7 +162,7 @@ async function callUnacceptedOrders(db: ReturnType<typeof createAdminClient>, no
   const langByRest = new Map<string, ReturnType<typeof callLang>>();
   for (const r of rests ?? []) {
     const to = callTarget(r as Parameters<typeof callTarget>[0], cfg);
-    if (to) { targetByRest.set(r.id as string, to); langByRest.set(r.id as string, callLang(r.locale as string | null)); }
+    if (to) { targetByRest.set(r.id as string, to); langByRest.set(r.id as string, callLang(r.alert_call_locale as string | null, r.locale as string | null)); }
   }
   const ids = [...targetByRest.keys()];
   if (ids.length === 0) return 0;
@@ -248,7 +249,7 @@ export async function GET(request: NextRequest) {
     const callCfg = alertCallConfig();
     const { data, error } = await db
       .from('restaurants')
-      .select('id, name, slug, locale, timezone, operating_hours, special_hours, notification_email, notifications_enabled, orders_paused_until, counter_seen_at, counter_offline_alerted_at, alert_call_phone, alert_call_enabled')
+      .select('id, name, slug, locale, timezone, operating_hours, special_hours, notification_email, notifications_enabled, orders_paused_until, counter_seen_at, counter_offline_alerted_at, alert_call_phone, alert_call_enabled, alert_call_locale')
       .gte('counter_seen_at', new Date(now - LOOKBACK_H * 3_600_000).toISOString())
       .lt('counter_seen_at', new Date(now - OFFLINE_AFTER_MIN * 60_000).toISOString())
       .limit(200);
@@ -297,7 +298,7 @@ export async function GET(request: NextRequest) {
       sent.push(r.id);
       const callTo = callCfg ? callTarget(r, callCfg) : null;
       if (callCfg && callTo) {
-        const res = await placeAlertCall(callCfg, callTo, 'offline', callLang(r.locale));
+        const res = await placeAlertCall(callCfg, callTo, 'offline', callLang(r.alert_call_locale, r.locale));
         if (!res.ok) captureError(new Error(`alert call failed: ${res.error}`), { route: '/api/cron/counter-offline', restaurantId: r.id });
       }
       await createAlert({

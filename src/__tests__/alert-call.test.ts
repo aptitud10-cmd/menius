@@ -102,11 +102,15 @@ describe('alertTwiml', () => {
 });
 
 describe('callLang', () => {
-  it('solo "es" va en español; lo demás en inglés', () => {
-    expect(callLang('es')).toBe('es');
-    expect(callLang('en')).toBe('en');
-    expect(callLang(null)).toBe('en');
-    expect(callLang(undefined)).toBe('en');
+  it('manda el idioma elegido para la llamada, aunque el menú esté en otro', () => {
+    expect(callLang('es', 'en')).toBe('es');
+    expect(callLang('en', 'es')).toBe('en');
+  });
+  it('sin elegir sigue el menú: solo "es" va en español', () => {
+    expect(callLang(null, 'es')).toBe('es');
+    expect(callLang(null, 'en')).toBe('en');
+    expect(callLang(undefined, null)).toBe('en');
+    expect(callLang('fr', 'es')).toBe('es');
   });
 });
 

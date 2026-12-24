@@ -4,7 +4,8 @@
  * Cuando un pedido lleva CALL_FIRST_MINS sin aceptar (y de nuevo a los
  * CALL_SECOND_MINS), o la tablet del Counter se desconecta con la tienda abierta,
  * se llama a un teléfono con un mensaje grabado, como hace Uber Eats con "your
- * store is offline". En el idioma de la tienda (restaurants.locale): 'es' en
+ * store is offline". En el "Idioma de la llamada" que elige el dueño
+ * (alert_call_locale); si no eligió, en el idioma del menú (locale): 'es' en
  * español, todo lo demás en inglés. La dispara el cron counter-offline (cada minuto).
  *
  * A quién se llama (callTarget):
@@ -16,9 +17,9 @@
  */
 
 import { createLogger } from '@/lib/logger';
-import { NANP_E164 } from './alert-phone';
+import { NANP_E164, type CallLang } from './alert-phone';
 
-export { normalizeUsPhone, formatUsPhone } from './alert-phone';
+export { normalizeUsPhone, formatUsPhone, callLang, type CallLang } from './alert-phone';
 
 const logger = createLogger('alert-call');
 
@@ -38,12 +39,7 @@ export const CALL_DAILY_CAP = 20;
 
 export type CallEvent = 'alert_call_1' | 'alert_call_2';
 export type CallKind = 'unaccepted' | 'offline' | 'test';
-export type CallLang = 'en' | 'es';
 
-/** Idioma de la llamada según el idioma de la tienda. */
-export function callLang(locale: string | null | undefined): CallLang {
-  return locale === 'es' ? 'es' : 'en';
-}
 
 export type AlertCallConfig = {
   accountSid: string;

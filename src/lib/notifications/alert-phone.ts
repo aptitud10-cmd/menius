@@ -1,6 +1,7 @@
 /**
  * Teléfono para la llamada de aviso (Ajustes → Notificaciones). Sin dependencias:
- * lo usan el panel (navegador), la API que guarda y el cron que llama.
+ * lo usan el panel (navegador), la API que guarda y el cron que llama:
+ * el teléfono y el idioma de la llamada.
  * Solo EE. UU./Canadá (+1): la llamada sale de un número de EE. UU.
  */
 
@@ -18,4 +19,12 @@ export function normalizeUsPhone(input: string): string | null {
 export function formatUsPhone(e164: string | null | undefined): string {
   if (!e164 || !NANP_E164.test(e164)) return e164 ?? '';
   return `(${e164.slice(2, 5)}) ${e164.slice(5, 8)}-${e164.slice(8)}`;
+}
+
+export type CallLang = 'en' | 'es';
+
+/** Idioma de la llamada: el que eligió el dueño ("Idioma de la llamada"); si no eligió, el del menú. */
+export function callLang(alertCallLocale: string | null | undefined, storeLocale: string | null | undefined): CallLang {
+  if (alertCallLocale === 'es' || alertCallLocale === 'en') return alertCallLocale;
+  return storeLocale === 'es' ? 'es' : 'en';
 }

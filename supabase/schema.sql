@@ -914,7 +914,8 @@ CREATE TABLE public.restaurants (
   tip_settings jsonb,
   stripe_connect_notified text,
   alert_call_phone text CHECK (alert_call_phone IS NULL OR alert_call_phone ~ '^\+1[2-9][0-9]{2}[2-9][0-9]{6}$'::text),
-  alert_call_enabled boolean NOT NULL DEFAULT false
+  alert_call_enabled boolean NOT NULL DEFAULT false,
+  alert_call_locale text CHECK (alert_call_locale IS NULL OR alert_call_locale = ANY (ARRAY['es'::text, 'en'::text]))
 );
 
 CREATE TABLE public.reviews (
