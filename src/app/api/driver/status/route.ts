@@ -16,7 +16,7 @@
 export const dynamic = "force-dynamic";
 
 import { afterResponse } from "@/lib/server/after-response";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canTransition } from "@/lib/order-state";
 import { checkRateLimitAsync, getClientIP } from "@/lib/rate-limit";
@@ -354,7 +354,7 @@ export async function POST(req: NextRequest) {
 
     // Full notification stack (email + push + log) — después de responder: el
     // repartidor no espera a que salga el email.
-    afterResponse(async () => {
+    after(async () => {
       const { notifyStatusChange } =
         await import("@/lib/notifications/order-notifications");
       await notifyStatusChange({
@@ -411,7 +411,7 @@ export async function POST(req: NextRequest) {
       // picked_up → full stack (email + push) as "out for delivery".
       // at_door → push only; an email is useless when the driver is at the door.
       if (action === "picked_up" && updateData.status === "out_for_delivery") {
-        afterResponse(async () => {
+        after(async () => {
           const { notifyStatusChange } =
             await import("@/lib/notifications/order-notifications");
           await notifyStatusChange({
@@ -438,8 +438,8 @@ export async function POST(req: NextRequest) {
         restaurant.notifications_enabled !== false &&
         !(order as any).driver_at_door_at
       ) {
-        // Con waitUntil: suelto, Vercel congelaba la función y el aviso salía tarde.
-        afterResponse(async () => {
+        // after() de Next: el waitUntil a mano no mantenía viva la función y el aviso salía tarde.
+        after(async () => {
           await import("@/lib/notifications/push")
           .then(async ({ sendPushToOrder, sendExpoPushToOrder, getStatusPushPayload }) => {
             const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://menius.app";

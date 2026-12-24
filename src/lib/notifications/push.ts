@@ -44,9 +44,11 @@ export async function sendPushToOrder(orderId: string, payload: PushPayload): Pr
     await Promise.allSettled(
       subs.map(async ({ endpoint, keys_p256dh, keys_auth }) => {
         try {
+          // Con tope: sin timeout, un endpoint colgado retenía la tarea entera.
           await webpush.sendNotification(
             { endpoint, keys: { p256dh: keys_p256dh, auth: keys_auth } },
             message,
+            { timeout: 6000 },
           );
         } catch (err) {
           const statusCode = (err as { statusCode?: number })?.statusCode;
@@ -103,6 +105,7 @@ export async function sendExpoPushToOrder(orderId: string, payload: PushPayload)
     };
     if (process.env.EXPO_ACCESS_TOKEN) headers.Authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
 
+    const startedAt = Date.now();
     const res = await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
       headers,
@@ -117,6 +120,13 @@ export async function sendExpoPushToOrder(orderId: string, payload: PushPayload)
     type ExpoTicket = { status: 'ok' | 'error'; details?: { error?: string } };
     const json = (await res.json()) as { data?: ExpoTicket[] };
     const tickets = Array.isArray(json.data) ? json.data : [];
+    // Hora exacta de envío en los logs de Vercel: para medir demoras (12-24).
+    logger.info('expo push sent', {
+      orderId,
+      title: payload.title,
+      ms: Date.now() - startedAt,
+      tickets: tickets.map((t) => (t.status === 'ok' ? 'ok' : t.details?.error ?? 'error')),
+    });
     // Expo responde en el mismo orden que los mensajes.
     const dead = tickets
       .map((t, i) => (t.status === 'error' && t.details?.error === 'DeviceNotRegistered' ? rows[i]?.id : null))

@@ -1,6 +1,8 @@
 "use server";
 
 import { afterResponse } from "@/lib/server/after-response";
+// after() de Next: en Vercel mantiene viva la función hasta que salga el push (12-24).
+import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { chooseDriverToken, type CurrentDriverToken } from "@/lib/orders/driver-token";
 import { revalidatePath } from "next/cache";
@@ -2299,7 +2301,7 @@ export async function updateOrderStatus(
     // espera a Resend (~150–500 ms por toque). Los fallos quedan en el log y
     // Sentry (sendEmail); el Counter ya no recibe "falló" en vivo.
     const o = order as any;
-    afterResponse(async () => {
+    after(async () => {
       const { notifyStatusChange } =
         await import("@/lib/notifications/order-notifications");
       const result = await notifyStatusChange({
@@ -2445,7 +2447,7 @@ export async function updateOrderETA(orderId: string, etaInput: number) {
   const prev = Number(before.estimated_ready_minutes ?? 0);
   if (["confirmed", "preparing"].includes(before.status as string) && etaMinutes !== prev) {
     const o = before as any;
-    afterResponse(async () => {
+    after(async () => {
       // Se espera a que la cocina deje de tocar (+5, +5, −5…) y sale UN email
       // con la hora final: solo manda el último toque, y si la ventana no
       // quedó más tarde que la ya avisada no sale nada. El seguimiento en vivo ya muestra el tiempo
