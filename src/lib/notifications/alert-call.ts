@@ -102,10 +102,12 @@ const MESSAGES: Record<CallLang, Record<CallKind, string>> = {
 /**
  * Voz y pronunciación de "MENIUS" por idioma. En inglés Polly lo leía mal: se le
  * da la pronunciación ("MÉ-nius", como menu + s). En español se dice igual.
+ * Voces generativas (12-24, las más naturales de Twilio; beta, ~$0.013 c/100 letras).
+ * Si fallan o pronuncian mal, bajar a "-Neural" (Polly.Joanna-Neural / Polly.Lupe-Neural).
  */
 const VOICE: Record<CallLang, { voice: string; language: string; brand: string }> = {
-  en: { voice: 'Polly.Joanna', language: 'en-US', brand: '<phoneme alphabet="ipa" ph="ˈmɛnjəs">MENIUS</phoneme>' },
-  es: { voice: 'Polly.Lupe', language: 'es-US', brand: '<phoneme alphabet="ipa" ph="ˈmenjus">MENIUS</phoneme>' },
+  en: { voice: 'Polly.Joanna-Generative', language: 'en-US', brand: '<phoneme alphabet="ipa" ph="ˈmɛnjəs">MENIUS</phoneme>' },
+  es: { voice: 'Polly.Lupe-Generative', language: 'es-US', brand: '<phoneme alphabet="ipa" ph="ˈmenjus">MENIUS</phoneme>' },
 };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

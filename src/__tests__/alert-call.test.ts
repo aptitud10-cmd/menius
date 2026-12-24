@@ -92,7 +92,7 @@ describe('alertTwiml', () => {
 
   it('tienda en español: voz en español, mismo mensaje dos veces', () => {
     const x = alertTwiml('unaccepted', 'es');
-    expect(x.match(/<Say voice="Polly.Lupe" language="es-US">/g)?.length).toBe(2);
+    expect(x.match(/<Say voice="Polly.Lupe-Generative" language="es-US">/g)?.length).toBe(2);
     expect(x).toContain('pedido nuevo esperando');
     expect(x).toContain('<phoneme alphabet="ipa" ph="ˈmenjus">MENIUS</phoneme>');
     expect(x).not.toContain('Joanna');
@@ -135,14 +135,14 @@ describe('placeAlertCall', () => {
     expect(body.get('To')).toBe('+15550001111');
     expect(body.get('From')).toBe('+18556008216');
     expect(body.get('Twiml')).toContain('<Response>');
-    expect(body.get('Twiml')).toContain('Polly.Joanna');
+    expect(body.get('Twiml')).toContain('voice="Polly.Joanna-Generative"');
   });
   it('en español manda la voz en español', async () => {
     const f = vi.fn().mockResolvedValue(new Response(JSON.stringify({ sid: 'CA2' }), { status: 201 }));
     vi.stubGlobal('fetch', f);
     expect(await placeAlertCall(cfg, '+15550001111', 'test', 'es')).toEqual({ ok: true, sid: 'CA2' });
     const body = new URLSearchParams(f.mock.calls[0][1].body.toString());
-    expect(body.get('Twiml')).toContain('Polly.Lupe');
+    expect(body.get('Twiml')).toContain('voice="Polly.Lupe-Generative"');
   });
   it('si Twilio rechaza devuelve el código', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 21215, message: 'x' }), { status: 400 })));
