@@ -102,12 +102,15 @@ self.addEventListener('push', (event) => {
   try { data = event.data?.json() ?? {}; } catch { data = { title: 'MENIUS', body: event.data?.text() ?? '' }; }
 
   const title = data.title || 'MENIUS';
+  // "Estoy afuera": se queda en pantalla hasta que lo tocan y vibra largo.
+  const door = data.level === 'door';
   const options = {
     body: data.body || '',
     icon: data.icon || '/icon-192.png',
     badge: data.badge || '/icon-192.png',
     data: { url: data.url || '/' },
-    vibrate: [200, 100, 200],
+    vibrate: door ? [600, 250, 600, 250, 600, 250, 600] : [200, 100, 200],
+    ...(door ? { requireInteraction: true, tag: 'door-' + (data.url || ''), renotify: true } : {}),
   };
 
   event.waitUntil(self.registration.showNotification(title, options));

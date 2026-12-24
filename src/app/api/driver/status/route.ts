@@ -6,7 +6,7 @@
  * picked_up      → sets driver_picked_up_at, notifies customer "Your order is on its way"
  * at_door        → sets driver_at_door_at, notifies customer "Your driver is at the door"
  * delivered      → sets driver_delivered_at, updates order status to 'delivered', full notification stack
- * notify_outside → sends "your order is outside" message without changing any DB state
+ * notify_outside → otro timbre "sigue en tu puerta" si el cliente no respondió (sin cambiar la base)
  * issue          → { issue: 'no_answer'|'cant_find'|'skipped'|'failed'|null } lo que eligió en
  *                  "Problema": el Counter lo ve al instante. 'failed' = "No pude entregar".
  *                  null = "me equivoqué" (lo borra). Con 'failed' acepta
@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
   const { data: order, error: fetchErr } = await supabase
     .from("orders")
     .select(
-      "id, status, order_type, customer_phone, customer_name, customer_email, customer_locale, customer_token, order_number, restaurant_id, delivery_address, driver_token_expires_at, driver_picked_up_at, driver_at_door_at, batch_id, driver_name, driver_issue, driver_issue_at, delivery_failure_reason, restaurants(name, locale, slug, currency, notifications_enabled)",
+      "id, status, order_type, customer_phone, customer_name, customer_email, customer_locale, customer_token, order_number, restaurant_id, delivery_address, driver_token_expires_at, driver_picked_up_at, driver_at_door_at, driver_delivered_at, customer_coming_at, batch_id, driver_name, driver_issue, driver_issue_at, delivery_failure_reason, restaurants(name, locale, slug, currency, notifications_enabled)",
     )
     .eq("driver_tracking_token", token)
     .maybeSingle();
@@ -228,7 +228,11 @@ export async function POST(req: NextRequest) {
         { status: 409 },
       );
     }
-    updateData = { driver_at_door_at: when, updated_at: now, ...pickedUpFill };
+    updateData = {
+      driver_at_door_at: when, updated_at: now, ...pickedUpFill,
+      // Llegada nueva a la puerta: el "ya voy" de una visita anterior no cuenta.
+      ...(!(order as { driver_at_door_at?: string | null }).driver_at_door_at ? { customer_coming_at: null } : {}),
+    };
     // Llegó: "saltada" o "no encuentro la dirección" ya no corren.
     const prevIssue = (order as { driver_issue?: string | null }).driver_issue;
     if (prevIssue === "skipped" || prevIssue === "cant_find") Object.assign(updateData, { driver_issue: null, driver_issue_at: null });
@@ -261,8 +265,12 @@ export async function POST(req: NextRequest) {
     };
   }
 
+  // Otro timbre al cliente si sigue sin responder (mismas reglas y límites que
+  // la consulta de cada 30 s: ver lib/notifications/door-ring.ts).
   if (action === "notify_outside") {
-    return NextResponse.json({ ok: true, action });
+    const { maybeRingDoorAgain } = await import("@/lib/notifications/door-ring");
+    const rang = await maybeRingDoorAgain(order as unknown as import("@/lib/notifications/door-ring").DoorRingOrder);
+    return NextResponse.json({ ok: true, action, rang });
   }
 
   if (action === "delivered") {

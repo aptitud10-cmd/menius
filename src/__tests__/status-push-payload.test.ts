@@ -18,7 +18,8 @@ describe('getStatusPushPayload — estilo Directo (12-24)', () => {
   it('listo, en la puerta y "te espera" son fuertes; el resto suave', () => {
     const lvl = (s: string, t = 'delivery') => getStatusPushPayload(s, 'ORD-1-007', 'R', url, 'es', t).level;
     expect(lvl('ready')).toBe('strong');
-    expect(lvl('at_door')).toBe('strong');
+    expect(lvl('at_door')).toBe('door');
+    expect(lvl('at_door_again')).toBe('door');
     expect(lvl('pickup_reminder', 'pickup')).toBe('strong');
     for (const s of ['confirmed', 'preparing', 'out_for_delivery', 'delivered', 'cancelled', 'otro']) {
       expect(lvl(s)).toBe('soft');
@@ -36,6 +37,11 @@ describe('getStatusPushPayload — estilo Directo (12-24)', () => {
     expect(getStatusPushPayload('delivered', 'ORD-261224-010', 'Test Kitchen', url, 'es', 'pickup').title).toBe('🥡 Pedido #010 recogido');
     expect(getStatusPushPayload('delivered', 'ORD-261224-010', 'Test Kitchen', url, 'es', 'dine_in').title).toBe('🍽️ Pedido #010 servido');
     expect(getStatusPushPayload('delivered', 'ORD-261224-010', 'Test Kitchen', url, 'es', 'delivery').title).toBe('📦 Pedido #010 entregado');
+  });
+
+  it('timbre repetido: "sigue en tu puerta"', () => {
+    expect(getStatusPushPayload('at_door_again', 'ORD-261224-014', 'Test Kitchen', url, 'es', 'delivery').title).toBe('🚪 Pedido #014 sigue en tu puerta');
+    expect(getStatusPushPayload('at_door_again', 'ORD-261224-014', 'Test Kitchen', url, 'en', 'delivery').body).toBe('Your driver is waiting outside');
   });
 
   it('número sin guiones (pedidos viejos) queda igual', () => {

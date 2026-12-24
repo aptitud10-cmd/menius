@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimitAsync, getClientIP } from '@/lib/rate-limit';
 import { addressKey } from '@/lib/orders/address-key';
+import { maybeRingDoorAgain, type DoorRingOrder } from '@/lib/notifications/door-ring';
 
 const DRINK_RE = /drink|beverage|fountain|soda|juice|coffee|tea\b|shake|smoothie|lemonade|beer|wine|bebida|refresco|jugo|caf[eé]|batido|licuado|limonada|cerveza|vino/i;
 const SAUCE_RE = /sauce|salsa|ketchup|mayo|mustard|mostaza|dressing|aderezo|ranch|gravy|dip\b|syrup|honey|miel|jam\b|mermelada/i;
@@ -44,7 +45,8 @@ export async function GET(req: NextRequest) {
       id, restaurant_id, status, order_type, delivery_address, customer_name, customer_phone, customer_locale, order_number,
       total, tip_amount, payment_method, payment_status, notes, delivery_lat, delivery_lng, delivery_photo_url,
       driver_token_expires_at, driver_picked_up_at, driver_at_door_at, driver_delivered_at, driver_issue, delivery_proof,
-      restaurants(name, phone, currency, locale, latitude, longitude, notifications_enabled),
+      customer_token, customer_coming_at,
+      restaurants(name, slug, phone, currency, locale, latitude, longitude, notifications_enabled),
       order_items(qty, notes, modifier_lines, product:product_id(name, category:category_id(name)), variant:variant_id(name))
     `)
     .eq('driver_tracking_token', token)
@@ -83,6 +85,10 @@ export async function GET(req: NextRequest) {
       : Promise.resolve({ data: null }),
   ]);
 
+  // Sigue en la puerta y el cliente no respondió: otro timbre (cada ~minuto,
+  // hasta 4 veces). Va en esta consulta porque la app la repite cada 30 s.
+  await maybeRingDoorAgain(data as unknown as DoorRingOrder);
+
   return NextResponse.json({
     orderId: data.id,
     // Para recordar en el teléfono quién es el repartidor de ESTE restaurante.
@@ -96,6 +102,8 @@ export async function GET(req: NextRequest) {
     driverPickedUpAt: (data as any).driver_picked_up_at ?? null,
     driverAtDoorAt: (data as any).driver_at_door_at ?? null,
     driverDeliveredAt: (data as any).driver_delivered_at ?? null,
+    // El cliente vio el aviso de la puerta (abrió el seguimiento o tocó "Ya voy").
+    customerComingAt: (data as { customer_coming_at?: string | null }).customer_coming_at ?? null,
     // Lo que marcó en "Problema" ('failed' = no pudo entregar) y cómo lo entregó.
     driverIssue: (data as { driver_issue?: string | null }).driver_issue ?? null,
     deliveryProof: (data as { delivery_proof?: string | null }).delivery_proof ?? null,

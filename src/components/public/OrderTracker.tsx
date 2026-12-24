@@ -618,6 +618,30 @@ export function OrderTracker({ restaurantId, restaurantName, restaurantSlug, res
     return () => { supabase.removeChannel(channel); };
   }, [liveTopic, isTerminal]);
 
+  // "Estoy afuera": si el cliente tiene el seguimiento a la vista (lo abrió desde
+  // el aviso, o ya lo tenía abierto), ya se enteró. Se avisa una vez: para el
+  // timbre repetido y el repartidor ve que viene (2026-12-24).
+  const doorAt = (order as { driver_at_door_at?: string | null } | null)?.driver_at_door_at ?? null;
+  const ackOrderId = (order as { id?: string } | null)?.id ?? null;
+  const ackAuthorized = Boolean((order as { authorized?: boolean } | null)?.authorized);
+  const ackDelivery = (order as { order_type?: string } | null)?.order_type === 'delivery';
+  useEffect(() => {
+    if (!doorAt || isTerminal || !ackDelivery || !ackAuthorized || !ackOrderId || !trackingToken) return;
+    let sent = false;
+    const ack = () => {
+      if (sent || document.visibilityState !== 'visible') return;
+      sent = true;
+      fetch('/api/public/order-customer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order_id: ackOrderId, t: trackingToken, action: 'coming' }),
+      }).then((r) => { if (!r.ok && r.status >= 500) sent = false; }).catch(() => { sent = false; });
+    };
+    ack();
+    document.addEventListener('visibilitychange', ack);
+    return () => document.removeEventListener('visibilitychange', ack);
+  }, [doorAt, isTerminal, ackDelivery, ackAuthorized, ackOrderId, trackingToken]);
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F2F2F6] flex items-center justify-center">

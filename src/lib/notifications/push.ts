@@ -22,8 +22,9 @@ export interface PushPayload {
   /**
    * strong = el cliente tiene que moverse (listo, en la puerta, te espera):
    * sonido fuerte + aviso urgente (atraviesa Concentración en iPhone).
+   * door = "Estoy afuera": timbre de 28 s (tope de Apple: 30 s) + botón "Ya voy".
    */
-  level?: 'soft' | 'strong';
+  level?: 'soft' | 'strong' | 'door';
 }
 
 /**
@@ -32,7 +33,10 @@ export interface PushPayload {
  * build viejo sin el archivo toca el sonido normal del iPhone. En Android el
  * sonido es del canal: cada nivel tiene el suyo, creado por la app.
  */
-const APP_SOUND = { soft: 'burbuja_suave.wav', strong: 'burbuja_fuerte.wav' } as const;
+const APP_SOUND = { soft: 'burbuja_suave.wav', strong: 'burbuja_fuerte.wav', door: 'burbuja_puerta.wav' } as const;
+
+/** Categoría de iOS con el botón "Ya voy" (la registra la app con este id). */
+export const APP_DOOR_CATEGORY = 'at-door';
 
 export async function sendPushToOrder(orderId: string, payload: PushPayload): Promise<void> {
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return;
@@ -108,12 +112,14 @@ export async function sendExpoPushToOrder(orderId: string, payload: PushPayload)
       title: payload.title,
       body: payload.body,
       // La app abre este enlace (el seguimiento con la llave) al tocar el aviso.
-      data: { url: payload.url ?? '', orderId },
+      // kind 'door': tocarlo (o "Ya voy") le avisa al repartidor que el cliente viene.
+      data: { url: payload.url ?? '', orderId, ...(level === 'door' ? { kind: 'door' } : {}) },
       sound: APP_SOUND[level],
       priority: 'high' as const,
-      channelId: level === 'strong' ? APP_ALERT_CHANNEL : APP_ORDER_CHANNEL,
+      channelId: level === 'soft' ? APP_ORDER_CHANNEL : APP_ALERT_CHANNEL,
       // Sin el permiso "Time Sensitive" en la app, iOS lo trata como normal.
-      interruptionLevel: level === 'strong' ? ('time-sensitive' as const) : ('active' as const),
+      interruptionLevel: level === 'soft' ? ('active' as const) : ('time-sensitive' as const),
+      ...(level === 'door' ? { categoryId: APP_DOOR_CATEGORY } : {}),
     }));
 
     const headers: Record<string, string> = {
@@ -209,7 +215,7 @@ export function getStatusPushPayload(
     return { title: en ? `📦 ${order} delivered` : `📦 ${order} entregado`, body: enjoy };
   })();
 
-  const statusMessages: Record<string, { title: string; body: string; level?: 'strong' }> = {
+  const statusMessages: Record<string, { title: string; body: string; level?: 'strong' | 'door' }> = {
     confirmed: {
       title: en ? `✅ ${order} confirmed` : `✅ ${order} confirmado`,
       body: en ? `${r} got your order` : `${r} recibió tu pedido`,
@@ -235,7 +241,13 @@ export function getStatusPushPayload(
     at_door: {
       title: en ? `🚪 ${order} is at your door` : `🚪 ${order} en tu puerta`,
       body: en ? `Your driver is outside now` : `Tu repartidor está afuera`,
-      level: 'strong',
+      level: 'door',
+    },
+    // Timbre repetido mientras el repartidor sigue afuera y el cliente no respondió.
+    at_door_again: {
+      title: en ? `🚪 ${order} is still at your door` : `🚪 ${order} sigue en tu puerta`,
+      body: en ? `Your driver is waiting outside` : `Tu repartidor te está esperando afuera`,
+      level: 'door',
     },
     delivered,
     cancelled: {
