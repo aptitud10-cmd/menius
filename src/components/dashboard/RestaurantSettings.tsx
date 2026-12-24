@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Save, ExternalLink, CheckCircle2, Bell, Mail, Globe, ShoppingBag, CreditCard, Loader2, XCircle, RefreshCw, Camera, Clock, Link2, Languages, Plus, X, Receipt, BookOpen } from 'lucide-react';
+import { Save, ExternalLink, CheckCircle2, Bell, Mail, Phone, Globe, ShoppingBag, CreditCard, Loader2, XCircle, RefreshCw, Camera, Clock, Link2, Languages, Plus, X, Receipt, BookOpen } from 'lucide-react';
 import { getCountryList, getUsStateList, COUNTRY_TAX_PRESETS, US_STATE_TAX_RATES, US_CITY_TAX_RATES, computeTaxAmount } from '@/lib/tax-presets';
 import { COUNTRY_CONFIG_LIST, COUNTRY_CONFIGS, UNIQUE_CURRENCIES, US_TIMEZONES, formatTimezone } from '@/lib/country-config';
 import { crossesMidnight, dayHoursError, type SpecialHours } from '@/lib/orders/business-hours';
@@ -21,6 +21,7 @@ import { normalizeBrandColor, trackerBrand } from '@/lib/tracker-brand';
 import { STORE_PALETTES, storePaletteFromOverrides, storePaletteHex, storeThemeVars, type StorePaletteId } from '@/lib/store-theme';
 import { SUPPORT_CONTACT, supportEmail, supportWhatsAppUrl } from '@/lib/support-contact';
 import { TipSettingsSection } from './TipSettingsSection';
+import { formatUsPhone } from '@/lib/notifications/alert-phone';
 
 const DAYS = [
   { key: 'monday' },
@@ -38,10 +39,13 @@ const MAX_UPLOAD_BYTES = 4.5 * 1024 * 1024;
 export function RestaurantSettings({
   initialData,
   onlinePaymentsAllowed = true,
+  alertCallFrom = null,
 }: {
   initialData: Restaurant;
   /** False when the plan has no online payments (/api/orders would reject cards). */
   onlinePaymentsAllowed?: boolean;
+  /** Número desde el que sale la llamada de aviso; null = llamadas no configuradas (no se muestra la sección). */
+  alertCallFrom?: string | null;
 }) {
   const { t, locale } = useDashboardLocale();
   const dayLabels: Record<string, string> = {
@@ -69,6 +73,8 @@ export function RestaurantSettings({
     custom_domain: initialData.custom_domain ?? '',
     notification_email: initialData.notification_email ?? '',
     notifications_enabled: initialData.notifications_enabled !== false,
+    alert_call_enabled: initialData.alert_call_enabled === true,
+    alert_call_phone: formatUsPhone(initialData.alert_call_phone),
     order_types_enabled: initialData.order_types_enabled ?? ['dine_in', 'pickup'],
     payment_methods_enabled: initialData.payment_methods_enabled ?? ['cash'],
     estimated_delivery_minutes: initialData.estimated_delivery_minutes ?? '',
@@ -184,6 +190,9 @@ export function RestaurantSettings({
 
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Llamada de prueba: solo al número ya guardado (la API llama al de la base, no al del formulario).
+  const [savedAlertPhone, setSavedAlertPhone] = useState(() => formatUsPhone(initialData.alert_call_phone));
+  const [testCall, setTestCall] = useState<'idle' | 'calling' | 'sent' | 'error' | 'limited'>('idle');
   const [error, setError] = useState('');
   // Last state the server has. Moves forward on every successful save (and on the
   // logo/cover auto-save), so after saving the "unsaved changes" warning goes away.
@@ -597,6 +606,46 @@ export function RestaurantSettings({
     }
   };
 
+  const ac = locale === 'en' ? {
+    title: "Phone call if an order isn't accepted",
+    on: 'On', off: 'Off',
+    desc: 'We call the phone you enter here at 3 minutes and again at 6 if an order is still waiting, and also if the Counter tablet goes offline while the store is open. The recorded message is in English.',
+    phoneLabel: 'Alert phone number',
+    phoneHint: 'US or Canada numbers only. Best: the kitchen phone or the manager on duty.',
+    saveContact: (n: string) => `Add ${n} to that phone's contacts as "MENIUS Alerts" so you recognize the call.`,
+    test: 'Test call', calling: 'Calling…',
+    sent: 'Done: that phone will ring in a few seconds.',
+    saveFirst: 'Save your changes first to test this number.',
+    failed: "The test call didn't go through. Check the number or try again later.",
+    limited: 'You already made 3 test calls in the last hour. Try again later.',
+    phoneInvalid: 'The alert phone number is not valid: it must be a US or Canada number (10 digits).',
+    phoneRequired: 'To turn the phone call on, type the alert phone number.',
+  } : {
+    title: 'Llamada si un pedido no se acepta',
+    on: 'Activada', off: 'Desactivada',
+    desc: 'Llamamos al teléfono que pongas aquí a los 3 minutos y otra vez a los 6 si un pedido sigue sin aceptar, y también si la tablet del Counter se desconecta con la tienda abierta. El mensaje grabado es en inglés.',
+    phoneLabel: 'Teléfono para alertas',
+    phoneHint: 'Solo números de EE. UU. o Canadá. Lo mejor: el teléfono de la cocina o el del encargado de turno.',
+    saveContact: (n: string) => `Agrega el ${n} a los contactos de ese teléfono como "MENIUS Alertas" para reconocer la llamada.`,
+    test: 'Llamar para probar', calling: 'Llamando…',
+    sent: 'Listo: en unos segundos suena ese teléfono.',
+    saveFirst: 'Guarda los cambios para probar este número.',
+    failed: 'No se pudo hacer la llamada de prueba. Revisa el número o inténtalo más tarde.',
+    limited: 'Ya hiciste 3 llamadas de prueba en la última hora. Inténtalo más tarde.',
+    phoneInvalid: 'El teléfono para alertas no es válido: tiene que ser de EE. UU. o Canadá (10 dígitos).',
+    phoneRequired: 'Para activar la llamada, escribe el teléfono para alertas.',
+  };
+
+  const handleTestCall = async () => {
+    setTestCall('calling');
+    try {
+      const res = await fetch('/api/tenant/alert-call-test', { method: 'POST' });
+      setTestCall(res.ok ? 'sent' : res.status === 429 ? 'limited' : 'error');
+    } catch {
+      setTestCall('error');
+    }
+  };
+
   const handleSave = async () => {
     // Validate operating hours before saving
     for (const day of DAYS) {
@@ -677,14 +726,17 @@ export function RestaurantSettings({
             ? 'Country and currency are locked because your Stripe account is active. Write to support if you need to change them.'
             : 'El país y la moneda están fijos porque tu cuenta de Stripe está activa. Escríbenos a soporte si necesitas cambiarlos.',
           OWNER_ONLY: locale === 'en'
-            ? 'Payments, tax, currency, country and domain can only be changed from your phone or computer, not from a shared tablet.'
-            : 'Los cobros, el impuesto, la moneda, el país y el dominio solo se cambian desde tu celular o computadora, no desde una tablet compartida.',
+            ? 'Payments, tax, currency, country, domain and the alert phone call can only be changed from your phone or computer, not from a shared tablet.'
+            : 'Los cobros, el impuesto, la moneda, el país, el dominio y la llamada de aviso solo se cambian desde tu celular o computadora, no desde una tablet compartida.',
+          ALERT_PHONE_INVALID: ac.phoneInvalid,
+          ALERT_PHONE_REQUIRED: ac.phoneRequired,
         };
         throw new Error(API_ERROR_MAP[data.error] ?? data.error ?? t.settings_errorSaving);
       }
       // What was just sent (values captured when Guardar was pressed): edits made
       // while the request was in flight stay "unsaved".
       setSavedSnapshot({ form: JSON.stringify(form), hours: JSON.stringify(hours), special: JSON.stringify(specialRows), logo: logoUrl, cover: coverUrl });
+      setSavedAlertPhone(formatUsPhone(data.restaurant?.alert_call_phone ?? null));
       setSaved(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t.settings_errorSaving);
@@ -2046,6 +2098,78 @@ export function RestaurantSettings({
                 {t.settings_emailNotificationDesc}
               </p>
             </div>
+
+            {alertCallFrom && (
+              <div id="alert-call" className="pt-4 border-t border-gray-100 scroll-mt-20">
+                <div className="flex items-center justify-between gap-3 mb-1.5">
+                  <span className="flex items-start gap-1.5 min-w-0 text-sm font-medium leading-snug text-gray-700">
+                    <Phone className="w-3.5 h-3.5 mt-0.5 shrink-0 text-gray-500" />
+                    {ac.title}
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className={cn('text-xs font-medium min-w-[4.75rem] text-right', form.alert_call_enabled ? 'text-green-600' : 'text-gray-400')}>
+                      {form.alert_call_enabled ? ac.on : ac.off}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={form.alert_call_enabled}
+                      aria-label={ac.title}
+                      onClick={() => { setForm((prev) => ({ ...prev, alert_call_enabled: !prev.alert_call_enabled })); setSaved(false); setTestCall('idle'); }}
+                      className={cn(
+                        'relative inline-flex h-7 w-12 items-center rounded-full transition-colors shadow-inner',
+                        form.alert_call_enabled ? 'bg-green-500' : 'bg-gray-300'
+                      )}
+                    >
+                      <span className={cn(
+                        'inline-block h-5 w-5 transform rounded-full bg-white transition-transform shadow-md',
+                        form.alert_call_enabled ? 'translate-x-6' : 'translate-x-1'
+                      )} />
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[11px] text-gray-500 mb-3">{ac.desc}</p>
+
+                {form.alert_call_enabled && (
+                  <div className="space-y-3">
+                    <div>
+                      <label htmlFor="alert-call-phone" className="block text-xs font-medium text-gray-500 mb-1">{ac.phoneLabel}</label>
+                      <input
+                        id="alert-call-phone"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel-national"
+                        value={form.alert_call_phone}
+                        onChange={(e) => { setForm((prev) => ({ ...prev, alert_call_phone: e.target.value })); setSaved(false); setTestCall('idle'); }}
+                        placeholder="(347) 555-0123"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm bg-gray-50 text-gray-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30"
+                      />
+                      <p className="text-[11px] text-gray-500 mt-1">{ac.phoneHint}</p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleTestCall}
+                        disabled={testCall === 'calling' || !savedAlertPhone || form.alert_call_phone !== savedAlertPhone}
+                        className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900 hover:bg-gray-50 disabled:border-gray-100 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed"
+                      >
+                        {testCall === 'calling' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Phone className="w-4 h-4" />}
+                        {testCall === 'calling' ? ac.calling : ac.test}
+                      </button>
+                      {(!savedAlertPhone || form.alert_call_phone !== savedAlertPhone) && testCall === 'idle' && (
+                        <span className="text-xs font-medium text-amber-600">{ac.saveFirst}</span>
+                      )}
+                      {testCall === 'sent' && <span className="text-xs font-medium text-green-600" role="status">{ac.sent}</span>}
+                      {testCall === 'error' && <span className="text-xs font-medium text-red-500" role="status">{ac.failed}</span>}
+                      {testCall === 'limited' && <span className="text-xs font-medium text-amber-600" role="status">{ac.limited}</span>}
+                    </div>
+
+                    <p className="text-[11px] text-gray-600 bg-gray-50 rounded-lg px-3 py-2">{ac.saveContact(alertCallFrom)}</p>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

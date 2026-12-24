@@ -13,6 +13,7 @@ import { removeDomainFromProject } from '@/lib/vercel-domains';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getDeviceSession } from '@/lib/auth/device-session';
 import { OWNER_ONLY_FIELDS, ownerOnlyChanges, stripRestaurantSecrets } from '@/lib/restaurant-owner-fields';
+import { normalizeUsPhone } from '@/lib/notifications/alert-phone';
 import { inTimeZone, localDateKey, sanitizeSpecialHours } from '@/lib/orders/business-hours';
 import { parseTipSettingsInput } from '@/lib/tip-settings';
 import { sealMpAccessToken } from '@/lib/crypto/mp-token';
@@ -50,7 +51,7 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
 
     // Only allow specific fields to be updated
-    const allowed = ['name', 'description', 'address', 'phone', 'email', 'website', 'timezone', 'currency', 'locale', 'available_locales', 'logo_url', 'cover_image_url', 'operating_hours', 'special_hours', 'notification_whatsapp', 'notification_email', 'notifications_enabled', 'order_types_enabled', 'payment_methods_enabled', 'custom_domain', 'fiscal_rfc', 'fiscal_razon_social', 'fiscal_regimen_fiscal', 'fiscal_lugar_expedicion', 'delivery_fee', 'estimated_delivery_minutes', 'latitude', 'longitude', 'google_business_url', 'country_code', 'state_code', 'tax_rate', 'tax_included', 'tax_label', 'delivery_radius_km', 'delivery_min_order', 'mp_access_token', 'mp_enabled', 'instagram_url', 'brand_color'] as const;
+    const allowed = ['name', 'description', 'address', 'phone', 'email', 'website', 'timezone', 'currency', 'locale', 'available_locales', 'logo_url', 'cover_image_url', 'operating_hours', 'special_hours', 'notification_whatsapp', 'notification_email', 'notifications_enabled', 'alert_call_phone', 'alert_call_enabled', 'order_types_enabled', 'payment_methods_enabled', 'custom_domain', 'fiscal_rfc', 'fiscal_razon_social', 'fiscal_regimen_fiscal', 'fiscal_lugar_expedicion', 'delivery_fee', 'estimated_delivery_minutes', 'latitude', 'longitude', 'google_business_url', 'country_code', 'state_code', 'tax_rate', 'tax_included', 'tax_label', 'delivery_radius_km', 'delivery_min_order', 'mp_access_token', 'mp_enabled', 'instagram_url', 'brand_color'] as const;
     const updates: Record<string, any> = {};
     // Columns the owner's session cannot write (no column grant, see
     // 20261110f): validated here, then written with the service role.
@@ -183,6 +184,24 @@ export async function PATCH(request: NextRequest) {
       const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRe.test(String(updates.notification_email))) {
         return NextResponse.json({ error: 'EMAIL_INVALID' }, { status: 400 });
+      }
+    }
+
+    // Teléfono para la llamada de aviso: solo EE. UU./Canadá, se guarda +1XXXXXXXXXX; vacío lo borra.
+    if (updates.alert_call_phone !== undefined) {
+      const raw = updates.alert_call_phone;
+      if (raw === null || raw === '') updates.alert_call_phone = null;
+      else {
+        const phone = typeof raw === 'string' && raw.length <= 30 ? normalizeUsPhone(raw) : null;
+        if (!phone) return NextResponse.json({ error: 'ALERT_PHONE_INVALID' }, { status: 400 });
+        updates.alert_call_phone = phone;
+      }
+    }
+    if (updates.alert_call_enabled !== undefined) {
+      updates.alert_call_enabled = updates.alert_call_enabled === true;
+      // Prender sin número no sirve: el dueño cree que lo van a llamar y no.
+      if (updates.alert_call_enabled && !(updates.alert_call_phone ?? body.alert_call_phone)) {
+        return NextResponse.json({ error: 'ALERT_PHONE_REQUIRED' }, { status: 400 });
       }
     }
 

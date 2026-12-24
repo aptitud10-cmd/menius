@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { alertCallConfig, dueCallEvent, alertTwiml, placeAlertCall, CALL_GAP_MS } from '@/lib/notifications/alert-call';
+import { alertCallConfig, callTarget, dueCallEvent, alertTwiml, placeAlertCall, CALL_GAP_MS } from '@/lib/notifications/alert-call';
+import { normalizeUsPhone, formatUsPhone } from '@/lib/notifications/alert-phone';
 
 const ENV = {
   TWILIO_ACCOUNT_SID: 'AC123',
@@ -10,18 +11,58 @@ const ENV = {
 };
 
 describe('alertCallConfig', () => {
-  it('lee las 5 variables', () => {
+  it('lee las llaves y la observación', () => {
     const c = alertCallConfig(ENV);
     expect(c?.from).toBe('+18556008216');
-    expect([...(c?.slugs ?? [])]).toEqual(['test-kitchen', 'buccaneer']);
+    expect(c?.watchTo).toBe('+15550001111');
+    expect([...(c?.watchSlugs ?? [])]).toEqual(['test-kitchen', 'buccaneer']);
   });
-  it('sin cualquiera de ellas no llama a nadie', () => {
-    for (const k of Object.keys(ENV)) {
+  it('sin llaves de Twilio o sin número de salida no llama a nadie', () => {
+    for (const k of ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_CALL_FROM']) {
       expect(alertCallConfig({ ...ENV, [k]: '' })).toBeNull();
     }
+    expect(alertCallConfig({ ...ENV, TWILIO_CALL_FROM: '855 600' })).toBeNull();
   });
-  it('un número mal escrito tampoco', () => {
-    expect(alertCallConfig({ ...ENV, ALERT_CALL_TO: '347 848 0000' })).toBeNull();
+  it('sin observación (o con el teléfono mal escrito) sigue sirviendo para los restaurantes con su número', () => {
+    const c = alertCallConfig({ ...ENV, ALERT_CALL_TO: '212 555 0000' });
+    expect(c?.watchTo).toBeNull();
+    expect(c?.watchSlugs.size).toBe(0);
+  });
+});
+
+describe('normalizeUsPhone / formatUsPhone', () => {
+  it('acepta cómo lo escribe la gente', () => {
+    for (const v of ['(212) 555-0147', '212.555.0147', '2125550147', '+1 212 555 0147', '1-212-555-0147']) {
+      expect(normalizeUsPhone(v)).toBe('+12125550147');
+    }
+  });
+  it('rechaza lo que no es de EE. UU./Canadá', () => {
+    for (const v of ['', '555-0147', '+52 55 1234 5678', '(047) 555-0147', '(212) 155-0147', '+44 20 7946 0958']) {
+      expect(normalizeUsPhone(v)).toBeNull();
+    }
+  });
+  it('lo muestra con formato', () => {
+    expect(formatUsPhone('+12125550147')).toBe('(212) 555-0147');
+    expect(formatUsPhone(null)).toBe('');
+  });
+});
+
+describe('callTarget', () => {
+  const cfg = alertCallConfig(ENV)!;
+  const base = { slug: 'otra', notifications_enabled: true, alert_call_enabled: false, alert_call_phone: null };
+  it('el teléfono del restaurante, si está activado', () => {
+    expect(callTarget({ ...base, alert_call_enabled: true, alert_call_phone: '+12125550147' }, cfg)).toBe('+12125550147');
+  });
+  it('el del restaurante manda sobre la observación', () => {
+    expect(callTarget({ ...base, slug: 'buccaneer', alert_call_enabled: true, alert_call_phone: '+17185550188' }, cfg)).toBe('+17185550188');
+  });
+  it('sin el suyo, las tiendas en observación llaman al de Vercel', () => {
+    expect(callTarget({ ...base, slug: 'buccaneer' }, cfg)).toBe('+15550001111');
+  });
+  it('apagado, sin número o con notificaciones apagadas: a nadie', () => {
+    expect(callTarget({ ...base, alert_call_phone: '+12125550147' }, cfg)).toBeNull();
+    expect(callTarget({ ...base, alert_call_enabled: true }, cfg)).toBeNull();
+    expect(callTarget({ ...base, slug: 'buccaneer', notifications_enabled: false }, cfg)).toBeNull();
   });
 });
 
@@ -41,6 +82,7 @@ describe('alertTwiml', () => {
     expect(x.match(/<Say /g)?.length).toBe(2);
     expect(x).toContain('waiting to be accepted');
     expect(alertTwiml('offline')).toContain('tablet is offline');
+    expect(alertTwiml('test')).toContain('test call');
   });
 
   it('le da la pronunciación a MENIUS (una vez por <Say>)', () => {
@@ -62,7 +104,7 @@ describe('placeAlertCall', () => {
   it('manda To/From/Twiml a Twilio con autenticación básica', async () => {
     const f = vi.fn().mockResolvedValue(new Response(JSON.stringify({ sid: 'CA1' }), { status: 201 }));
     vi.stubGlobal('fetch', f);
-    expect(await placeAlertCall(cfg, 'unaccepted')).toEqual({ ok: true, sid: 'CA1' });
+    expect(await placeAlertCall(cfg, '+15550001111', 'unaccepted')).toEqual({ ok: true, sid: 'CA1' });
     const [url, init] = f.mock.calls[0];
     expect(url).toBe('https://api.twilio.com/2010-04-01/Accounts/AC123/Calls.json');
     expect(init.headers.Authorization).toBe(`Basic ${Buffer.from('AC123:tok').toString('base64')}`);
@@ -73,10 +115,10 @@ describe('placeAlertCall', () => {
   });
   it('si Twilio rechaza devuelve el código', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 21215, message: 'x' }), { status: 400 })));
-    expect(await placeAlertCall(cfg, 'offline')).toEqual({ ok: false, error: 'twilio_21215' });
+    expect(await placeAlertCall(cfg, '+15550001111', 'offline')).toEqual({ ok: false, error: 'twilio_21215' });
   });
   it('si no hay red no revienta', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')));
-    expect(await placeAlertCall(cfg, 'offline')).toEqual({ ok: false, error: 'network' });
+    expect(await placeAlertCall(cfg, '+15550001111', 'offline')).toEqual({ ok: false, error: 'network' });
   });
 });

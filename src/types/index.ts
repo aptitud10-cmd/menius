@@ -33,6 +33,9 @@ export interface Restaurant {
   notification_whatsapp?: string | null;
   notification_email?: string | null;
   notifications_enabled?: boolean;
+  /** Llamada si un pedido no se acepta (Ajustes → Notificaciones). +1XXXXXXXXXX. */
+  alert_call_phone?: string | null;
+  alert_call_enabled?: boolean;
   order_types_enabled?: OrderType[];
   payment_methods_enabled?: PaymentMethod[];
   /** ISO timestamp until which online ordering is paused; null = accepting orders */

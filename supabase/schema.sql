@@ -912,7 +912,9 @@ CREATE TABLE public.restaurants (
   special_hours jsonb,
   orders_paused_reason text,
   tip_settings jsonb,
-  stripe_connect_notified text
+  stripe_connect_notified text,
+  alert_call_phone text CHECK (alert_call_phone IS NULL OR alert_call_phone ~ '^\+1[2-9][0-9]{2}[2-9][0-9]{6}$'::text),
+  alert_call_enabled boolean NOT NULL DEFAULT false
 );
 
 CREATE TABLE public.reviews (

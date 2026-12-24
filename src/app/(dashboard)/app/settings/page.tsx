@@ -10,6 +10,7 @@ import { getDashboardTranslations } from '@/lib/dashboard-translations';
 import { onlinePaymentsAllowedByPlan } from '@/lib/payments/online-ready';
 import { stripRestaurantSecrets } from '@/lib/restaurant-owner-fields';
 import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
+import { alertCallConfig, formatUsPhone } from '@/lib/notifications/alert-call';
 
 export default async function SettingsPage() {
   const { supabase, restaurantId } = await getDashboardContext();
@@ -42,11 +43,16 @@ export default async function SettingsPage() {
     ? true
     : onlinePaymentsAllowedByPlan(subResult.data);
 
+  // Número desde el que sale la llamada de aviso (para guardarlo como contacto).
+  // Sin Twilio configurado la sección no se muestra.
+  const callCfg = alertCallConfig();
+  const alertCallFrom = callCfg ? formatUsPhone(callCfg.from) : null;
+
   return (
     <div className="space-y-10 pb-10">
       <div>
         <h1 className="dash-heading mb-5">{t.settings_title}</h1>
-        <RestaurantSettings initialData={restaurant} onlinePaymentsAllowed={onlinePaymentsAllowed} />
+        <RestaurantSettings initialData={restaurant} onlinePaymentsAllowed={onlinePaymentsAllowed} alertCallFrom={alertCallFrom} />
       </div>
       <div id="printer" className="scroll-mt-20">
         <PrinterSettingsSection locale={locale} />

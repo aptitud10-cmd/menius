@@ -22,8 +22,9 @@ export const maxDuration = 60;
  * apagada desde antes de abrir.
  *
  * Y (2026-12-23) llamada automática por teléfono (lib/notifications/alert-call):
- * a los 3 y a los 6 min sin aceptar, y una vez por corte de la tablet. Solo
- * para las tiendas y el teléfono configurados en Vercel (fase de prueba).
+ * a los 3 y a los 6 min sin aceptar, y una vez por corte de la tablet. Al
+ * "Teléfono para alertas" del restaurante (Ajustes → Notificaciones) o, en
+ * observación, al teléfono de Vercel para las tiendas de ALERT_CALL_SLUGS.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -36,7 +37,7 @@ import { needsOwnerWarning, waitingMins, NOT_ACCEPTED_MINS, type TimeoutOrder } 
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import { formatPrice } from '@/lib/utils';
 import { hasSchedule, isOpenAt, inTimeZone, type OperatingHours, type SpecialHours } from '@/lib/orders/business-hours';
-import { alertCallConfig, dueCallEvent, placeAlertCall, CALL_FIRST_MINS, CALL_GAP_MS, type AlertCallConfig, type CallEvent } from '@/lib/notifications/alert-call';
+import { alertCallConfig, callTarget, dueCallEvent, placeAlertCall, CALL_FIRST_MINS, CALL_GAP_MS, CALL_DAILY_CAP, type AlertCallConfig, type CallEvent } from '@/lib/notifications/alert-call';
 
 const logger = createLogger('counter-offline');
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://menius.app';
@@ -58,6 +59,8 @@ type Row = {
   orders_paused_until: string | null;
   counter_seen_at: string;
   counter_offline_alerted_at: string | null;
+  alert_call_phone: string | null;
+  alert_call_enabled: boolean | null;
 };
 
 /** Abierta en ese instante y sin cerrar en los próximos 30 min. Sin horario cargado = siempre abierta. */
@@ -139,18 +142,27 @@ async function warnUnacceptedOrders(db: ReturnType<typeof createAdminClient>, no
 
 /**
  * Llamada por pedidos sin aceptar: a los CALL_FIRST_MINS y a los CALL_SECOND_MINS,
- * como mucho una cada CALL_GAP_MINS por restaurante. Una llamada cubre todos los
- * pedidos que esperan en ese momento. El registro es order_notification_log
- * (channel 'voice'): se anota antes de llamar y, si Twilio falla, queda con
- * error_code y no se reintenta (mejor una llamada menos que repetidas).
+ * como mucho una cada CALL_GAP_MINS por restaurante y CALL_DAILY_CAP en 24 h.
+ * Una llamada cubre todos los pedidos que esperan en ese momento. El registro es
+ * order_notification_log (channel 'voice'): se anota antes de llamar y, si
+ * Twilio falla, queda con error_code y no se reintenta (mejor una llamada menos
+ * que repetidas).
  */
 async function callUnacceptedOrders(db: ReturnType<typeof createAdminClient>, now: number, cfg: AlertCallConfig): Promise<number> {
+  // Las que tienen su teléfono prendido + las de observación (los slugs son [a-z0-9-]).
+  const watch = [...cfg.watchSlugs].filter((s) => /^[a-z0-9-]+$/.test(s));
   const { data: rests, error: rErr } = await db
     .from('restaurants')
-    .select('id, slug, notifications_enabled')
-    .in('slug', [...cfg.slugs]);
+    .select('id, slug, notifications_enabled, alert_call_enabled, alert_call_phone')
+    .or(watch.length ? `alert_call_enabled.eq.true,slug.in.(${watch.join(',')})` : 'alert_call_enabled.eq.true')
+    .limit(500);
   if (rErr) { logger.warn('call restaurants query failed', { error: rErr.message }); return 0; }
-  const ids = (rests ?? []).filter((r) => r.notifications_enabled !== false).map((r) => r.id as string);
+  const targetByRest = new Map<string, string>();
+  for (const r of rests ?? []) {
+    const to = callTarget(r as Parameters<typeof callTarget>[0], cfg);
+    if (to) targetByRest.set(r.id as string, to);
+  }
+  const ids = [...targetByRest.keys()];
   if (ids.length === 0) return 0;
 
   const { data: orders, error } = await db
@@ -171,13 +183,19 @@ async function callUnacceptedOrders(db: ReturnType<typeof createAdminClient>, no
     .select('order_id, restaurant_id, event, created_at')
     .eq('channel', 'voice')
     .in('restaurant_id', [...new Set(waiting.map((o) => o.restaurant_id))])
-    .gte('created_at', new Date(now - (NOT_ACCEPTED_MINS + 10) * 60_000).toISOString());
+    .gte('created_at', new Date(now - 24 * 3_600_000).toISOString())
+    .limit(2000);
   // Sin poder leer el registro no se llama: mejor una llamada menos que repetidas.
   if (logErr) { logger.warn('call log read failed', { error: logErr.message }); return 0; }
 
   const doneByOrder = new Map<string, Set<string>>();
   const lastCallByRest = new Map<string, number>();
+  // Llamadas hechas en 24 h: una llamada anota una fila por pedido, se cuentan por momento.
+  const callsTodayByRest = new Map<string, Set<string>>();
   for (const l of logs ?? []) {
+    const day = callsTodayByRest.get(l.restaurant_id as string) ?? new Set<string>();
+    day.add(String(l.created_at).slice(0, 19));
+    callsTodayByRest.set(l.restaurant_id as string, day);
     const set = doneByOrder.get(l.order_id as string) ?? new Set<string>();
     set.add(l.event as string);
     doneByOrder.set(l.order_id as string, set);
@@ -188,6 +206,9 @@ async function callUnacceptedOrders(db: ReturnType<typeof createAdminClient>, no
   let calls = 0;
   for (const rid of new Set(waiting.map((o) => o.restaurant_id))) {
     if (now - (lastCallByRest.get(rid) ?? 0) < CALL_GAP_MS) continue;
+    if ((callsTodayByRest.get(rid)?.size ?? 0) >= CALL_DAILY_CAP) { logger.warn('call daily cap reached', { restaurantId: rid }); continue; }
+    const to = targetByRest.get(rid);
+    if (!to) continue;
     const due: { order_id: string; event: CallEvent }[] = [];
     for (const o of waiting) {
       if (o.restaurant_id !== rid) continue;
@@ -202,7 +223,7 @@ async function callUnacceptedOrders(db: ReturnType<typeof createAdminClient>, no
       .select('id');
     if (claimErr || !claims?.length) { logger.warn('call claim failed', { restaurantId: rid, error: claimErr?.message }); continue; }
 
-    const res = await placeAlertCall(cfg, 'unaccepted');
+    const res = await placeAlertCall(cfg, to, 'unaccepted');
     await db
       .from('order_notification_log')
       .update(res.ok ? { success: true } : { error_code: res.error })
@@ -226,7 +247,7 @@ export async function GET(request: NextRequest) {
     const callCfg = alertCallConfig();
     const { data, error } = await db
       .from('restaurants')
-      .select('id, name, slug, locale, timezone, operating_hours, special_hours, notification_email, notifications_enabled, orders_paused_until, counter_seen_at, counter_offline_alerted_at')
+      .select('id, name, slug, locale, timezone, operating_hours, special_hours, notification_email, notifications_enabled, orders_paused_until, counter_seen_at, counter_offline_alerted_at, alert_call_phone, alert_call_enabled')
       .gte('counter_seen_at', new Date(now - LOOKBACK_H * 3_600_000).toISOString())
       .lt('counter_seen_at', new Date(now - OFFLINE_AFTER_MIN * 60_000).toISOString())
       .limit(200);
@@ -273,8 +294,9 @@ export async function GET(request: NextRequest) {
         continue;
       }
       sent.push(r.id);
-      if (callCfg && r.slug && callCfg.slugs.has(r.slug)) {
-        const res = await placeAlertCall(callCfg, 'offline');
+      const callTo = callCfg ? callTarget(r, callCfg) : null;
+      if (callCfg && callTo) {
+        const res = await placeAlertCall(callCfg, callTo, 'offline');
         if (!res.ok) captureError(new Error(`alert call failed: ${res.error}`), { route: '/api/cron/counter-offline', restaurantId: r.id });
       }
       await createAlert({

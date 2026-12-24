@@ -21,6 +21,9 @@ export const OWNER_ONLY_FIELDS = [
   'fiscal_razon_social',
   'fiscal_regimen_fiscal',
   'fiscal_lugar_expedicion',
+  // A qué teléfono se llama si un pedido no se acepta: el personal no lo apaga ni lo cambia.
+  'alert_call_phone',
+  'alert_call_enabled',
 ] as const;
 
 /** Columnas que nunca salen hacia el navegador (llaves y secretos). */
@@ -48,6 +51,7 @@ const FORM_DEFAULTS: Partial<Record<(typeof OWNER_ONLY_FIELDS)[number], unknown>
   tax_label: 'Tax',
   payment_methods_enabled: ['cash'],
   mp_enabled: false,
+  alert_call_enabled: false,
 };
 
 function norm(field: (typeof OWNER_ONLY_FIELDS)[number], v: unknown): string {
