@@ -1,6 +1,7 @@
 import webpush from 'web-push';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createLogger } from '@/lib/logger';
+import { shortOrderNumber } from '@/lib/orders/short-number';
 
 const logger = createLogger('push-notifications');
 
@@ -18,7 +19,20 @@ export interface PushPayload {
   url?: string;
   icon?: string;
   badge?: string;
+  /**
+   * strong = el cliente tiene que moverse (listo, en la puerta, te espera):
+   * sonido fuerte + aviso urgente (atraviesa Concentración en iPhone).
+   */
+  level?: 'soft' | 'strong';
 }
+
+/**
+ * Sonidos de la app de clientes ("Burbuja moderna", elegidos por Pedro 12-24).
+ * Los archivos viajan DENTRO de la app (menius-mobile-app/assets/sounds). Un
+ * build viejo sin el archivo toca el sonido normal del iPhone. En Android el
+ * sonido es del canal: cada nivel tiene el suyo, creado por la app.
+ */
+const APP_SOUND = { soft: 'burbuja_suave.wav', strong: 'burbuja_fuerte.wav' } as const;
 
 export async function sendPushToOrder(orderId: string, payload: PushPayload): Promise<void> {
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return;
@@ -88,15 +102,18 @@ export async function sendExpoPushToOrder(orderId: string, payload: PushPayload)
     if (!rows?.length) return;
 
     // Un pedido tiene pocos teléfonos: entra en un solo pedido a Expo (límite 100).
+    const level = payload.level ?? 'soft';
     const messages = rows.slice(0, 100).map((r) => ({
       to: r.expo_push_token,
       title: payload.title,
       body: payload.body,
       // La app abre este enlace (el seguimiento con la llave) al tocar el aviso.
       data: { url: payload.url ?? '', orderId },
-      sound: 'default' as const,
+      sound: APP_SOUND[level],
       priority: 'high' as const,
-      channelId: APP_ORDER_CHANNEL,
+      channelId: level === 'strong' ? APP_ALERT_CHANNEL : APP_ORDER_CHANNEL,
+      // Sin el permiso "Time Sensitive" en la app, iOS lo trata como normal.
+      interruptionLevel: level === 'strong' ? ('time-sensitive' as const) : ('active' as const),
     }));
 
     const headers: Record<string, string> = {
@@ -140,9 +157,20 @@ export async function sendExpoPushToOrder(orderId: string, payload: PushPayload)
   }
 }
 
-/** Canal de Android para los avisos de pedido: lo crea la app con este mismo id. */
+/**
+ * Canales de Android: los crea la app con estos mismos ids (lib/push.ts de
+ * menius-mobile-app). Un canal que no existe en el teléfono NO muestra el aviso,
+ * y su sonido no se puede cambiar después de creado: para otro sonido, id nuevo.
+ */
 export const APP_ORDER_CHANNEL = 'order-updates';
+export const APP_ALERT_CHANNEL = 'order-alerts';
 
+/**
+ * Texto del aviso de cada estado — estilo "Directo" (Pedro 12-24): el número
+ * corto (#010, el mismo del mostrador) va en el TÍTULO porque es lo único que
+ * iOS/Android muestran en negrita; un emoji fijo por estado; cada título se
+ * entiende solo (el iPhone puede resumir varios avisos en una frase).
+ */
 export function getStatusPushPayload(
   status: string,
   orderNumber: string,
@@ -150,66 +178,83 @@ export function getStatusPushPayload(
   trackingUrl: string,
   locale: string,
   orderType?: string,
+  /** Minutos para estar listo, contados DESDE AHORA (solo al aceptar). */
+  etaMinutes?: number | null,
 ): PushPayload {
   const en = locale === 'en';
+  const n = `#${shortOrderNumber(orderNumber, orderNumber)}`;
+  const r = restaurantName;
+  const order = en ? `Order ${n}` : `Pedido ${n}`;
+  const enjoy = en ? `Enjoy your meal! — ${r}` : `¡Buen provecho! — ${r}`;
+  const eta = etaMinutes != null && Number.isFinite(etaMinutes) && etaMinutes > 0 ? Math.round(etaMinutes) : null;
 
-  const readyBody = (() => {
-    if (orderType === 'delivery') return en ? `Order #${orderNumber} is ready — driver picking up soon` : `Pedido #${orderNumber} listo — el repartidor lo tomará pronto`;
-    if (orderType === 'pickup') return en ? `Order #${orderNumber} is ready for pickup!` : `¡Pedido #${orderNumber} listo para recoger!`;
-    return en ? `Order #${orderNumber} is ready — coming to your table` : `Pedido #${orderNumber} listo — ya te lo llevamos`;
+  const ready = (() => {
+    if (orderType === 'pickup') return {
+      title: en ? `🔔 ${order} is ready for pickup` : `🔔 ${order} listo para recoger`,
+      body: en ? `Show this number at the ${r} counter` : `Muestra este número en el mostrador de ${r}`,
+    };
+    if (orderType === 'delivery') return {
+      title: en ? `🔔 ${order} is ready` : `🔔 ${order} listo`,
+      body: en ? `Your driver will pick it up at ${r} shortly` : `El repartidor lo recoge en ${r} en un momento`,
+    };
+    return {
+      title: en ? `🔔 ${order} is ready` : `🔔 ${order} listo`,
+      body: en ? `${r} is bringing it to your table` : `${r} ya te lo lleva a la mesa`,
+    };
   })();
 
-  const statusMessages: Record<string, { title: string; body: string }> = {
+  const delivered = (() => {
+    if (orderType === 'pickup') return { title: en ? `🥡 ${order} picked up` : `🥡 ${order} recogido`, body: enjoy };
+    if (orderType === 'dine_in') return { title: en ? `🍽️ ${order} served` : `🍽️ ${order} servido`, body: enjoy };
+    return { title: en ? `📦 ${order} delivered` : `📦 ${order} entregado`, body: enjoy };
+  })();
+
+  const statusMessages: Record<string, { title: string; body: string; level?: 'strong' }> = {
     confirmed: {
-      title: en ? `✅ Order confirmed!` : `✅ ¡Pedido confirmado!`,
-      body: en ? `${restaurantName} confirmed your order #${orderNumber}` : `${restaurantName} confirmó tu pedido #${orderNumber}`,
+      title: en ? `✅ ${order} confirmed` : `✅ ${order} confirmado`,
+      body: en ? `${r} got your order` : `${r} recibió tu pedido`,
     },
     preparing: {
-      title: en ? `👨‍🍳 Preparing your order` : `👨‍🍳 Preparando tu pedido`,
-      body: en ? `${restaurantName} is preparing order #${orderNumber}` : `${restaurantName} está preparando tu pedido #${orderNumber}`,
+      title: en ? `👨‍🍳 ${order} is being prepared` : `👨‍🍳 ${order} en preparación`,
+      body: eta
+        ? (en ? `${r} · ready in about ${eta} min` : `${r} · listo en unos ${eta} min`)
+        : (en ? `${r} is preparing it now` : `${r} ya lo está preparando`),
     },
-    ready: {
-      title: en ? `🔔 Your order is ready!` : `🔔 ¡Tu pedido está listo!`,
-      body: readyBody,
-    },
+    ready: { ...ready, level: 'strong' },
     // Cron order-timeouts: pickup listo hace 20 min y el cliente no llegó.
     pickup_reminder: {
-      title: en ? `🥡 Your order is waiting for you` : `🥡 Tu pedido te espera`,
-      body: en ? `Order #${orderNumber} has been ready at ${restaurantName} for a while` : `El pedido #${orderNumber} está listo en ${restaurantName} hace un rato`,
+      title: en ? `🥡 ${order} is waiting for you` : `🥡 ${order} te espera`,
+      body: en ? `It's ready at the ${r} counter` : `Está listo en el mostrador de ${r}`,
+      level: 'strong',
     },
     out_for_delivery: {
-      title: en ? `🛵 On its way!` : `🛵 ¡Va en camino!`,
-      // Sin "en vivo": también sale con "Salió" del mostrador, sin GPS del repartidor.
-      body: en ? `Your order #${orderNumber} left the restaurant and is on its way` : `Tu pedido #${orderNumber} salió y viene en camino`,
+      title: en ? `🛵 ${order} is on its way` : `🛵 ${order} en camino`,
+      // Sin "en vivo" ni hora: también sale con "Salió" del mostrador, sin GPS.
+      body: en ? `It left ${r} and is heading to you` : `Salió de ${r} y va hacia ti`,
     },
     at_door: {
-      title: en ? `🚪 Your driver is at the door` : `🚪 Tu repartidor está en la puerta`,
-      body: en ? `Order #${orderNumber} has arrived!` : `¡Tu pedido #${orderNumber} llegó!`,
+      title: en ? `🚪 ${order} is at your door` : `🚪 ${order} en tu puerta`,
+      body: en ? `Your driver is outside now` : `Tu repartidor está afuera`,
+      level: 'strong',
     },
-    delivered: (() => {
-      if (orderType === 'pickup') return {
-        title: en ? `🥡 Order picked up!` : `🥡 ¡Pedido recogido!`,
-        body: en ? `Order #${orderNumber} picked up. Enjoy!` : `Pedido #${orderNumber} recogido. ¡Buen provecho!`,
-      };
-      if (orderType === 'dine_in') return {
-        title: en ? `🍽️ Order served!` : `🍽️ ¡Pedido servido!`,
-        body: en ? `Order #${orderNumber} served. Enjoy your meal!` : `Pedido #${orderNumber} servido. ¡Buen provecho!`,
-      };
-      return {
-        title: en ? `📦 Order delivered!` : `📦 ¡Pedido entregado!`,
-        body: en ? `Order #${orderNumber} has been delivered. Enjoy!` : `Pedido #${orderNumber} entregado. ¡Buen provecho!`,
-      };
-    })(),
+    delivered,
     cancelled: {
-      title: en ? `❌ Order cancelled` : `❌ Pedido cancelado`,
-      body: en ? `Order #${orderNumber} was cancelled` : `Pedido #${orderNumber} fue cancelado`,
+      title: en ? `❌ ${order} cancelled` : `❌ ${order} cancelado`,
+      body: en ? `${r} cancelled your order. Tap for details` : `${r} canceló tu pedido. Toca para ver los detalles`,
     },
   };
 
   const msg = statusMessages[status] ?? {
-    title: en ? `Order update` : `Actualización de pedido`,
-    body: en ? `Your order #${orderNumber} status changed` : `Tu pedido #${orderNumber} fue actualizado`,
+    title: en ? `${order} updated` : `${order} actualizado`,
+    body: en ? `Tap to see your order` : `Toca para ver tu pedido`,
   };
 
-  return { ...msg, url: trackingUrl, icon: '/icon-192.png', badge: '/icon-192.png' };
+  return {
+    title: msg.title,
+    body: msg.body,
+    level: msg.level ?? 'soft',
+    url: trackingUrl,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+  };
 }

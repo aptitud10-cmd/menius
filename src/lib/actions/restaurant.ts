@@ -2310,6 +2310,7 @@ export async function updateOrderStatus(
       restaurantId: o.restaurant_id,
       status,
       orderType: o.order_type || undefined,
+      etaMinutes: etaMinutes ?? o.estimated_ready_minutes ?? null,
     });
     after(async () => {
       const { notifyStatusChange } =

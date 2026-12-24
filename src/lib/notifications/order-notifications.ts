@@ -385,12 +385,14 @@ async function pushStatusToOrder(p: {
   restaurant: { name: string; slug: string };
   locale: string;
   custToken: string | null;
+  /** Minutos para estar listo contados desde AHORA (solo "preparing" al aceptar). */
+  etaMinutes?: number | null;
 }): Promise<void> {
   try {
     const { sendPushToOrder, sendExpoPushToOrder, getStatusPushPayload } = await import('./push');
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app';
     const trackUrl = `${appUrl}/${p.restaurant.slug}/orden/${p.orderNumber}${p.custToken ? `?t=${p.custToken}` : ''}`;
-    const payload = getStatusPushPayload(p.status, p.orderNumber, p.restaurant.name, trackUrl, p.locale, p.orderType);
+    const payload = getStatusPushPayload(p.status, p.orderNumber, p.restaurant.name, trackUrl, p.locale, p.orderType, p.etaMinutes);
     const logPushErr = (channel: string) => (err: unknown) =>
       logger.warn('push failed', { channel, orderId: p.orderId, status: p.status, error: err instanceof Error ? err.message : String(err) });
     await Promise.allSettled([
@@ -428,6 +430,8 @@ export async function sendStatusPush(params: {
   status: string;
   orderType?: string;
   customerLocale?: string;
+  /** Al aceptar: minutos para estar listo (la hora corre desde ahora). */
+  etaMinutes?: number | null;
   /** Tope en ms: el botón no espera más que esto. */
   timeoutMs?: number;
 }): Promise<void> {
@@ -448,6 +452,7 @@ export async function sendStatusPush(params: {
         restaurant: { name: restaurant.name, slug: restaurant.slug },
         locale: params.customerLocale ?? row?.customer_locale ?? restaurant.locale ?? 'es',
         custToken: row?.customer_token ?? null,
+        etaMinutes: params.status === 'preparing' ? params.etaMinutes : null,
       });
     } catch (err) {
       logger.warn('sendStatusPush failed', { orderId: params.orderId, error: err instanceof Error ? err.message : String(err) });
@@ -561,6 +566,9 @@ export async function notifyStatusChange(params: {
         orderId, orderNumber, status, orderType,
         restaurant: { name: restaurant.name, slug: restaurant.slug },
         locale: resolvedCustomerLocale, custToken,
+        // Al aceptar, prepared_at es ahora: los minutos cuentan desde ya. En un
+        // cambio de hora (etaUpdate) no: ahí corren desde la aceptación.
+        etaMinutes: status === 'preparing' && !etaUpdate ? estimatedMinutes : null,
       });
     }
 
