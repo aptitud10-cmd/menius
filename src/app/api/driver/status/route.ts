@@ -352,12 +352,21 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Full notification stack (email + push + log) — después de responder: el
-    // repartidor no espera a que salga el email.
+    // Push ANTES de responder (tope 4 s): lo de después de responder se
+    // congelaba en Vercel (12-24). El email sigue después: el repartidor no espera.
+    const { sendStatusPush } = await import("@/lib/notifications/order-notifications");
+    await sendStatusPush({
+      orderId: order.id,
+      orderNumber: order.order_number,
+      restaurantId: order.restaurant_id,
+      status: "delivered",
+      orderType: (order as any).order_type || undefined,
+    });
     after(async () => {
       const { notifyStatusChange } =
         await import("@/lib/notifications/order-notifications");
       await notifyStatusChange({
+        pushAlreadySent: true,
         orderId: order.id,
         orderNumber: order.order_number,
         restaurantId: order.restaurant_id,
@@ -411,10 +420,20 @@ export async function POST(req: NextRequest) {
       // picked_up → full stack (email + push) as "out for delivery".
       // at_door → push only; an email is useless when the driver is at the door.
       if (action === "picked_up" && updateData.status === "out_for_delivery") {
+        const { sendStatusPush } = await import("@/lib/notifications/order-notifications");
+        await sendStatusPush({
+          orderId: order.id,
+          orderNumber: order.order_number,
+          restaurantId: order.restaurant_id,
+          status: "out_for_delivery",
+          orderType: (order as any).order_type || undefined,
+          customerLocale: (order as any).customer_locale || undefined,
+        });
         after(async () => {
           const { notifyStatusChange } =
             await import("@/lib/notifications/order-notifications");
           await notifyStatusChange({
+            pushAlreadySent: true,
             orderId: order.id,
             orderNumber: order.order_number,
             restaurantId: order.restaurant_id,
@@ -438,9 +457,10 @@ export async function POST(req: NextRequest) {
         restaurant.notifications_enabled !== false &&
         !(order as any).driver_at_door_at
       ) {
-        // after() de Next: el waitUntil a mano no mantenía viva la función y el aviso salía tarde.
-        after(async () => {
-          await import("@/lib/notifications/push")
+        // Se ESPERA antes de responder (tope 4 s): después de responder Vercel
+        // congelaba la función y el aviso salía tarde o nunca (12-24).
+        await Promise.race([
+          import("@/lib/notifications/push")
           .then(async ({ sendPushToOrder, sendExpoPushToOrder, getStatusPushPayload }) => {
             const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://menius.app";
             // Con la llave del cliente: sin ella el push abría la página sin mapa ni repartidor.
@@ -453,8 +473,9 @@ export async function POST(req: NextRequest) {
               sendExpoPushToOrder(order.id, payload),
             ]);
           })
-          .catch(() => {});
-        });
+          .catch(() => {}),
+          new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+        ]);
       }
     }
   }

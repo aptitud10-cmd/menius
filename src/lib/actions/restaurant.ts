@@ -2301,10 +2301,21 @@ export async function updateOrderStatus(
     // espera a Resend (~150–500 ms por toque). Los fallos quedan en el log y
     // Sentry (sendEmail); el Counter ya no recibe "falló" en vivo.
     const o = order as any;
+    // El push sale ANTES de responder (tope 4 s): lo de "después de responder"
+    // se congelaba en Vercel y el aviso llegaba 1-2 min tarde o nunca (12-24).
+    const { sendStatusPush } = await import("@/lib/notifications/order-notifications");
+    await sendStatusPush({
+      orderId,
+      orderNumber: o.order_number,
+      restaurantId: o.restaurant_id,
+      status,
+      orderType: o.order_type || undefined,
+    });
     after(async () => {
       const { notifyStatusChange } =
         await import("@/lib/notifications/order-notifications");
       const result = await notifyStatusChange({
+        pushAlreadySent: true,
         orderId,
         orderNumber: o.order_number,
         restaurantId: o.restaurant_id,

@@ -374,6 +374,91 @@ async function sendStatusEmail(opts: {
   return { channel: 'email', success: ok };
 }
 
+const TERMINAL_PUSH_STATUSES = ['delivered', 'completed', 'cancelled'];
+
+/** Manda el push del estado (web + app) y, en estado final, borra las suscripciones. */
+async function pushStatusToOrder(p: {
+  orderId: string;
+  orderNumber: string;
+  status: string;
+  orderType?: string;
+  restaurant: { name: string; slug: string };
+  locale: string;
+  custToken: string | null;
+}): Promise<void> {
+  try {
+    const { sendPushToOrder, sendExpoPushToOrder, getStatusPushPayload } = await import('./push');
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app';
+    const trackUrl = `${appUrl}/${p.restaurant.slug}/orden/${p.orderNumber}${p.custToken ? `?t=${p.custToken}` : ''}`;
+    const payload = getStatusPushPayload(p.status, p.orderNumber, p.restaurant.name, trackUrl, p.locale, p.orderType);
+    const logPushErr = (channel: string) => (err: unknown) =>
+      logger.warn('push failed', { channel, orderId: p.orderId, status: p.status, error: err instanceof Error ? err.message : String(err) });
+    await Promise.allSettled([
+      sendPushToOrder(p.orderId, payload).catch(logPushErr('web')),
+      // App MENIUS de clientes: los teléfonos suscritos a ESTE pedido.
+      sendExpoPushToOrder(p.orderId, payload).catch(logPushErr('expo')),
+    ]);
+    // Estado final: se borran las suscripciones DESPUÉS de mandar (si no, el
+    // borrado le ganaba al select y el aviso final no salía).
+    if (TERMINAL_PUSH_STATUSES.includes(p.status)) {
+      const adminDb = createAdminClient();
+      await Promise.allSettled([
+        adminDb.from('push_subscriptions').delete().eq('order_id', p.orderId),
+        adminDb.from('app_order_push').delete().eq('order_id', p.orderId),
+      ]);
+    }
+  } catch (err) {
+    logger.warn('push module failed', { orderId: p.orderId, error: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+/**
+ * Push del cambio de estado ANTES de responder (12-24).
+ *
+ * En Vercel el trabajo "después de responder" (after / waitUntil) se congelaba
+ * en el Counter y el aviso llegaba 1-2 min tarde o nunca. El push es lo único
+ * que tiene que ser instantáneo: quien llama lo ESPERA (con tope) y después
+ * llama a notifyStatusChange con pushAlreadySent para el email.
+ * Nunca lanza. Respeta notifications_enabled del restaurante.
+ */
+export async function sendStatusPush(params: {
+  orderId: string;
+  orderNumber: string;
+  restaurantId: string;
+  status: string;
+  orderType?: string;
+  customerLocale?: string;
+  /** Tope en ms: el botón no espera más que esto. */
+  timeoutMs?: number;
+}): Promise<void> {
+  const work = (async () => {
+    try {
+      const adminDb = createAdminClient();
+      const [{ data: restaurant }, { data: orderRow }] = await Promise.all([
+        adminDb.from('restaurants').select('name, slug, locale, notifications_enabled').eq('id', params.restaurantId).maybeSingle(),
+        adminDb.from('orders').select('customer_locale, customer_token').eq('id', params.orderId).maybeSingle(),
+      ]);
+      if (!restaurant || restaurant.notifications_enabled === false) return;
+      const row = orderRow as { customer_locale?: string | null; customer_token?: string | null } | null;
+      await pushStatusToOrder({
+        orderId: params.orderId,
+        orderNumber: params.orderNumber,
+        status: params.status,
+        orderType: params.orderType,
+        restaurant: { name: restaurant.name, slug: restaurant.slug },
+        locale: params.customerLocale ?? row?.customer_locale ?? restaurant.locale ?? 'es',
+        custToken: row?.customer_token ?? null,
+      });
+    } catch (err) {
+      logger.warn('sendStatusPush failed', { orderId: params.orderId, error: err instanceof Error ? err.message : String(err) });
+    }
+  })();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cap = new Promise<void>((resolve) => { timer = setTimeout(resolve, params.timeoutMs ?? 4000); });
+  await Promise.race([work, cap]);
+  if (timer) clearTimeout(timer);
+}
+
 /**
  * Send notifications when order status changes.
  * Returns the primary channel used and whether it succeeded.
@@ -394,8 +479,10 @@ export async function notifyStatusChange(params: {
   allowRepeat?: boolean;
   /** La cocina cambió la hora: el email dice "Nueva hora". */
   etaUpdate?: boolean;
+  /** El push ya salió con sendStatusPush antes de responder: no repetirlo. */
+  pushAlreadySent?: boolean;
 }): Promise<NotifyStatusResult> {
-  const { orderId, orderNumber, restaurantId, status, customerEmail, customerLocale, orderType, estimatedMinutes, allowRepeat, etaUpdate } = params;
+  const { orderId, orderNumber, restaurantId, status, customerEmail, customerLocale, orderType, estimatedMinutes, allowRepeat, etaUpdate, pushAlreadySent } = params;
 
   try {
     const adminDb = createAdminClient();
@@ -467,37 +554,14 @@ export async function notifyStatusChange(params: {
 
     void logNotification(orderId, restaurantId, status, result);
 
-    // Push notification. Se ESPERA (await): quien llama ya corre esto después de
-    // responder (afterResponse/waitUntil). Suelto, Vercel congelaba la función al
-    // terminar y el aviso salía minutos tarde, en la siguiente visita (12-24).
-    if (orderId) {
-      const TERMINAL_STATUSES = ['delivered', 'completed', 'cancelled'];
-      await import('./push').then(async ({ sendPushToOrder, sendExpoPushToOrder, getStatusPushPayload }) => {
-        const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app';
-        const trackUrl = `${appUrl}/${restaurant.slug}/orden/${orderNumber}${custToken ? `?t=${custToken}` : ''}`;
-        const payload = getStatusPushPayload(status, orderNumber, restaurant.name, trackUrl, resolvedCustomerLocale, orderType);
-        // Web push (browser notifications on menius.app tab)
-        // Un push roto antes no dejaba rastro: ahora queda en el log.
-        const logPushErr = (channel: string) => (err: unknown) =>
-          logger.warn('push failed', { channel, orderId, status, error: err instanceof Error ? err.message : String(err) });
-        const sends = Promise.allSettled([
-          sendPushToOrder(orderId, payload).catch(logPushErr('web')),
-          // App MENIUS de clientes: los teléfonos suscritos a ESTE pedido.
-          sendExpoPushToOrder(orderId, payload).catch(logPushErr('expo')),
-        ]);
-
-        // Estado final: ya no hay más avisos. Se borran las suscripciones
-        // DESPUÉS de mandar, si no el borrado podía ganarle al select del envío
-        // y el aviso de "cancelado"/"entregado" no salía nunca.
-        await sends;
-        if (TERMINAL_STATUSES.includes(status)) {
-          const adminDb = createAdminClient();
-          await Promise.allSettled([
-            adminDb.from('push_subscriptions').delete().eq('order_id', orderId),
-            adminDb.from('app_order_push').delete().eq('order_id', orderId),
-          ]);
-        }
-      }).catch((err) => logger.warn('push module failed', { orderId, error: err instanceof Error ? err.message : String(err) }));
+    // Push: si quien llama ya lo mandó antes de responder (pushAlreadySent),
+    // no se repite. Si no, sale acá.
+    if (orderId && !pushAlreadySent) {
+      await pushStatusToOrder({
+        orderId, orderNumber, status, orderType,
+        restaurant: { name: restaurant.name, slug: restaurant.slug },
+        locale: resolvedCustomerLocale, custToken,
+      });
     }
 
     return result;
