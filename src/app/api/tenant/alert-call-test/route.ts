@@ -13,7 +13,7 @@ import { getTenant } from '@/lib/auth/get-tenant';
 import { checkRateLimitAsync } from '@/lib/rate-limit';
 import { createLogger } from '@/lib/logger';
 import { captureError } from '@/lib/error-reporting';
-import { alertCallConfig, placeAlertCall } from '@/lib/notifications/alert-call';
+import { alertCallConfig, callLang, placeAlertCall } from '@/lib/notifications/alert-call';
 
 const logger = createLogger('alert-call-test');
 
@@ -28,17 +28,18 @@ export async function POST() {
     const supabase = await createClient();
     const { data: r, error } = await supabase
       .from('restaurants')
-      .select('alert_call_phone')
+      .select('alert_call_phone, locale')
       .eq('id', tenant.restaurantId)
       .maybeSingle();
     if (error) return NextResponse.json({ error: 'Internal error' }, { status: 500 });
-    const to = (r as { alert_call_phone: string | null } | null)?.alert_call_phone;
+    const row = r as { alert_call_phone: string | null; locale: string | null } | null;
+    const to = row?.alert_call_phone;
     if (!to) return NextResponse.json({ error: 'NO_PHONE' }, { status: 400 });
 
     const { allowed } = await checkRateLimitAsync(`alert-call-test:${tenant.restaurantId}`, { limit: 3, windowSec: 3600 });
     if (!allowed) return NextResponse.json({ error: 'RATE_LIMITED' }, { status: 429 });
 
-    const res = await placeAlertCall(cfg, to, 'test');
+    const res = await placeAlertCall(cfg, to, 'test', callLang(row?.locale));
     if (!res.ok) {
       logger.warn('test call failed', { restaurantId: tenant.restaurantId, error: res.error });
       return NextResponse.json({ error: 'CALL_FAILED' }, { status: 502 });

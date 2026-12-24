@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { alertCallConfig, callTarget, dueCallEvent, alertTwiml, placeAlertCall, CALL_GAP_MS } from '@/lib/notifications/alert-call';
+import { alertCallConfig, callLang, callTarget, dueCallEvent, alertTwiml, placeAlertCall, CALL_GAP_MS } from '@/lib/notifications/alert-call';
 import { normalizeUsPhone, formatUsPhone } from '@/lib/notifications/alert-phone';
 
 const ENV = {
@@ -89,6 +89,25 @@ describe('alertTwiml', () => {
     const x = alertTwiml('unaccepted');
     expect(x.match(/<phoneme alphabet="ipa" ph="ˈmɛnjəs">MENIUS<\/phoneme>/g)?.length).toBe(2);
   });
+
+  it('tienda en español: voz en español, mismo mensaje dos veces', () => {
+    const x = alertTwiml('unaccepted', 'es');
+    expect(x.match(/<Say voice="Polly.Lupe" language="es-US">/g)?.length).toBe(2);
+    expect(x).toContain('pedido nuevo esperando');
+    expect(x).toContain('<phoneme alphabet="ipa" ph="ˈmenjus">MENIUS</phoneme>');
+    expect(x).not.toContain('Joanna');
+    expect(alertTwiml('offline', 'es')).toContain('desconectada');
+    expect(alertTwiml('test', 'es')).toContain('MENIUS Alertas');
+  });
+});
+
+describe('callLang', () => {
+  it('solo "es" va en español; lo demás en inglés', () => {
+    expect(callLang('es')).toBe('es');
+    expect(callLang('en')).toBe('en');
+    expect(callLang(null)).toBe('en');
+    expect(callLang(undefined)).toBe('en');
+  });
 });
 
 describe('CALL_GAP_MS', () => {
@@ -112,6 +131,14 @@ describe('placeAlertCall', () => {
     expect(body.get('To')).toBe('+15550001111');
     expect(body.get('From')).toBe('+18556008216');
     expect(body.get('Twiml')).toContain('<Response>');
+    expect(body.get('Twiml')).toContain('Polly.Joanna');
+  });
+  it('en español manda la voz en español', async () => {
+    const f = vi.fn().mockResolvedValue(new Response(JSON.stringify({ sid: 'CA2' }), { status: 201 }));
+    vi.stubGlobal('fetch', f);
+    expect(await placeAlertCall(cfg, '+15550001111', 'test', 'es')).toEqual({ ok: true, sid: 'CA2' });
+    const body = new URLSearchParams(f.mock.calls[0][1].body.toString());
+    expect(body.get('Twiml')).toContain('Polly.Lupe');
   });
   it('si Twilio rechaza devuelve el código', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 21215, message: 'x' }), { status: 400 })));

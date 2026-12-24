@@ -3,8 +3,9 @@
  *
  * Cuando un pedido lleva CALL_FIRST_MINS sin aceptar (y de nuevo a los
  * CALL_SECOND_MINS), o la tablet del Counter se desconecta con la tienda abierta,
- * se llama a un teléfono con un mensaje grabado en inglés, como hace Uber Eats
- * con "your store is offline". La dispara el cron counter-offline (cada minuto).
+ * se llama a un teléfono con un mensaje grabado, como hace Uber Eats con "your
+ * store is offline". En el idioma de la tienda (restaurants.locale): 'es' en
+ * español, todo lo demás en inglés. La dispara el cron counter-offline (cada minuto).
  *
  * A quién se llama (callTarget):
  * 1. El "Teléfono para alertas" del restaurante (Ajustes → Notificaciones),
@@ -37,6 +38,12 @@ export const CALL_DAILY_CAP = 20;
 
 export type CallEvent = 'alert_call_1' | 'alert_call_2';
 export type CallKind = 'unaccepted' | 'offline' | 'test';
+export type CallLang = 'en' | 'es';
+
+/** Idioma de la llamada según el idioma de la tienda. */
+export function callLang(locale: string | null | undefined): CallLang {
+  return locale === 'es' ? 'es' : 'en';
+}
 
 export type AlertCallConfig = {
   accountSid: string;
@@ -83,25 +90,39 @@ export function dueCallEvent(waited: number, done: ReadonlySet<string>): CallEve
   return null;
 }
 
-const MESSAGES: Record<CallKind, string> = {
-  unaccepted: 'This is an automatic alert from MENIUS online ordering. You have a new order waiting to be accepted. Please check the tablet now.',
-  offline: 'This is an automatic alert from MENIUS online ordering. Your order tablet is offline and cannot receive orders. Please check that it is on and connected to the internet.',
-  test: 'This is a test call from MENIUS online ordering. If an order waits more than three minutes without being accepted, you will get a call like this one. Please save this number as MENIUS Alerts.',
+const MESSAGES: Record<CallLang, Record<CallKind, string>> = {
+  en: {
+    unaccepted: 'This is an automatic alert from MENIUS online ordering. You have a new order waiting to be accepted. Please check the tablet now.',
+    offline: 'This is an automatic alert from MENIUS online ordering. Your order tablet is offline and cannot receive orders. Please check that it is on and connected to the internet.',
+    test: 'This is a test call from MENIUS online ordering. If an order waits more than three minutes without being accepted, you will get a call like this one. Please save this number as MENIUS Alerts.',
+  },
+  es: {
+    unaccepted: 'Este es un aviso automático de MENIUS, pedidos en línea. Tienes un pedido nuevo esperando que lo acepten. Por favor, revisa la tablet ahora.',
+    offline: 'Este es un aviso automático de MENIUS, pedidos en línea. La tablet de pedidos está desconectada y no puede recibir pedidos. Revisa que esté prendida y conectada a internet.',
+    test: 'Esta es una llamada de prueba de MENIUS, pedidos en línea. Si un pedido pasa más de tres minutos sin aceptarse, vas a recibir una llamada como esta. Guarda este número como MENIUS Alertas.',
+  },
 };
 
-/** Polly leía "MENIUS" mal: se le da la pronunciación ("MÉ-nius", como menu + s). */
-const BRAND_SSML = '<phoneme alphabet="ipa" ph="ˈmɛnjəs">MENIUS</phoneme>';
+/**
+ * Voz y pronunciación de "MENIUS" por idioma. En inglés Polly lo leía mal: se le
+ * da la pronunciación ("MÉ-nius", como menu + s). En español se dice igual.
+ */
+const VOICE: Record<CallLang, { voice: string; language: string; brand: string }> = {
+  en: { voice: 'Polly.Joanna', language: 'en-US', brand: '<phoneme alphabet="ipa" ph="ˈmɛnjəs">MENIUS</phoneme>' },
+  es: { voice: 'Polly.Lupe', language: 'es-US', brand: '<phoneme alphabet="ipa" ph="ˈmenjus">MENIUS</phoneme>' },
+};
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** El mensaje se dice dos veces y la llamada corta sola. */
-export function alertTwiml(kind: CallKind): string {
-  const say = `<Say voice="Polly.Joanna" language="en-US">${esc(MESSAGES[kind]).replace('MENIUS', BRAND_SSML)}</Say>`;
+export function alertTwiml(kind: CallKind, lang: CallLang = 'en'): string {
+  const v = VOICE[lang];
+  const say = `<Say voice="${v.voice}" language="${v.language}">${esc(MESSAGES[lang][kind]).replace('MENIUS', v.brand)}</Say>`;
   return `<Response><Pause length="1"/>${say}<Pause length="1"/>${say}</Response>`;
 }
 
 /** Pide la llamada a Twilio. Devuelve el SID de la llamada, o el motivo si Twilio la rechazó. */
-export async function placeAlertCall(cfg: AlertCallConfig, to: string, kind: CallKind): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
+export async function placeAlertCall(cfg: AlertCallConfig, to: string, kind: CallKind, lang: CallLang = 'en'): Promise<{ ok: true; sid: string } | { ok: false; error: string }> {
   try {
     const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(cfg.accountSid)}/Calls.json`, {
       method: 'POST',
@@ -109,7 +130,7 @@ export async function placeAlertCall(cfg: AlertCallConfig, to: string, kind: Cal
         Authorization: `Basic ${Buffer.from(`${cfg.accountSid}:${cfg.authToken}`).toString('base64')}`,
         'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: new URLSearchParams({ To: to, From: cfg.from, Twiml: alertTwiml(kind), Timeout: '30' }),
+      body: new URLSearchParams({ To: to, From: cfg.from, Twiml: alertTwiml(kind, lang), Timeout: '30' }),
       signal: AbortSignal.timeout(10_000),
     });
     const body = (await res.json().catch(() => ({}))) as { sid?: string; code?: number; message?: string };

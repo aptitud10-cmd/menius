@@ -1,7 +1,7 @@
 /**
  * Teléfono para la llamada de aviso (Ajustes → Notificaciones). Sin dependencias:
  * lo usan el panel (navegador), la API que guarda y el cron que llama.
- * Solo EE. UU./Canadá (+1): el mensaje grabado es en inglés.
+ * Solo EE. UU./Canadá (+1): la llamada sale de un número de EE. UU.
  */
 
 /** +1, área y central que no empiezan con 0 ni 1. Igual que el check de la base (20261223a). */

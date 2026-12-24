@@ -37,7 +37,7 @@ import { needsOwnerWarning, waitingMins, NOT_ACCEPTED_MINS, type TimeoutOrder } 
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import { formatPrice } from '@/lib/utils';
 import { hasSchedule, isOpenAt, inTimeZone, type OperatingHours, type SpecialHours } from '@/lib/orders/business-hours';
-import { alertCallConfig, callTarget, dueCallEvent, placeAlertCall, CALL_FIRST_MINS, CALL_GAP_MS, CALL_DAILY_CAP, type AlertCallConfig, type CallEvent } from '@/lib/notifications/alert-call';
+import { alertCallConfig, callLang, callTarget, dueCallEvent, placeAlertCall, CALL_FIRST_MINS, CALL_GAP_MS, CALL_DAILY_CAP, type AlertCallConfig, type CallEvent } from '@/lib/notifications/alert-call';
 
 const logger = createLogger('counter-offline');
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://menius.app';
@@ -153,14 +153,15 @@ async function callUnacceptedOrders(db: ReturnType<typeof createAdminClient>, no
   const watch = [...cfg.watchSlugs].filter((s) => /^[a-z0-9-]+$/.test(s));
   const { data: rests, error: rErr } = await db
     .from('restaurants')
-    .select('id, slug, notifications_enabled, alert_call_enabled, alert_call_phone')
+    .select('id, slug, locale, notifications_enabled, alert_call_enabled, alert_call_phone')
     .or(watch.length ? `alert_call_enabled.eq.true,slug.in.(${watch.join(',')})` : 'alert_call_enabled.eq.true')
     .limit(500);
   if (rErr) { logger.warn('call restaurants query failed', { error: rErr.message }); return 0; }
   const targetByRest = new Map<string, string>();
+  const langByRest = new Map<string, ReturnType<typeof callLang>>();
   for (const r of rests ?? []) {
     const to = callTarget(r as Parameters<typeof callTarget>[0], cfg);
-    if (to) targetByRest.set(r.id as string, to);
+    if (to) { targetByRest.set(r.id as string, to); langByRest.set(r.id as string, callLang(r.locale as string | null)); }
   }
   const ids = [...targetByRest.keys()];
   if (ids.length === 0) return 0;
@@ -223,7 +224,7 @@ async function callUnacceptedOrders(db: ReturnType<typeof createAdminClient>, no
       .select('id');
     if (claimErr || !claims?.length) { logger.warn('call claim failed', { restaurantId: rid, error: claimErr?.message }); continue; }
 
-    const res = await placeAlertCall(cfg, to, 'unaccepted');
+    const res = await placeAlertCall(cfg, to, 'unaccepted', langByRest.get(rid));
     await db
       .from('order_notification_log')
       .update(res.ok ? { success: true } : { error_code: res.error })
@@ -296,7 +297,7 @@ export async function GET(request: NextRequest) {
       sent.push(r.id);
       const callTo = callCfg ? callTarget(r, callCfg) : null;
       if (callCfg && callTo) {
-        const res = await placeAlertCall(callCfg, callTo, 'offline');
+        const res = await placeAlertCall(callCfg, callTo, 'offline', callLang(r.locale));
         if (!res.ok) captureError(new Error(`alert call failed: ${res.error}`), { route: '/api/cron/counter-offline', restaurantId: r.id });
       }
       await createAlert({

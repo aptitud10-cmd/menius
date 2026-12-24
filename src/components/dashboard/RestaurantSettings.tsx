@@ -21,7 +21,7 @@ import { normalizeBrandColor, trackerBrand } from '@/lib/tracker-brand';
 import { STORE_PALETTES, storePaletteFromOverrides, storePaletteHex, storeThemeVars, type StorePaletteId } from '@/lib/store-theme';
 import { SUPPORT_CONTACT, supportEmail, supportWhatsAppUrl } from '@/lib/support-contact';
 import { TipSettingsSection } from './TipSettingsSection';
-import { formatUsPhone } from '@/lib/notifications/alert-phone';
+import { formatUsPhone, normalizeUsPhone } from '@/lib/notifications/alert-phone';
 
 const DAYS = [
   { key: 'monday' },
@@ -191,7 +191,9 @@ export function RestaurantSettings({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   // Llamada de prueba: solo al número ya guardado (la API llama al de la base, no al del formulario).
-  const [savedAlertPhone, setSavedAlertPhone] = useState(() => formatUsPhone(initialData.alert_call_phone));
+  // El número guardado en la base (+1XXXXXXXXXX). Se compara normalizado: el campo
+  // queda como lo escribió el dueño ("3475550123") y el guardado viene formateado.
+  const [savedAlertPhone, setSavedAlertPhone] = useState<string | null>(initialData.alert_call_phone ?? null);
   const [testCall, setTestCall] = useState<'idle' | 'calling' | 'sent' | 'error' | 'limited'>('idle');
   const [error, setError] = useState('');
   // Last state the server has. Moves forward on every successful save (and on the
@@ -609,7 +611,7 @@ export function RestaurantSettings({
   const ac = locale === 'en' ? {
     title: "Phone call if an order isn't accepted",
     on: 'On', off: 'Off',
-    desc: 'We call the phone you enter here at 3 minutes and again at 6 if an order is still waiting, and also if the Counter tablet goes offline while the store is open. The recorded message is in English.',
+    desc: 'We call the phone you enter here at 3 minutes and again at 6 if an order is still waiting, and also if the Counter tablet goes offline while the store is open. The recorded message is in the store\'s "Main language" (English or Spanish).',
     phoneLabel: 'Alert phone number',
     phoneHint: 'US or Canada numbers only. Best: the kitchen phone or the manager on duty.',
     saveContact: (n: string) => `Add ${n} to that phone's contacts as "MENIUS Alerts" so you recognize the call.`,
@@ -623,7 +625,7 @@ export function RestaurantSettings({
   } : {
     title: 'Llamada si un pedido no se acepta',
     on: 'Activada', off: 'Desactivada',
-    desc: 'Llamamos al teléfono que pongas aquí a los 3 minutos y otra vez a los 6 si un pedido sigue sin aceptar, y también si la tablet del Counter se desconecta con la tienda abierta. El mensaje grabado es en inglés.',
+    desc: 'Llamamos al teléfono que pongas aquí a los 3 minutos y otra vez a los 6 si un pedido sigue sin aceptar, y también si la tablet del Counter se desconecta con la tienda abierta. El mensaje grabado va en el "Idioma principal" de la tienda (inglés o español).',
     phoneLabel: 'Teléfono para alertas',
     phoneHint: 'Solo números de EE. UU. o Canadá. Lo mejor: el teléfono de la cocina o el del encargado de turno.',
     saveContact: (n: string) => `Agrega el ${n} a los contactos de ese teléfono como "MENIUS Alertas" para reconocer la llamada.`,
@@ -635,6 +637,8 @@ export function RestaurantSettings({
     phoneInvalid: 'El teléfono para alertas no es válido: tiene que ser de EE. UU. o Canadá (10 dígitos).',
     phoneRequired: 'Para activar la llamada, escribe el teléfono para alertas.',
   };
+
+  const alertPhoneUnsaved = !savedAlertPhone || normalizeUsPhone(form.alert_call_phone) !== savedAlertPhone;
 
   const handleTestCall = async () => {
     setTestCall('calling');
@@ -736,7 +740,7 @@ export function RestaurantSettings({
       // What was just sent (values captured when Guardar was pressed): edits made
       // while the request was in flight stay "unsaved".
       setSavedSnapshot({ form: JSON.stringify(form), hours: JSON.stringify(hours), special: JSON.stringify(specialRows), logo: logoUrl, cover: coverUrl });
-      setSavedAlertPhone(formatUsPhone(data.restaurant?.alert_call_phone ?? null));
+      setSavedAlertPhone(data.restaurant?.alert_call_phone ?? null);
       setSaved(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t.settings_errorSaving);
@@ -2151,13 +2155,13 @@ export function RestaurantSettings({
                       <button
                         type="button"
                         onClick={handleTestCall}
-                        disabled={testCall === 'calling' || !savedAlertPhone || form.alert_call_phone !== savedAlertPhone}
+                        disabled={testCall === 'calling' || alertPhoneUnsaved}
                         className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-medium text-gray-900 hover:bg-gray-50 disabled:border-gray-100 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed"
                       >
                         {testCall === 'calling' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Phone className="w-4 h-4" />}
                         {testCall === 'calling' ? ac.calling : ac.test}
                       </button>
-                      {(!savedAlertPhone || form.alert_call_phone !== savedAlertPhone) && testCall === 'idle' && (
+                      {alertPhoneUnsaved && testCall === 'idle' && (
                         <span className="text-xs font-medium text-amber-600">{ac.saveFirst}</span>
                       )}
                       {testCall === 'sent' && <span className="text-xs font-medium text-green-600" role="status">{ac.sent}</span>}
