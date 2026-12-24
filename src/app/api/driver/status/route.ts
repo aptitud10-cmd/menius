@@ -438,18 +438,23 @@ export async function POST(req: NextRequest) {
         restaurant.notifications_enabled !== false &&
         !(order as any).driver_at_door_at
       ) {
-        import("@/lib/notifications/push")
-          .then(({ sendPushToOrder, sendExpoPushToOrder, getStatusPushPayload }) => {
+        // Con waitUntil: suelto, Vercel congelaba la función y el aviso salía tarde.
+        afterResponse(async () => {
+          await import("@/lib/notifications/push")
+          .then(async ({ sendPushToOrder, sendExpoPushToOrder, getStatusPushPayload }) => {
             const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://menius.app";
             // Con la llave del cliente: sin ella el push abría la página sin mapa ni repartidor.
             const custToken = (order as { customer_token?: string | null }).customer_token;
             const trackUrl = `${appUrl}/${restaurant.slug}/orden/${order.order_number}${custToken ? `?t=${custToken}` : ''}`;
             const locale = (order as any).customer_locale || restaurant.locale || "es";
             const payload = getStatusPushPayload("at_door", order.order_number, restaurant.name, trackUrl, locale, (order as any).order_type || undefined);
-            sendPushToOrder(order.id, payload).catch(() => {});
-            sendExpoPushToOrder(order.id, payload).catch(() => {});
+            await Promise.allSettled([
+              sendPushToOrder(order.id, payload),
+              sendExpoPushToOrder(order.id, payload),
+            ]);
           })
           .catch(() => {});
+        });
       }
     }
   }

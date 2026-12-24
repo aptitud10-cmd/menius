@@ -467,10 +467,12 @@ export async function notifyStatusChange(params: {
 
     void logNotification(orderId, restaurantId, status, result);
 
-    // Push notification — fire-and-forget
+    // Push notification. Se ESPERA (await): quien llama ya corre esto después de
+    // responder (afterResponse/waitUntil). Suelto, Vercel congelaba la función al
+    // terminar y el aviso salía minutos tarde, en la siguiente visita (12-24).
     if (orderId) {
       const TERMINAL_STATUSES = ['delivered', 'completed', 'cancelled'];
-      import('./push').then(({ sendPushToOrder, sendExpoPushToOrder, getStatusPushPayload }) => {
+      await import('./push').then(async ({ sendPushToOrder, sendExpoPushToOrder, getStatusPushPayload }) => {
         const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://menius.app';
         const trackUrl = `${appUrl}/${restaurant.slug}/orden/${orderNumber}${custToken ? `?t=${custToken}` : ''}`;
         const payload = getStatusPushPayload(status, orderNumber, restaurant.name, trackUrl, resolvedCustomerLocale, orderType);
@@ -487,16 +489,13 @@ export async function notifyStatusChange(params: {
         // Estado final: ya no hay más avisos. Se borran las suscripciones
         // DESPUÉS de mandar, si no el borrado podía ganarle al select del envío
         // y el aviso de "cancelado"/"entregado" no salía nunca.
+        await sends;
         if (TERMINAL_STATUSES.includes(status)) {
-          void sends.finally(() => {
-            const adminDb = createAdminClient();
-            void Promise.resolve(
-              adminDb.from('push_subscriptions').delete().eq('order_id', orderId),
-            ).catch(() => {});
-            void Promise.resolve(
-              adminDb.from('app_order_push').delete().eq('order_id', orderId),
-            ).catch(() => {});
-          });
+          const adminDb = createAdminClient();
+          await Promise.allSettled([
+            adminDb.from('push_subscriptions').delete().eq('order_id', orderId),
+            adminDb.from('app_order_push').delete().eq('order_id', orderId),
+          ]);
         }
       }).catch((err) => logger.warn('push module failed', { orderId, error: err instanceof Error ? err.message : String(err) }));
     }
