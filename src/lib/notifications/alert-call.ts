@@ -100,14 +100,15 @@ const MESSAGES: Record<CallLang, Record<CallKind, string>> = {
 };
 
 /**
- * Voz y pronunciación de "MENIUS" por idioma. En inglés Polly lo leía mal: se le
- * da la pronunciación ("MÉ-nius", como menu + s). En español se dice igual.
+ * Voz y cómo se escribe "MENIUS" para que la voz lo diga "MÉ-nius" (como menu + s).
  * Voces generativas (12-24, las más naturales de Twilio; beta, ~$0.013 c/100 letras).
- * Si fallan o pronuncian mal, bajar a "-Neural" (Polly.Joanna-Neural / Polly.Lupe-Neural).
+ * Ignoran la marca <phoneme> (decían "MI-nius"), así que se les escribe la palabra
+ * como suena: "Menyus" en inglés, "Ménius" en español. Si fallan o pronuncian mal,
+ * bajar a "-Neural" (Polly.Joanna-Neural / Polly.Lupe-Neural), que sí respeta <phoneme>.
  */
 const VOICE: Record<CallLang, { voice: string; language: string; brand: string }> = {
-  en: { voice: 'Polly.Joanna-Generative', language: 'en-US', brand: '<phoneme alphabet="ipa" ph="ˈmɛnjəs">MENIUS</phoneme>' },
-  es: { voice: 'Polly.Lupe-Generative', language: 'es-US', brand: '<phoneme alphabet="ipa" ph="ˈmenjus">MENIUS</phoneme>' },
+  en: { voice: 'Polly.Joanna-Generative', language: 'en-US', brand: 'Menyus' },
+  es: { voice: 'Polly.Lupe-Generative', language: 'es-US', brand: 'Ménius' },
 };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -115,7 +116,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 /** El mensaje se dice dos veces y la llamada corta sola. */
 export function alertTwiml(kind: CallKind, lang: CallLang = 'en'): string {
   const v = VOICE[lang];
-  const say = `<Say voice="${v.voice}" language="${v.language}">${esc(MESSAGES[lang][kind]).replace('MENIUS', v.brand)}</Say>`;
+  const say = `<Say voice="${v.voice}" language="${v.language}">${esc(MESSAGES[lang][kind]).replaceAll('MENIUS', v.brand)}</Say>`;
   return `<Response><Pause length="1"/>${say}<Pause length="1"/>${say}</Response>`;
 }
 

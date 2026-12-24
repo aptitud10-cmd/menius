@@ -85,19 +85,23 @@ describe('alertTwiml', () => {
     expect(alertTwiml('test')).toContain('test call');
   });
 
-  it('le da la pronunciación a MENIUS (una vez por <Say>)', () => {
+  it('escribe MENIUS como suena para la voz (todas las veces, sin <phoneme>)', () => {
     const x = alertTwiml('unaccepted');
-    expect(x.match(/<phoneme alphabet="ipa" ph="ˈmɛnjəs">MENIUS<\/phoneme>/g)?.length).toBe(2);
+    expect(x.match(/Menyus online ordering/g)?.length).toBe(2);
+    expect(x).not.toContain('MENIUS');
+    expect(x).not.toContain('<phoneme');
+    expect(alertTwiml('test')).toContain('save this number as Menyus Alerts');
   });
 
   it('tienda en español: voz en español, mismo mensaje dos veces', () => {
     const x = alertTwiml('unaccepted', 'es');
     expect(x.match(/<Say voice="Polly.Lupe-Generative" language="es-US">/g)?.length).toBe(2);
     expect(x).toContain('pedido nuevo esperando');
-    expect(x).toContain('<phoneme alphabet="ipa" ph="ˈmenjus">MENIUS</phoneme>');
+    expect(x).toContain('aviso automático de Ménius, pedidos en línea');
+    expect(x).not.toContain('MENIUS');
     expect(x).not.toContain('Joanna');
     expect(alertTwiml('offline', 'es')).toContain('desconectada');
-    expect(alertTwiml('test', 'es')).toContain('MENIUS Alertas');
+    expect(alertTwiml('test', 'es')).toContain('como Ménius Alertas');
   });
 });
 
