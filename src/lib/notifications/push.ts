@@ -116,7 +116,7 @@ export async function sendExpoPushToOrder(orderId: string, payload: PushPayload)
       data: { url: payload.url ?? '', orderId, ...(level === 'door' ? { kind: 'door' } : {}) },
       sound: APP_SOUND[level],
       priority: 'high' as const,
-      channelId: level === 'soft' ? APP_ORDER_CHANNEL : APP_ALERT_CHANNEL,
+      channelId: level === 'soft' ? APP_ORDER_CHANNEL : level === 'door' ? APP_DOOR_CHANNEL : APP_ALERT_CHANNEL,
       // Sin el permiso "Time Sensitive" en la app, iOS lo trata como normal.
       interruptionLevel: level === 'soft' ? ('active' as const) : ('time-sensitive' as const),
       ...(level === 'door' ? { categoryId: APP_DOOR_CATEGORY } : {}),
@@ -170,6 +170,8 @@ export async function sendExpoPushToOrder(orderId: string, payload: PushPayload)
  */
 export const APP_ORDER_CHANNEL = 'order-updates';
 export const APP_ALERT_CHANNEL = 'order-alerts';
+/** Repartidor en la puerta: timbre de 28 s (burbuja_puerta.wav). */
+export const APP_DOOR_CHANNEL = 'order-door';
 
 /**
  * Texto del aviso de cada estado — estilo "Directo" (Pedro 12-24): el número
