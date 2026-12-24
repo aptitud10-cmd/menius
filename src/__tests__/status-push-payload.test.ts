@@ -27,9 +27,9 @@ describe('getStatusPushPayload — estilo Directo (12-24)', () => {
 
   it('al aceptar con hora: "listo en unos N min"; sin hora, texto sin minutos', () => {
     expect(getStatusPushPayload('preparing', 'ORD-261224-010', 'Test Kitchen', url, 'es', 'pickup', 15).body)
-      .toBe('Test Kitchen · listo en unos 15 min');
+      .toBe('Test Kitchen aceptó tu pedido · listo en unos 15 min');
     expect(getStatusPushPayload('preparing', 'ORD-261224-010', 'Test Kitchen', url, 'es', 'pickup', null).body)
-      .toBe('Test Kitchen ya lo está preparando');
+      .toBe('Test Kitchen aceptó tu pedido y ya lo está preparando');
   });
 
   it('recogido / servido / entregado según el tipo, en español', () => {

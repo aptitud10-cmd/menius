@@ -217,8 +217,8 @@ export function getStatusPushPayload(
     preparing: {
       title: en ? `👨‍🍳 ${order} is being prepared` : `👨‍🍳 ${order} en preparación`,
       body: eta
-        ? (en ? `${r} · ready in about ${eta} min` : `${r} · listo en unos ${eta} min`)
-        : (en ? `${r} is preparing it now` : `${r} ya lo está preparando`),
+        ? (en ? `${r} accepted your order · ready in about ${eta} min` : `${r} aceptó tu pedido · listo en unos ${eta} min`)
+        : (en ? `${r} accepted your order and is preparing it` : `${r} aceptó tu pedido y ya lo está preparando`),
     },
     ready: { ...ready, level: 'strong' },
     // Cron order-timeouts: pickup listo hace 20 min y el cliente no llegó.
