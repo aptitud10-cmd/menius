@@ -403,6 +403,15 @@ function toPublicRestaurant(
     fiscal_lugar_expedicion: _fLugar,
     is_legacy_free: _legacy,
     tags: _tags,
+    // Llamada de aviso (12-23): el teléfono privado del dueño o encargado.
+    alert_call_phone: _acPhone,
+    alert_call_enabled: _acEnabled,
+    alert_call_locale: _acLocale,
+    // Internos del Counter y de Stripe: nada que la tienda muestre.
+    counter_seen_at: _cSeen,
+    counter_offline_alerted_at: _cOffline,
+    counter_app_version: _cVersion,
+    stripe_connect_notified: _scNotified,
     stripe_account_id: stripeAccountId,
     ...rest
   } = restaurant;

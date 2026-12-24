@@ -46,6 +46,13 @@ const RESTAURANT = {
   fiscal_lugar_expedicion: 'LE',
   is_legacy_free: false,
   tags: ['internal'],
+  alert_call_phone: '+17185550199',
+  alert_call_enabled: true,
+  alert_call_locale: 'es',
+  counter_seen_at: '2026-12-24T10:00:00Z',
+  counter_offline_alerted_at: null,
+  counter_app_version: '1.0.12',
+  stripe_connect_notified: true,
 };
 
 describe('datos del checkout', () => {
@@ -59,7 +66,8 @@ describe('datos del checkout', () => {
   it('no manda columnas privadas al navegador', async () => {
     const data = await fetchCheckoutData('diner');
     const json = JSON.stringify(data);
-    for (const secret of ['APP_USR', 'enc1', 'enc2', 'owner@x.com', '+1555', 'RFC', '"RS"', 'internal', 'owner_user_id']) {
+    for (const secret of ['APP_USR', 'enc1', 'enc2', 'owner@x.com', '+1555', 'RFC', '"RS"', 'internal', 'owner_user_id',
+      '+17185550199', 'alert_call', 'counter_seen_at', 'counter_app_version', 'stripe_connect_notified']) {
       expect(json).not.toContain(secret);
     }
     expect(data?.restaurant.stripe_account_id).toBe('acct_123');
