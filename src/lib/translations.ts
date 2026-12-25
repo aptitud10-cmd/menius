@@ -474,6 +474,15 @@ export interface Translations {
   ckAddName: string;
   ckContactTitle: string;
   ckNote: string;
+  /** Aviso de alergias del menú (NY Public Health Law §1356: la frase en inglés es la de la ley). */
+  allergyNotice: string;
+  allergyNoticeHow: string;
+  ckAllergy: string;
+  ckAllergyAdd: string;
+  ckAllergyTitle: string;
+  ckAllergyOther: string;
+  ckAllergyOtherPlaceholder: string;
+  ckAllergyInfo: string;
   ckPromoApplied: string;
   ckUtensilsTitle: string;
   ckUtensilsSub: string;
@@ -1019,6 +1028,14 @@ const es: Translations = {
   ckAddName: 'Agregar tu nombre',
   ckContactTitle: 'Tus datos',
   ckNote: 'Nota para la cocina',
+  allergyNotice: 'Si tienes una alergia o intolerancia alimentaria, avísanos.',
+  allergyNoticeHow: 'Puedes marcarla al hacer tu pedido.',
+  ckAllergy: 'Alergias',
+  ckAllergyAdd: '¿Alguna alergia? Avísanos',
+  ckAllergyTitle: '¿Tienes alguna alergia?',
+  ckAllergyOther: 'Otra',
+  ckAllergyOtherPlaceholder: 'Ej.: kiwi, mostaza',
+  ckAllergyInfo: 'La cocina la verá destacada en tu pedido. Todo se prepara en la misma cocina, así que puede haber trazas. Si tu alergia es grave, llama antes de pedir.',
   ckPromoApplied: 'Aplicado: -{x}',
   ckUtensilsTitle: 'Cubiertos y servilletas',
   ckUtensilsSub: 'También salsas en sobre. Solo van si los pides.',
@@ -1559,6 +1576,14 @@ const en: Translations = {
   ckAddName: 'Add your name',
   ckContactTitle: 'Your details',
   ckNote: 'Note for the kitchen',
+  allergyNotice: 'If you have a food allergy or intolerance, please notify us.',
+  allergyNoticeHow: 'You can add it at checkout.',
+  ckAllergy: 'Allergies',
+  ckAllergyAdd: 'Any food allergies? Let us know',
+  ckAllergyTitle: 'Any food allergies?',
+  ckAllergyOther: 'Other',
+  ckAllergyOtherPlaceholder: 'E.g. kiwi, mustard',
+  ckAllergyInfo: 'The kitchen will see it highlighted on your order. Everything is made in one kitchen, so traces are possible. If your allergy is severe, call before you order.',
   ckPromoApplied: 'Applied: -{x}',
   ckUtensilsTitle: 'Utensils & napkins',
   ckUtensilsSub: 'Condiment packets too. Only if you ask.',

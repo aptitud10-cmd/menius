@@ -209,6 +209,7 @@ export function CkSheet({
   children,
   closeLabel,
   desktop,
+  focusField = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -217,6 +218,8 @@ export function CkSheet({
   children: ReactNode;
   closeLabel: string;
   desktop: boolean;
+  /** false = no enfoca el primer campo: en alergias el teclado taparía los botones. */
+  focusField?: boolean;
 }) {
   const reduce = useReducedMotion();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -237,14 +240,14 @@ export function CkSheet({
     const t = setTimeout(() => {
       const panel = panelRef.current;
       if (!panel) return;
-      const first = panel.querySelector<HTMLElement>('input:not([type="hidden"]), textarea') ?? panel;
+      const first = (focusField && panel.querySelector<HTMLElement>('input:not([type="hidden"]), textarea')) || panel;
       first.focus({ preventScroll: true });
     }, 60);
     return () => {
       clearTimeout(t);
       openerRef.current?.focus?.({ preventScroll: true });
     };
-  }, [open]);
+  }, [open, focusField]);
 
   useEffect(() => {
     if (!open || desktop) return;

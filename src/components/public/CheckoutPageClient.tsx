@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
   ArrowLeft, CheckCircle, ShoppingCart, Lock, UtensilsCrossed,
-  ChevronLeft, ChevronDown, MapPin, Clock, User, StickyNote, Tag, Banknote, Armchair, Star,
+  ChevronLeft, ChevronDown, MapPin, Clock, User, StickyNote, Tag, ShieldAlert, Banknote, Armchair, Star,
 } from 'lucide-react';
 import {
   CkGroup, CkRow, CkIcon, CkSegmented, CkCheckMark, CkSheet, CkFields, CkError, CkChoice, CkSpinner,
@@ -24,6 +24,7 @@ import { getTranslations, type Locale } from '@/lib/translations';
 import type { Restaurant, OrderType, PaymentMethod, ModifierGroup, ModifierOption } from '@/types';
 import { checkCartLine } from '@/lib/cart-freshness';
 import { hasHours as optionHasHours, isOptionAvailableAt } from '@/lib/option-hours';
+import { ALLERGENS, ALLERGY_OTHER_MAX, allergyList, allergyNotePrefix, type AllergenKey } from '@/lib/allergy-note';
 import { usablePaymentMethods } from '@/lib/payments/online-ready';
 import { trackEvent } from '@/lib/analytics';
 import { trackStoreEvent } from '@/lib/store-traffic';
@@ -243,6 +244,10 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
   const [manualTableName, setManualTableName] = useState('');
   const [arrivalTime, setArrivalTime] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
+  const [allergens, setAllergens] = useState<AllergenKey[]>([]);
+  const [allergyOther, setAllergyOther] = useState('');
+  // En el idioma del restaurante: la lee el cocinero, no el cliente.
+  const allergyPrefix = allergyNotePrefix(allergens, allergyOther, restaurant.locale);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(enabledPaymentMethods[0]);
 
   const [promoCode, setPromoCode] = useState('');
@@ -335,7 +340,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
   }, []);
 
   // Checkout premium: los campos viven en hojas que se abren desde las filas.
-  const [activeSheet, setActiveSheet] = useState<null | 'contact' | 'address' | 'when' | 'note' | 'promo' | 'table'>(null);
+  const [activeSheet, setActiveSheet] = useState<null | 'contact' | 'address' | 'when' | 'note' | 'allergy' | 'promo' | 'table'>(null);
   const closeSheet = useCallback(() => setActiveSheet(null), []);
   const [detailsOpen, setDetailsOpen] = useState(false);
   // Delivery en efectivo: con cuánto paga, para que el repartidor lleve cambio.
@@ -813,7 +818,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
             const arrival = orderType === 'dine_in' && !tableName && arrivalTime
               ? `[${t.arrivesLabel}: ${arrivalTime}] `
               : '';
-            return arrival + orderNotes.trim() || undefined;
+            return (allergyPrefix + arrival + orderNotes.trim()).trim() || undefined;
           })(),
           order_type: orderType,
           payment_method: method,
@@ -848,7 +853,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
     } catch {
       return { error: t.noConnectionRetry };
     }
-  }, [restaurant.id, locale, orderToken, honeypot, customerName, customerPhone, phoneForOrder, customerEmail, marketingOptIn, orderNotes, arrivalTime, orderType, deliveryAddress, deliveryUnit, deliveryCoords, fullDeliveryAddress, deliveryCoords, tableName, manualTableName, promoResult, promoCode, discount, loyaltyPointsToRedeem, loyaltyBalance, tipAmount, includeUtensils, scheduleEnabled, scheduledFor, buildOrderItemsPayload, t]);
+  }, [restaurant.id, locale, orderToken, honeypot, customerName, customerPhone, phoneForOrder, customerEmail, marketingOptIn, orderNotes, allergyPrefix, arrivalTime, orderType, deliveryAddress, deliveryUnit, deliveryCoords, fullDeliveryAddress, deliveryCoords, tableName, manualTableName, promoResult, promoCode, discount, loyaltyPointsToRedeem, loyaltyBalance, tipAmount, includeUtensils, scheduleEnabled, scheduledFor, buildOrderItemsPayload, t]);
 
   // B2 — la Idempotency-Key se renueva cuando cambia lo que se va a pedir.
   // Antes era una por sesión de checkout: si el cliente volvía de Stripe con
@@ -870,10 +875,11 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
         phoneForOrder,
         customerEmail.trim(),
         orderNotes.trim(),
+        allergyPrefix,
         includeUtensils,
         tableName || manualTableName.trim(),
       ]),
-    [buildOrderItemsPayload, orderType, paymentMethod, tipAmount, promoResult, promoCode, loyaltyPointsToRedeem, fullDeliveryAddress, scheduleEnabled, scheduledFor, customerName, phoneForOrder, customerEmail, orderNotes, includeUtensils, tableName, manualTableName],
+    [buildOrderItemsPayload, orderType, paymentMethod, tipAmount, promoResult, promoCode, loyaltyPointsToRedeem, fullDeliveryAddress, scheduleEnabled, scheduledFor, customerName, phoneForOrder, customerEmail, orderNotes, allergyPrefix, includeUtensils, tableName, manualTableName],
   );
   const firstPayloadSigRef = useRef(true);
   useEffect(() => {
@@ -1063,7 +1069,7 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
               (cashChange === 'exact' || cashChange > displayTotal)
               ? `[${t.ckPaysWith}: ${cashChange === 'exact' ? t.ckExact : fmtPrice(cashChange)}] `
               : '';
-            return arrival + change + orderNotes.trim() || undefined;
+            return (allergyPrefix + arrival + change + orderNotes.trim()).trim() || undefined;
           })(),
           order_type: orderType,
           payment_method: paymentMethod,
@@ -2728,6 +2734,13 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
             {/* Opcionales */}
             <CkGroup>
               <CkRow
+                icon={<ShieldAlert />}
+                label={t.ckAllergy}
+                value={allergyList(allergens, allergyOther, locale) || t.ckAllergyAdd}
+                muted={!allergyPrefix}
+                onClick={() => setActiveSheet('allergy')}
+              />
+              <CkRow
                 icon={<StickyNote />}
                 label={t.ckNote}
                 value={orderNotes.trim() || optLabel}
@@ -2985,6 +2998,48 @@ export function CheckoutPageClient({ restaurant, locale, slug, orderToken = '', 
         >
           {t.ckDone}
         </button>
+      </CkSheet>
+
+      <CkSheet open={activeSheet === 'allergy'} onClose={closeSheet} title={t.ckAllergyTitle} closeLabel={t.close} desktop={isDesktop} focusField={false}>
+        <div role="group" aria-label={t.ckAllergyTitle} className="flex flex-wrap gap-2 mb-3.5">
+          {ALLERGENS.map((a) => {
+            const on = allergens.includes(a.key);
+            return (
+              <button
+                key={a.key}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setAllergens((prev) => (prev.includes(a.key) ? prev.filter((k) => k !== a.key) : [...prev, a.key]))}
+                className={cn(
+                  'inline-flex items-center min-h-[44px] px-4 rounded-full text-[15px] font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-500',
+                  on ? 'bg-[#111114] text-white' : 'bg-[#f5f5f8] text-[#111114]',
+                )}
+              >
+                {locale === 'es' ? a.es : a.en}
+              </button>
+            );
+          })}
+        </div>
+        <CkFields>
+          <label className="relative block">
+            <span className={fieldLabelCls}>{t.ckAllergyOther} ({t.optional})</span>
+            <input
+              type="text"
+              value={allergyOther}
+              onChange={(e) => setAllergyOther(e.target.value)}
+              placeholder={t.ckAllergyOtherPlaceholder}
+              maxLength={ALLERGY_OTHER_MAX}
+              className={fieldInputCls}
+            />
+          </label>
+        </CkFields>
+        <p className="mt-3.5 mb-0 text-[14px] leading-relaxed text-[#4f4f57]">
+          {t.ckAllergyInfo}
+          {restaurant.phone && (
+            <a href={`tel:${restaurant.phone.replace(/[^\d+]/g, '')}`} className={cn(legalLinkCls, 'flex w-fit')}>{t.ckCall}</a>
+          )}
+        </p>
+        <button type="button" className={cn(ckCtaClass(), 'mt-2')} onClick={closeSheet}>{t.ckDone}</button>
       </CkSheet>
 
       <CkSheet open={activeSheet === 'note'} onClose={closeSheet} title={t.ckNote} closeLabel={t.close} desktop={isDesktop}>

@@ -36,7 +36,8 @@ export function isAllergyText(text: string | null | undefined): boolean {
   return !!text && RE.test(text);
 }
 
-const MAX = 70;
+// Las 9 alergias del checkout más una escrita a mano entran enteras: una alergia cortada no avisa.
+const MAX = 190;
 
 /**
  * Devuelve el fragmento de la primera nota que menciona una alergia (la frase
@@ -60,6 +61,17 @@ export function detectAllergy(notes: Array<string | null | undefined>): string |
   return null;
 }
 
-function clip(s: string): string {
+function clip(raw: string): string {
+  // La franja ya dice ALLERGY: no se repite "Allergy:" en el texto.
+  const s = raw.replace(/^(allergy|alergia)\s*:\s*/i, '').replace(/^(.*[^.])\.$/, '$1');
   return s.length <= MAX ? s : `${s.slice(0, MAX - 1).trimEnd()}…`;
+}
+
+/**
+ * Quita "Allergy: Peanuts, Milk." del principio de la nota, solo si es exactamente lo que ya
+ * dice la franja. Ante cualquier diferencia la nota queda completa: repetir no hace daño, perderla sí.
+ */
+export function withoutAllergyPrefix(note: string | undefined, allergy: string): string | undefined {
+  const m = /^(?:Allergy|Alergia): ([^.]+)\.\s*/.exec(note ?? '');
+  return m && m[1] === allergy ? note!.slice(m[0].length) : note;
 }

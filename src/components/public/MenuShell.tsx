@@ -3583,6 +3583,12 @@ export function MenuShell({
               );
             })()}
 
+          {/* Aviso de alergias: NY Public Health Law §1356 lo pide a la vista en el menú en línea. */}
+          <p className="m-0 px-4 lg:px-8 py-2.5 bg-white border-b border-gray-100 text-[13px] leading-snug text-gray-600">
+            <span className="font-semibold text-gray-900">{t.allergyNotice}</span>{" "}
+            {t.allergyNoticeHow}
+          </p>
+
           {/* Closed / paused: a strip in the flow under the cover, every width.
               Before, the phone showed nothing (the whole cart could be built
               and the checkout said "closed"), desktop had only a small pill

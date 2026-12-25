@@ -15,7 +15,7 @@
  */
 import { shortOrderNumber } from '@/lib/orders/short-number';
 import { orderItemModLines, platesTotal, splitPlates, withTitle } from '@/lib/modifier-lines';
-import { detectAllergy } from './allergy';
+import { detectAllergy, withoutAllergyPrefix } from './allergy';
 import { channelOf } from './channel';
 import { stripTablePrefix } from './table-label';
 import { parseUnavailable } from '@/lib/orders/item-unavailable';
@@ -345,6 +345,8 @@ export function toTicketData(input: ToTicketDataInput): TicketData {
   const removed = parseUnavailable(o.unavailable_items)
     .map((e) => ({ qty: e.qty, name: e.variant ? `${e.name} · ${e.variant}` : e.name }));
   const allergy = detectAllergy([orderNotes, ...items.map((i) => i.notes)]) ?? undefined;
+  // La alergia del checkout ya va entera en la franja negra: el cuadro de la nota lleva solo el resto.
+  const noteText = allergy ? clean(withoutAllergyPrefix(orderNotes, allergy)) : orderNotes;
 
   // Cuadro del motivo: cada devolución guardada y, si se canceló sin devolver
   // plata (efectivo), el motivo del pedido.
@@ -401,7 +403,7 @@ export function toTicketData(input: ToTicketDataInput): TicketData {
     allergy,
     items,
     itemCount: items.reduce((s, i) => s + i.qty, 0),
-    orderNotes,
+    orderNotes: noteText,
     ...(removed.length > 0 ? { removed } : {}),
     totals: {
       subtotal,
