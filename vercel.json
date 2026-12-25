@@ -47,7 +47,7 @@
     },
     {
       "path": "/api/cron/monitor-stores",
-      "schedule": "*/10 * * * *"
+      "schedule": "*/2 * * * *"
     },
     {
       "path": "/api/cron/monitor-orders",

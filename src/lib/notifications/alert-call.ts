@@ -38,7 +38,7 @@ export const CALL_GAP_MS = CALL_GAP_MINS * 60_000 - 30_000;
 export const CALL_DAILY_CAP = 20;
 
 export type CallEvent = 'alert_call_1' | 'alert_call_2';
-export type CallKind = 'unaccepted' | 'offline' | 'test';
+export type CallKind = 'unaccepted' | 'offline' | 'test' | 'store_down';
 
 
 export type AlertCallConfig = {
@@ -91,11 +91,13 @@ const MESSAGES: Record<CallLang, Record<CallKind, string>> = {
     unaccepted: 'This is an automatic alert from MENIUS online ordering. You have a new order waiting to be accepted. Please check the tablet now.',
     offline: 'This is an automatic alert from MENIUS online ordering. Your order tablet is offline and cannot receive orders. Please check that it is on and connected to the internet.',
     test: 'This is a test call from MENIUS online ordering. If an order waits more than three minutes without being accepted, you will get a call like this one. Please save this number as MENIUS Alerts.',
+    store_down: 'This is an automatic alert from MENIUS. An online store is down and customers cannot order. Check your email or Telegram for the details.',
   },
   es: {
     unaccepted: 'Este es un aviso automático de MENIUS, pedidos en línea. Tienes un pedido nuevo esperando que lo acepten. Por favor, revisa la tablet ahora.',
     offline: 'Este es un aviso automático de MENIUS, pedidos en línea. La tablet de pedidos está desconectada y no puede recibir pedidos. Revisa que esté prendida y conectada a internet.',
     test: 'Esta es una llamada de prueba de MENIUS, pedidos en línea. Si un pedido pasa más de tres minutos sin aceptarse, vas a recibir una llamada como esta. Guarda este número como MENIUS Alertas.',
+    store_down: 'Este es un aviso automático de MENIUS. Una tienda en línea está caída y los clientes no pueden pedir. Revisa tu correo o Telegram para ver el detalle.',
   },
 };
 
