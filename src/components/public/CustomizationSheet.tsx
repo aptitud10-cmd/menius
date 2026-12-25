@@ -22,6 +22,7 @@ import {
   visibleGroups,
   pruneHiddenSelections,
 } from "@/lib/conditional-modifiers";
+import { relabelGroups, relabelSelections } from "@/lib/extra-of-chosen";
 import { supabaseLoader, getBlurUrl, OPTIMIZED_LG, smallVariant } from "@/lib/image-loader";
 import {
   fetchProductModifiers,
@@ -398,7 +399,7 @@ export function CustomizationSheet({
     }
   }
 
-  const allGroups = [...groups, ...legacyGroups];
+  const baseGroups = [...groups, ...legacyGroups];
 
   // Lo que viene marcado de entrada, sin lo agotado ni lo fuera de horario: una opción por
   // defecto que hoy no se puede pedir quedaba marcada sola y el checkout respondía 409
@@ -449,7 +450,7 @@ export function CustomizationSheet({
       }
     }
     // Apply defaults for groups not in selections
-    for (const g of allGroups) {
+    for (const g of baseGroups) {
       if (!sel[g.id]) {
         sel[g.id] = defaultsOf(g);
       }
@@ -457,8 +458,16 @@ export function CustomizationSheet({
     return sel;
   };
 
-  const [selections, setSelections] =
+  const [rawSelections, setSelections] =
     useState<Record<string, ModifierOption[]>>(initSelections);
+  // "Extra American" es del queso que el plato lleva ahora: al cambiar Pepper Jack por
+  // American, la lista, lo ya elegido y el carrito se renombran en el acto.
+  const allGroups = relabelGroups(baseGroups, rawSelections);
+  const selections = useMemo(
+    () => relabelSelections(baseGroups, rawSelections),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [groups, rawSelections],
+  );
 
   // Option hours (Grits 5:30–11 AM) are read in the restaurant's zone, not the
   // diner's phone. The clock ticks once a minute so a sheet left open across

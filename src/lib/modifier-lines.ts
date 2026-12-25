@@ -26,6 +26,7 @@
  */
 import type { ModifierSelection } from '@/types';
 import { dependencyIds } from '@/lib/conditional-modifiers';
+import { extraName, isDishAddon, isSwapGroup } from '@/lib/extra-of-chosen';
 
 export interface ModLine {
   text: string;
@@ -96,6 +97,8 @@ export function renderTicketLabel(template: string | null | undefined, rawOption
   const option = rawOption.split(' — ')[0].trim() || rawOption;
   const t = template?.trim();
   if (!t) return option;
+  // "No Cheese" en "{option} instead of Cheddar cheese": en la cocina se lee "No Cheese".
+  if (/^no\s/i.test(option) && /\binstead of\b/i.test(t)) return option;
   const parts = t.split('{option}');
   if (parts.length === 1) return `${t} ${option}`;
   if (parts.length > 2) return parts.join(option);
@@ -210,7 +213,15 @@ function kitchenStage(g: LineGroup): [number, number] {
 }
 
 export function buildModLines(selections: LineSelection[]): ModLine[] {
-  const chosen = selections.filter((s) => s.options.length > 0);
+  // "Add Extra American" cuando el plato lleva American ahora (ver extra-of-chosen).
+  const swaps = selections
+    .filter((s) => isSwapGroup(s.group) && s.options.length > 0)
+    .map((s) => ({ all: optionNames(s), chosen: s.options.map((o) => o.name) }));
+  const chosen = selections
+    .filter((s) => s.options.length > 0)
+    .map((s) => (swaps.length > 0 && isDishAddon(s.group)
+      ? { ...s, options: s.options.map((o) => ({ ...o, name: extraName(o.name, swaps) })) }
+      : s));
   const isConditional = (s: LineSelection) => dependencyIds(s.group).length > 0;
   const top = chosen.filter((s) => !isConditional(s));
 
