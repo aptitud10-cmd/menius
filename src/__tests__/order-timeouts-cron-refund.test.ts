@@ -10,17 +10,20 @@ type Row = Record<string, unknown>;
 let orders: Row[] = [];
 let restaurants: Row[] = [];
 const inserts: Row[] = [];
+const deletes: string[] = [];
 
 function builder(table: string) {
   const filters: ((r: Row) => boolean)[] = [];
-  let op: 'select' | 'update' | 'insert' = 'select';
+  let op: 'select' | 'update' | 'insert' | 'delete' = 'select';
   let patch: Row = {};
   let returning = false;
   const b = {
     select: () => { if (op === 'select') op = 'select'; else returning = true; return b; },
     update: (p: Row) => { op = 'update'; patch = p; return b; },
     insert: (row: Row) => { op = 'insert'; inserts.push({ table, ...row }); return b; },
-    eq: (k: string, v: unknown) => { filters.push((r) => r[k] === v); return b; },
+    delete: () => { op = 'delete'; return b; },
+    maybeSingle: () => Promise.resolve({ data: (table === 'restaurants' ? restaurants : orders).find((r) => filters.every((f) => f(r))) ?? null, error: null }),
+    eq: (k: string, v: unknown) => { if (op === 'delete') deletes.push(`${table}:${String(v)}`); filters.push((r) => r[k] === v); return b; },
     in: (k: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[k])); return b; },
     gte: (k: string, v: string) => { filters.push((r) => String(r[k]) >= v); return b; },
     // Solo lo que usa la pausa automática: "col.is.null,col.lt.valor".
@@ -86,6 +89,7 @@ describe('cron order-timeouts: pagado y no aceptado', () => {
     process.env.CRON_SECRET = 's3cret';
     vi.clearAllMocks();
     inserts.length = 0;
+    deletes.length = 0;
     mockRefundList.mockResolvedValue({ data: [] });
     mockPIRetrieve.mockResolvedValue({ id: 'pi_123', metadata: { order_id: 'o1' } });
   });
@@ -188,6 +192,7 @@ describe('cron order-timeouts: puntos de lealtad al cerrar', () => {
     process.env.CRON_SECRET = 's3cret';
     vi.clearAllMocks();
     inserts.length = 0;
+    deletes.length = 0;
     mockRefundList.mockResolvedValue({ data: [] });
   });
 
@@ -198,6 +203,13 @@ describe('cron order-timeouts: puntos de lealtad al cerrar', () => {
     expect(mockEarn).toHaveBeenCalledWith(expect.objectContaining({
       restaurantId: 'r1', orderId: 'o1', orderTotal: 42.5, customerPhone: '5551234', customerEmail: 'ana@example.com',
     }));
+  });
+
+  it('al cerrar en silencio borra los identificadores de avisos del pedido', async () => {
+    orders = [paidPending({ status: 'ready', created_at: ago(60), updated_at: ago(31), total: 10 })];
+    await GET(req());
+    expect(orders[0].status).toBe('delivered');
+    expect(deletes.sort()).toEqual(['app_order_push:o1', 'push_subscriptions:o1']);
   });
 
   it('si la lealtad falla, el cron sigue y responde', async () => {
@@ -215,6 +227,7 @@ describe('cron order-timeouts: pausa automática', () => {
     process.env.CRON_SECRET = 's3cret';
     vi.clearAllMocks();
     inserts.length = 0;
+    deletes.length = 0;
   });
 
   const cashPending = (p: Row = {}): Row => paidPending({ payment_method: 'cash', payment_status: 'pending', payment_intent_id: null, stripe_account_id: null, ...p });
@@ -245,6 +258,15 @@ describe('cron order-timeouts: pausa automática', () => {
     expect(body.autoPaused).toEqual([]);
     expect(restaurants[0]).toMatchObject({ orders_paused_until: until, orders_paused_reason: null });
     expect(mockSendEmail).not.toHaveBeenCalled();
+  });
+
+  it('la tienda de demostración cancela el pedido pero no se pausa', async () => {
+    orders = [cashPending()];
+    restaurants = [rest({ slug: 'harbor-diner' })];
+    const body = await (await GET(req())).json();
+    expect(body.cancelled).toEqual(['ORD-1']);
+    expect(body.autoPaused).toEqual([]);
+    expect(restaurants[0].orders_paused_until).toBeNull();
   });
 
   it('una mesa sin aceptar no pausa la tienda', async () => {

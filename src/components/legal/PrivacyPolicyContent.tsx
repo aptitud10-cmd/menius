@@ -75,6 +75,30 @@ function ContentEs({ className }: { className: string }) {
           limiting), tipo de navegador, dispositivo.
         </li>
       </ul>
+      <h3>App MENIUS para clientes (iOS y Android)</h3>
+      <p>
+        Puedes pedir desde la app MENIUS sin crear una cuenta. Además de los
+        datos del pedido:
+      </p>
+      <ul>
+        <li>
+          <strong>Avisos:</strong> si los aceptas, guardamos el identificador de
+          notificaciones de tu teléfono junto a tu pedido para avisarte de su
+          estado. Lo borramos cuando el pedido termina.
+        </li>
+        <li>
+          <strong>Cámara:</strong> solo para leer el código QR del restaurante.
+          No guardamos ni enviamos imágenes.
+        </li>
+        <li>
+          <strong>En tu teléfono:</strong> tus restaurantes, tu carrito y tus
+          pedidos recientes se guardan en el teléfono.
+        </li>
+        <li>
+          <strong>Ubicación:</strong> la app no pide la ubicación GPS de tu
+          teléfono.
+        </li>
+      </ul>
       <h3>2.4 Datos de Repartidores</h3>
       <p>
         Los repartidores de un restaurante usan la página web del repartidor
@@ -262,7 +286,7 @@ function ContentEs({ className }: { className: string }) {
         </li>
         <li>
           <strong>Expo, Apple y Google (Firebase):</strong> para enviar los
-          avisos de la app del repartidor. Reciben el identificador de avisos
+          avisos de la app de clientes y de la app del repartidor. Reciben el identificador de avisos
           del teléfono y el texto del aviso.
         </li>
         <li>
@@ -517,6 +541,30 @@ function ContentEn({ className }: { className: string }) {
           limiting), browser type, device.
         </li>
       </ul>
+      <h3>MENIUS app for customers (iOS and Android)</h3>
+      <p>
+        You can order from the MENIUS app without creating an account. In
+        addition to the order data:
+      </p>
+      <ul>
+        <li>
+          <strong>Notifications:</strong> if you allow them, we store your
+          phone&apos;s notification identifier with your order to tell you its
+          status. We delete it when the order is finished.
+        </li>
+        <li>
+          <strong>Camera:</strong> only to read the restaurant&apos;s QR code.
+          We do not store or send images.
+        </li>
+        <li>
+          <strong>On your phone:</strong> your restaurants, your cart and your
+          recent orders are saved on the phone.
+        </li>
+        <li>
+          <strong>Location:</strong> the app does not ask for your phone&apos;s
+          GPS location.
+        </li>
+      </ul>
       <h3>2.4 Driver Data</h3>
       <p>
         A restaurant&apos;s drivers use the driver web page or, once it is
@@ -696,7 +744,7 @@ function ContentEn({ className }: { className: string }) {
         </li>
         <li>
           <strong>Expo, Apple and Google (Firebase):</strong> to send the
-          driver app&apos;s notifications. They receive the phone&apos;s
+          notifications of the customer app and the driver app. They receive the phone&apos;s
           notification identifier and the text of the notification.
         </li>
         <li>

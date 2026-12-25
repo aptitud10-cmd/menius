@@ -64,6 +64,13 @@ export interface StoreOverrides {
   noindex?: boolean;
 
   /**
+   * Tienda de demostración (revisores de Google/Apple): un pedido que nadie
+   * acepta se cancela igual, pero NO pausa la tienda 24 h, para que el
+   * siguiente revisor también pueda pedir.
+   */
+  demoStore?: boolean;
+
+  /**
    * Cabecera de los emails al cliente (pedido y marketing): imagen 2x/3x de
    * 440 px de ancho con el letrero del restaurante YA sobre su fondo. Si no
    * hay, el email usa el logo redondo + nombre.
@@ -396,6 +403,11 @@ const OVERRIDES: Record<string, StoreOverrides> = {
    *  Google ni a las IA (estaba indexada y era la única tienda en el sitemap). */
   'test-kitchen-menius': {
     noindex: true,
+  },
+  // Restaurante ficticio para los revisores de las tiendas de apps y las capturas.
+  'harbor-diner': {
+    noindex: true,
+    demoStore: true,
   },
   // Configuración para el nuevo modo de alta conversión (ejemplo)
   // ¡Recuerda reemplazar los IDs de producto con IDs reales de tu base de datos!

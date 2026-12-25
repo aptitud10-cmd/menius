@@ -33,6 +33,7 @@ import { createLogger } from '@/lib/logger';
 import { broadcastOrderUpdate } from '@/lib/realtime/broadcast-order';
 import { OPEN_ORDER_STATUSES } from '@/lib/order-state';
 import { captureError } from '@/lib/error-reporting';
+import { getStoreOverrides } from '@/lib/store-overrides';
 import { refundStripePayment, isAlreadyRefundedError, refundRetryKey, hasFailedRefund, paymentBelongsToOrder } from '@/lib/payments/stripe-refund';
 import {
   classifyTimeout,
@@ -114,6 +115,10 @@ async function refundNotAccepted(db: Db, o: { id: string; order_number: string; 
  * cada pedido perdido). Devuelve true si la pausó.
  */
 async function autoPause(db: Db, restaurantId: string, orderNumber: string, now: number): Promise<boolean> {
+  // La demo de los revisores no se pausa: nadie atiende su Counter.
+  const { data: store } = await db.from('restaurants').select('slug').eq('id', restaurantId).maybeSingle();
+  if (store?.slug && getStoreOverrides(store.slug as string).demoStore) return false;
+
   const { data, error } = await db
     .from('restaurants')
     .update({ orders_paused_until: new Date(now + AUTO_PAUSE_MAX_MS).toISOString(), orders_paused_reason: 'missed_order' })
@@ -247,6 +252,16 @@ export async function GET(req: Request) {
     if (!rows?.length) continue; // el mostrador lo movió justo ahora
 
     (cancels ? cancelled : closed).push(o.order_number);
+
+    // Cierre en silencio: no pasa por notifyStatusChange, que es quien borra los
+    // identificadores de avisos al terminar (lo promete la política de privacidad).
+    if (!cancels) {
+      const gone = await Promise.all([
+        db.from('app_order_push').delete().eq('order_id', o.id),
+        db.from('push_subscriptions').delete().eq('order_id', o.id),
+      ]);
+      for (const g of gone) if (g.error) logger.warn('push cleanup failed', { orderId: o.id, error: g.error.message });
+    }
 
     // Reembolso antes del aviso: el email lee payment_status y dice
     // "reembolsado" o "reembolso en camino" según cómo quedó.
