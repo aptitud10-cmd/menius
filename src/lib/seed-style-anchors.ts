@@ -29,6 +29,9 @@ const ANCHOR_URLS: Record<string, string> = {
   juices:      'https://hdlhmqvbaxzhmhtablwt.supabase.co/storage/v1/object/public/product-images/6f18a1cf-991c-4855-ba4b-d10a6a501cc8/ai-1774726361908.jpg',
 };
 
+/** Fotos que usan de referencia otras tiendas: no se borran con la cuenta de la que salieron. */
+export const SHARED_ANCHOR_URLS = Object.values(ANCHOR_URLS);
+
 // Maps each seed category name (ES + EN) to a reference anchor
 const CATEGORY_ANCHOR_MAP: Array<{ category_name: string; anchor_key: keyof typeof ANCHOR_URLS }> = [
   // ── Spanish (seed-restaurant.ts SEED_CATEGORIES_ES) ──────────────────────

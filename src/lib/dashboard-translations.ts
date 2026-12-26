@@ -2773,7 +2773,7 @@ const es: DashboardTranslations = {
   data_downloadJson: "Descargar mis datos (JSON)",
   data_deleteTitle: "Eliminar cuenta",
   data_deleteDesc:
-    "Elimina permanentemente tu cuenta, restaurante, menú, clientes e historial de órdenes. Esta acción es <strong>irreversible</strong>.",
+    "Elimina para siempre tu cuenta con <strong>todos sus restaurantes y sucursales</strong>: menús, fotos, clientes e historial de pedidos. También cancela tu suscripción. Esta acción es <strong>irreversible</strong>.",
   data_deleteButton: "Eliminar mi cuenta",
   data_deleteConfirmText:
     'Para confirmar, escribe <span class="font-mono font-bold">ELIMINAR</span> en el campo de abajo:',
@@ -4250,7 +4250,7 @@ const en: DashboardTranslations = {
   data_downloadJson: "Download my data (JSON)",
   data_deleteTitle: "Delete account",
   data_deleteDesc:
-    "Permanently delete your account, restaurant, menu, customers and order history. This action is <strong>irreversible</strong>.",
+    "Permanently delete your account and <strong>all of its restaurants and branches</strong>: menus, photos, customers and order history. It also cancels your subscription. This action is <strong>irreversible</strong>.",
   data_deleteButton: "Delete my account",
   data_deleteConfirmText:
     'To confirm, type <span class="font-mono font-bold">DELETE</span> in the field below:',

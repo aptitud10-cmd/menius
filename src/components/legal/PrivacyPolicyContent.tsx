@@ -376,10 +376,11 @@ function ContentEs({ className }: { className: string }) {
         </li>
         <li>
           <strong>Cuentas eliminadas:</strong> el dueño puede eliminar la cuenta
-          desde el panel. El restaurante, el menú, los pedidos y los clientes se
-          borran en ese momento y no se pueden recuperar. Las fotos subidas y la
-          constancia de aceptación no se borran solas: para eso, o si prefieres
-          que lo hagamos nosotros, escríbenos a{" "}
+          desde el panel. Todos sus restaurantes, menús, fotos, pedidos y clientes
+          se borran en ese momento y no se pueden recuperar. Las copias de
+          seguridad y la constancia de que aceptaste nuestros términos no se
+          borran solas: para eso, o si prefieres que lo hagamos nosotros,
+          escríbenos a{" "}
           <a href="mailto:hola@menius.app">hola@menius.app</a>. Borraremos todo, salvo lo que debamos conservar por obligación legal (por
           ejemplo, registros fiscales).
         </li>
@@ -870,10 +871,11 @@ function ContentEn({ className }: { className: string }) {
         </li>
         <li>
           <strong>Deleted accounts:</strong> the owner can delete the account
-          from the dashboard. The restaurant, menu, orders and customers are
-          erased right away and cannot be recovered. Uploaded photos and the
-          acceptance record are not erased automatically: for that, or if you
-          would rather we do it, write to us at{" "}
+          from the dashboard. All of its restaurants, menus, photos, orders and
+          customers are erased right away and cannot be recovered. Backup copies
+          and the record that you accepted our terms are not erased
+          automatically: for that, or if you would rather we do it, write to us
+          at{" "}
           <a href="mailto:hello@menius.app">hello@menius.app</a>. We will delete
           everything, except for what we must keep to meet legal obligations
           (tax records, for example).

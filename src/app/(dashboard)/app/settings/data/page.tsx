@@ -135,7 +135,7 @@ export default function DataPrivacyPage() {
             {deleteError && (
               <p className="text-xs text-red-600">{deleteError}</p>
             )}
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <button
                 onClick={handleDelete}
                 disabled={deleting || confirmation !== confirmWord}

@@ -5,7 +5,7 @@
  */
 export const LEGAL_VERSIONS = {
   terms: '2026-12-26',
-  privacy: '2026-12-26',
+  privacy: '2026-12-27',
   /** Frase de permiso junto al "Teléfono para alertas" (ALERT_CALL_CONSENT). */
   alert_call: '2026-12-26',
 } as const;
