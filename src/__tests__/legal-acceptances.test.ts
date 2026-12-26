@@ -1,16 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const insert = vi.fn();
+const rows = vi.fn();
+const getTenant = vi.fn();
 const captureError = vi.fn();
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: (t: string) => ({ insert: (rows: unknown) => insert(t, rows) }) }) }));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: (t: string) => ({
+  insert: (r: unknown) => insert(t, r),
+  select: () => ({ eq: (_c: string, id: string) => ({ in: () => rows(id) }) }),
+}) }) }));
 vi.mock('@/lib/error-reporting', () => ({ captureError: (...a: unknown[]) => captureError(...a) }));
+vi.mock('@/lib/auth/get-tenant', () => ({ getTenant: (o: unknown) => getTenant(o) }));
 
-import { needsAlertCallConsent, recordAcceptance } from '@/lib/legal/acceptances';
+import { NextRequest } from 'next/server';
+import { POST } from '@/app/api/tenant/legal/route';
+import { hasAcceptedTerms, needsAlertCallConsent, recordAcceptance } from '@/lib/legal/acceptances';
 import { LEGAL_VERSIONS, legalDate } from '@/lib/legal/versions';
 
 const base = { userId: 'u1', restaurantId: 'r1', locale: 'es' as const, ip: '1.2.3.4' };
 
-beforeEach(() => { insert.mockReset().mockResolvedValue({ error: null }); captureError.mockReset(); });
+beforeEach(() => { insert.mockReset().mockResolvedValue({ error: null }); captureError.mockReset(); rows.mockReset().mockResolvedValue({ data: [], error: null }); getTenant.mockReset().mockResolvedValue({ userId: 'u1', restaurantId: 'r1' }); });
 
 describe('recordAcceptance', () => {
   it('guarda una fila por documento con la versión vigente', async () => {
@@ -52,4 +60,58 @@ it('la fecha visible sale de la versión', () => {
     expect(legalDate('terms', l)).toContain(y);
     expect(legalDate('terms', l)).toContain(String(Number(d)));
   }
+});
+
+const current = [
+  { document: 'terms', version: LEGAL_VERSIONS.terms },
+  { document: 'privacy', version: LEGAL_VERSIONS.privacy },
+];
+
+describe('hasAcceptedTerms', () => {
+  it('pide aceptar si no hay nada, falta uno o la versión es vieja', async () => {
+    expect(await hasAcceptedTerms('r1')).toBe(false);
+    rows.mockResolvedValue({ data: [current[0]], error: null });
+    expect(await hasAcceptedTerms('r1')).toBe(false);
+    rows.mockResolvedValue({ data: [current[0], { document: 'privacy', version: '2020-01-01' }], error: null });
+    expect(await hasAcceptedTerms('r1')).toBe(false);
+  });
+  it('no molesta si ya aceptó o si la base falla', async () => {
+    rows.mockResolvedValue({ data: current, error: null });
+    expect(await hasAcceptedTerms('r1')).toBe(true);
+    rows.mockResolvedValue({ data: null, error: { message: 'caída' } });
+    expect(await hasAcceptedTerms('r1')).toBe(true);
+    expect(captureError).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('POST /api/tenant/legal', () => {
+  const versions = { terms: LEGAL_VERSIONS.terms, privacy: LEGAL_VERSIONS.privacy, locale: 'en' };
+  const post = (body: unknown) => POST(new NextRequest('http://localhost/api/tenant/legal', { method: 'POST', body: JSON.stringify(body) }));
+
+  it('guarda los dos documentos para el restaurante de la sesión', async () => {
+    expect((await post({ ...versions, restaurantId: 'ajeno' })).status).toBe(200);
+    expect(insert.mock.calls[0][1]).toMatchObject([
+      { restaurant_id: 'r1', document: 'terms', locale: 'en' },
+      { restaurant_id: 'r1', document: 'privacy', locale: 'en' },
+    ]);
+  });
+  it('una tablet o alguien sin sesión no puede aceptar', async () => {
+    getTenant.mockResolvedValue(null);
+    expect((await post(versions)).status).toBe(401);
+    expect(getTenant).toHaveBeenCalledWith({ ownerOnly: true });
+    expect(insert).not.toHaveBeenCalled();
+  });
+  it('rechaza una versión que ya no es la vigente', async () => {
+    expect((await post({ ...versions, terms: '2020-01-01' })).status).toBe(409);
+    expect((await post(null)).status).toBe(409);
+    expect(insert).not.toHaveBeenCalled();
+  });
+  it('no repite la constancia, y avisa si no se pudo guardar', async () => {
+    rows.mockResolvedValue({ data: current, error: null });
+    expect((await post(versions)).status).toBe(200);
+    expect(insert).not.toHaveBeenCalled();
+    rows.mockResolvedValue({ data: [], error: null });
+    insert.mockResolvedValue({ error: { message: 'x' } });
+    expect((await post(versions)).status).toBe(500);
+  });
 });

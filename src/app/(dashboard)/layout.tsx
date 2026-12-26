@@ -19,6 +19,8 @@ import { SidebarSoundButton } from "@/components/dashboard/SidebarSoundButton";
 import { IdentifyUser } from "@/components/dashboard/IdentifyUser";
 import { TrialBanner } from "@/components/dashboard/TrialBanner";
 import { LimitWarningBanner } from "@/components/dashboard/LimitWarningBanner";
+import { LegalAcceptanceBanner } from "@/components/dashboard/LegalAcceptanceBanner";
+import { hasAcceptedTerms } from "@/lib/legal/acceptances";
 import { StripeConnectBanner } from "@/components/dashboard/StripeConnectBanner";
 import { WelcomeQRModal } from "@/components/dashboard/WelcomeQRModal";
 import { NotificationBell } from "@/components/dashboard/NotificationBell";
@@ -54,6 +56,7 @@ export default async function DashboardLayout({
     { data: restaurant },
     { data: subscription },
     resolvedPlanId,
+    termsAccepted,
   ] = await Promise.all([
     supabase
       .from("profiles")
@@ -75,6 +78,8 @@ export default async function DashboardLayout({
     // dueño no ve candados que el servidor no aplica, ni al revés.
     // `subscription` se sigue leyendo aparte solo para TrialBanner.
     getEffectivePlanId(restaurantId),
+    // En la tablet compartida no se pide: acepta el dueño, no el personal.
+    panelTablet ? true : hasAcceptedTerms(restaurantId),
   ]);
 
   if (!restaurant) redirect("/onboarding/create-restaurant");
@@ -180,6 +185,13 @@ export default async function DashboardLayout({
               <TrialBanner initialSub={subscription ?? null} />
               <LimitWarningBanner />
             </div>
+
+            {!termsAccepted && (
+              <LegalAcceptanceBanner
+                key={restaurantId}
+                restaurantName={restaurant.name}
+              />
+            )}
 
             <StripeConnectBanner
               stripeOnboardingComplete={
