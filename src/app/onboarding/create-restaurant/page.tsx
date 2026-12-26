@@ -42,6 +42,7 @@ const WIZARD_TEXT = {
     chooseCountry: 'Elige el país de tu restaurante',
     continue: 'Continuar →',
     creating: 'Creando tu restaurante...',
+    legalPre: 'Al continuar aceptas los', legalTerms: 'Términos', legalAnd: 'y la', legalPrivacy: 'Política de Privacidad',
     seedNote: 'Se generará un menú de ejemplo con categorías, productos y mesas para que veas cómo funciona.',
     productsTitle: '¿Qué vendes?',
     productsDesc: 'Agrega tus primeros platillos. Con nombre y precio ya aparecen en tu menú.',
@@ -103,6 +104,7 @@ const WIZARD_TEXT = {
     chooseCountry: "Choose your restaurant's country",
     continue: 'Continue →',
     creating: 'Creating your restaurant...',
+    legalPre: 'By continuing you agree to our', legalTerms: 'Terms', legalAnd: 'and', legalPrivacy: 'Privacy Policy',
     seedNote: "A sample menu with categories, products and tables will be generated so you can see how it works.",
     productsTitle: 'What do you sell?',
     productsDesc: 'Add your first dishes. With a name and price they already appear on your menu.',
@@ -263,7 +265,7 @@ function CreateRestaurantPageInner() {
     }
 
     setLoading(true);
-    const result = await createRestaurant(parsed.data);
+    const result = await createRestaurant(parsed.data, uiLocale);
     if (result?.error) {
       // The action answers in Spanish (or with the raw DB error): show the
       // wizard's own text in the interface language instead.
@@ -531,6 +533,12 @@ function CreateRestaurantPageInner() {
                       </>
                     ) : ui.continue}
                   </button>
+                  <p className="legal-line">
+                    {ui.legalPre}{' '}
+                    <Link href="/terms" target="_blank">{ui.legalTerms}</Link>{' '}
+                    {ui.legalAnd}{' '}
+                    <Link href="/privacy" target="_blank">{ui.legalPrivacy}</Link>.
+                  </p>
                   <p className="hint seed-note">{ui.seedNote}</p>
                 </div>
               </form>

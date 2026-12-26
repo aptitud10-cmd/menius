@@ -17,6 +17,9 @@ import { normalizeUsPhone } from '@/lib/notifications/alert-phone';
 import { inTimeZone, localDateKey, sanitizeSpecialHours } from '@/lib/orders/business-hours';
 import { parseTipSettingsInput } from '@/lib/tip-settings';
 import { sealMpAccessToken } from '@/lib/crypto/mp-token';
+import { needsAlertCallConsent, recordAcceptance } from '@/lib/legal/acceptances';
+import { getClientIP } from '@/lib/rate-limit';
+import { getServerDashboardLocale } from '@/lib/dashboard-locale-server';
 
 const logger = createLogger('tenant-restaurant');
 
@@ -255,6 +258,12 @@ export async function PATCH(request: NextRequest) {
       updates.mp_access_token = sealMpAccessToken(raw ?? '');
     }
 
+    // El permiso para llamar es por número: se compara con lo que había para anotar solo lo nuevo.
+    const touchesCall = updates.alert_call_enabled !== undefined || updates.alert_call_phone !== undefined;
+    const { data: callBefore } = touchesCall
+      ? await supabase.from('restaurants').select('alert_call_enabled, alert_call_phone').eq('id', tenant.restaurantId).maybeSingle()
+      : { data: null };
+
     let restaurant: Record<string, unknown> | null = null;
     if (Object.keys(updates).length > 0) {
       const { data, error } = await supabase
@@ -275,6 +284,17 @@ export async function PATCH(request: NextRequest) {
         .single();
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       restaurant = data;
+    }
+
+    if (touchesCall && needsAlertCallConsent(callBefore, restaurant)) {
+      await recordAcceptance({
+        documents: ['alert_call'],
+        userId: tenant.userId,
+        restaurantId: tenant.restaurantId,
+        locale: (await getServerDashboardLocale(restaurant?.locale as string | null)) === 'en' ? 'en' : 'es',
+        ip: getClientIP(request),
+        phone: restaurant?.alert_call_phone as string,
+      });
     }
 
     if (domainToRelease) await removeDomainFromProject(domainToRelease);

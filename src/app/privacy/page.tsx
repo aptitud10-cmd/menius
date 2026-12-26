@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { V2LegalDoc } from "@/components/landing-v2/V2LegalDoc";
 import { resolveLandingV2Locale, type LandingV2Locale } from "@/lib/landing-v2-copy";
+import { legalDate } from "@/lib/legal/versions";
 import { privacyPolicyElement } from "@/components/legal/PrivacyPolicyContent";
 
 export const metadata: Metadata = {
@@ -16,11 +17,11 @@ function getHero(locale: LandingV2Locale) {
   if (locale === "en")
     return {
       title: "Privacy Policy",
-      date: "Last updated: December 25, 2026",
+      date: `Last updated: ${legalDate("privacy", "en")}`,
     };
   return {
     title: "Política de Privacidad",
-    date: "Última actualización: 25 de diciembre de 2026",
+    date: `Última actualización: ${legalDate("privacy", "es")}`,
   };
 }
 

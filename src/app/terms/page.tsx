@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { V2LegalDoc } from "@/components/landing-v2/V2LegalDoc";
+import { legalDate } from "@/lib/legal/versions";
 import { resolveLandingV2Locale, type LandingV2Locale } from "@/lib/landing-v2-copy";
 
 export const metadata: Metadata = {
@@ -326,12 +327,14 @@ function ContentEs() {
           gravedad de la violación.
         </li>
         <li>
-          <strong>Efecto de la terminación:</strong> al terminar, perderás
-          acceso al dashboard. Conservamos tus datos para que puedas recuperar la
-          cuenta si vuelves. Puedes pedirnos que los borremos escribiendo a{" "}
-          <a href="mailto:hola@menius.app">hola@menius.app</a>, salvo lo
-          que debamos conservar por obligación legal (ver nuestra Política de
-          Privacidad).
+          <strong>Efecto de la terminación:</strong> si solo dejas de usar MENIUS o
+          terminamos tu cuenta, conservamos tus datos para que puedas
+          recuperarla si vuelves. Si eliminas la cuenta desde el panel, tu
+          restaurante, tu menú y tus pedidos se borran en ese momento y no se
+          pueden recuperar. También puedes pedirnos que borremos tus datos
+          escribiendo a <a href="mailto:hola@menius.app">hola@menius.app</a>,
+          salvo lo que debamos conservar por obligación legal (ver nuestra
+          Política de Privacidad).
         </li>
       </ul>
 
@@ -697,12 +700,14 @@ function ContentEn() {
           the severity of the violation.
         </li>
         <li>
-          <strong>Effect of termination:</strong> upon termination, you will
-          lose access to the dashboard. We keep your data so you can recover the
-          account if you come back. You can ask us to delete it by writing to{" "}
-          <a href="mailto:hello@menius.app">hello@menius.app</a>, except
-          for what we must keep to meet legal obligations (see our Privacy
-          Policy).
+          <strong>Effect of termination:</strong> if you simply stop using
+          MENIUS or we terminate your account, we keep your data so you can
+          recover the account if you come back. If you delete the account from
+          the dashboard, your restaurant, menu and orders are erased right away
+          and cannot be recovered. You can also ask us to delete your data by
+          writing to <a href="mailto:hello@menius.app">hello@menius.app</a>,
+          except for what we must keep to meet legal obligations (see our
+          Privacy Policy).
         </li>
       </ul>
 
@@ -769,11 +774,11 @@ function getHero(locale: LandingV2Locale) {
   if (locale === "en")
     return {
       title: "Terms & Conditions",
-      date: "Last updated: December 20, 2026",
+      date: `Last updated: ${legalDate("terms", "en")}`,
     };
   return {
     title: "Términos y Condiciones",
-    date: "Última actualización: 20 de diciembre de 2026",
+    date: `Última actualización: ${legalDate("terms", "es")}`,
   };
 }
 

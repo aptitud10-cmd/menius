@@ -21,6 +21,7 @@ import { normalizeBrandColor, trackerBrand } from '@/lib/tracker-brand';
 import { STORE_PALETTES, storePaletteFromOverrides, storePaletteHex, storeThemeVars, type StorePaletteId } from '@/lib/store-theme';
 import { SUPPORT_CONTACT, supportEmail, supportWhatsAppUrl } from '@/lib/support-contact';
 import { TipSettingsSection } from './TipSettingsSection';
+import { ALERT_CALL_CONSENT } from '@/lib/legal/versions';
 import { callLang, formatUsPhone, normalizeUsPhone } from '@/lib/notifications/alert-phone';
 
 const DAYS = [
@@ -2194,6 +2195,7 @@ export function RestaurantSettings({
                     </div>
 
                     <p className="text-[11px] text-gray-600 bg-gray-50 rounded-lg px-3 py-2">{ac.saveContact(alertCallFrom)}</p>
+                    <p className="text-[11px] leading-relaxed text-gray-600">{ALERT_CALL_CONSENT[locale === 'en' ? 'en' : 'es']}</p>
                   </div>
                 )}
               </div>

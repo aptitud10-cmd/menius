@@ -44,6 +44,11 @@ function ContentEs({ className }: { className: string }) {
           financieros sensibles.
         </li>
         <li>
+          <strong>Constancia de aceptación:</strong> qué versión de los términos y de esta
+          política aceptaste, el permiso para llamarte (con el teléfono), la
+          fecha y la dirección IP.
+        </li>
+        <li>
           <strong>Datos de uso:</strong> acceso al dashboard, frecuencia de uso,
           acciones realizadas.
         </li>
@@ -54,6 +59,10 @@ function ContentEs({ className }: { className: string }) {
           <strong>Datos de pedido:</strong> nombre del cliente, teléfono,
           correo electrónico (opcional), dirección de entrega y su ubicación
           en el mapa (si aplica), contenido del pedido, notas especiales.
+        </li>
+        <li>
+          <strong>Alergias:</strong> si las indicas al pedir, se guardan en las notas del
+          pedido para que el restaurante las vea al prepararlo.
         </li>
         <li>
           <strong>Historial con el restaurante:</strong> si un pedido no se
@@ -227,8 +236,9 @@ function ContentEs({ className }: { className: string }) {
           .
         </li>
         <li>
-          <strong>Resend:</strong> para el envío de correos electrónicos
-          transaccionales.{" "}
+          <strong>Resend:</strong> para enviar correos: los del pedido y la
+          cuenta y, solo a quien lo aceptó, promociones del restaurante, con
+          enlace para darse de baja.{" "}
           <a
             href="https://resend.com/legal/privacy-policy"
             target="_blank"
@@ -290,6 +300,26 @@ function ContentEs({ className }: { className: string }) {
           del teléfono y el texto del aviso.
         </li>
         <li>
+          <strong>Twilio:</strong> para la llamada automática que avisa al restaurante de un
+          pedido sin aceptar o de una tablet desconectada, si la activa. Recibe
+          el teléfono que puso el restaurante y el mensaje; no recibe datos de
+          los clientes.
+        </li>
+        <li>
+          <strong>Wompi y Mercado Pago:</strong> solo en los restaurantes que los usan para
+          cobrar. Reciben el nombre, el teléfono y el email de quien paga, y el
+          total del pedido.
+        </li>
+        <li>
+          <strong>Cloudflare (Turnstile):</strong> para comprobar que quien crea una cuenta o
+          inicia sesión es una persona. Recibe la dirección IP y datos técnicos
+          del navegador.
+        </li>
+        <li>
+          <strong>Upstash:</strong> para limitar abusos. Guarda por poco tiempo la dirección
+          IP y cuántas solicitudes hizo.
+        </li>
+        <li>
           <strong>Google (Gemini):</strong> para las funciones de IA del panel:
           generar y mejorar fotos de productos, escribir descripciones, importar
           el menú desde una foto y sugerir textos de campañas y publicaciones
@@ -341,11 +371,16 @@ function ContentEs({ className }: { className: string }) {
           cuenta esté activa.
         </li>
         <li>
-          <strong>Cuentas cerradas:</strong> si un restaurante cierra su cuenta,
-          conservamos sus datos para que pueda recuperarla si vuelve. Puede
-          pedirnos que los borremos en cualquier momento escribiendo a{" "}
-          <a href="mailto:hola@menius.app">hola@menius.app</a>; los
-          borraremos, salvo lo que debamos conservar por obligación legal (por
+          <strong>Cuentas sin uso:</strong> si un restaurante deja de usar
+          MENIUS, conservamos sus datos para que pueda volver.
+        </li>
+        <li>
+          <strong>Cuentas eliminadas:</strong> el dueño puede eliminar la cuenta
+          desde el panel. El restaurante, el menú, los pedidos y los clientes se
+          borran en ese momento y no se pueden recuperar. Las fotos subidas y la
+          constancia de aceptación no se borran solas: para eso, o si prefieres
+          que lo hagamos nosotros, escríbenos a{" "}
+          <a href="mailto:hola@menius.app">hola@menius.app</a>. Borraremos todo, salvo lo que debamos conservar por obligación legal (por
           ejemplo, registros fiscales).
         </li>
         <li>
@@ -511,6 +546,11 @@ function ContentEn({ className }: { className: string }) {
           does not store credit card numbers or sensitive financial data.
         </li>
         <li>
+          <strong>Acceptance record:</strong> which version of the terms and of
+          this policy you accepted, your permission for us to call you (with the
+          phone number), the date and the IP address.
+        </li>
+        <li>
           <strong>Usage data:</strong> dashboard access, usage frequency,
           actions performed.
         </li>
@@ -521,6 +561,10 @@ function ContentEn({ className }: { className: string }) {
           <strong>Order data:</strong> customer name, phone number, email
           (optional), delivery address and its map location (if applicable),
           order contents, special notes.
+        </li>
+        <li>
+          <strong>Allergies:</strong> if you enter them when ordering, they are saved in the
+          order notes so the restaurant sees them when preparing it.
         </li>
         <li>
           <strong>History with the restaurant:</strong> if an order is not
@@ -688,7 +732,9 @@ function ContentEn({ className }: { className: string }) {
           .
         </li>
         <li>
-          <strong>Resend:</strong> for sending transactional emails.{" "}
+          <strong>Resend:</strong> to send emails: order and account messages and,
+          only to people who opted in, the restaurant&apos;s promotions, with an
+          unsubscribe link.{" "}
           <a
             href="https://resend.com/legal/privacy-policy"
             target="_blank"
@@ -748,6 +794,26 @@ function ContentEn({ className }: { className: string }) {
           notification identifier and the text of the notification.
         </li>
         <li>
+          <strong>Twilio:</strong> for the automated call that alerts the restaurant to an
+          unaccepted order or a disconnected tablet, if it turns the call on. It
+          receives the phone number the restaurant entered and the message; it
+          does not receive customer data.
+        </li>
+        <li>
+          <strong>Wompi and Mercado Pago:</strong> only at restaurants that use them to take
+          payments. They receive the payer&apos;s name, phone number and email,
+          and the order total.
+        </li>
+        <li>
+          <strong>Cloudflare (Turnstile):</strong> to check that whoever creates an account or
+          signs in is a person. It receives the IP address and technical browser
+          data.
+        </li>
+        <li>
+          <strong>Upstash:</strong> to limit abuse. It briefly stores the IP address and how
+          many requests it made.
+        </li>
+        <li>
           <strong>Google (Gemini):</strong> for the AI features in the
           dashboard: generating and enhancing product photos, writing
           descriptions, importing the menu from a photo, and suggesting copy
@@ -799,11 +865,17 @@ function ContentEn({ className }: { className: string }) {
           account is active.
         </li>
         <li>
-          <strong>Closed accounts:</strong> if a restaurant closes its account,
-          we keep its data so it can recover the account if it comes back. It
-          can ask us to delete the data at any time by writing to{" "}
-          <a href="mailto:hello@menius.app">hello@menius.app</a>; we will
-          delete it, except for what we must keep to meet legal obligations
+          <strong>Unused accounts:</strong> if a restaurant stops using MENIUS,
+          we keep its data so it can come back.
+        </li>
+        <li>
+          <strong>Deleted accounts:</strong> the owner can delete the account
+          from the dashboard. The restaurant, menu, orders and customers are
+          erased right away and cannot be recovered. Uploaded photos and the
+          acceptance record are not erased automatically: for that, or if you
+          would rather we do it, write to us at{" "}
+          <a href="mailto:hello@menius.app">hello@menius.app</a>. We will delete
+          everything, except for what we must keep to meet legal obligations
           (tax records, for example).
         </li>
         <li>

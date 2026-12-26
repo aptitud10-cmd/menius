@@ -1,5 +1,6 @@
 "use server";
 
+import { headers } from "next/headers";
 import { afterResponse } from "@/lib/server/after-response";
 // after() de Next: en Vercel mantiene viva la función hasta que salga el push (12-24).
 import { after } from "next/server";
@@ -34,6 +35,8 @@ import { businessDayRange, nextCutoffInstant, HISTORY_DAYS } from "@/lib/daily-m
 import { BUSY_CHOICES, BUSY_DURATION_MIN } from "@/lib/busy-mode";
 import { isReservedSlug } from "@/lib/reserved-slugs";
 import { splitEta } from "@/lib/orders/eta";
+import { recordAcceptance } from "@/lib/legal/acceptances";
+import { getClientIPFromHeaders } from "@/lib/rate-limit";
 
 /**
  * order_status_history solo tiene política de LECTURA para el dueño: con el
@@ -51,7 +54,7 @@ function inferLocale(currency: string): string {
 }
 
 // ---- Restaurant ----
-export async function createRestaurant(data: CreateRestaurantInput) {
+export async function createRestaurant(data: CreateRestaurantInput, uiLocale?: "es" | "en") {
   const supabase = await createClient();
   const {
     data: { user },
@@ -107,6 +110,15 @@ export async function createRestaurant(data: CreateRestaurantInput) {
     locale: string;
     created_at: string;
   };
+
+  // La pantalla dice "Al continuar aceptas los Términos y la Política": queda la constancia.
+  await recordAcceptance({
+    documents: ["terms", "privacy"],
+    userId: user.id,
+    restaurantId: restaurant.id,
+    locale: uiLocale === "en" ? "en" : "es",
+    ip: getClientIPFromHeaders(await headers()),
+  });
 
   if (data.country_code) {
     const { error: countryUpdateError } = await supabase

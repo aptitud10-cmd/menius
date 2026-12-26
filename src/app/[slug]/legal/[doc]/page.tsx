@@ -6,6 +6,7 @@ import { grillHouseRestaurant } from '@/lib/demo-data-en';
 import { PrivacyPolicyContent, LEGAL_PROSE_LIGHT } from '@/components/legal/PrivacyPolicyContent';
 import { RefundPolicyContent, REFUND_POLICY_UPDATED } from '@/components/legal/RefundPolicyContent';
 import { accessibilityElement, ACCESSIBILITY_UPDATED } from '@/components/legal/AccessibilityContent';
+import { legalDate } from '@/lib/legal/versions';
 import { usablePaymentMethods } from '@/lib/payments/online-ready';
 import type { PaymentMethod } from '@/types';
 import { LegalBackButton, LegalSeeAlsoLink } from './LegalBackButton';
@@ -83,7 +84,7 @@ const COPY = {
   },
 };
 
-const PRIVACY_UPDATED = { es: '21 de diciembre de 2026', en: 'December 21, 2026' };
+const PRIVACY_UPDATED = { es: legalDate('privacy', 'es'), en: legalDate('privacy', 'en') };
 
 const UPDATED: Record<Doc, { es: string; en: string }> = {
   refunds: REFUND_POLICY_UPDATED,

@@ -293,6 +293,18 @@ CREATE TABLE public.kds_stations (
   created_at timestamp with time zone NOT NULL DEFAULT now()
 );
 
+CREATE TABLE public.legal_acceptances (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL,
+  restaurant_id uuid NOT NULL,
+  document text NOT NULL CHECK (document = ANY (ARRAY['terms'::text, 'privacy'::text, 'alert_call'::text])),
+  version text NOT NULL,
+  locale text NOT NULL CHECK (locale = ANY (ARRAY['es'::text, 'en'::text])),
+  phone text,
+  ip text,
+  created_at timestamp with time zone NOT NULL DEFAULT now()
+);
+
 CREATE TABLE public.loyalty_accounts (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   restaurant_id uuid NOT NULL,
